@@ -65,7 +65,9 @@ from jailbee.state_service.protocol import UserNotification
 # 33 (#208) the container menu is the terminal dashboard's tree: its leaves name
 #    no section, the container sections (Open, Git, PR, Network, More and its
 #    sub-sections, Lifecycle) are gone from ``ActionMenus.sections``, and the
-#    snapshot, service, mount and orchestration leaves arrive as groups.
+#    snapshot, service and mount leaves arrive as groups. "Orchestration…" is one
+#    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
+#    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 PROTOCOL_VERSION = 33
 
 CLOSE_UNAUTHORIZED = 4001
@@ -169,7 +171,7 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress"]
+    view: Literal["accounts", "egress", "orchestration"]
     name: str | None = Field(default=None, max_length=256)
 
 
@@ -178,7 +180,22 @@ class ActionView(_Message):
     request_id: str
     rows: list[dict[str, Any]] = Field(default_factory=list)
     add: dict[str, str | bool] | None = None
+    editor: dict[str, Any] | None = None
+    """The orchestration grant editor (`orchestration_editor.editor_view`)."""
     error: str | None = None
+
+
+class EditOrchestration(_Message):
+    """One change in the orchestration grant editor (`orchestration_editor.GrantEdit`).
+
+    The server builds the `jailbee orchestrate` command itself, refuses a
+    widening past the web's remote bound, and answers `ActionStarted` or
+    `ActionRejected` like a menu item."""
+
+    type: Literal["edit_orchestration"] = "edit_orchestration"
+    request_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=256)
+    edit: dict[str, Any]
 
 
 class GetActionMenus(_Message):
@@ -360,6 +377,7 @@ ClientMessage = Annotated[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | EditOrchestration
     | DraftUpdate,
     Field(discriminator="type"),
 ]
@@ -384,6 +402,7 @@ _CLIENT: TypeAdapter[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | EditOrchestration
     | DraftUpdate
 ] = TypeAdapter(ClientMessage)
 
@@ -409,6 +428,7 @@ def decode_client(
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | EditOrchestration
     | DraftUpdate
 ):
     try:

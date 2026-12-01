@@ -204,25 +204,16 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         }
         if mounts:
             expected["Mount aws…"] = ["mount", "--", "aws", "alpha-one"]
-        if orchestration != "off":
-            expected["Grant orchestration with defaults"] = [
-                "orchestrate",
-                "grant",
-                "--",
-                "alpha-one",
-            ]
-            expected["Grant orchestration profile worker"] = [
-                "orchestrate",
-                "grant",
-                "--profile",
-                "worker",
-                "--",
-                "alpha-one",
-            ]
         labels = {item["label"] for item in items}
         assert ("Mount aws…" in labels) is mounts
-        assert ("Grant orchestration with defaults" in labels) is (orchestration != "off")
-        assert ("Orchestration" in groups) is (orchestration != "off")
+        # Orchestration is one leaf opening the grant editor, as the terminal's entry.
+        assert ("Orchestration…" in labels) is (orchestration != "off")
+        assert "Orchestration" not in groups
+        if orchestration != "off":
+            editor = next(i for i in items if i["label"] == "Orchestration…")
+            assert editor["view"] == "orchestration" and editor["icon"] == "orchestration"
+            send(ws, "run_menu_item", request_id="editor", item_id=editor["id"])
+            assert receive(ws, "action_rejected")["request_id"] == "editor"
         assert "Credential group…" not in labels  # Host-only under today's policy.
         assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
         for label, argv in expected.items():
@@ -236,7 +227,6 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
                 "snapshot": "Snapshots",
                 "service": "Services",
                 "mount": "Mounts",
-                "orchestrate": "Orchestration",
             }.get(argv[0])
             if family is not None:
                 assert label in groups[family], label
@@ -353,24 +343,44 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
             "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
             # Inside Autostart →, which labels its leaves as the terminal does.
             "Cancel…": ["autostart", "cancel", "alpha-one"],
-            "Revoke orchestration": ["orchestrate", "revoke", "--", "alpha-one"],
-            "Save orchestration profile…": ["orchestrate", "profile", "save", "alpha-one"],
-            "Adopt container…": ["orchestrate", "adopt", "alpha-one"],
         }
         for label, argv in expected.items():
             item = next(i for i in items if i["label"] == label)
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
-        grant = next(i for i in items if i["label"] == "Grant orchestration with defaults")
+        edits = {
+            "revoke": ({"kind": "revoke"}, ["orchestrate", "revoke", "--", "alpha-one"]),
+            "save": (
+                {"kind": "save_profile", "name": "lead"},
+                ["orchestrate", "profile", "save", "--", "alpha-one", "lead"],
+            ),
+            "adopt": (
+                {"kind": "adopt", "name": "alpha-other"},
+                ["orchestrate", "adopt", "--", "alpha-one", "alpha-other"],
+            ),
+        }
+        for request_id, (edit, argv) in edits.items():
+            send(ws, "edit_orchestration", request_id=request_id, name="alpha-one", edit=edit)
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
         deps.action_policy.orchestration = "off"
-        send(ws, "run_menu_item", request_id="revoked", item_id=grant["id"])
+        send(
+            ws,
+            "edit_orchestration",
+            request_id="revoked",
+            name="alpha-one",
+            edit={"kind": "limit", "value": 2},
+        )
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        send(ws, "edit_orchestration", request_id="narrow", name="alpha-one", edit={"kind": "revoke"})
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["orchestrate", "revoke", "--", "alpha-one"]
         send(ws, "get_action_menus")
         labels = {
             i["label"] for i in flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         }
-        assert "Revoke orchestration" in labels and "Unmount aws" in labels
+        assert "Orchestration…" in labels and "Unmount aws" in labels
         assert "Mount aws…" not in labels
 
 

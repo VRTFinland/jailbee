@@ -43,6 +43,7 @@ from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
     GROUP_ICONS,
+    ORCHESTRATION_VERB,
     SESSIONS_VERB,
     global_section,
     icon_key,
@@ -246,6 +247,8 @@ class BrowserActions:
                     item["view"] = "egress"
                 if kind == "container" and verb in {FILES_VERB, SESSIONS_VERB}:
                     item["view"] = verb.removeprefix("view:")
+                if kind == "container" and verb == ORCHESTRATION_VERB:
+                    item["view"] = "orchestration"
                 if verb in disabled:
                     item["disabled"] = True
                 items.append(item)
@@ -254,6 +257,7 @@ class BrowserActions:
         # Browser-view items (Files, Sessions) run no command, so a container
         # keeps them even when commands are disabled or none is allowed.
         available = {} if commands_disabled else self.available()
+        editors = set() if commands_disabled else self.orchestration_offered()
         containers = {
             name: wire(
                 "container",
@@ -261,7 +265,13 @@ class BrowserActions:
                 # The terminal dashboard's tree (`arrange_container_actions`),
                 # keeping "Clear name": the browser's Rename does not clear.
                 group_menu_actions(
-                    arrange_container_actions([*views, *available.get(name, [])]),
+                    arrange_container_actions(
+                        [
+                            *views,
+                            *available.get(name, []),
+                            *([("Orchestration…", ORCHESTRATION_VERB)] if name in editors else []),
+                        ]
+                    ),
                     include_network=True,
                     terminal_order=True,
                     clear_name=True,
@@ -287,6 +297,23 @@ class BrowserActions:
             global_actions=global_actions or None,
             sections=section_descriptors(),
         )
+
+    def orchestration_offered(self) -> set[str]:
+        """The containers whose menu opens the orchestration grant editor.
+
+        A browser view, not a command: the editor runs each change through
+        `web.orchestration`, which checks it again.
+        """
+        snapshot = self.ctx.hub.latest()
+        policy = self.ctx.deps.action_policy.policy
+        return {
+            info.name
+            for group in (snapshot.groups if snapshot else [])
+            if self.ctx.scope.allows(group.prefix)
+            and group.prefix not in self.ctx.deps.action_policy.excluded_repos
+            for info in group.containers
+            if dact.orchestration_offered(info, policy, transport="web", rows=group.containers)
+        }
 
     def view_leaves(self) -> dict[str, tuple[list[tuple[str, str]], frozenset[str]]]:
         """Each container's browser-view items and which of them are disabled.
@@ -387,6 +414,13 @@ class BrowserActions:
         from jailbee.web.protocol import ActionView
 
         try:
+            if message.view == "orchestration":
+                from jailbee.web.orchestration import orchestration_view
+
+                return ActionView(
+                    request_id=message.request_id,
+                    editor=await asyncio.to_thread(orchestration_view, self, message.name),
+                )
             check_view_policy(self.ctx.deps.action_policy.policy, message.view)
             groups = self.view_groups()
 
@@ -563,7 +597,7 @@ class BrowserActions:
             if (
                 verb == "global-accounts"
                 or (kind == "container" and verb == "net egress ls")
-                or verb in {FILES_VERB, SESSIONS_VERB}
+                or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
             ):
                 raise ValueError("This menu item opens a scoped browser view")
             leaves = (

@@ -500,6 +500,7 @@ def protocol(home: Path) -> dict[str, Any]:
         _receive(ws, "hello")
         ws.send_json({"v": PROTOCOL_VERSION, "type": "get_action_menus"})
         menus = _receive(ws, "action_menus")
+    orchestration = _orchestration_editor()
     # Menu item ids are random per connection; the label names an item stably.
     groups = [menus.get("containers"), menus.get("repositories"), {"": menus.get("global_actions")}]
     for items in (items for group in groups for items in (group or {}).values()):
@@ -512,8 +513,53 @@ def protocol(home: Path) -> dict[str, Any]:
         "answers": answer_transcripts(home),
         "action_menus": menus,
         "action_state": state,
+        "orchestration_editor": orchestration,
         "transcript": transcript,
     }
+
+
+def _orchestration_editor() -> dict[str, Any]:
+    """The grant editor of an orchestrator with a child and an adoptable container."""
+    from jailbee.orchestration.view import ChildView, GrantView
+
+    group = repo_group(
+        "alpha",
+        container(
+            "alpha-orch",
+            grant=GrantView(
+                4,
+                ("import",),
+                ("aws",),
+                False,
+                ("api.example",),
+                publish_issues=("comment",),
+                publish_projects=(("acme/3", ("set",)),),
+            ),
+        ),
+        container("alpha-kid", child=ChildView("alpha-orch", "working", (), False, ())),
+        container("alpha-free"),
+    )
+    group.optional_mounts = ("aws", "gcp")
+    group.orchestration_profiles = ("worker",)
+    policy = RemoteWebConfig(
+        commands=RemoteCommandPolicy(mode="full"), orchestration="ssh", network=True, mounts=True
+    )
+    with (
+        _client({}, initial=snapshot_of(group), action_policy=policy) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
+        _receive(ws, "hello")
+        ws.send_json(
+            {
+                "v": PROTOCOL_VERSION,
+                "type": "get_action_view",
+                "request_id": "orchestration",
+                "view": "orchestration",
+                "name": "alpha-orch",
+            }
+        )
+        return _receive(ws, "action_view")
 
 
 FILES: dict[str, Callable[[Path], Any]] = {

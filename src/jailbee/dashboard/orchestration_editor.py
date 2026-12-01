@@ -529,21 +529,21 @@ def _field_argv(
             repos, kinds = dact.parse_foreign_issue_answer(edit.text or "")
         except ValueError as e:
             raise EditRefused(str(e)) from e
-        held = {
+        pairs = {
             (r, k) for r in grant.publish_foreign_repos for k in grant.publish_foreign_actions
         }
-        if {(r, k) for r in repos for k in kinds} - held and not widen("issues"):
+        if {(r, k) for r in repos for k in kinds} - pairs and not widen("issues"):
             raise EditRefused("Adding foreign issue rights needs issue publish permission")
         return dact.orchestrate_grant_argv(name, publish_foreign=(repos, kinds))
     if kind in ("publish_prs", "publish_pr_reviews", "publish_pr_comment_edits"):
         on = _need(edit.on, "state")
-        current = {
+        held_right = {
             "publish_prs": grant.publish_prs,
             "publish_pr_reviews": grant.publish_pr_reviews,
             "publish_pr_comment_edits": grant.publish_pr_comment_edits,
         }[kind]
         right = "prs" if kind == "publish_prs" else "reviews"
-        if on and not current and not widen(right):
+        if on and not held_right and not widen(right):
             raise EditRefused("Adding this publish right needs manual publish permission")
         if kind == "publish_prs":
             return dact.orchestrate_grant_argv(name, publish_prs=on)
