@@ -19,6 +19,7 @@ import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNot
 import {restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
+import {useActivityReporter} from './composables/useActivityReporter'
 
 const route = useRoute()
 const router = useRouter()
@@ -140,6 +141,7 @@ watch(() => route.fullPath, () => {
 
 
 const unbindSessionLock = bindSessionLock(sessionLock, dashboard, router)
+useActivityReporter(sessionLock)
 dashboard?.onUnauthorized(() => {
     takeResumePath()
     sessionLock.reset()
