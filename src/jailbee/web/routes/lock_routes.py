@@ -10,9 +10,10 @@ Pydantic: a validation error would echo the input back.
 
 from __future__ import annotations
 
+import math
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -115,22 +116,35 @@ def lock_now(authed: LockSession, ctx: Context) -> LockStatusResponse:
     return _status(ctx, authed)
 
 
+def _source(request: Request) -> str:
+    return request.client.host if request.client is not None else ""
+
+
 @router.post("/unlock", response_model=None)
 def unlock(
-    body: LockUnlock, authed: LockSessionEvenLocked, ctx: Context
+    body: LockUnlock, authed: LockSessionEvenLocked, ctx: Context, request: Request
 ) -> LockStatusResponse | JSONResponse:
     try:
-        result = ctx.session_lock.unlock(authed.token, body.pin)
+        result = ctx.session_lock.unlock(authed.token, body.pin, source=_source(request))
     except LockError as exc:
         raise _refusal(exc) from None
+    if result.revoked:
+        # The session is gone: answer as logged out, saying why.
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="lock_revoked")
     if not result.ok:
+        counts = {
+            "attempts_remaining": result.attempts_remaining,
+            "retry_after": result.retry_after,
+        }
+        if not result.checked:
+            # Refused before the PIN was checked: the wait was not over.
+            return JSONResponse(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                content={"detail": "backoff", **counts},
+                headers={"Retry-After": str(math.ceil(result.retry_after))},
+            )
         # 403, not 401: a 401 tells the browser its token is gone.
         return JSONResponse(
-            status_code=status.HTTP_403_FORBIDDEN,
-            content={
-                "detail": "wrong_pin",
-                "attempts_remaining": result.attempts_remaining,
-                "retry_after": result.retry_after,
-            },
+            status_code=status.HTTP_403_FORBIDDEN, content={"detail": "wrong_pin", **counts}
         )
     return _status(ctx, authed)

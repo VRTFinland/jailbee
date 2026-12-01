@@ -63,6 +63,7 @@ AuthEventKind = Literal[
     "backoff",
     "logout",
     "revoke",
+    "lock_revoke",
     "key_added",
     "rename",
     "agent_message",
@@ -334,7 +335,7 @@ def record_event(
     every other row past `AUDIT_KEEP`. A write never evicts the other class.
     """
     at = clock()
-    level = logging.WARNING if event in ("login_failed", "backoff") else logging.INFO
+    level = logging.WARNING if event in ("login_failed", "backoff", "lock_revoke") else logging.INFO
     log.log(
         level,
         "web auth %s method=%s device=%r source=%s at=%s",

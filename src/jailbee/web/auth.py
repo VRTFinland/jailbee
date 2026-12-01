@@ -315,3 +315,35 @@ class RateLimiter:
                 b.failures = 0
                 if b.in_flight == 0:
                     b.blocked_until = 0.0
+
+    def wait(self, bucket: str = "") -> float:
+        """The seconds before ``bucket`` admits its next attempt; counts nothing."""
+        now = self._monotonic()
+        with self._lock:
+            b = self._buckets.get(bucket)
+            if b is None:
+                return 0.0
+            wait = b.blocked_until - now
+            if len(b.attempts) >= self._max:
+                wait = max(wait, b.attempts[0] + self._window - now)
+            return max(wait, 0.0)
+
+    def settle(self, bucket: str) -> None:
+        """An attempt in ``bucket`` succeeded: that bucket alone starts afresh.
+
+        For buckets that each guard their own secret (a session's lock PIN),
+        unlike `reset`. A parallel attempt still being checked keeps its hold.
+        """
+        with self._lock:
+            b = self._buckets.get(bucket)
+            if b is None:
+                return
+            b.in_flight = max(0, b.in_flight - 1)
+            b.failures = 0
+            if b.in_flight == 0:
+                b.blocked_until = 0.0
+
+    def forget(self, bucket: str) -> None:
+        """Drop ``bucket``: what it guarded is gone."""
+        with self._lock:
+            self._buckets.pop(bucket, None)

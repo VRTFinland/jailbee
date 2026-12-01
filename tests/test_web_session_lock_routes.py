@@ -1,9 +1,10 @@
-"""The screen lock over HTTP (#206 ticket 01): turning it on, Lock now,
-unlocking, and the 423 every other route answers while locked."""
+"""The screen lock over HTTP (#206 tickets 01, 02): turning it on, Lock now,
+unlocking, the 423 every other route answers while locked, and wrong PINs."""
 
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -280,3 +281,59 @@ def test_with_login_off_the_lock_endpoints_refuse(clock: FakeClock, pin: PinHold
     assert client.post("/api/session/lock/now").status_code == 409
     assert client.post("/api/session/lock/unlock", json={"pin": "2468"}).status_code == 409
     assert client.get("/api/session").status_code == 200
+
+
+# --- wrong PINs (#206 ticket 02) ------------------------------------------
+
+
+def unlock(client: TestClient, auth: dict[str, str], pin: str = "1357") -> Any:
+    return client.post("/api/session/lock/unlock", json={"pin": pin}, headers=auth)
+
+
+def test_a_wrong_pin_reports_attempts_remaining_and_the_wait(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    auth = locked_session(client, pin)
+
+    first = unlock(client, auth).json()
+    second = unlock(client, auth).json()
+
+    assert (first["attempts_remaining"], first["retry_after"]) == (4, 0.0)
+    assert second["attempts_remaining"] == 3
+    assert second["retry_after"] > 0
+
+
+def test_a_try_during_the_wait_is_refused_with_429_and_not_checked(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    auth = locked_session(client, pin)
+    unlock(client, auth)
+    wait = unlock(client, auth).json()["retry_after"]
+
+    early = unlock(client, auth, "2468")
+
+    assert early.status_code == 429
+    body = early.json()
+    assert (body["detail"], body["attempts_remaining"]) == ("backoff", 3)
+    assert 0 < body["retry_after"] <= wait
+    assert int(early.headers["Retry-After"]) >= 1
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+    clock.advance(timedelta(seconds=wait))
+    assert unlock(client, auth, "2468").status_code == 200
+
+
+def test_the_fifth_wrong_pin_logs_the_device_out(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    auth = locked_session(client, pin)
+    for _ in range(4):
+        wait = unlock(client, auth).json()["retry_after"]
+        clock.advance(timedelta(seconds=wait + 1))
+
+    fifth = unlock(client, auth)
+
+    assert fifth.status_code == 401
+    assert fifth.json()["detail"] == "lock_revoked"
+    assert client.get("/api/session/lock", headers=auth).status_code == 401
+    assert client.get("/api/session", headers=auth).status_code == 401
+    assert unlock(client, auth, "2468").status_code == 401
