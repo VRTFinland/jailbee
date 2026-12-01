@@ -1697,6 +1697,10 @@ class DashboardSession:
         if verb == dact.AGENT_WINDOW:
             self.run_dashboard_command(container, "container", dact.agent_window_argv(container))
             return None
+        if verb == dact.AGENT_CLOSE:
+            # The command's own questions are the picker and the confirmation.
+            self.run_dashboard_command(container, "container", dact.agent_close_argv(container))
+            return None
         return None
 
     def open_orchestration(self, container: str, start_index: int = 0) -> Picker | None:
