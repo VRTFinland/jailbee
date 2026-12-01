@@ -5,6 +5,9 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
+import {DASHBOARD, type Dashboard} from "../dashboard"
+import samples from "../test-data/protocol-samples.json"
+import type {HostStatus} from "../protocol"
 import {reloadSettings, settings, updateSettings} from "../settings"
 import {getByRole} from "@testing-library/dom"
 import userEvent from "@testing-library/user-event"
@@ -26,6 +29,24 @@ async function titleBar() {
     mounted.push(wrapper)
     return {wrapper, router}
 }
+
+describe("TitleBar host row", () => {
+    const host = samples.front_pages.host_bar.host as HostStatus
+    const provide = (value: HostStatus | null) => ({[DASHBOARD as symbol]: {state: {view: {host: value}}} as unknown as Dashboard})
+    it("renders the shared host status inside the header, below the breadcrumbs", () => {
+        reloadSettings()
+        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true}, provide: provide(host)}})
+        mounted.push(wrapper)
+        expect(wrapper.get("header.title-bar .host-bar").findAll(".host-segment")).toHaveLength(5)
+    })
+    it("renders no host bar before the host status is known", () => {
+        reloadSettings()
+        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true}, provide: provide(null)}})
+        mounted.push(wrapper)
+        expect(wrapper.find(".host-bar").exists()).toBe(false)
+        expect(wrapper.find("header.title-bar").exists()).toBe(true)
+    })
+})
 
 describe("TitleBar breadcrumbs", () => {
     it("shows a named icon-only status in the session title bar", async () => {

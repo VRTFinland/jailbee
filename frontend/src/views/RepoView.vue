@@ -5,11 +5,10 @@ import {computed, ref} from "vue"
 import {useRoute} from "vue-router"
 import PageNav from "../components/PageNav.vue"
 import RepoList from "../components/RepoList.vue"
-import HostBar from "../components/ui/HostBar.vue"
 import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
 
-// The front page scoped to one repository: the same cards, header, host bar and
+// The front page scoped to one repository: the same cards, header, host row and
 // menus (including the repository actions menu in the heading), no session list.
 const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
@@ -34,7 +33,6 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
                 <p v-else-if="view.repos.length === 0" class="notice ui-notice">Repository not found.</p>
                 <template v-else>
-                    <HostBar v-if="view.host" :host="view.host" />
                     <RepoList :key="prefix" :view="view" :show-filter-notice="false" :listed-containers="listedContainers" />
                 </template>
             </main>

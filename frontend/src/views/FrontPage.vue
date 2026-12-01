@@ -4,7 +4,6 @@ import ContainerFilter from "../components/ContainerFilter.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import {computed, ref} from "vue"
 import RepoList from "../components/RepoList.vue"
-import HostBar from "../components/ui/HostBar.vue"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import {useSlowView} from "../composables/useSlowView"
@@ -39,7 +38,6 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main>
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
                 <template v-else>
-                    <HostBar v-if="view.host" :host="view.host" />
                     <RepoList :view="view" :show-filter-notice="false" />
                 </template>
             </main>
