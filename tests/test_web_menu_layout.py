@@ -154,7 +154,7 @@ def test_container_menus_name_no_section_and_none_is_described() -> None:
         assert {i.get("section", "") for i in items} == {""}
         assert {i["section"] for i in flat_items(items)} == {""}
     paths = {s["path"].split("/")[0] for s in menus["sections"]}
-    assert paths == {"Repository", "Containers", "Views", "Settings"}
+    assert paths == {"Repository", "System", "Views", "Settings"}
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
@@ -220,16 +220,16 @@ def test_global_menu_groups_containers_then_views_then_settings() -> None:
         menus = _receive(ws, "action_menus")
     items = menus["global_actions"]
     assert [(i["label"], i["section"]) for i in items] == [
-        ("Resume…", "Containers"),
-        ("Stop all…", "Containers"),
+        ("Resume…", "System"),
+        ("Stop all…", "System"),
         ("Notifications", "Views"),
         ("Accounts", "Views"),
         ("Help", "Settings"),
     ]
     sections = {s["path"]: s for s in menus["sections"]}
-    assert sections["Containers"] == {
-        "path": "Containers",
-        "label": "Containers",
+    assert sections["System"] == {
+        "path": "System",
+        "label": "System",
         "icon": "stop-all",
         "kind": "group",
     }

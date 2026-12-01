@@ -351,10 +351,14 @@ Repository headings offer repository actions grouped as creating (New container,
 New from PR), configuring (a **Network** submenu with Egress, then Agent and
 Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
-terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **Containers**
+terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **System**
 (Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
-shortcuts and Help; in a session these global actions move to an **Actions**
-submenu. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+shortcuts and Help. System is the front page's alone: a container page and the
+session read view omit Resume and Stop all (the read view's **Actions** submenu
+keeps the other global actions). A container card's status chip (stopped,
+booting, ...) opens that container's lifecycle actions: the contextual Start
+(stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
+Destroy, as the card's own menu offers them. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
 Commands ask their own questions: destroy confirms, rename asks for a name,
