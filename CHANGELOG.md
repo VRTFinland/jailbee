@@ -10,6 +10,17 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: an optional, server-enforced screen lock per login session.
+  **Settings → Screen lock** sets a PIN (4-12 digits) and an idle time (1, 5,
+  10, 30 or 60 minutes) for the device you are on; the session locks after
+  that long without pointer, keyboard, scroll or touch input, or at once with
+  **Lock now** (also in Quick settings). A locked session gets HTTP 423 on
+  every request but unlock, log out and lock status, its live views go quiet,
+  push notifications to it carry no content, and the browser shows a lock
+  screen with no dashboard data behind it. Five wrong PINs in a row (on the
+  lock screen or when changing or removing the lock) log the device out and
+  are recorded as `lock_revoke` in the audit log. `jb remote web auth sessions
+  ls` shows a lock column. The browser and server speak protocol version 33.
 - Web dashboard: a session's message draft and the answer session for its
   questions (answers, notes and the open question) are shared between every
   browser and device signed in to the dashboard. Text typed or answers chosen
