@@ -3,6 +3,8 @@ real state database with a fake clock."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -180,3 +182,128 @@ def test_the_stored_pin_is_a_salted_hash(engine: Engine, sessions: SessionStore)
         stored = [row.lock_pin_hash for row in s.exec(select(WebSession)).all()]
     assert all(h is not None and "24682468" not in h and h.startswith("scrypt$") for h in stored)
     assert stored[0] != stored[1], "each PIN hash has its own salt"
+
+
+def test_idle_locks_only_after_exactly_the_idle_time_has_passed(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", idle_seconds=300)
+
+    clock.advance(timedelta(seconds=300))
+    assert lock.state(token) == "unlocked"
+
+    clock.advance(timedelta(microseconds=1))
+    assert lock.state(token) == "locked"
+    status = lock.status(token)
+    assert status is not None
+    assert (status.state, status.forced) == ("locked", False)
+
+
+def test_touch_restarts_the_idle_time(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", idle_seconds=300)
+
+    clock.advance(timedelta(seconds=250))
+    lock.touch(token)
+    clock.advance(timedelta(seconds=250))
+
+    assert lock.state(token) == "unlocked"
+    clock.advance(timedelta(seconds=51))
+    assert lock.state(token) == "locked"
+
+
+def test_touch_does_not_unlock_an_idle_locked_session(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", idle_seconds=60)
+    clock.advance(timedelta(seconds=61))
+
+    lock.touch(token)
+
+    assert lock.state(token) == "locked"
+    clock.advance(timedelta(seconds=1))
+    assert lock.state(token) == "locked"
+
+
+def test_touch_does_not_unlock_a_lock_now_session(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", idle_seconds=60)
+    lock.lock_now(token)
+
+    lock.touch(token)
+
+    assert lock.state(token) == "locked"
+
+
+def test_touch_on_a_session_without_a_lock_changes_nothing(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = sessions.create("tablet")
+
+    lock.touch(token)
+
+    assert lock.state(token) == "none"
+
+
+def test_touch_with_an_unknown_token_is_refused(lock: SessionLock) -> None:
+    with pytest.raises(NoSessionError):
+        lock.touch("no-such-token")
+
+
+def test_the_right_pin_unlocks_an_idle_locked_session_and_restarts_the_idle_time(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", idle_seconds=60)
+    clock.advance(timedelta(seconds=500))
+    assert lock.state(token) == "locked"
+
+    assert lock.unlock(token, "2468").ok is True
+
+    assert lock.state(token) == "unlocked"
+    clock.advance(timedelta(seconds=60))
+    assert lock.state(token) == "unlocked"
+    clock.advance(timedelta(seconds=1))
+    assert lock.state(token) == "locked"
+
+
+def test_an_idle_lock_survives_a_restart(
+    engine: Engine, sessions: SessionStore, clock: FakeClock
+) -> None:
+    token = sessions.create("tablet")
+    SessionLock(engine, clock).configure(token, "2468", idle_seconds=60)
+    clock.advance(timedelta(seconds=61))
+
+    assert SessionLock(engine, clock).state(token) == "locked"
+
+
+def test_state_of_login_agrees_with_state_for_idle_and_forced_locks(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    from jailbee.web.auth import token_hash
+
+    idle = sessions.create("idle")
+    forced = sessions.create("forced")
+    open_ = sessions.create("open")
+    plain = sessions.create("plain")
+    lock.configure(idle, "2468", idle_seconds=60)
+    lock.configure(forced, "2468", idle_seconds=3600)
+    lock.lock_now(forced)
+    lock.configure(open_, "2468", idle_seconds=3600)
+    clock.advance(timedelta(seconds=61))
+
+    for token, expected in (
+        (idle, "locked"),
+        (forced, "locked"),
+        (open_, "unlocked"),
+        (plain, "none"),
+    ):
+        assert lock.state(token) == expected
+        assert lock.state_of_login(token_hash(token)) == expected
+    assert lock.state_of_login("0" * 64) == "none"

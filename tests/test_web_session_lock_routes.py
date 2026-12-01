@@ -280,3 +280,82 @@ def test_with_login_off_the_lock_endpoints_refuse(clock: FakeClock, pin: PinHold
     assert client.post("/api/session/lock/now").status_code == 409
     assert client.post("/api/session/lock/unlock", json={"pin": "2468"}).status_code == 409
     assert client.get("/api/session").status_code == 200
+
+
+def _last_activity(login_token: str) -> Any:
+    from sqlmodel import Session, select
+
+    from jailbee.db.models import WebSession
+    from jailbee.web.auth import token_hash
+
+    with Session(get_engine()) as s:
+        row = s.exec(
+            select(WebSession).where(WebSession.token_hash == token_hash(login_token))
+        ).one()
+        return row.lock_last_activity_at
+
+
+def test_only_the_activity_endpoint_moves_the_idle_time(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    from datetime import timedelta
+
+    auth = login(client, pin)
+    assert turn_on(client, auth, idle=600).status_code == 200
+    token = auth["Authorization"].removeprefix("Bearer ")
+    started = _last_activity(token)
+
+    clock.advance(timedelta(seconds=400))
+    for path in ("/api/session", "/api/session/lock", "/api/mode"):
+        assert client.get(path, headers=auth).status_code == 200
+    assert _last_activity(token) == started
+
+    reported = client.post("/api/session/lock/activity", headers=auth)
+    assert reported.status_code == 200
+    assert reported.json()["state"] == "unlocked"
+    assert _last_activity(token) == started + timedelta(seconds=400)
+
+    clock.advance(timedelta(seconds=400))
+    assert client.get("/api/session", headers=auth).status_code == 200
+
+
+def test_ordinary_requests_do_not_keep_an_idle_session_awake(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    from datetime import timedelta
+
+    auth = login(client, pin)
+    assert turn_on(client, auth, idle=60).status_code == 200
+
+    for _ in range(3):
+        clock.advance(timedelta(seconds=30))
+        client.get("/api/session/lock", headers=auth)
+
+    assert client.get("/api/session", headers=auth).status_code == 423
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+
+
+def test_activity_cannot_unlock_a_locked_session(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    from datetime import timedelta
+
+    auth = login(client, pin)
+    assert turn_on(client, auth, idle=60).status_code == 200
+    clock.advance(timedelta(seconds=61))
+
+    reported = client.post("/api/session/lock/activity", headers=auth)
+
+    assert reported.status_code == 423
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+
+
+def test_activity_on_a_session_without_a_lock_is_harmless(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = login(client, pin)
+
+    reported = client.post("/api/session/lock/activity", headers=auth)
+
+    assert reported.status_code == 200
+    assert reported.json()["state"] == "none"

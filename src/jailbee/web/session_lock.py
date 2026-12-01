@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, Literal
 
 from sqlmodel import Session, select
@@ -143,13 +144,27 @@ class SessionLock:
         self._engine = engine
         self._clock = clock
 
-    def _row(self, s: Session, token: str) -> WebSession | None:
-        if not token:
+    def _row_by_hash(self, s: Session, login: str) -> WebSession | None:
+        if not login:
             return None
-        return s.exec(select(WebSession).where(WebSession.token_hash == token_hash(token))).first()
+        return s.exec(select(WebSession).where(WebSession.token_hash == login)).first()
+
+    def _row(self, s: Session, token: str) -> WebSession | None:
+        return self._row_by_hash(s, token_hash(token)) if token else None
 
     def _locked(self, row: WebSession) -> bool:
-        return row.lock_forced_at is not None
+        """Locked by Lock now, or idle for longer than the idle time."""
+        if row.lock_forced_at is not None:
+            return True
+        if row.lock_idle_seconds is None or row.lock_last_activity_at is None:
+            return False
+        idle = timedelta(seconds=row.lock_idle_seconds)
+        return self._clock() - row.lock_last_activity_at > idle
+
+    def _state_of(self, row: WebSession | None) -> LockState:
+        if row is None or not _has_lock(row):
+            return "none"
+        return "locked" if self._locked(row) else "unlocked"
 
     def status(self, token: str) -> LockStatus | None:
         """The lock of the session ``token`` names; None if there is no such session."""
@@ -160,24 +175,33 @@ class SessionLock:
             if not _has_lock(row):
                 return LockStatus("none", None, forced=False)
             return LockStatus(
-                "locked" if self._locked(row) else "unlocked",
+                self._state_of(row),
                 row.lock_idle_seconds,
                 forced=row.lock_forced_at is not None,
             )
 
     def state(self, token: str) -> LockState:
         """``none`` also for a token that names no session: the caller authenticates."""
-        status = self.status(token)
-        return "none" if status is None else status.state
+        return self.state_of_login(token_hash(token)) if token else "none"
 
     def state_of_login(self, login: str) -> LockState:
         """``state`` for a stored token hash (what a push target carries); ``none``
-        for a hash that names no session."""
+        for a hash that names no session. The one derivation of locked."""
         with Session(self._engine) as s:
-            row = s.exec(select(WebSession).where(WebSession.token_hash == login)).first()
-            if row is None or not _has_lock(row):
-                return "none"
-            return "locked" if self._locked(row) else "unlocked"
+            return self._state_of(self._row_by_hash(s, login))
+
+    def touch(self, token: str) -> None:
+        """Record human activity, restarting the idle time. Ignored while
+        locked (only a right PIN unlocks) and for a session with no lock."""
+        with Session(self._engine) as s:
+            row = self._row(s, token)
+            if row is None:
+                raise NoSessionError("No such session.")
+            if self._state_of(row) != "unlocked":
+                return
+            row.lock_last_activity_at = self._clock()
+            s.add(row)
+            s.commit()
 
     def configure(self, token: str, pin: str, idle_seconds: int = DEFAULT_IDLE_SECONDS) -> None:
         """Turn the lock on, unlocked, for a session that has none."""

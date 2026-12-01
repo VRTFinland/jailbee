@@ -373,20 +373,26 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
     from jailbee.web.push_subscriptions import PushSubscription
     from tests.web_fakes import START
 
+    from datetime import timedelta
+
     sent: list[tuple[str, dict[str, object]]] = []
+    clock = FakeClock()
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
-        clock=FakeClock(),
+        clock=clock,
         pin=PinHolder(generate=pin_sequence()),
         push_key_path=tmp_path / "key",
         push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
     )
     ctx = create_app(deps).state.web
-    tokens = {name: ctx.sessions.create(name) for name in ("locked", "open", "plain")}
+    tokens = {name: ctx.sessions.create(name) for name in ("locked", "idle", "open", "plain")}
     ctx.session_lock.configure(tokens["locked"], "2468")
     ctx.session_lock.lock_now(tokens["locked"])
+    ctx.session_lock.configure(tokens["idle"], "2468", idle_seconds=60)
     ctx.session_lock.configure(tokens["open"], "2468")
+    clock.advance(timedelta(seconds=120))
+    ctx.session_lock.touch(tokens["open"])
     for name, token in tokens.items():
         row = ctx.sessions.validate(token)
         assert row is not None
@@ -414,15 +420,16 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
     asyncio.run(ctx.push_delivery.deliver(notice))
 
     by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
-    assert by_name["locked"] == {
-        "kind": "notification",
-        "tag": "waiting:s",
-        "title": "JailBee: new notification",
-        "body": "",
-        "url": "./#/",
-    }
+    for name in ("locked", "idle"):
+        assert by_name[name] == {
+            "kind": "notification",
+            "tag": "waiting:s",
+            "title": "JailBee: new notification",
+            "body": "",
+            "url": "./#/",
+        }, f"{name} must get the content-free push"
     for name in ("open", "plain"):
         assert by_name[name]["title"] == "Needs input"
         assert by_name[name]["body"] == "Secret body"
         assert by_name[name]["url"] == "./#/repos/alpha/sessions/claude/s"
-    assert len(sent) == 3
+    assert len(sent) == 4
