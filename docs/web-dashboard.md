@@ -966,7 +966,7 @@ do not expose the server at all and reach it over an SSH tunnel or a VPN.
 
 ```bash
 jb remote web auth status           # methods on, devices logged in
-jb remote web auth sessions ls      # logged-in devices
+jb remote web auth sessions ls      # logged-in devices, with a screen-lock column (lock off / lock on · 10 minutes idle)
 jb remote web auth sessions revoke ID
 jb remote web auth log [-n 50]      # logins, failures, backoffs, logouts, revocations, renames
 ```

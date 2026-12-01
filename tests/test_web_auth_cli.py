@@ -18,6 +18,7 @@ from jailbee.cli import app
 from jailbee.db import get_engine
 from jailbee.web import auth_admin
 from jailbee.web.auth import SessionStore
+from jailbee.web.session_lock import SessionLock
 from tests.conftest import flat_output
 from tests.web_fakes import FakeClock
 
@@ -134,6 +135,26 @@ def test_sessions_ls_shows_device_and_last_use() -> None:
     assert result.exit_code == 0, result.output
     assert "boox" in result.output
     assert "2026-11-21" in result.output
+
+
+def test_sessions_ls_shows_a_lock_column_off_or_on_with_the_idle_time() -> None:
+    clock = FakeClock()
+    plain = SessionStore(get_engine(), clock).create("plain")
+    locked = SessionStore(get_engine(), clock).create("locked")
+    one = SessionStore(get_engine(), clock).create("one-minute")
+    SessionLock(get_engine(), clock).configure(locked, "2468", 600)
+    SessionLock(get_engine(), clock).configure(one, "2468", 60)
+    assert plain
+
+    result = run("sessions", "ls")
+
+    assert result.exit_code == 0, result.output
+    by_device = {line.split("\t")[1]: line.split("\t") for line in result.output.splitlines()}
+    assert "lock off" in by_device["plain"]
+    assert "lock on \u00b7 10 minutes idle" in by_device["locked"]
+    assert "lock on \u00b7 1 minute idle" in by_device["one-minute"]
+    # The PIN hash is never printed.
+    assert "scrypt" not in result.output
 
 
 def test_sessions_revoke_picks_a_device_and_audits_it(
