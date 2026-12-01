@@ -176,7 +176,8 @@ def pin_matches(pin: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _has_lock(row: WebSession) -> bool:
+def has_lock(row: WebSession) -> bool:
+    """Whether the session has a screen lock: the one test of it."""
     return row.lock_pin_hash is not None
 
 
@@ -207,7 +208,7 @@ class SessionLock:
     def _locked_row(self, s: Session, token: str) -> WebSession:
         """The row of a session that has a lock; `LockConflictError` without one."""
         row = self._session_row(s, token)
-        if not _has_lock(row):
+        if not has_lock(row):
             raise LockConflictError("This session has no lock.")
         return row
 
@@ -221,7 +222,7 @@ class SessionLock:
         return self._clock() - row.lock_last_activity_at > idle
 
     def _state_of(self, row: WebSession | None) -> LockState:
-        if row is None or not _has_lock(row):
+        if row is None or not has_lock(row):
             return "none"
         return "locked" if self._locked(row) else "unlocked"
 
@@ -231,7 +232,7 @@ class SessionLock:
             row = self._row(s, token)
             if row is None:
                 return None
-            if not _has_lock(row):
+            if not has_lock(row):
                 return LockStatus("none", None, forced=False)
             return LockStatus(
                 self._state_of(row),
@@ -267,7 +268,7 @@ class SessionLock:
         hashed = hash_pin(pin)
         with Session(self._engine) as s:
             row = self._session_row(s, token)
-            if _has_lock(row):
+            if has_lock(row):
                 raise LockConflictError("This session already has a lock.")
             row.lock_pin_hash = hashed
             row.lock_idle_seconds = idle_seconds

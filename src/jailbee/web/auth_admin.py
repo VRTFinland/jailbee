@@ -299,14 +299,16 @@ def list_sessions(engine: Engine) -> list[SessionInfo]:
 
 
 def _session_info(row: WebSession) -> SessionInfo:
+    # Lazily: session_lock audits through this module.
+    from jailbee.web.session_lock import has_lock
+
     assert row.id is not None
-    has_lock = row.lock_pin_hash is not None
     return SessionInfo(
         row.id,
         row.device_name,
         row.created_at,
         row.last_used_at,
-        lock_idle_seconds=row.lock_idle_seconds if has_lock else None,
+        lock_idle_seconds=row.lock_idle_seconds if has_lock(row) else None,
     )
 
 

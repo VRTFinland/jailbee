@@ -12,7 +12,8 @@ own would echo the submitted values, PINs included, back.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -118,6 +119,15 @@ def _refusal(exc: LockError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
 
 
+@contextmanager
+def _refused() -> Iterator[None]:
+    """Answer a `LockError` raised inside with its HTTP refusal."""
+    try:
+        yield
+    except LockError as exc:
+        raise _refusal(exc) from None
+
+
 def _status(ctx: Context, authed: Authed) -> LockStatusResponse:
     found = ctx.session_lock.status(authed.token)
     if found is None:
@@ -137,19 +147,15 @@ def lock_status(authed: LockSessionEvenLocked, ctx: Context) -> LockStatusRespon
 
 @router.post("")
 def configure_lock(body: LockConfigure, authed: LockSession, ctx: Context) -> LockStatusResponse:
-    try:
+    with _refused():
         ctx.session_lock.configure(authed.token, body.pin, body.idle_seconds)
-    except LockError as exc:
-        raise _refusal(exc) from None
     return _status(ctx, authed)
 
 
 @router.post("/now")
 def lock_now(authed: LockSession, ctx: Context) -> LockStatusResponse:
-    try:
+    with _refused():
         ctx.session_lock.lock_now(authed.token)
-    except LockError as exc:
-        raise _refusal(exc) from None
     return _status(ctx, authed)
 
 
@@ -161,20 +167,22 @@ def _source(request: Request) -> str:
 def activity(authed: LockSession, ctx: Context) -> LockStatusResponse:
     """The browser reports real interaction (pointer, key, scroll, touch). The
     only route that moves the idle time: requests of any other kind never do."""
-    try:
+    with _refused():
         ctx.session_lock.touch(authed.token)
-    except LockError as exc:
-        raise _refusal(exc) from None
     return _status(ctx, authed)
 
 
-def _pin_outcome(result: PinResult) -> JSONResponse | None:
-    """The refusal a failed PIN check answers with; None when the PIN was right."""
+def _pin_answer(
+    ctx: Context, authed: Authed, result: PinResult
+) -> LockStatusResponse | JSONResponse:
+    """The new status after a right PIN; otherwise the refusal it earned."""
+    if result.ok:
+        return _status(ctx, authed)
     if result.revoked:
         # The session is gone: answer as logged out, saying why.
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="lock_revoked")
-    if result.ok:
-        return None
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": "lock_revoked"}
+        )
     counts = {
         "attempts_remaining": result.attempts_remaining,
         "retry_after": result.retry_after,
@@ -196,11 +204,9 @@ def _pin_outcome(result: PinResult) -> JSONResponse | None:
 def unlock(
     body: LockUnlock, authed: LockSessionEvenLocked, ctx: Context, request: Request
 ) -> LockStatusResponse | JSONResponse:
-    try:
+    with _refused():
         result = ctx.session_lock.unlock(authed.token, body.pin, source=_source(request))
-    except LockError as exc:
-        raise _refusal(exc) from None
-    return _pin_outcome(result) or _status(ctx, authed)
+    return _pin_answer(ctx, authed, result)
 
 
 @router.post("/change", response_model=None)
@@ -208,7 +214,7 @@ def change_lock(
     body: LockChange, authed: LockSession, ctx: Context, request: Request
 ) -> LockStatusResponse | JSONResponse:
     """New PIN, new idle time or both, with the current PIN."""
-    try:
+    with _refused():
         result = ctx.session_lock.change(
             authed.token,
             body.current_pin,
@@ -216,9 +222,7 @@ def change_lock(
             body.idle_seconds,
             source=_source(request),
         )
-    except LockError as exc:
-        raise _refusal(exc) from None
-    return _pin_outcome(result) or _status(ctx, authed)
+    return _pin_answer(ctx, authed, result)
 
 
 @router.post("/remove", response_model=None)
@@ -226,8 +230,6 @@ def remove_lock(
     body: LockClear, authed: LockSession, ctx: Context, request: Request
 ) -> LockStatusResponse | JSONResponse:
     """Remove the lock, with the current PIN."""
-    try:
+    with _refused():
         result = ctx.session_lock.clear(authed.token, body.current_pin, source=_source(request))
-    except LockError as exc:
-        raise _refusal(exc) from None
-    return _pin_outcome(result) or _status(ctx, authed)
+    return _pin_answer(ctx, authed, result)
