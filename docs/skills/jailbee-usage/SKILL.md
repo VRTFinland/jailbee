@@ -1060,7 +1060,8 @@ qualified with message labels in the outgoing text. A merge preserves the sectio
 open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Questionless follow-ups never displace unanswered
 questions; newer question sets replace untouched older ones. Sending a free
-message dismisses the active questions, persistently across reloads.
+message, or a later user message, leaves the questions answerable; only Discard, an
+answer send or a newer set (which marks the older one *earlier*) retires a set.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
 button. The phone keyboard Enter key is labelled Send. Sending appears on the Send control; a failure turns it into a retry button whose

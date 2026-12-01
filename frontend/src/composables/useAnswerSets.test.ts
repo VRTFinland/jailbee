@@ -69,21 +69,47 @@ describe("session answer drafts", () => {
         reloaded.scope.stop()
     })
 
-    it("ends questions after a transcript user message, including edited drafts and reload", async () => {
+    it("keeps question sets, edits and reload state after a user message", async () => {
         const {state, sources, scope} = setup()
-        state.updateAnswers([{value: 'b', note: 'terminal reply supersedes this draft'}])
+        state.updateAnswers([{value: 'b', note: 'kept across a free message'}])
         sources.value.push({id: 'terminal-user', text: 'My own reply', kind: 'user'} as AnswerSource)
         sources.value.push({id: 'plain', text: 'Continuing without questions'})
         await nextTick()
-        expect(state.sequence.value).toBeNull()
-        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(state.sequence.value?.sourceIds).toEqual(['old'])
+        expect(state.sequence.value?.answers).toEqual([{value: 'b', note: 'kept across a free message'}])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(['old'])
         scope.stop()
         const reloaded = setup(sources)
-        expect(reloaded.state.sequence.value).toBeNull()
-        reloaded.sources.value.push({id: 'next', text: newer})
-        await nextTick()
-        expect(reloaded.state.sequence.value?.sourceIds).toEqual(['next'])
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(['old'])
         reloaded.scope.stop()
+    })
+
+    it("keeps an unedited set answerable when the user writes and the agent asks a newer set", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: 'b', note: 'half answered'}])
+        sources.value.push({id: 'user-1', text: 'free message', kind: 'user'} as AnswerSource)
+        sources.value.push({id: 'new', text: newer})
+        await nextTick()
+        const questions = state.sequence.value!.set.questions
+        expect(state.sequence.value?.sourceIds).toEqual(['old', 'new'])
+        expect(questions.map(question => [question.number, question.older])).toEqual([['12', true], ['13', false]])
+        expect(state.hasNewer.value).toBe(true)
+        state.updateAnswers([{value: 'a', note: 'changed'}, {value: '', note: 'me'}])
+        expect(state.sequence.value?.answers[0]).toEqual({value: 'a', note: 'changed'})
+        scope.stop()
+    })
+
+    it("retires a set only by explicit dismissal", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: 'b', note: 'x'}])
+        sources.value.push({id: 'user-1', text: 'free message', kind: 'user'} as AnswerSource)
+        sources.value.push({id: 'new', text: newer})
+        await nextTick()
+        state.dismiss(['old'])
+        expect(state.sequence.value?.sourceIds).toEqual(['new'])
+        state.dismiss()
+        expect(state.sequence.value).toBeNull()
+        scope.stop()
     })
 
     it("does not parse a user's pasted questions as an assistant answer set", () => {

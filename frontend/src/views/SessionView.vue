@@ -294,12 +294,10 @@ function captureAnswers() {
     builtAnswers = sequence ? {sequence: {set: {questions: sequence.set.questions.map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: sequence.answers.map(answer => ({...answer})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
 }
 async function sendFreeMessage(text: string) {
-    const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
     const files = attachments.value
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
-        if (sent) answerSets.dismiss(sent.sourceIds)
         await nextTick()
         await jump("end")
     }

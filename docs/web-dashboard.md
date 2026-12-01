@@ -629,7 +629,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; earlier sources are marked **older**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
+in the conversation; earlier sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
@@ -665,8 +665,9 @@ Merging preserves the section's open state, current question and input focus. Th
 title marks older questions with readable message labels, never raw message ids. Activating the question title reveals its own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;
-confirmed Discard removes every source draft. Sending a free message also dismisses
-the offered questions. All sent or discarded sources stay dismissed after reload,
+confirmed Discard removes every source draft. Sending a free message (or a later user
+message) keeps the offered questions answerable; an older set with answers stays, marked
+**earlier**, when the agent asks a newer one. All sent or discarded sources stay dismissed after reload,
 while unsent drafts merge again from their per-message storage. Programmatic
 focus of the composer and answer-note fields occurs only with a fine primary
 pointer; touch users are not shown the keyboard until they choose a field.
