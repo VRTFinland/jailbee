@@ -97,6 +97,10 @@ class LockConflictError(LockError):
     """The session has a lock where none may be, or none where one must be."""
 
 
+class NothingToChangeError(LockError):
+    """A change asked for neither a new PIN nor a new idle time."""
+
+
 class NoSessionError(LockError):
     """The token names no session."""
 
@@ -113,7 +117,7 @@ class LockStatus:
 
 @dataclass(frozen=True)
 class PinResult:
-    """The outcome of a PIN-checking call (`unlock`; later `change`, `clear`).
+    """The outcome of a PIN-checking call (`unlock`, `change`, `clear`).
 
     ``attempts_remaining`` and ``retry_after`` (seconds) are what the UI shows
     after a wrong PIN, or with a refused try during the wait (the PIN then was
@@ -346,6 +350,62 @@ class SessionLock:
                 raise NoSessionError("No such session.")
             row.lock_forced_at = None
             row.lock_last_activity_at = self._clock()
+            s.add(row)
+            s.commit()
+        return result
+
+    def change(
+        self,
+        token: str,
+        current_pin: str,
+        new_pin: str | None = None,
+        idle_seconds: int | None = None,
+        *,
+        source: str = "",
+    ) -> PinResult:
+        """Change the PIN, the idle time or both, after the current PIN checks out.
+
+        The new values are validated first, so a malformed request is refused
+        without costing an attempt. A wrong current PIN is counted and may
+        revoke the session exactly as in `unlock`; nothing is changed then.
+        """
+        if new_pin is None and idle_seconds is None:
+            raise NothingToChangeError("Give a new PIN, a new idle time or both.")
+        if new_pin is not None:
+            validate_pin(new_pin)
+        if idle_seconds is not None:
+            validate_idle(idle_seconds)
+        result = self._check_pin(token, current_pin, source=source)
+        if not result.ok:
+            return result
+        hashed = hash_pin(new_pin) if new_pin is not None else None
+        with Session(self._engine) as s:
+            row = self._row(s, token)
+            if row is None:
+                raise NoSessionError("No such session.")
+            if hashed is not None:
+                row.lock_pin_hash = hashed
+            if idle_seconds is not None:
+                row.lock_idle_seconds = idle_seconds
+            row.lock_last_activity_at = self._clock()
+            s.add(row)
+            s.commit()
+        return result
+
+    def clear(self, token: str, current_pin: str, *, source: str = "") -> PinResult:
+        """Remove the lock, after the current PIN checks out."""
+        result = self._check_pin(token, current_pin, source=source)
+        if not result.ok:
+            return result
+        with Session(self._engine) as s:
+            row = self._row(s, token)
+            if row is None:
+                raise NoSessionError("No such session.")
+            row.lock_pin_hash = None
+            row.lock_idle_seconds = None
+            row.lock_last_activity_at = None
+            row.lock_forced_at = None
+            row.lock_failures = 0
             s.add(row)
             s.commit()
         return result

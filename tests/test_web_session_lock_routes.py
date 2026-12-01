@@ -416,3 +416,135 @@ def test_activity_on_a_session_without_a_lock_is_harmless(
 
     assert reported.status_code == 200
     assert reported.json()["state"] == "none"
+
+
+# --- change and remove (#206 ticket 05) -----------------------------------
+
+
+def change(client: TestClient, auth: dict[str, str], current: str = "2468", **body: Any) -> Any:
+    return client.post(
+        "/api/session/lock/change", json={"current_pin": current, **body}, headers=auth
+    )
+
+
+def remove(client: TestClient, auth: dict[str, str], current: str = "2468") -> Any:
+    return client.post("/api/session/lock/remove", json={"current_pin": current}, headers=auth)
+
+
+def open_session(client: TestClient, pin: PinHolder) -> dict[str, str]:
+    auth = login(client, pin)
+    assert turn_on(client, auth).status_code == 200
+    return auth
+
+
+def test_change_answers_the_new_status_and_the_new_pin_works(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = open_session(client, pin)
+
+    response = change(client, auth, new_pin="9753", idle_seconds=1800)
+
+    assert response.status_code == 200
+    assert (response.json()["state"], response.json()["idle_seconds"]) == ("unlocked", 1800)
+    assert "9753" not in response.text and "2468" not in response.text
+    assert client.post("/api/session/lock/now", headers=auth).status_code == 200
+    assert unlock(client, auth, "2468").status_code == 403
+    assert unlock(client, auth, "9753").status_code == 200
+
+
+def test_change_with_a_wrong_current_pin_is_403_with_counts(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = open_session(client, pin)
+
+    response = change(client, auth, "1357", new_pin="9753")
+
+    assert response.status_code == 403
+    body = response.json()
+    assert (body["detail"], body["attempts_remaining"], body["retry_after"]) == (
+        "wrong_pin",
+        4,
+        0.0,
+    )
+    assert "1357" not in response.text and "9753" not in response.text
+    assert client.get("/api/session/lock", headers=auth).json()["idle_seconds"] == 600
+
+
+def test_change_and_remove_during_the_wait_are_429_and_not_checked(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    auth = open_session(client, pin)
+    change(client, auth, "1357", idle_seconds=60)
+    wait = change(client, auth, "1357", idle_seconds=60).json()["retry_after"]
+
+    early_change = change(client, auth, idle_seconds=60)
+    early_remove = remove(client, auth)
+
+    for early in (early_change, early_remove):
+        assert early.status_code == 429
+        assert early.json()["detail"] == "backoff"
+        assert int(early.headers["Retry-After"]) >= 1
+    assert client.get("/api/session/lock", headers=auth).json()["idle_seconds"] == 600
+    clock.advance(timedelta(seconds=wait))
+    assert remove(client, auth).status_code == 200
+
+
+def test_the_fifth_wrong_current_pin_in_change_or_remove_logs_the_device_out(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    auth = open_session(client, pin)
+    for form in (change, remove, change, remove):
+        kwargs = {"idle_seconds": 60} if form is change else {}
+        wait = form(client, auth, "1357", **kwargs).json()["retry_after"]
+        clock.advance(timedelta(seconds=wait + 1))
+
+    fifth = change(client, auth, "1357", idle_seconds=60)
+
+    assert fifth.status_code == 401
+    assert fifth.json()["detail"] == "lock_revoked"
+    assert client.get("/api/session", headers=auth).status_code == 401
+
+
+def test_remove_turns_the_lock_off(client: TestClient, pin: PinHolder) -> None:
+    auth = open_session(client, pin)
+
+    response = remove(client, auth)
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "none"
+    assert client.post("/api/session/lock/now", headers=auth).status_code == 409
+
+
+def test_change_and_remove_are_refused_while_locked_and_without_a_lock(
+    client: TestClient, pin: PinHolder
+) -> None:
+    plain = login(client, pin, "plain")
+    assert change(client, plain, idle_seconds=60).status_code == 409
+    assert remove(client, plain).status_code == 409
+
+    locked = locked_session(client, pin)
+    assert change(client, locked, idle_seconds=60).status_code == 423
+    assert remove(client, locked).status_code == 423
+
+
+def test_a_malformed_change_is_422_and_does_not_echo_the_input(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = open_session(client, pin)
+
+    for body in ({"new_pin": "12ab"}, {"idle_seconds": 7}, {}):
+        response = change(client, auth, "2468", **body)
+        assert response.status_code == 422
+        assert "12ab" not in response.text and "2468" not in response.text
+
+
+def test_change_and_remove_need_login_and_a_session(
+    clock: FakeClock, pin: PinHolder, client: TestClient
+) -> None:
+    assert client.post("/api/session/lock/change", json={"current_pin": "2468"}).status_code == 401
+    assert client.post("/api/session/lock/remove", json={"current_pin": "2468"}).status_code == 401
+    off = _client(clock, pin, auth_enabled=False)
+    assert off.post("/api/session/lock/remove", json={"current_pin": "2468"}).status_code in (
+        401,
+        409,
+    )

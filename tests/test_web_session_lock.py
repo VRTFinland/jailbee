@@ -19,6 +19,7 @@ from jailbee.web.session_lock import (
     InvalidPinError,
     LockConflictError,
     NoSessionError,
+    NothingToChangeError,
     PinResult,
     SessionLock,
     lock_limiter,
@@ -434,3 +435,192 @@ def test_state_of_login_agrees_with_state_for_idle_and_forced_locks(
         assert lock.state(token) == expected
         assert lock.state_of_login(token_hash(token)) == expected
     assert lock.state_of_login("0" * 64) == "none"
+
+
+# --- change and clear (#206 ticket 05) ------------------------------------
+
+
+def unlocked(sessions: SessionStore, lock: SessionLock, device: str = "tablet") -> str:
+    token = sessions.create(device)
+    lock.configure(token, "2468", idle_seconds=600)
+    return token
+
+
+def wrong_change(lock: SessionLock, token: str, clock: FakeClock) -> PinResult:
+    result = lock.change(token, "1357", idle_seconds=300)
+    clock.advance(timedelta(seconds=result.retry_after + 1))
+    return result
+
+
+def test_change_the_pin_only_keeps_the_idle_time(sessions: SessionStore, lock: SessionLock) -> None:
+    token = unlocked(sessions, lock)
+
+    assert lock.change(token, "2468", new_pin="9753").ok
+
+    status = lock.status(token)
+    assert status is not None and status.idle_seconds == 600
+    lock.lock_now(token)
+    assert not lock.unlock(token, "2468").ok
+    assert lock.unlock(token, "9753").ok
+
+
+def test_change_the_idle_time_only_keeps_the_pin(sessions: SessionStore, lock: SessionLock) -> None:
+    token = unlocked(sessions, lock)
+
+    assert lock.change(token, "2468", idle_seconds=3600).ok
+
+    status = lock.status(token)
+    assert status is not None and status.idle_seconds == 3600
+    lock.lock_now(token)
+    assert lock.unlock(token, "2468").ok
+
+
+def test_change_both_at_once(sessions: SessionStore, lock: SessionLock) -> None:
+    token = unlocked(sessions, lock)
+
+    assert lock.change(token, "2468", new_pin="9753", idle_seconds=60).ok
+
+    status = lock.status(token)
+    assert status is not None and status.idle_seconds == 60
+    lock.lock_now(token)
+    assert lock.unlock(token, "9753").ok
+
+
+def test_a_wrong_current_pin_changes_nothing_and_is_counted(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+
+    result = lock.change(token, "1357", new_pin="9753", idle_seconds=60)
+
+    assert (result.ok, result.attempts_remaining) == (False, 4)
+    status = lock.status(token)
+    assert status is not None and status.idle_seconds == 600
+    lock.lock_now(token)
+    assert lock.unlock(token, "9753").ok is False
+    assert lock.unlock(token, "2468").checked is False, "the wait applies across calls"
+    clock.advance(timedelta(seconds=30))
+    assert lock.unlock(token, "2468").ok
+
+
+def test_the_fifth_wrong_current_pin_in_a_change_revokes_the_session(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+    for _ in range(4):
+        wrong_change(lock, token, clock)
+
+    fifth = lock.change(token, "1357", idle_seconds=300)
+
+    assert (fifth.ok, fifth.revoked) == (False, True)
+    assert sessions.validate(token) is None
+
+
+def test_wrong_pins_across_unlock_change_and_clear_share_one_count(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+    lock.lock_now(token)
+    remaining: list[int | None] = []
+    for attempt in (
+        lambda: lock.unlock(token, "1357"),
+        lambda: lock.change(token, "1357", idle_seconds=300),
+        lambda: lock.clear(token, "1357"),
+    ):
+        result = attempt()
+        remaining.append(result.attempts_remaining)
+        clock.advance(timedelta(seconds=result.retry_after + 1))
+
+    assert remaining == [4, 3, 2]
+
+
+def test_a_wrong_current_pin_during_the_wait_is_not_checked_for_change_and_clear(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = unlocked(sessions, lock)
+    lock.change(token, "1357", idle_seconds=300)
+    lock.change(token, "1357", idle_seconds=300)
+
+    early_change = lock.change(token, "2468", idle_seconds=300)
+    early_clear = lock.clear(token, "2468")
+
+    assert (early_change.checked, early_clear.checked) == (False, False)
+    assert lock.state(token) == "unlocked"
+
+
+def test_a_right_current_pin_resets_the_count_for_change(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+    for _ in range(3):
+        wrong_change(lock, token, clock)
+    assert lock.change(token, "2468", idle_seconds=300).ok
+
+    assert wrong_change(lock, token, clock).attempts_remaining == 4
+
+
+def test_a_malformed_change_is_refused_without_costing_an_attempt(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = unlocked(sessions, lock)
+
+    with pytest.raises(InvalidPinError):
+        lock.change(token, "1357", new_pin="12")
+    with pytest.raises(InvalidIdleError):
+        lock.change(token, "1357", idle_seconds=7)
+    with pytest.raises(NothingToChangeError):
+        lock.change(token, "1357")
+
+    assert lock.change(token, "1357", idle_seconds=300).attempts_remaining == 4
+
+
+def test_change_and_clear_need_a_lock_and_a_session(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = sessions.create("tablet")
+
+    with pytest.raises(LockConflictError):
+        lock.change(token, "2468", idle_seconds=300)
+    with pytest.raises(LockConflictError):
+        lock.clear(token, "2468")
+    with pytest.raises(NoSessionError):
+        lock.clear("nope", "2468")
+
+
+def test_clear_removes_the_lock_and_allows_a_new_one(
+    sessions: SessionStore, lock: SessionLock
+) -> None:
+    token = unlocked(sessions, lock)
+    lock.lock_now(token)
+    assert lock.unlock(token, "2468").ok
+
+    assert lock.clear(token, "2468").ok
+
+    status = lock.status(token)
+    assert status is not None and (status.state, status.idle_seconds) == ("none", None)
+    assert lock.state(token) == "none"
+    lock.configure(token, "1111", idle_seconds=60)
+    assert lock.state(token) == "unlocked"
+
+
+def test_clear_with_a_wrong_pin_keeps_the_lock_and_counts(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+
+    result = lock.clear(token, "1357")
+
+    assert (result.ok, result.attempts_remaining) == (False, 4)
+    assert lock.state(token) == "unlocked"
+
+
+def test_the_fifth_wrong_pin_on_clear_revokes_the_session(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = unlocked(sessions, lock)
+    for _ in range(4):
+        result = lock.clear(token, "1357")
+        clock.advance(timedelta(seconds=result.retry_after + 1))
+
+    assert lock.clear(token, "1357").revoked
+    assert sessions.validate(token) is None

@@ -1,4 +1,4 @@
-"""The caller's screen lock (#206): status, turn on, Lock now, unlock, activity.
+"""The caller's screen lock (#206): status, turn on, change, remove, Lock now, unlock, activity.
 
 Status, unlock and log out are the only session routes a locked session may
 use (`deps.require_session` answers 423 elsewhere). With login off there is
@@ -24,6 +24,7 @@ from jailbee.web.session_lock import (
     LockError,
     LockState,
     NoSessionError,
+    PinResult,
 )
 
 router = APIRouter(prefix="/api/session/lock", tags=["lock"])
@@ -69,6 +70,18 @@ class LockConfigure(BaseModel):
 class LockUnlock(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pin: str
+
+
+class LockChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_pin: str
+    new_pin: str | None = None
+    idle_seconds: int | None = None
+
+
+class LockClear(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_pin: str
 
 
 def _refusal(exc: LockError) -> HTTPException:
@@ -131,6 +144,30 @@ def activity(authed: LockSession, ctx: Context) -> LockStatusResponse:
     return _status(ctx, authed)
 
 
+def _pin_outcome(result: PinResult) -> JSONResponse | None:
+    """The refusal a failed PIN check answers with; None when the PIN was right."""
+    if result.revoked:
+        # The session is gone: answer as logged out, saying why.
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="lock_revoked")
+    if result.ok:
+        return None
+    counts = {
+        "attempts_remaining": result.attempts_remaining,
+        "retry_after": result.retry_after,
+    }
+    if not result.checked:
+        # Refused before the PIN was checked: the wait was not over.
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": "backoff", **counts},
+            headers={"Retry-After": str(math.ceil(result.retry_after))},
+        )
+    # 403, not 401: a 401 tells the browser its token is gone.
+    return JSONResponse(
+        status_code=status.HTTP_403_FORBIDDEN, content={"detail": "wrong_pin", **counts}
+    )
+
+
 @router.post("/unlock", response_model=None)
 def unlock(
     body: LockUnlock, authed: LockSessionEvenLocked, ctx: Context, request: Request
@@ -139,23 +176,34 @@ def unlock(
         result = ctx.session_lock.unlock(authed.token, body.pin, source=_source(request))
     except LockError as exc:
         raise _refusal(exc) from None
-    if result.revoked:
-        # The session is gone: answer as logged out, saying why.
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="lock_revoked")
-    if not result.ok:
-        counts = {
-            "attempts_remaining": result.attempts_remaining,
-            "retry_after": result.retry_after,
-        }
-        if not result.checked:
-            # Refused before the PIN was checked: the wait was not over.
-            return JSONResponse(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={"detail": "backoff", **counts},
-                headers={"Retry-After": str(math.ceil(result.retry_after))},
-            )
-        # 403, not 401: a 401 tells the browser its token is gone.
-        return JSONResponse(
-            status_code=status.HTTP_403_FORBIDDEN, content={"detail": "wrong_pin", **counts}
+    return _pin_outcome(result) or _status(ctx, authed)
+
+
+@router.post("/change", response_model=None)
+def change_lock(
+    body: LockChange, authed: LockSession, ctx: Context, request: Request
+) -> LockStatusResponse | JSONResponse:
+    """New PIN, new idle time or both, with the current PIN."""
+    try:
+        result = ctx.session_lock.change(
+            authed.token,
+            body.current_pin,
+            body.new_pin,
+            body.idle_seconds,
+            source=_source(request),
         )
-    return _status(ctx, authed)
+    except LockError as exc:
+        raise _refusal(exc) from None
+    return _pin_outcome(result) or _status(ctx, authed)
+
+
+@router.post("/remove", response_model=None)
+def remove_lock(
+    body: LockClear, authed: LockSession, ctx: Context, request: Request
+) -> LockStatusResponse | JSONResponse:
+    """Remove the lock, with the current PIN."""
+    try:
+        result = ctx.session_lock.clear(authed.token, body.current_pin, source=_source(request))
+    except LockError as exc:
+        raise _refusal(exc) from None
+    return _pin_outcome(result) or _status(ctx, authed)
