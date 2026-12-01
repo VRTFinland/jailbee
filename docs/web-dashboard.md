@@ -67,11 +67,14 @@ Container and repository session lists default to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all
 sessions** reveals the history in one tap. **Settings > Sessions** remembers the
-default through **Show only live sessions** and **Open the only live session
-directly**, both on by default. With the filter and shortcut enabled, opening a
-list with exactly one live session opens that transcript directly, replacing the
-list in browser history so Back returns to the entry page. Returning from that
-transcript to its list never jumps back; reloading the list starts a new visit.
+default through **Show only live sessions**, on by default. A list never opens
+a session on its own, however many are live.
+
+**Close session…** in a live session's menu asks for confirmation, then runs
+`jailbee agent close` through the action runner: the session's tmux window is
+killed and the agent ends, while the transcript stays readable. It is a dedicated
+request like New session, checked against `remote.web`; the menu offers it only
+for a live session and while commands are enabled.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
