@@ -990,6 +990,42 @@ the database), so other local users cannot read
 the TOTP secrets. This is defence in depth: JailBee assumes a single-user
 host (see `open` above).
 
+### Screen lock
+
+A login lasts 30 days, so an unattended device that is still logged in gives
+whoever picks it up the whole dashboard. **Settings → Screen lock** sets a PIN
+(4-12 digits, entered twice) for the session of the device you are on, and an
+idle time of 1, 5, 10 (default), 30 or 60 minutes. The lock is enforced by the
+server, not just drawn over the page:
+
+- The session locks when nobody has used the dashboard on that device for the
+  idle time, or at once with **Lock now** (in Settings, and in Quick settings
+  while the session has a lock). Only pointer, keyboard, scroll and touch input
+  counts as use; the live connection, polling and background fetches do not.
+  Reloading the page does not lock it.
+- While locked, every API request except unlock, log out and lock status is
+  refused with HTTP 423, open live views receive a `locked` message and then
+  nothing until the session is unlocked, and push notifications to the device
+  carry no content (title "JailBee: new notification", no body, no link). The
+  browser drops all dashboard data and shows a lock screen with the device
+  name and a PIN field; unlocking in one tab unlocks every tab of the browser
+  and restores the dashboard without a reconnect.
+- A wrong PIN shows how many attempts remain; from the second wrong PIN the
+  server makes the next attempt wait (2, 4, 8 seconds, up to a minute). The
+  fifth wrong PIN in a row logs the device out: the session is revoked, the
+  login page says why, and the audit log records a `lock_revoke` entry. The
+  count survives a restart of `serve`; the wait does not.
+- Changing the PIN or idle time (**Change…**) and removing the lock
+  (**Remove lock…**) both ask for the current PIN, and wrong entries there
+  count toward the same five.
+
+The lock belongs to one session: other devices are unaffected. The PIN is
+stored only as a salted scrypt hash on the session in the state database,
+never in the browser. `jb remote web auth sessions ls` shows which sessions
+have a lock; a forgotten PIN is recovered by revoking the session there (which
+removes its lock) and logging in again. With authentication disabled there is
+no lock and Settings does not offer one.
+
 ### FIDO2 setup mode
 
 A security key works only for the domain it was registered at, and the domain
