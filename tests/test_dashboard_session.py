@@ -2850,3 +2850,57 @@ def test_older_service_listing_does_not_overwrite_a_reopened_list(mocker, tmp_pa
     _drain(session)
     assert session.overlay is reopened
     assert "db  (ready)" in session.overlay.entries[0].label
+
+
+
+def test_follow_up_grant_edit_builds_on_a_finished_edit_before_the_snapshot_catches_up(
+    mocker, tmp_path
+):
+    """The second edit is computed from the first one's result, not the stale gathered grant."""
+    session, _, _ = _unmocked_orchestration_session(
+        mocker, tmp_path, grant=True, kinds=("docs", "cache")
+    )
+    terminal = session.terminal
+    terminal.defer = True
+
+    session.overlay = session.submit_picker(
+        session.open_orchestration("alpha-one"), PickerEntry("", "mount:docs")
+    )
+    terminal.finish_pending()
+    session.tick()  # the gathered snapshot still has the pre-edit grant
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert terminal.ran[-1].argv == [
+        "orchestrate", "grant", "--mount", "docs", "--mount", "cache", "--", "alpha-one"
+    ]
+
+
+def test_edit_after_a_profile_reapply_waits_for_the_profiles_grant(mocker, tmp_path):
+    """A re-applied profile's grant is unknown here: no edit computes from the stale one."""
+    session, _, _ = _unmocked_orchestration_session(
+        mocker, tmp_path, grant=True, kinds=("docs", "cache"), mounts=("docs",)
+    )
+    terminal = session.terminal
+    terminal.defer = True
+
+    session.overlay = session.submit_picker(
+        session.open_orchestration("alpha-one"), PickerEntry("", "profile:bugfixer")
+    )
+    terminal.finish_pending()
+    session.tick()  # the gathered snapshot still has the grant from before the profile
+    runs = len(terminal.ran)
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert len(terminal.ran) == runs  # nothing ran on the stale grant
+    assert "not reached" in session.notice
+
+    # The profile's grant arrives; the next edit builds on it.
+    group = session.client.groups[0]
+    info = group.containers[0]
+    profile_grant = dataclasses.replace(info.grant, mounts=(), loose=True)
+    session.client.groups = [
+        dataclasses.replace(group, containers=[dataclasses.replace(info, grant=profile_grant)])
+    ]
+    session.tick()
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert terminal.ran[-1].argv == [
+        "orchestrate", "grant", "--mount", "cache", "--", "alpha-one"
+    ]

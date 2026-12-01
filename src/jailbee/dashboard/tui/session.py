@@ -602,6 +602,11 @@ class DashboardSession:
         self._grant_pending: dict[str, float] = {}
         # Containers whose grant command is still running in the state service.
         self._grant_running: set[str] = set()
+        # Containers whose re-granted (profile or defaults) grant has not been gathered yet:
+        # the grants it may still show, and until when. No edit computes from those.
+        self._grant_awaiting: dict[str, tuple[frozenset[GrantView | None], float]] = {}
+        # Each container's grant as last gathered, before local patches.
+        self._gathered_grants: dict[str, GrantView | None] = {}
         self.egress_parent: MenuState | RepoMenuState | None = None
         self.notice: str | None = startup.notice
         self.notice_until = time.monotonic() + STARTUP_NOTICE_SECONDS if startup.notice else 0.0
@@ -1946,19 +1951,27 @@ class DashboardSession:
             argv = dact.orchestrate_grant_argv(container, profile=entry.value[len("profile:") :])
         else:
             argv = dact.orchestrate_grant_argv(container)
-        # the profile's grant is unknown here: drop any local edit and let the snapshot show it
-        self._grant_patches.pop(container, None)
         value = entry.value
 
-        def mark_pending() -> None:
+        def regranted() -> None:
+            # The new grant is unknown here: drop any local edit and let the snapshot
+            # show it; until it does, no edit may compute from the old grant.
+            self._grant_patches.pop(container, None)
             if found[1].grant is None:
                 self._grant_pending[container] = time.monotonic() + GRANT_PATCH_SECONDS
+            else:
+                self._grant_awaiting[container] = (
+                    frozenset(
+                        {_normalised(found[1].grant), self._gathered_grants.get(container)}
+                    ),
+                    time.monotonic() + GRANT_PATCH_SECONDS,
+                )
 
         return self._grant_edit(
             container,
             repo,
             argv,
-            apply=mark_pending,
+            apply=regranted,
             then=lambda: self._reopen_orchestration(container, value),
         )
 
@@ -2513,6 +2526,9 @@ class DashboardSession:
         if container in self._grant_running:
             self.set_notice(f"A grant change for '{container}' is still running")
             return then()
+        if container in self._grant_awaiting:
+            self.set_notice(f"The new grant for '{container}' has not reached the dashboard yet")
+            return then()
         settled: list[Picker | None] = []
         inline = True
 
@@ -2569,6 +2585,12 @@ class DashboardSession:
         """Overlay the held patches on the freshly gathered ``self.presented`` (tick only)."""
         now = time.monotonic()
         listed_grants = {c.name: c.grant for g in self.presented for c in g.containers}
+        self._gathered_grants = {name: _normalised(g) for name, g in listed_grants.items()}
+        self._grant_awaiting = {
+            name: (stale, expires)
+            for name, (stale, expires) in self._grant_awaiting.items()
+            if name in listed_grants and self._gathered_grants[name] in stale and now < expires
+        }
         self._grant_pending = {
             name: expires
             for name, expires in self._grant_pending.items()
