@@ -96,7 +96,7 @@ Shared helper classes are prefixed `ui-` so no view class collides with them:
 `ui-state-layer` (Material 3 hover/pressed overlay) and `ui-focus-ring` in
 `state-layer.css`; `ui-field`, `ui-field-label`, `ui-field-help`,
 `ui-field-error`, `ui-input` in `fields.css`; `ui-dialog`, `ui-dialog-scrim`,
-`ui-popup`, `ui-option`, `ui-overlay-scope` in `overlays.css`. Option rows of
+`ui-popup`, `ui-option`, `ui-overlay-scope` in `overlays.css`; `ui-pill` (the session pill's look, also the card's "+N" chip) in `pill.css`. Option rows of
 a menu or select are `--md-target-row` high. Portalled overlays carry the
 nearest `data-theme`/`data-profile` with them (`overlayScope.ts`), so a dialog
 opened from a gallery panel keeps that panel's look.

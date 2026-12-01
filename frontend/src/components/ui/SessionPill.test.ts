@@ -67,9 +67,13 @@ describe("SessionPill", () => {
 
     it("keeps the marker in a box the size of the glyph's, so the pill height never changes", () => {
         // jsdom has no layout: the stylesheet holds the height (the gallery checks pixels).
-        const source = readFileSync(path.join(import.meta.dirname, "SessionPill.vue"), "utf8")
-        const rule = (selector: string) => source.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? ""
-        expect(rule(".session-pill")).toMatch(/\bheight: var\(--md-pill-height\)/)
+        const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), "utf8")
+        const ruleIn = (source: string, selector: string) => source.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? ""
+        const source = read("SessionPill.vue")
+        const rule = (selector: string) => ruleIn(source, selector)
+        // The pill's look, height included, is the shared `ui-pill` (also the "+N" chip's).
+        expect(source).toContain('<style src="./pill.css"></style>')
+        expect(ruleIn(read("pill.css"), ".ui-pill")).toMatch(/\bheight: var\(--md-pill-height\)/)
         expect(rule(".session-pill-glyph, .session-pill-marker")).toMatch(/\bheight: var\(--md-type-label-small-line-height\)/)
         const pill = mount(SessionPill, {props: {state: "idle", age: 1, cache: "cold", cacheAge: 400}})
         expect(pill.findAll(".session-pill > span").map(s => s.classes()[0])).toEqual(["session-pill-glyph", "session-pill-age", "session-pill-marker"])

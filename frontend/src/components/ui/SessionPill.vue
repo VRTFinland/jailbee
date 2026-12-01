@@ -7,6 +7,7 @@
 // marker, say), so a row of pills never looks ragged. A cooling or cold
 // prompt cache (`cache`) draws its own marker there: ⧗ amber, ❄ dim blue.
 import {computed} from "vue"
+import type {CacheState} from "../../protocol"
 import {sessionLabel} from "./pillFit"
 import {agentStatus, compactAge, sessionGlyph} from "./status"
 
@@ -20,7 +21,7 @@ const props = defineProps<{
     /** The agent's name, leading the tooltip. */
     agent?: string
     /** The session's prompt-cache state: cooling ⧗ and cold ❄ are marked, warm is not. */
-    cache?: "warm" | "cooling" | "cold" | null
+    cache?: CacheState | null
     /** Seconds since the last real model call, for the tooltip. */
     cacheAge?: number | null
 }>()
@@ -33,7 +34,7 @@ const label = computed(() => sessionLabel({agent: props.agent, state: props.stat
 </script>
 
 <template>
-    <span class="session-pill" role="img" :aria-label="label" :title="label" :data-state="status.status"
+    <span class="session-pill ui-pill" role="img" :aria-label="label" :title="label" :data-state="status.status"
         :data-recent="recentIdle && status.status === 'idle' || undefined"
         ><span class="session-pill-glyph" aria-hidden="true">{{ sessionGlyph(status.status) }}</span
         ><span v-if="ageText" class="session-pill-age">{{ ageText }}</span
@@ -41,24 +42,9 @@ const label = computed(() => sessionLabel({agent: props.agent, state: props.stat
         ><span v-else-if="cacheMarker" class="session-pill-marker" :data-cache="cache" aria-hidden="true">{{ cacheMarker }}</span></span>
 </template>
 
+<style src="./pill.css"></style>
 <style scoped>
-.session-pill {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--md-space-4);
-    box-sizing: border-box;
-    height: var(--md-pill-height);
-    padding: 0 var(--md-space-8);
-    border: 1px solid var(--md-hairline);
-    border-radius: var(--md-shape-full);
-    background: var(--md-surface-container-low);
-    color: var(--md-on-surface-variant);
-    font-family: var(--md-font-mono);
-    font-size: var(--md-type-label-small-size);
-    line-height: var(--md-type-label-small-line-height);
-    white-space: nowrap;
-}
+.session-pill { gap: var(--md-space-4); }
 /* Glyph and marker boxes share one size so no content changes the pill's height. */
 .session-pill-glyph, .session-pill-marker {
     display: inline-flex;

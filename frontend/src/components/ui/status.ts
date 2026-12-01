@@ -79,10 +79,15 @@ export function compactAge(seconds: number): string {
     return s < 60 ? `${Math.floor(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`
 }
 
+/** Whole seconds (never negative) split into days, hours and minutes within them. */
+export function durationParts(seconds: number): {s: number; d: number; h: number; m: number} {
+    const s = Math.max(0, Math.floor(seconds))
+    return {s, d: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60}
+}
+
 /** An exact age for a tooltip: 45s, 4m 12s, 1h 3m, 2d 5h. */
 export function exactAge(seconds: number): string {
-    const s = Math.max(0, Math.floor(seconds))
-    const [d, h, m] = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60]
+    const {s, d, h, m} = durationParts(seconds)
     return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`
 }
 

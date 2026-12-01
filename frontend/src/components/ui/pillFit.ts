@@ -1,6 +1,7 @@
 // How many session pills a card's title row keeps (#200): the most urgent
 // stay, the rest fold into a "+N" chip. Pure arithmetic over measured widths,
 // so the thresholds are testable without a layout engine.
+import type {CacheState} from "../../protocol"
 import {agentStatus, compactAge, exactAge} from "./status"
 
 /** A card narrower than this always shows one pill plus "+N". */
@@ -36,7 +37,7 @@ export interface SessionLike {
     agent?: string
     state: string
     activity_age_seconds: number | null
-    cache_state?: "warm" | "cooling" | "cold" | null
+    cache_state?: CacheState | null
     cache_age_seconds?: number | null
 }
 
