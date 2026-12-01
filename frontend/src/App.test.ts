@@ -12,6 +12,12 @@ import {createAppRouter, takeResumePath} from "./router"
 import type {SocketHandlers} from "./socket"
 import {reloadSettings, settings} from "./settings"
 
+const closeAllPushed = vi.hoisted(() => vi.fn())
+vi.mock("./pushNotifications", async (original) => ({
+    ...(await original<typeof import("./pushNotifications")>()),
+    closePushNotifications: closeAllPushed,
+}))
+
 function harness() {
     const sockets: {handlers: SocketHandlers; started: boolean; sent: import('./protocol').ClientMessage[]}[] = []
     const dashboard = new Dashboard((handlers): SocketLike => {
@@ -133,6 +139,7 @@ describe("App", () => {
 
         expect(router.currentRoute.value.name).toBe('locked')
         expect(close).toHaveBeenCalledOnce()
+        expect(closeAllPushed).toHaveBeenCalledOnce()
         await router.push('/')
         await flushPromises()
         dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}

@@ -1,5 +1,5 @@
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
-import {enablePush, pushSupported, restorePush} from './pushNotifications'
+import {closePushNotifications, enablePush, pushSupported, restorePush} from './pushNotifications'
 import {apiFetch} from './api'
 vi.mock('./api', () => ({apiFetch: vi.fn()}))
 
@@ -27,5 +27,23 @@ describe('device push enrollment', () => {
         expect(pushSupported()).toBe(false)
         expect(await enablePush()).toBe(false)
         expect(subscribe).not.toHaveBeenCalled()
+    })
+})
+
+describe('closing pushed notifications', () => {
+    it('closes every notification the worker shows, whatever its tag', async () => {
+        const a = {close: vi.fn()}
+        const b = {close: vi.fn()}
+        const getNotifications = vi.fn().mockResolvedValue([a, b])
+        Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {getRegistration: vi.fn().mockResolvedValue({getNotifications})}})
+        await closePushNotifications()
+        expect(getNotifications).toHaveBeenCalledWith()
+        expect(a.close).toHaveBeenCalledOnce()
+        expect(b.close).toHaveBeenCalledOnce()
+    })
+
+    it('does nothing, and does not throw, without a registered worker', async () => {
+        Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {getRegistration: vi.fn().mockResolvedValue(undefined)}})
+        await expect(closePushNotifications()).resolves.toBeUndefined()
     })
 })

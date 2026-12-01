@@ -37,3 +37,16 @@ export async function disablePush(): Promise<void> {
     const subscription = await (await worker()).pushManager.getSubscription()
     await subscription?.unsubscribe()
 }
+
+/** Closes every notification the worker showed (a push is shown by the worker, not the page).
+ * Used when the session locks, so no pushed content stays readable in the OS tray. */
+export async function closePushNotifications(): Promise<void> {
+    if (!pushSupported()) return
+    try {
+        const registration = await navigator.serviceWorker.getRegistration('./')
+        if (!registration) return
+        for (const notification of await registration.getNotifications()) notification.close()
+    } catch {
+        // No worker or no permission: nothing was shown that could be closed.
+    }
+}

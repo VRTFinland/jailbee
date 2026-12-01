@@ -1,5 +1,5 @@
 // Reports real interaction to the session lock (#206), so the server can lock
-// an idle device. Only pointer, key, scroll and touch events count: WebSocket
+// an idle device. Only pointer, key, wheel and touch events count; a scroll event does not, since the app scrolls itself (following a live session, the e-ink pager) and would keep a device unlocked: WebSocket
 // traffic, polling and background fetches are not interaction and never come
 // through here. Nothing is sent while locked or when the session has no lock.
 //
@@ -14,7 +14,7 @@ export const ACTIVITY_THROTTLE_MS = 30_000
 /** The server counts idle from the last report, so look a moment after the idle time. */
 const IDLE_CHECK_SLACK_MS = 1_000
 
-export const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart", "touchmove"] as const
+export const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "touchmove"] as const
 
 export interface ActivityReporterOptions {
     throttleMs?: number

@@ -43,18 +43,30 @@ describe("useActivityReporter", () => {
     const reports = () => calls.filter((url) => url === "/api/session/lock/activity").length
     const fire = (type: string, target: EventTarget = document) => target.dispatchEvent(new Event(type, {bubbles: true}))
 
-    it.each(["pointerdown", "pointermove", "keydown", "scroll", "touchstart"])("reports a %s", async (type) => {
+    it.each(["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "touchmove"])("reports a %s", async (type) => {
         mountReporter()
         fire(type)
         await vi.advanceTimersByTimeAsync(0)
         expect(reports()).toBe(1)
     })
 
-    it("reports a scroll of an inner element, which does not bubble", async () => {
+    it("does not report a programmatic scroll, of the window or of an inner element", async () => {
         mountReporter()
         const inner = document.createElement("div")
         document.body.append(inner)
         inner.dispatchEvent(new Event("scroll"))
+        fire("scroll")
+        window.dispatchEvent(new Event("scroll"))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reports()).toBe(0)
+        inner.remove()
+    })
+
+    it("reports a wheel over an inner element", async () => {
+        mountReporter()
+        const inner = document.createElement("div")
+        document.body.append(inner)
+        inner.dispatchEvent(new Event("wheel"))
         await vi.advanceTimersByTimeAsync(0)
         expect(reports()).toBe(1)
         inner.remove()

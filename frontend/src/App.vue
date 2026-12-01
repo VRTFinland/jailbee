@@ -16,7 +16,7 @@ import {useComposerDock} from "./composables/composerDock"
 import {settings} from "./settings"
 import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
-import {restorePush} from './pushNotifications'
+import {closePushNotifications, restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
@@ -175,6 +175,7 @@ watch(
                 // What a locked screen showed must not stay on screen; what
                 // the unlocked replay holds is then history again.
                 browserNotifications.dispose()
+                void closePushNotifications()
                 notificationsPrimed = false
             }
             dashboard.hold(page === "locked")
