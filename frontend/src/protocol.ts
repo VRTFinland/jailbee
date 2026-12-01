@@ -103,7 +103,8 @@ export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: 
 export interface BulkActions {type: 'bulk_actions'; v: number; request_id: string; actions: BulkVerb[]}
 export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number; entry_ids?: number[] | null}
 export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
-export interface ActionEntry {entry_id: number; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; status?: number | null; refused?: string | null; error?: string | null}
+/** `dismissable`: absent (an older server) means true; false for a terminal-started entry the web policy may not dismiss. */
+export interface ActionEntry {entry_id: number; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; status?: number | null; refused?: string | null; error?: string | null; dismissable?: boolean}
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}

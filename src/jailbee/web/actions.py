@@ -72,6 +72,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import DismissActions, RunMenuItem
 
@@ -864,6 +865,27 @@ class BrowserActions:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
 
+    def _check_dismissable(self, entry: ActionEntry) -> None:
+        """Raise unless the web policy lets this connection dismiss ``entry`` once finished.
+
+        A dismissal is policy-checked as the entry's own command: an entry a
+        terminal dashboard started (say `net loose` with `remote.web.network`
+        off) is listed but may not be dismissed from the web.
+        """
+        check_dashboard_command(
+            entry.argv,
+            self.ctx.deps.action_policy.policy,
+            transport="web",
+            excluded_prefixes=self.ctx.scope.excluded,
+        )
+
+    def _dismissable(self, entry: ActionEntry) -> bool:
+        try:
+            self._check_dismissable(entry)
+        except (RouteError, ValueError):
+            return False
+        return True
+
     def dismiss(self, message: DismissActions) -> ActionRejected | None:
         source = self.ctx.hub.source
         if message.entry_id is not None:
@@ -881,12 +903,7 @@ class BrowserActions:
             try:
                 if not entry.finished or not self.ctx.scope.allows(entry.prefix):
                     raise ValueError("Entry unavailable or still running")
-                check_dashboard_command(
-                    entry.argv,
-                    self.ctx.deps.action_policy.policy,
-                    transport="web",
-                    excluded_prefixes=self.ctx.scope.excluded,
-                )
+                self._check_dismissable(entry)
                 self.dismissals[entry.entry_id] = (
                     message.request_id,
                     source.action_rejection(entry.entry_id),
@@ -1071,6 +1088,8 @@ class BrowserActions:
                 "refused": entry.refused,
                 "error": entry.error,
                 "output": entry.output,
+                # the dismissal's own policy check: a sweep skips the entries it would refuse
+                "dismissable": self._dismissable(entry),
             }
             for entry in shared.values()
             if self.ctx.scope.allows(entry.prefix)

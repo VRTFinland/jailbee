@@ -237,6 +237,18 @@ describe("Notification sheet", () => {
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'git push child-2'])
     })
 
+    it("clear finished sends no dismissal for an entry the server marks not dismissable", async () => {
+        const kept: ActionEntry = {...done, entry_id: 8, argv: ['net', 'loose', 'feat-y'], target: 'feat-y', dismissable: false}
+        const {panel, sent, titles} = sheet(dashboard => { dashboard.state.actionEntries = [done, kept, failed, running] })
+        await flushPromises()
+        expect(panel().find('[aria-label="Dismiss net loose feat-y"]').exists()).toBe(false)
+        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await flushPromises()
+        const dismissed = sent.filter(message => (message as {type: string}).type === 'dismiss_actions').map(message => (message as {entry_id: number}).entry_id)
+        expect(dismissed.sort()).toEqual([2, 3])
+        expect(titles()).toContain('net loose feat-y')
+    })
+
     it("clear finished shows no notice when nothing needing an answer stays", async () => {
         const {panel} = sheet(dashboard => { dashboard.state.commandQuestions = [] })
         await flushPromises()

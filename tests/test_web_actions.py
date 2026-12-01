@@ -721,7 +721,15 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
             }
         )
         factory.only.push(snapshot("alpha-one", seq=2))
-        assert len(receive(ws, "action_state")["entries"]) == 4
+        listed = receive(ws, "action_state")["entries"]
+        assert len(listed) == 4
+        # the policy check the dismissal makes, sent per entry so a sweep skips it
+        assert {e["entry_id"]: e["dismissable"] for e in listed} == {
+            1: True,
+            2: True,
+            3: True,
+            5: False,
+        }
         for entry_id in (3, 4, 5):
             send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
             assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
@@ -1427,3 +1435,4 @@ def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_
         # A permitted leaf still runs.
         send(ws, "run_menu_item", request_id="new", item_id=new["id"])
         receive(ws, "action_started")
+

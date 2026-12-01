@@ -138,6 +138,7 @@ export function attentionCount(rows: NotificationRow[]): number {
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
     if (row.notice) return !['waiting', 'questions'].includes(row.notice.type)
+    if (row.entry?.dismissable === false) return false
     return !!row.entry?.finished || row.key === 'refusal'
 }
 
@@ -188,7 +189,10 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
 export function rowActions(row: NotificationRow): RowAction[] {
     if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
-    if (row.entry) return row.entry.output || !row.entry.finished || row.kind === 'failed' ? ['log'] : ['dismiss']
+    if (row.entry) {
+        if (row.entry.output || !row.entry.finished || row.kind === 'failed') return ['log']
+        return row.entry.dismissable === false ? [] : ['dismiss']
+    }
     return row.key === 'refusal' ? ['dismiss'] : []
 }
 
@@ -202,6 +206,8 @@ export function menuActions(row: NotificationRow): Exclude<RowAction, 'dismiss'>
 export function dismissable(row: NotificationRow): boolean {
     if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
     if (row.question) return false
+    // The server marks a terminal-started entry the web policy may not dismiss.
+    if (row.entry?.dismissable === false) return false
     return row.entry ? row.entry.finished : row.key === 'refusal'
 }
 

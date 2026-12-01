@@ -219,6 +219,21 @@ describe('row menu and dismissability', () => {
         expect(sweepPlan([])).toEqual({entryIds: [], noticeKeys: [], refusal: false, remaining: 0})
     })
 
+    it('never sweeps or offers a dismissal for an entry the server marks not dismissable', () => {
+        const kept = entry({entry_id: 6, state: 'done', dismissable: false})
+        const rows = notificationRows([kept, entry({entry_id: 7, state: 'done'}), entry({entry_id: 8, state: 'done', dismissable: true})], [], null)
+        const keptRow = rows.find(row => row.entry?.entry_id === 6)!
+        expect(sweepable(keptRow)).toBe(false)
+        expect(dismissable(keptRow)).toBe(false)
+        expect(rowActions(keptRow)).toEqual([])
+        expect(sweepPlan(rows).entryIds).toEqual([7, 8])
+        // not an answer-needing row, so it is not counted as having stayed
+        expect(sweepPlan(rows).remaining).toBe(0)
+        const withOutput = notificationRows([entry({entry_id: 9, state: 'done', dismissable: false, output: 'x'})], [], null)[0]!
+        expect(rowActions(withOutput)).toEqual(['log'])
+        expect(dismissable(withOutput)).toBe(false)
+    })
+
     it('words the notice with the count, and says nothing when no row stayed', () => {
         expect(sweepNotice(0)).toBe('')
         expect(sweepNotice(1)).toBe('1 notification needs an answer and stayed.')
