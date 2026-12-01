@@ -1043,7 +1043,7 @@ watch(
 
 <style scoped>
 .page {
-    max-width: var(--md-layout-content-max);
+    max-width: var(--content-width, var(--md-layout-content-max));
     margin: 0 auto;
     padding: 0 var(--md-space-16);
 }

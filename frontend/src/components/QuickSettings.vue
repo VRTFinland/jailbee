@@ -9,8 +9,9 @@ import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
+import {CONTENT_WIDTHS, CONTENT_WIDTH_LABELS, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
+import Button from "./ui/Button.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
@@ -385,6 +386,10 @@ onBeforeUnmount(() => {
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
             </div>
+            <div v-if="context === 'session'" role="group" aria-label="Content width" class="menu-row content-width">
+                <Button v-for="width in CONTENT_WIDTHS" :key="width" compact :variant="settings.contentWidth === width ? 'tonal' : 'text'" :aria-pressed="settings.contentWidth === width"
+                    @click="updateSettings({contentWidth: width})">{{ CONTENT_WIDTH_LABELS[width] }}</Button>
+            </div>
             <template v-if="context === 'session'">
                 <div role="group" aria-label="Sessions">
                     <MenuRow v-for="(session, index) in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :section-start="index === 0" @click="openSession(session)">
@@ -457,6 +462,7 @@ onBeforeUnmount(() => {
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .context-start { border-bottom: 1px solid var(--md-outline-variant); }
+.content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }

@@ -23,7 +23,14 @@ export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
 
+/** Reading column width: Narrow is the original 48rem; Full removes the cap. */
+export type ContentWidth = "narrow" | "medium" | "wide" | "full"
+export const CONTENT_WIDTHS: readonly ContentWidth[] = ["narrow", "medium", "wide", "full"]
+export const CONTENT_WIDTH_LABELS: Record<ContentWidth, string> = {narrow: "Narrow", medium: "Medium", wide: "Wide", full: "Full"}
+export const CONTENT_WIDTH_VALUES: Record<ContentWidth, string> = {narrow: "48rem", medium: "64rem", wide: "80rem", full: "none"}
+
 export interface Settings {
+    contentWidth: ContentWidth
     theme: Theme
     displayProfile: DisplayProfile
     pageStep: PageStep
@@ -119,6 +126,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
             catch { return 90 }
         },
     },
+    contentWidth: {
+        key: "jailbee.contentWidth",
+        parse: (raw) => CONTENT_WIDTHS.find((w) => w === raw),
+        serialize: String,
+        fallback: () => "narrow",
+    },
     pageStep: {
         key: "jailbee.pageStep",
         parse: (raw) => PAGE_STEPS.find((step) => String(step) === raw),
@@ -185,6 +198,7 @@ function loadAll(): Settings {
     return {
         theme,
         displayProfile,
+        contentWidth: load("contentWidth"),
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
@@ -236,6 +250,7 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
         (s) => {
             applyTheme()
             root.dataset.profile = s.displayProfile
+            root.style.setProperty("--content-width", CONTENT_WIDTH_VALUES[s.contentWidth])
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

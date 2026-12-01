@@ -19,6 +19,15 @@ describe("SettingsView", () => {
         startSettings(document.documentElement)
     })
 
+    it("lets the user select and remember the content width", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        await wrapper.get('select[aria-label="Content width"]').setValue("wide")
+        expect(settings.contentWidth).toBe("wide")
+        expect(readItem("jailbee.contentWidth")).toBe("wide")
+        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("80rem")
+        wrapper.unmount()
+    })
+
     it("lets the user select and remember an interface scale", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get('select[aria-label="Interface scale"]').setValue("120")

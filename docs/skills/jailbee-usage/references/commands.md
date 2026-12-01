@@ -611,7 +611,7 @@ The right-edge ⋮ (Quick settings) menu is available on every page. Its Setting
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
 remains available as a direct page. Both edit per-device preferences without Save,
-including fonts, interface scale, theme, follow, thinking and agent context.
+including fonts, content width (reading page, composer and answer panel; also a quick setting on session pages), interface scale, theme, follow, thinking and agent context.
 Choosing the e-ink theme also selects the e-ink display profile, which offers only light and e-ink; Settings shows the last key's key/code for checking hardware buttons.
 Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer

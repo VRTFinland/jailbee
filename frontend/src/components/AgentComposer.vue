@@ -213,7 +213,7 @@ function keydown(event: KeyboardEvent) {
 .collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; padding: 0; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
-.composer-input { box-sizing: border-box; width: 100%; min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }
+.composer-input { box-sizing: border-box; width: 100%; max-width: var(--content-width, var(--md-layout-content-max)); min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 [data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }

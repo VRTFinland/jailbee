@@ -1079,7 +1079,7 @@ prompts. A back row or Escape returns to the main menu; Escape there closes it.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
-Font sizes, interface scale, theme, follow, show thinking, agent context,
+Font sizes, content width, interface scale, theme, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
 colour scheme, including changes while the page is open. JailBee is the only palette. Choosing the E-ink
 theme also selects the E-ink display profile (page turns without animation, so a
@@ -1091,7 +1091,10 @@ buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
 one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
-controls; E-ink remains selectable only in Settings. The desktop default scale is
+controls; E-ink remains selectable only in Settings. **Content width** (Narrow 48rem, the default;
+Medium 64rem; Wide 80rem; Full, uncapped) sets the column of the reading page, the composer
+and the answer panel together. It is a per-device setting, also offered as a row of buttons
+in the Quick settings menu on a session page, and changes live. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for
 normal displays, opt-in for e-ink.

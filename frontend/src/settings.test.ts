@@ -96,6 +96,22 @@ describe("settings", () => {
         expect(document.documentElement.style.getPropertyValue("--font-size-code")).toBe("15px")
     })
 
+    it("drives the content-width custom property from the preset and remembers it", () => {
+        const root = document.documentElement
+        startSettings(root)
+        expect(settings.contentWidth).toBe("narrow")
+        expect(root.style.getPropertyValue("--content-width")).toBe("48rem")
+        for (const [preset, value] of [["medium", "64rem"], ["wide", "80rem"], ["full", "none"]] as const) {
+            updateSettings({contentWidth: preset})
+            expect(root.style.getPropertyValue("--content-width")).toBe(value)
+        }
+        reloadSettings()
+        expect(settings.contentWidth).toBe("full")
+        localStorage.setItem("jailbee.contentWidth", "huge")
+        reloadSettings()
+        expect(settings.contentWidth).toBe("narrow")
+    })
+
     it("remembers choices per device across a reload", () => {
         updateSettings({theme: "dark", bodyFontSize: 18, showThinking: true})
         reloadSettings()

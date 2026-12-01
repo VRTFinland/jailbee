@@ -10,7 +10,12 @@ import pytest
 from playwright.sync_api import Page, WebSocketRoute, expect
 
 from tests.web_fakes import wait_until
-from tests_e2e.flows import log_in_with_pin, open_settings, pause_reader_follow
+from tests_e2e.flows import (
+    log_in_with_pin,
+    open_quick_settings,
+    open_settings,
+    pause_reader_follow,
+)
 from tests_e2e.server import E2EServer
 
 SESSION = "33333333-3333-4333-8333-333333333333"
@@ -425,3 +430,34 @@ def test_long_unbreakable_tokens_do_not_widen_the_phone_page(
     assert metrics["scroll"] <= metrics["client"], metrics
     assert metrics["bubble"] <= metrics["client"], metrics
     assert metrics["agent"] <= metrics["client"], metrics
+
+
+def test_content_width_quick_setting_resizes_reading_page_and_composer(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    open_transcript(page, make_server, tmp_path)
+    page.set_viewport_size({"width": 1600, "height": 800})
+    page_width = "document.querySelector('.page').getBoundingClientRect().width"
+    composer_width = (
+        "document.querySelector('.agent-composer .composer-input').getBoundingClientRect().width"
+    )
+    scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom) || 1")
+    rem = 16.0
+
+    def widths() -> tuple[float, float]:
+        return page.evaluate(page_width) / scale, page.evaluate(composer_width) / scale
+
+    assert widths() == pytest.approx((48 * rem, 48 * rem), abs=2)
+    open_quick_settings(page)
+    group = page.get_by_role("group", name="Content width")
+    group.get_by_role("button", name="Wide", exact=True).click()
+    expect(group.get_by_role("button", name="Wide", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    assert widths() == pytest.approx((80 * rem, 80 * rem), abs=2)
+    group.get_by_role("button", name="Full", exact=True).click()
+    page_w, composer_w = widths()
+    assert page_w > 90 * rem and composer_w > 90 * rem
+    page.reload()
+    expect(page.locator(".page")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('jailbee.contentWidth')") == "full"

@@ -55,7 +55,7 @@ async function globalMenu(context: "containers" | "session", setup: (dashboard: 
     await wrapper.get('button.quick-trigger').trigger('click')
     await flushPromises()
     /** Each row's text, "—" marking a divider before it and "#" a heading. */
-    const rows = () => wrapper.findAll('.menu-row:not(.display-shortcuts)').map(row =>
+    const rows = () => wrapper.findAll('.menu-row:not(.display-shortcuts):not(.content-width)').map(row =>
         `${row.attributes('data-section-start') !== undefined ? '— ' : ''}${row.attributes('role') === 'heading' ? '# ' : ''}${row.text().trim()}`)
     const button = (label: string) => wrapper.findAll('button').find(b => b.text().trim() === label)!
     return {wrapper, dashboard, router, rows, button}
