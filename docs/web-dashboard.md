@@ -321,13 +321,22 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
-menu opens with **Files**, **Sessions** and **Outbox**, then the **Autostart**,
-**Git**, **PR**, **Lifecycle** and **Network** submenus, grouped as in the terminal dashboard
-(a leaf the terminal leaves ungrouped, such as Fork, stays in the menu itself;
-**Update and merge from base**, which only the web offers, sits in **Git** next
-to **Update from base**), the **More** submenu (snapshots, services, mounts,
-orchestration, rename, credential group). **Lifecycle** holds Restart, Restart with, Stop and Destroy whenever the terminal makes that group (a lone Destroy stays the menu's last row, as do Start and Freeze).
-**Autostart** holds Re-run, Status, Cancel and Profile, each when it applies. In a session or chat,
+menu is the terminal dashboard's container menu, in the same order and with the
+same groups, minus what only a terminal can do (attach, shell, app launches, the
+credential group). It opens with what the container's state makes likely:
+**Start** for a stopped container, the pending outbox when manifests wait, then
+**Files** and **Sessions** where the terminal has its attach and shell entries.
+The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
+terminal; a leaf the terminal leaves ungrouped, such as Fork or Rename, stays in
+the menu itself. Where the terminal opens a picker of its own (Snapshots…,
+Mounts…, Services…, Orchestration…), the web shows a **Snapshots**, **Mounts**,
+**Services** or **Orchestration** submenu in the same place. The few leaves only
+the web offers sit next to their terminal counterpart: **Update and merge from
+base** after **Update from base** in **Git**, **Clear name** after Rename,
+**Show memory** after Memory. **Lifecycle** holds Restart, Restart with, Stop and
+Destroy whenever the terminal makes that group (Start is never in it; a lone
+Destroy stays a plain row). **Autostart** holds Re-run, Status, Cancel and
+Profile, each when it applies. A menu taller than the screen scrolls. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the
 session's container, and offers only its browser views (Files, Sessions) under a

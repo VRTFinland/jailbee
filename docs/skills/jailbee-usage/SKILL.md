@@ -220,7 +220,8 @@ config's `dashboard.refresh` and is shared by every dashboard through one
 on-demand state service.
 Each agent session that is not busy shows its prompt-cache state: nothing while warm, `⧗`
 (cooling: answer soon) or `❆` (cold: the cache is lost) after the pill or AI
-glyph, the exact age in the web tooltip and side panel. The TTL per model comes
+glyph, the exact age in the web tooltip and side panel. A Claude session's TTL is the
+one its transcript records (5 min or 1 h); otherwise the TTL per model comes
 from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
 `gpt-*` and `o[0-9]*` 30 min, else 5).
 The terminal dashboard includes known repositories with no containers by

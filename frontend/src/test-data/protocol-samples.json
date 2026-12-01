@@ -8,7 +8,7 @@
      "icon": "files",
      "id": "Files",
      "label": "Files",
-     "section": "Open",
+     "section": "",
      "view": "files"
     },
     {
@@ -16,7 +16,7 @@
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
-     "section": "Open",
+     "section": "",
      "view": "sessions"
     },
     {
@@ -24,11 +24,18 @@
      "icon": "outbox",
      "id": "Outbox",
      "label": "Outbox",
-     "section": "Open"
+     "section": ""
     },
     {
      "icon": "git",
      "items": [
+      {
+       "danger": false,
+       "icon": "git-merge",
+       "id": "Merge into…",
+       "label": "Merge into…",
+       "section": ""
+      },
       {
        "danger": false,
        "icon": "git-pull",
@@ -52,23 +59,16 @@
       },
       {
        "danger": false,
-       "icon": "git-diff",
-       "id": "Show diff (git diff)",
-       "label": "Show diff (git diff)",
-       "section": ""
-      },
-      {
-       "danger": false,
-       "icon": "git-merge",
-       "id": "Merge into…",
-       "label": "Merge into…",
-       "section": ""
-      },
-      {
-       "danger": false,
        "icon": "git-retarget",
        "id": "Change base branch (git retarget)",
        "label": "Change base branch (git retarget)",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-diff",
+       "id": "Show diff (git diff)",
+       "label": "Show diff (git diff)",
        "section": ""
       }
      ],
@@ -151,73 +151,85 @@
     },
     {
      "danger": false,
-     "icon": "list",
-     "id": "List snapshots",
-     "label": "List snapshots",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": false,
-     "icon": "create",
-     "id": "Create snapshot",
-     "label": "Create snapshot",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": true,
-     "icon": "restore",
-     "id": "Restore snapshot…",
-     "label": "Restore snapshot…",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": true,
-     "icon": "delete",
-     "id": "Delete snapshot…",
-     "label": "Delete snapshot…",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": false,
-     "icon": "orchestration",
-     "id": "Show orchestration",
-     "label": "Show orchestration",
-     "section": "More/Orchestration"
-    },
-    {
-     "danger": false,
-     "icon": "orchestration-grant",
-     "id": "Grant orchestration with defaults",
-     "label": "Grant orchestration with defaults",
-     "section": "More/Orchestration"
-    },
-    {
-     "danger": false,
      "icon": "rename",
      "id": "Rename…",
      "label": "Rename…",
-     "section": "More/Settings"
+     "section": ""
     },
     {
      "danger": false,
      "icon": "memory",
      "id": "Memory: unknown…",
      "label": "Memory: unknown…",
-     "section": "More/Settings"
+     "section": ""
     },
     {
      "danger": false,
      "icon": "memory",
      "id": "Show memory",
      "label": "Show memory",
-     "section": "More/Settings"
+     "section": ""
+    },
+    {
+     "icon": "snapshot",
+     "items": [
+      {
+       "danger": false,
+       "icon": "list",
+       "id": "List snapshots",
+       "label": "List snapshots",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "create",
+       "id": "Create snapshot",
+       "label": "Create snapshot",
+       "section": ""
+      },
+      {
+       "danger": true,
+       "icon": "restore",
+       "id": "Restore snapshot…",
+       "label": "Restore snapshot…",
+       "section": ""
+      },
+      {
+       "danger": true,
+       "icon": "delete",
+       "id": "Delete snapshot…",
+       "label": "Delete snapshot…",
+       "section": ""
+      }
+     ],
+     "label": "Snapshots"
+    },
+    {
+     "icon": "orchestration",
+     "items": [
+      {
+       "danger": false,
+       "icon": "orchestration",
+       "id": "Show orchestration",
+       "label": "Show orchestration",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "orchestration-grant",
+       "id": "Grant orchestration with defaults",
+       "label": "Grant orchestration with defaults",
+       "section": ""
+      }
+     ],
+     "label": "Orchestration"
     },
     {
      "danger": false,
      "icon": "agent",
      "id": "Agent for this container…",
      "label": "Agent for this container…",
-     "section": "More/Settings"
+     "section": ""
     }
    ]
   },
@@ -326,72 +338,6 @@
   },
   "sections": [
    {
-    "icon": "files",
-    "kind": "group",
-    "label": "",
-    "path": "Open"
-   },
-   {
-    "icon": "git",
-    "kind": "group",
-    "label": "Git",
-    "path": "Git"
-   },
-   {
-    "icon": "pull-request",
-    "kind": "group",
-    "label": "Pull request",
-    "path": "PR"
-   },
-   {
-    "icon": "network",
-    "kind": "submenu",
-    "label": "Network",
-    "path": "Network"
-   },
-   {
-    "icon": "more",
-    "kind": "submenu",
-    "label": "More",
-    "path": "More"
-   },
-   {
-    "icon": "snapshot",
-    "kind": "submenu",
-    "label": "Snapshots",
-    "path": "More/Snapshots"
-   },
-   {
-    "icon": "service",
-    "kind": "submenu",
-    "label": "Services",
-    "path": "More/Services"
-   },
-   {
-    "icon": "mount",
-    "kind": "submenu",
-    "label": "Mounts",
-    "path": "More/Mounts"
-   },
-   {
-    "icon": "orchestration",
-    "kind": "submenu",
-    "label": "Orchestration",
-    "path": "More/Orchestration"
-   },
-   {
-    "icon": "settings",
-    "kind": "group",
-    "label": "",
-    "path": "More/Settings"
-   },
-   {
-    "icon": "lifecycle",
-    "kind": "group",
-    "label": "",
-    "path": "Lifecycle"
-   },
-   {
     "icon": "new",
     "kind": "group",
     "label": "",
@@ -441,7 +387,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 32
+  "v": 33
  },
  "action_state": {
   "entries": [
@@ -463,7 +409,7 @@
    }
   ],
   "type": "action_state",
-  "v": 32
+  "v": 33
  },
  "answers": {
   "content_blocks": {
@@ -988,7 +934,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 32,
+  "v": 33,
   "view": {
    "columns": [
     {
@@ -2486,7 +2432,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 32
+  "v": 33
  },
  "transcript": {
   "agent": "claude",

@@ -62,7 +62,11 @@ from jailbee.state_service.protocol import UserNotification
 #    ``model``; the card's exception row (``ContainerCard.exceptions``: loose network,
 #    mounts, extra egress); ``CardPr.slug``; and the ``cache_cooling`` user
 #    notification type. (The #200 branch numbered this 30 before it met 30-31.)
-PROTOCOL_VERSION = 32
+# 33 (#208) the container menu is the terminal dashboard's tree: its leaves name
+#    no section, the container sections (Open, Git, PR, Network, More and its
+#    sub-sections, Lifecycle) are gone from ``ActionMenus.sections``, and the
+#    snapshot, service, mount and orchestration leaves arrive as groups.
+PROTOCOL_VERSION = 33
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

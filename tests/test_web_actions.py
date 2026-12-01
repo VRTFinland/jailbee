@@ -183,7 +183,9 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        menu = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(menu)
+        groups = {e["label"]: {leaf["label"] for leaf in e["items"]} for e in menu if "items" in e}
         expected = {
             "List snapshots": ["snapshot", "ls", "alpha-one"],
             "Create snapshot": ["snapshot", "create", "alpha-one"],
@@ -220,7 +222,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         labels = {item["label"] for item in items}
         assert ("Mount aws…" in labels) is mounts
         assert ("Grant orchestration with defaults" in labels) is (orchestration != "off")
-        assert any(i["section"] == "More/Orchestration" for i in items) is (orchestration != "off")
+        assert ("Orchestration" in groups) is (orchestration != "off")
         assert "Credential group…" not in labels  # Host-only under today's policy.
         assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
         for label, argv in expected.items():
@@ -229,8 +231,16 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert "argv" not in item
             if label in {"Restore snapshot…", "Delete snapshot…"}:
                 assert item["danger"] is True
-            if not label.startswith(("Bind", "Unbind", "Refresh PR")):
-                assert item["section"] == "More" or item["section"].startswith("More/")
+            # A picker leaf sits in its submenu, where the terminal has its picker entry.
+            family = {
+                "snapshot": "Snapshots",
+                "service": "Services",
+                "mount": "Mounts",
+                "orchestrate": "Orchestration",
+            }.get(argv[0])
+            if family is not None:
+                assert label in groups[family], label
+            assert item["section"] == ""
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
@@ -357,7 +367,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
         send(ws, "run_menu_item", request_id="revoked", item_id=grant["id"])
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
         send(ws, "get_action_menus")
-        labels = {i["label"] for i in receive(ws, "action_menus")["containers"]["alpha-one"]}
+        labels = {
+            i["label"] for i in flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        }
         assert "Revoke orchestration" in labels and "Unmount aws" in labels
         assert "Mount aws…" not in labels
 

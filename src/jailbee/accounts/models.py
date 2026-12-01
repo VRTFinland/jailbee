@@ -340,6 +340,8 @@ class AgentActivity:
     None for an agent whose adapter does not detect them."""
     model: str | None = None
     """The model id of the latest real reply; None when unknown (TTL falls back)."""
+    cache_write_ttl_seconds: float | None = None
+    """Cache TTL the latest cache-writing turn recorded (300 or 3600); None when none did."""
 
 
 @dataclass(frozen=True)

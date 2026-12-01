@@ -40,7 +40,7 @@ import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import ContainerPanel from "../components/ui/ContainerPanel.vue"
-import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
+import type {ContainerDetailsView, HostStatus} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow} from "../protocol"
@@ -199,17 +199,6 @@ const MENU_SAMPLE: MenuEntry[] = [
         {value: "stop", label: "Stop", icon: "stopped"},
         {value: "destroy", label: "Destroy", icon: "delete", variant: "danger"},
     ]},
-]
-const ACTION_SECTIONS: MenuSection[] = [
-    {path: "Open", label: "", icon: "files", kind: "group"},
-    {path: "Git", label: "Git", icon: "git", kind: "group"},
-    {path: "PR", label: "Pull request", icon: "pull-request", kind: "group"},
-    {path: "Network", label: "Network", icon: "network", kind: "submenu"},
-    {path: "More", label: "More", icon: "more", kind: "submenu"},
-    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
-    {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
-    {path: "More/Settings", label: "", icon: "settings", kind: "group"},
-    {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
 ]
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
@@ -384,18 +373,20 @@ function typeStyle(token: string): Record<string, string> {
                         <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
                         <CommandQuestion :prompt="{id: 6, kind: 'text', question: 'Base branch (current: main)', options: [], completions: ['develop', 'main', 'release/2.1'], must_match: true}" />
                         <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
-                        <ActionMenu label="Actions for sample" :sections="ACTION_SECTIONS" :items="[
-                            {id: 'files', label: 'Files', section: 'Open', danger: false, icon: 'files'},
-                            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, icon: 'sessions'},
-                            {id: 'outbox', label: 'Outbox', section: 'Open', danger: false, icon: 'outbox'},
-                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false, icon: 'git-diff'},
-                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false, icon: 'pr-push'},
-                            {id: 'network', label: 'Strict', section: 'Network', danger: false, icon: 'network-strict'},
-                            {id: 'rename', label: 'Rename…', section: 'More/Settings', danger: false, icon: 'rename'},
-                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true, icon: 'restore'},
-                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false, icon: 'logs'},
-                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'},
-                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true, icon: 'destroy'},
+                        <ActionMenu label="Actions for sample" :items="[
+                            {id: 'files', label: 'Files', section: '', danger: false, icon: 'files'},
+                            {id: 'sessions', label: 'Sessions', section: '', danger: false, icon: 'sessions'},
+                            {id: 'outbox', label: 'Outbox', section: '', danger: false, icon: 'outbox'},
+                            {label: 'Git', icon: 'git', items: [{id: 'diff', label: 'Show diff', section: '', danger: false, icon: 'git-diff'}]},
+                            {label: 'PR', icon: 'pull-request', items: [{id: 'pr', label: 'Create PR', section: '', danger: false, icon: 'pr-push'}]},
+                            {label: 'Lifecycle', icon: 'lifecycle', items: [
+                                {id: 'restart', label: 'Restart', section: '', danger: false, icon: 'restart'},
+                                {id: 'destroy', label: 'Destroy', section: '', danger: true, icon: 'destroy'},
+                            ]},
+                            {label: 'Network', icon: 'network', items: [{id: 'network', label: 'Strict', section: '', danger: false, icon: 'network-strict'}]},
+                            {id: 'rename', label: 'Rename…', section: '', danger: false, icon: 'rename'},
+                            {label: 'Snapshots', icon: 'snapshot', items: [{id: 'snapshot', label: 'Restore snapshot…', section: '', danger: true, icon: 'restore'}]},
+                            {label: 'Services', icon: 'service', items: [{id: 'service', label: 'Follow service logs…', section: '', danger: false, icon: 'logs'}]},
                         ]" />
                     </div>
                     <div class="group">

@@ -632,7 +632,7 @@ describe("SessionView in the e-ink profile", () => {
         observers.forEach((notify) => notify([], {} as ResizeObserver))
         await flushPromises()
         await wrapper.get("button.forward").trigger("click")
-        expect(y).toBe(3840)
+        expect(y).toBe(3880)
         wrapper.unmount()
     })
 

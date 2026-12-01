@@ -521,7 +521,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     dashboard.start()
     handlers.onConnectionChange?.(true)
     handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-        'alpha-1': [{id: 'egress', label: 'Egress…', section: 'Network', danger: false, view: 'egress'}],
+        'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}],
     }})
     const {wrapper} = await mountContainer(serve(), dashboard)
     await openContainerSubmenu(wrapper)

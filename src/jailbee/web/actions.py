@@ -26,13 +26,15 @@ from jailbee.dashboard.menus import (
     MenuGroup,
     MenuItem,
     actions_for_container,
+    arrange_container_actions,
     global_action_argv,
     global_menu_actions,
+    group_menu_actions,
     group_repository_actions,
     repository_action_argv,
     repository_menu_actions,
 )
-from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
+from jailbee.dashboard.notifications import NotificationQueue, QueueEntry, new_entry_id
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
@@ -43,12 +45,9 @@ from jailbee.web.menu_layout import (
     GROUP_ICONS,
     SESSIONS_VERB,
     global_section,
-    grouped,
     icon_key,
-    ordered,
     ordered_global,
     repository_section,
-    section,
     section_descriptors,
 )
 from jailbee.web.protocol import (
@@ -94,17 +93,6 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         fn(*args)
 
 
-def _container_section(verb: str) -> str:
-    """A container leaf's section; the groups the terminal nests are not sections here.
-
-    A leaf of a section named like a terminal group (`GROUP_ICONS`: Git, PR,
-    Network) that the terminal leaves ungrouped (Fork, say) sits at the menu's
-    top level rather than under a heading of the same name as a group.
-    """
-    path = section(verb)
-    return "" if path in GROUP_ICONS else path
-
-
 class BrowserActions:
     """One tab's opaque choices and request/run correlation, never shared by tabs."""
 
@@ -131,14 +119,19 @@ class BrowserActions:
         self.entry_aliases: dict[int, int] = {}
 
     def wire_id(self, entry_id: int) -> int:
-        """Terminal entries use 63-bit ids; keep browser handles lossless."""
+        """An entry's browser handle: its own id, exact in JavaScript.
+
+        Every dashboard now draws ids below 2**52 (`new_entry_id`). An entry
+        persisted by an older terminal dashboard can still carry a 63-bit id; it
+        gets a lossless alias, and its notice stays keyed by the real id.
+        """
         if entry_id <= 2**53 - 1:
             return entry_id
         if entry_id not in self.entry_aliases:
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.entry_aliases.values())
-            alias = secrets.randbelow(2**52 - 1) + 1
+            alias = new_entry_id()
             while alias in occupied:
-                alias = secrets.randbelow(2**52 - 1) + 1
+                alias = new_entry_id()
             self.entry_aliases[entry_id] = alias
         return self.entry_aliases[entry_id]
 
@@ -227,8 +220,9 @@ class BrowserActions:
                 item: dict[str, str | bool] = {
                     "id": item_id,
                     "label": label,
+                    # A container menu has no sections: its tree is the groups.
                     "section": (
-                        _container_section(verb)
+                        ""
                         if kind == "container"
                         else repository_section(verb)
                         if kind == "repository"
@@ -264,7 +258,14 @@ class BrowserActions:
             name: wire(
                 "container",
                 name,
-                grouped(ordered([*views, *available.get(name, [])])),
+                # The terminal dashboard's tree (`arrange_container_actions`),
+                # keeping "Clear name": the browser's Rename does not clear.
+                group_menu_actions(
+                    arrange_container_actions([*views, *available.get(name, [])]),
+                    include_network=True,
+                    terminal_order=True,
+                    clear_name=True,
+                ),
                 disabled,
             )
             for name, (views, disabled) in self.view_leaves().items()
@@ -627,7 +628,7 @@ class BrowserActions:
             transport="web",
             excluded_prefixes=self.ctx.scope.excluded,
         )
-        entry_id = secrets.randbelow(2**52 - 1) + 1
+        entry_id = new_entry_id()
         request = RunAction(
             entry_id=entry_id,
             argv=argv,
@@ -718,9 +719,9 @@ class BrowserActions:
                     transport="web",
                     excluded_prefixes=self.ctx.scope.excluded,
                 )
-                entry_id = secrets.randbelow(2**52 - 1) + 1
+                entry_id = new_entry_id()
                 while entry_id in occupied:
-                    entry_id = secrets.randbelow(2**52 - 1) + 1
+                    entry_id = new_entry_id()
                 occupied.add(entry_id)
                 requests.append(
                     RunAction(
