@@ -322,7 +322,7 @@ describe("SessionView", () => {
         localStorage.removeItem("jailbee.composerExpanded")
     })
 
-    it("dismisses questions after a free message is delivered, including on reload", async () => {
+    it("keeps questions answerable after a free message is delivered, including on reload", async () => {
         localStorage.clear()
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === "POST" ? {code: "delivered", message: ""} : view))
@@ -332,10 +332,10 @@ describe("SessionView", () => {
         await wrapper.get('textarea').setValue("My own reply")
         await wrapper.get('textarea').trigger("keydown", {key: "Enter"})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         wrapper.unmount()
         const reloaded = await mountSession(fetchMock)
-        expect(reloaded.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(reloaded.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
     })
 
     it("keeps disabled input and answer panel for transient unavailability", async () => {
@@ -360,7 +360,7 @@ describe("SessionView", () => {
         view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
-        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("older")
+        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("earlier")
         expect(getByRole(wrapper.element, "status").textContent).toContain("A newer message arrived")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
@@ -461,7 +461,7 @@ describe("SessionView", () => {
         const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts).toHaveLength(2)
         expect(posts[1][1]?.body).toBe(JSON.stringify({text: 'Ordinary message'}))
-        expect(again.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(again.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
     })
 
     it('consumes an attachment answer echo once, including across reload', async () => {
@@ -495,7 +495,7 @@ describe("SessionView", () => {
         view = {...view, entries: [...view.entries, {...echo, id: 'plain', text: 'Q1: Team'}]}
         updateSettings({agentContext: 'collapsed'})
         await flushPromises()
-        expect(reload.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(reload.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
     })
 
     it('shows a failed direct answer send and retries the same answers without a status line', async () => {
