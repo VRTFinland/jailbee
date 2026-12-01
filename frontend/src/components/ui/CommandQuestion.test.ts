@@ -11,6 +11,29 @@ it('renders prompt titles/defaults and emits the choice id, never its title', as
     expect(wrapper.emitted('answer')).toEqual([['target-1']])
 })
 
+const submitLabels = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('button').map(b => b.text())
+
+it.each(['text', 'secret', 'choose_one', 'choose_many'] as const)('labels the submit button OK for a %s prompt, never Answer', kind => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: {id: 1, kind, question: 'Q?', options: [{id: 'a', title: 'A', label: 'a'}], default: kind === 'choose_one' ? 'a' : undefined}}})
+    expect(wrapper.get('button[type="submit"]').text()).toBe('OK')
+    expect(submitLabels(wrapper)).not.toContain('Answer')
+})
+
+it('answers a confirmation with Yes and No buttons', async () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: {id: 1, kind: 'confirm', question: 'Destroy sample?', options: []}}})
+    expect(submitLabels(wrapper)).toEqual(['Later', 'Cancel', 'No', 'Yes'])
+    expect(wrapper.find('input[type="radio"]').exists()).toBe(false)
+    await wrapper.get('button[data-answer="yes"]').trigger('click')
+    await wrapper.get('button[data-answer="no"]').trigger('click')
+    expect(wrapper.emitted('answer')).toEqual([[true], [false]])
+})
+
+it('disables Yes and No when the question cannot be answered here', () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: {id: 1, kind: 'confirm', question: 'Sure?', options: []}, canAnswer: false}})
+    expect(wrapper.get('button[data-answer="yes"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button[data-answer="no"]').attributes('disabled')).toBeDefined()
+})
+
 const branches = ['develop', 'main', 'release/2.1']
 const textPrompt = (extra: Record<string, unknown>) => ({id: 2, kind: 'text' as const, question: 'Base branch (current: main)', options: [], ...extra})
 

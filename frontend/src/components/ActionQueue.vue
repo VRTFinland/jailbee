@@ -128,14 +128,14 @@ watch([entries, () => settings.displayProfile], () => {
         </ul>
         <p v-else class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
     </Dialog>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface close-label="Close action output"
+    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <QueueEntry v-if="active" :entry="{...active, output: rendered[active.entry_id]}" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
+        <QueueEntry v-if="active" fill :entry="{...active, output: rendered[active.entry_id]}":origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
             <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
                 @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         </QueueEntry>
-        <template #actions><Button @click="dashboard.backgroundAction()">Continue in background</Button></template>
+        <template #actions><Button @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
     </Dialog>
 </template>
 <style scoped>

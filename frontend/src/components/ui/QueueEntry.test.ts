@@ -36,6 +36,29 @@ describe('QueueEntry', () => {
         expect(disconnect).toHaveBeenCalled()
     })
 
+    it('stops following output while the user has scrolled up and resumes at the bottom', async () => {
+        const wrapper = mount(QueueEntry, {props: {entry, originLabel: 'Phone', expanded: true}})
+        const output = wrapper.get('pre').element
+        const geometry = (scrollHeight: number) => Object.defineProperty(output, 'scrollHeight', {configurable: true, value: scrollHeight})
+        Object.defineProperty(output, 'clientHeight', {configurable: true, value: 200})
+        geometry(800)
+        await flushPromises()
+        expect(output.scrollTop).toBe(800)
+        output.scrollTop = 300
+        await wrapper.get('pre').trigger('scroll')
+        geometry(1000)
+        await wrapper.setProps({entry: {...entry, output: entry.output + 'fifth\n'}})
+        await flushPromises()
+        expect(output.scrollTop).toBe(300)
+        output.scrollTop = 800
+        await wrapper.get('pre').trigger('scroll')
+        geometry(1200)
+        await wrapper.setProps({entry: {...entry, output: entry.output + 'fifth\nsixth\n'}})
+        await flushPromises()
+        expect(output.scrollTop).toBe(1200)
+        wrapper.unmount()
+    })
+
     it('shows command, target, origin and tail, and follows expanded output', async () => {
         const wrapper = mount(QueueEntry, {props: {entry, originLabel: 'Terminal dashboard'}})
         expect(wrapper.text()).toContain('restart alpha-one')
