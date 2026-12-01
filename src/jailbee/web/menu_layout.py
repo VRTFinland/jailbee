@@ -1,10 +1,12 @@
-"""How the browser groups and decorates the server-resolved action menus.
+"""How the browser decorates the server-resolved action menus.
 
-Grouping is data: each menu item names a slash-separated ``section`` path, and
-`SECTIONS` describes each path — its label, icon key and whether it renders as
-an inline group (a heading, dividers around it) or a submenu. The browser
-builds its menu tree from these alone, so regrouping a menu changes this module,
-not the frontend.
+The container menu's order and grouping are not decided here: both dashboards
+draw the one tree `jailbee.dashboard.menus` builds (`arrange_container_actions`
+then `group_menu_actions`). This module only adds presentation: icon keys,
+danger marks, and the sections of the repository and global menus. There each
+item names a slash-separated ``section`` path, and `REPOSITORY_SECTIONS` /
+`GLOBAL_SECTIONS` describe each path — its label, icon key and whether it
+renders as an inline group (a heading, dividers around it) or a submenu.
 
 Icon keys are stable, semantic names (``"git-update"``, not a symbol name); the
 browser maps them to bundled Material Symbols through
@@ -14,10 +16,9 @@ browser maps them to bundled Material Symbols through
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import Literal, TypedDict
 
-if TYPE_CHECKING:
-    from jailbee.dashboard.menus import MenuItem
+from jailbee.dashboard.menus import VIEW_VERB_PREFIX
 
 
 class SectionSpec(TypedDict):
@@ -37,24 +38,6 @@ def _spec(
         "kind": kind,
     }
 
-
-# The container menu's one grouping, in display order: the card menu, the
-# right-click menu, the details view and the read view's Container submenu all
-# render it. `ordered` sorts a menu into this order, so a section's position
-# here is its position on screen. A group labelled "" draws no heading.
-SECTIONS: tuple[SectionSpec, ...] = (
-    _spec("Open", "files", "group", ""),
-    _spec("Git", "git", "group"),
-    _spec("PR", "pull-request", "group", "Pull request"),
-    _spec("Network", "network", "submenu"),
-    _spec("More", "more", "submenu"),
-    _spec("More/Snapshots", "snapshot", "submenu"),
-    _spec("More/Services", "service", "submenu"),
-    _spec("More/Mounts", "mount", "submenu"),
-    _spec("More/Orchestration", "orchestration", "submenu"),
-    _spec("More/Settings", "settings", "group", ""),
-    _spec("Lifecycle", "lifecycle", "group", ""),
-)
 
 # The repository menu: create, configure, maintain, then the base image. Its
 # paths sit under "Repository/" so they never meet a container path.
@@ -127,109 +110,16 @@ def ordered_global(leaves: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def section_descriptors() -> list[dict[str, str]]:
-    """`SECTIONS` as the ``ActionMenus.sections`` wire value."""
+    """The repository and global sections as the ``ActionMenus.sections`` wire value."""
     return [
         {"path": s["path"], "label": s["label"], "icon": s["icon"], "kind": s["kind"]}
-        for s in (*SECTIONS, *REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)
+        for s in (*REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)
     ]
 
 
 # Browser-only container items: they open a view and run no command.
-FILES_VERB = "view:files"
-SESSIONS_VERB = "view:sessions"
-
-_MORE_GROUPS = {
-    "snapshot": "Snapshots",
-    "service": "Services",
-    "mount": "Mounts",
-    "unmount": "Mounts",
-    "orchestration": "Orchestration",
-}
-
-_OPEN_VERBS = frozenset(
-    {
-        FILES_VERB,
-        SESSIONS_VERB,
-        "outbox browse",
-        "outbox clear",
-        "job log",
-        "job log --follow",
-        "job clear",
-    }
-)
-
-
-def section(verb: str) -> str:
-    """The container menu section path of ``verb``."""
-    from jailbee.dashboard.menus import autostart_verb
-
-    # Autostart leaves are grouped as ``Autostart →``; sorting them with the
-    # Open entries puts the group right after the job entries, as the terminal does.
-    if verb in _OPEN_VERBS or autostart_verb(verb) is not None:
-        return "Open"
-    if verb == "extra:restart-with":
-        return "Lifecycle"
-    if verb.startswith("extra:"):
-        label = _MORE_GROUPS.get(verb.split(":")[1])
-        return f"More/{label}" if label else "More/Settings"
-    if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
-        return "Lifecycle"
-    if verb == "git retarget":
-        return "More/Settings"
-    if verb.startswith(("git ", "merge", "fork")):
-        return "Git"
-    if verb.startswith(("pr ", "submodule pr ")):
-        return "PR"
-    if verb.startswith("net "):
-        return "Network"
-    return "More/Settings"
-
-
-# Within a section, verbs listed here come first, in this order; the rest keep
-# their resolved order, and `destroy` is always the menu's last row.
-_VERB_ORDER: tuple[str, ...] = (
-    FILES_VERB,
-    SESSIONS_VERB,
-    "outbox browse",
-    "outbox clear",
-    "git pull",
-    "git push",
-    "git push --merge",
-    "git push --pr",
-    "git diff",
-    "merge",
-    "fork",
-    "pr push",
-    "submodule pr push",
-    "rename",
-    "rename --clear",
-    "credential-group",
-    "git retarget",
-    "start",
-    "unfreeze",
-    "restart",
-    "extra:restart-with",
-    "freeze",
-    "stop",
-)
-_SECTION_RANK = {spec["path"]: rank for rank, spec in enumerate(SECTIONS)}
-_VERB_RANK = {verb: rank for rank, verb in enumerate(_VERB_ORDER)}
-
-
-def ordered(leaves: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Container ``(label, verb)`` leaves sorted into the `SECTIONS` display order."""
-
-    def key(indexed: tuple[int, tuple[str, str]]) -> tuple[int, int, int, int]:
-        index, (_, verb) = indexed
-        return (
-            verb == "destroy",
-            _SECTION_RANK.get(section(verb), len(SECTIONS)),
-            _VERB_RANK.get(verb, len(_VERB_ORDER)),
-            index,
-        )
-
-    return [leaf for _, leaf in sorted(enumerate(leaves), key=key)]
-
+FILES_VERB = VIEW_VERB_PREFIX + "files"
+SESSIONS_VERB = VIEW_VERB_PREFIX + "sessions"
 
 DANGER_VERBS = frozenset(
     {
@@ -352,31 +242,12 @@ GROUP_ICONS: dict[str, str] = {
     "Network": "network",
     "Lifecycle": "lifecycle",
     "Autostart": "autostart",
+    "Snapshots": "snapshot",
+    "Services": "service",
+    "Mounts": "mount",
+    "Orchestration": "orchestration",
     "Diagnostics": "doctor",
 }
-
-
-def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
-    """Container leaves as the terminal dashboard groups them.
-
-    The result is :func:`group_menu_actions` with terminal order and the
-    Network group, so Restart, Stop and Destroy nest under ``Lifecycle →``
-    exactly when the terminal makes that group. Leaves the terminal never groups
-    (Start, Freeze, a lone Destroy) stay plain after the menu, Destroy last.
-    Presentation only: no leaf is added, dropped or made eligible.
-    """
-    from jailbee.dashboard.menus import group_menu_actions
-
-    result = group_menu_actions(leaves, include_network=True, terminal_order=True)
-    # The terminal drops "Clear name" (its Rename prompt clears); the browser
-    # has no such prompt, so the leaf stays right after Rename.
-    clear = next((leaf for leaf in leaves if leaf[1] == "rename --clear"), None)
-    if clear is not None:
-        rename = next((n for n, item in enumerate(result) if item == ("Rename…", "rename")), None)
-        result.insert(len(result) if rename is None else rename + 1, clear)
-    # Lifecycle leaves the terminal leaves ungrouped sit last, Destroy at the very end.
-    tail = [i for i in result if isinstance(i, tuple) and section(i[1]) == "Lifecycle"]
-    return [i for i in result if not any(i is t for t in tail)] + tail
 
 
 ICON_KEYS: frozenset[str] = frozenset(
@@ -384,7 +255,7 @@ ICON_KEYS: frozenset[str] = frozenset(
         *GROUP_ICONS.values(),
         *_VERB_ICONS.values(),
         *(icon for _, icon in _PREFIX_ICONS),
-        *(spec["icon"] for spec in (*SECTIONS, *REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)),
+        *(spec["icon"] for spec in (*REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)),
     }
 )
 

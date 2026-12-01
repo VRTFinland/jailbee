@@ -9,8 +9,8 @@ const item = (id: string, section: string, icon?: string, danger = false): Actio
 
 const SECTIONS: MenuSection[] = [
     {path: "Git", label: "Git", icon: "git", kind: "group"},
-    {path: "More", label: "More", icon: "more", kind: "submenu"},
-    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
+    {path: "Extras", label: "Extras", icon: "settings", kind: "submenu"},
+    {path: "Extras/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
     {path: "Lifecycle", label: "Lifecycle", icon: "lifecycle", kind: "group"},
 ]
 
@@ -31,16 +31,16 @@ describe("menu icon keys", () => {
 describe("actionMenuEntries", () => {
     it("builds groups, nested submenus and runs from section descriptors in first-appearance order", () => {
         const entries = actionMenuEntries([
-            item("outbox", "More", "outbox"),
+            item("outbox", "Extras", "outbox"),
             item("pull", "Git", "git-pull"),
-            item("list", "More/Snapshots", "list"),
-            item("restore", "More/Snapshots", "restore", true),
+            item("list", "Extras/Snapshots", "list"),
+            item("restore", "Extras/Snapshots", "restore", true),
             item("restart", "Lifecycle", "restart"),
             item("odd", "Lifecycle", "no-such-key"),
         ], SECTIONS)
         expect(entries).toEqual([
             {kind: "group", items: [
-                {kind: "submenu", label: "More", icon: "more-horiz", items: [
+                {kind: "submenu", label: "Extras", icon: "settings", items: [
                     {value: "outbox", label: "outbox", icon: "outbox", variant: undefined},
                     {kind: "submenu", label: "Snapshots", icon: "photo-camera", items: [
                         {value: "list", label: "list", icon: "all", variant: undefined},

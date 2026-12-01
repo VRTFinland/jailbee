@@ -26,8 +26,10 @@ from jailbee.dashboard.menus import (
     MenuGroup,
     MenuItem,
     actions_for_container,
+    arrange_container_actions,
     global_action_argv,
     global_menu_actions,
+    group_menu_actions,
     group_repository_actions,
     repository_action_argv,
     repository_menu_actions,
@@ -43,12 +45,9 @@ from jailbee.web.menu_layout import (
     GROUP_ICONS,
     SESSIONS_VERB,
     global_section,
-    grouped,
     icon_key,
-    ordered,
     ordered_global,
     repository_section,
-    section,
     section_descriptors,
 )
 from jailbee.web.protocol import (
@@ -92,17 +91,6 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         anyio.from_thread.run_sync(fn, *args)
     else:
         fn(*args)
-
-
-def _container_section(verb: str) -> str:
-    """A container leaf's section; the groups the terminal nests are not sections here.
-
-    A leaf of a section named like a terminal group (`GROUP_ICONS`: Git, PR,
-    Network) that the terminal leaves ungrouped (Fork, say) sits at the menu's
-    top level rather than under a heading of the same name as a group.
-    """
-    path = section(verb)
-    return "" if path in GROUP_ICONS else path
 
 
 class BrowserActions:
@@ -227,8 +215,9 @@ class BrowserActions:
                 item: dict[str, str | bool] = {
                     "id": item_id,
                     "label": label,
+                    # A container menu has no sections: its tree is the groups.
                     "section": (
-                        _container_section(verb)
+                        ""
                         if kind == "container"
                         else repository_section(verb)
                         if kind == "repository"
@@ -264,7 +253,14 @@ class BrowserActions:
             name: wire(
                 "container",
                 name,
-                grouped(ordered([*views, *available.get(name, [])])),
+                # The terminal dashboard's tree (`arrange_container_actions`),
+                # keeping "Clear name": the browser's Rename does not clear.
+                group_menu_actions(
+                    arrange_container_actions([*views, *available.get(name, [])]),
+                    include_network=True,
+                    terminal_order=True,
+                    clear_name=True,
+                ),
                 disabled,
             )
             for name, (views, disabled) in self.view_leaves().items()

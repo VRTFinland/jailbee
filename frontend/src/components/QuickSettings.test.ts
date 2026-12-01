@@ -104,7 +104,7 @@ describe("Global menu", () => {
 
     it("puts the session section, Container and Actions submenus, then Settings and shortcuts in the read view", async () => {
         const {rows} = await globalMenu('session', dashboard => {
-            dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}
+            dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
         })
         expect(rows()).toEqual([
             '— More sessions', 'Jump to…',
@@ -124,28 +124,29 @@ describe("Global menu", () => {
         expect(run).toHaveBeenCalledWith('resume')
     })
 
-    it("draws the container grouping in the Container submenu and drills into nested submenus", async () => {
+    it("draws the container tree in the Container submenu and drills into its submenus", async () => {
         const {wrapper, dashboard, rows, button} = await globalMenu('session', dashboard => {
             dashboard.state.actionMenus = {box: [
-                {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions'},
-                {id: 'pull', label: 'Send commits', section: 'Git', danger: false},
-                {id: 'strict', label: 'Strict network', section: 'Network', danger: false},
-                {id: 'snap', label: 'Create snapshot', section: 'More/Snapshots', danger: false},
-                {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
+                {id: 'sessions', label: 'Sessions', section: '', danger: false, view: 'sessions'},
+                {label: 'Git', icon: 'git', items: [{id: 'pull', label: 'Send commits', section: '', danger: false}]},
+                {label: 'Network', icon: 'network', items: [{id: 'strict', label: 'Strict network', section: '', danger: false}]},
+                {label: 'Snapshots', icon: 'snapshot', items: [{id: 'snap', label: 'Create snapshot', section: '', danger: false}]},
+                {label: 'Lifecycle', icon: 'lifecycle', items: [{id: 'destroy', label: 'Destroy', section: '', danger: true}]},
             ]}
         })
         const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         await wrapper.get('[data-action="container-actions"]').trigger('click')
-        expect(rows()).toEqual(['Container', 'Sessions', '— # Git', 'Send commits', '— Network', 'More', '— Destroy'])
+        expect(rows()).toEqual(['Container', 'Sessions', 'Git', 'Network', 'Snapshots', 'Lifecycle'])
+        await button('Lifecycle').trigger('click')
         expect(button('Destroy').attributes('data-variant')).toBe('danger')
-        await button('More').trigger('click')
+        await wrapper.get('[data-action="back"]').trigger('click')
+        await flushPromises()
         await button('Snapshots').trigger('click')
         expect(rows()).toEqual(['Snapshots', 'Create snapshot'])
         await wrapper.get('[data-action="back"]').trigger('click')
         await flushPromises()
-        expect(rows()).toEqual(['More', 'Snapshots'])
+        expect(rows()).toEqual(['Container', 'Sessions', 'Git', 'Network', 'Snapshots', 'Lifecycle'])
         expect(document.activeElement).toBe(button('Snapshots').element)
-        await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'Escape'})
         await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'Escape'})
         await flushPromises()
         expect(document.activeElement).toBe(wrapper.get('[data-action="container-actions"]').element)
@@ -159,7 +160,7 @@ describe("Global menu", () => {
         const {wrapper, router, dashboard, button} = await globalMenu('session', dashboard => {
             dashboard.state.actionsDisabled = true
             dashboard.state.globalActions = []
-            dashboard.state.actionMenus = {box: [{id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions'}]}
+            dashboard.state.actionMenus = {box: [{id: 'sessions', label: 'Sessions', section: '', danger: false, view: 'sessions'}]}
         })
         const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         expect(wrapper.find('[data-action="global-actions"]').exists()).toBe(false)
@@ -311,7 +312,7 @@ describe("Quick settings", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = false
         dashboard.state.menuSections = MENU_SECTIONS
-        dashboard.state.actionMenus = {box: [{id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
+        dashboard.state.actionMenus = {box: [{id: 'opaque-stop', label: 'Stop', section: '', danger: true}]}
         const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
@@ -328,8 +329,8 @@ describe("Quick settings", () => {
         dashboard.state.menuSections = MENU_SECTIONS
         dashboard.state.fileRoots = [{name: 'box', path: '/home/dev/box', state: 'Running'}]
         const items = (filesDisabled: boolean) => [
-            {id: 'files', label: 'Files', section: 'Open', danger: false, view: 'files' as const, ...(filesDisabled ? {disabled: true} : {})},
-            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions' as const},
+            {id: 'files', label: 'Files', section: '', danger: false, view: 'files' as const, ...(filesDisabled ? {disabled: true} : {})},
+            {id: 'sessions', label: 'Sessions', section: '', danger: false, view: 'sessions' as const},
         ]
         dashboard.state.actionMenus = {box: items(true)}
         const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
@@ -369,7 +370,7 @@ describe("Quick settings", () => {
             {id: 'stop-all', label: 'Stop all…', section: '', danger: true, icon: 'stop-all'},
             {id: 'odd', label: 'Odd', section: '', danger: false, icon: 'no-such-key'},
         ]
-        dashboard.state.actionMenus = {box: [{id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'}]}
+        dashboard.state.actionMenus = {box: [{id: 'opaque-restart', label: 'Restart', section: '', danger: false, icon: 'restart'}]}
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -393,7 +394,7 @@ describe("Quick settings", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = disabled
         // A disabled server sends no command items; nothing is left to show.
-        dashboard.state.actionMenus = disabled ? {box: []} : {box: [{id: 'stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
+        dashboard.state.actionMenus = disabled ? {box: []} : {box: [{id: 'stop', label: 'Stop', section: '', danger: true}]}
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'session', container}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})

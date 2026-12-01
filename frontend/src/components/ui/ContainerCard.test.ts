@@ -39,9 +39,9 @@ describe("Container card files", () => {
     const sections = MENU_SECTIONS
     function menuItems(state: "Running" | "Stopped") {
         return [
-            {id: "files", label: "Files", section: "Open", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
-            {id: "sessions", label: "Sessions", section: "Open", danger: false, icon: "sessions", view: "sessions" as const},
-            {id: "destroy", label: "Destroy", section: "Lifecycle", danger: true, icon: "destroy"},
+            {id: "files", label: "Files", section: "", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
+            {id: "sessions", label: "Sessions", section: "", danger: false, icon: "sessions", view: "sessions" as const},
+            {id: "destroy", label: "Destroy", section: "", danger: true, icon: "destroy"},
         ]
     }
     async function mountCard(state: "Running" | "Stopped", actionsDisabled = false) {
