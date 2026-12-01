@@ -238,7 +238,8 @@ class DashboardConfig(BaseModel):
             "built-in ones (`claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min); the first glob "
             "matching the session's model id wins, and an unmatched or unknown model gets "
             "5 min. The marker turns cooling at 80 % of the TTL and cold at 100 %. Read "
-            "when the state service starts."
+            "when the state service starts: close every dashboard, including web dashboard "
+            "tabs, and wait about a minute for it to exit to apply a change."
         ),
     )
     mouse: bool = Field(

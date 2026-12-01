@@ -872,7 +872,10 @@ side panel give the exact age; the model id is the session's latest real
 (non-synthetic) reply. A list of `{match, minutes}` rows, tried in order
 before the built-in rows `claude-*` 5, `gpt-*` 30 and `o[0-9]*` 30 (OpenAI o-series); the first
 shell-style glob matching the model id wins, and an unknown or unmatched model
-gets 5 minutes. Read when the dashboard state service starts.
+gets 5 minutes. Read when the dashboard state service starts: to apply a
+change, close every terminal dashboard and every browser tab showing the web
+dashboard, then wait about a minute for the service to exit; the next dashboard
+starts it with the new rows.
 
 ```yaml
 dashboard:
