@@ -402,6 +402,7 @@
      "restart",
      "alpha-one"
     ],
+    "dismissable": true,
     "entry_id": 7,
     "error": null,
     "finished": false,
