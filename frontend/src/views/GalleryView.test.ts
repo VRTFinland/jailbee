@@ -175,10 +175,12 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(statusGroups.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
                 "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", undefined, "waiting",
+                "stopped", "running", // the action variant, as a button
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
                 "stopped", // the one-line row
             ])
+            expect(panel.findAll('button.status-chip[data-action]').map(c => c.attributes("data-status"))).toEqual(["stopped", "running"])
             expect(panel.text()).toContain("API error: overloaded")
             const rows = primitives.filter(group => group.get('.group-title').text() === 'List rows').flatMap(group => group.findAll(".list-row"))
             const output = panel.get('[data-group="command-output"]')

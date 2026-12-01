@@ -6,10 +6,10 @@ import StatusMenu from "./StatusMenu.vue"
 const mounted: VueWrapper[] = []
 afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = "" })
 
-function mountChip(menu: Dashboard["state"]["actionMenus"][string]) {
+function mountChip(menu: Dashboard["state"]["actionMenus"][string], props: Record<string, unknown> = {status: {status: "stopped", label: "stopped"}}) {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {box: menu}
-    const wrapper = mount(StatusMenu, {props: {name: "box", status: {status: "stopped", label: "stopped"}}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    const wrapper = mount(StatusMenu, {props: {name: "box", ...props} as never, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     return {wrapper, dashboard}
 }
@@ -31,5 +31,24 @@ describe("StatusMenu", () => {
         const {wrapper} = mountChip([{label: "Network", icon: "network", items: [leaf("strict", "Strict network", "network")]}])
         expect(wrapper.find("[data-status-menu]").exists()).toBe(false)
         expect(wrapper.text()).toContain("stopped")
+    })
+
+    it("opens a running container's lifecycle from its icon-only running chip", async () => {
+        const {wrapper, dashboard} = mountChip([{label: "Lifecycle", icon: "lifecycle", items: [leaf("stop", "Stop", "stop"), leaf("restart", "Restart", "restart")]}], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
+        const run = vi.spyOn(dashboard, "runMenuItem").mockImplementation(() => {})
+        const trigger = wrapper.get("[data-status-menu]")
+        expect(trigger.attributes("aria-label")).toBe("running, lifecycle actions for box")
+        await trigger.trigger("click")
+        await flushPromises()
+        const names = [...document.body.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())
+        expect(names).toEqual(["Stop", "Restart"])
+        ;(document.body.querySelector('[role="menuitem"]') as HTMLElement).click()
+        expect(run).toHaveBeenCalledWith("stop")
+    })
+
+    it("draws nothing for an optional status with no lifecycle leaf", () => {
+        const {wrapper} = mountChip([], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
+        expect(wrapper.find("[data-status-menu]").exists()).toBe(false)
+        expect(wrapper.find("[data-status]").exists()).toBe(false)
     })
 })

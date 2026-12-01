@@ -727,6 +727,17 @@ describe("Session pills on the title row (protocol samples)", () => {
         const running = render(sample("stopped_and_running", "work-next"))
         expect(running.findAllComponents(StatusChip)).toHaveLength(0)
     })
+    it("gives a running card an icon-only status that opens its lifecycle actions", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionMenus = {[row.name]: [{label: "Lifecycle", icon: "lifecycle", items: [{id: "stop", label: "Stop", section: "", danger: false, icon: "stop"}]}]}
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const status = card.get(`[data-status-menu][data-status="running"]`)
+        expect(status.text()).toBe("")
+        await status.trigger("click")
+        await flushPromises()
+        expect([...document.body.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())).toEqual(["Stop"])
+        card.unmount()
+    })
     it.each(["Frozen", "Stopped"])("shows the %s state, being not Running", state => {
         expect(render({...row, state}).find(`.list-row-trailing [data-status="${state.toLowerCase()}"]`).exists()).toBe(true)
     })

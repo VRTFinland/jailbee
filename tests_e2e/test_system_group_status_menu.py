@@ -60,3 +60,18 @@ def test_stopped_status_chip_opens_lifecycle_with_start_and_runs_it(
     menu.get_by_role("menuitem", name="Start", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[0].argv == ["start", "alpha-one"]
+
+
+def test_running_card_status_opens_lifecycle_with_stop_and_runs_it(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=POLICY)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one", state="Running"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name=re.compile("running, lifecycle actions for alpha-one")).click()
+    menu = page.get_by_role("menu", name="Lifecycle of alpha-one")
+    expect(menu.get_by_role("menuitem", name="Restart", exact=True)).to_be_visible()
+    expect(menu.get_by_role("menuitem", name="Start", exact=True)).to_have_count(0)
+    menu.get_by_role("menuitem", name="Stop", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert server.snapshots.only.runs[0].argv == ["stop", "alpha-one"]

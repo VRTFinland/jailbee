@@ -175,7 +175,7 @@ function cardDetails(sample: ContainerRow): ContainerDetailsView {
 }
 
 // The menu primitive: icons, a headed group, dividers, a submenu inside a
-// submenu, a disabled row and a danger row.
+// submenu, a disabled row, one with the reason it is disabled, and a danger row.
 const MENU_SAMPLE: MenuEntry[] = [
     {kind: "group", items: [
         {value: "files", label: "Files", icon: "folder-open"},
@@ -185,6 +185,7 @@ const MENU_SAMPLE: MenuEntry[] = [
         {value: "pull", label: "Send commits to host", icon: "download"},
         {value: "update", label: "Update from base", icon: "sync"},
         {value: "diff", label: "Show diff", icon: "difference", disabled: true},
+        {value: "loose", label: "Network: loose", icon: "lock-open", disabled: true, hint: "disabled for remote use: remote.web.network is off"},
     ]},
     {kind: "group", items: [
         {kind: "submenu", label: "More", icon: "more-horiz", items: [
@@ -409,6 +410,8 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="busy" label="working" pulse />
                             <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip status="waiting" icon-only />
+                            <StatusChip status="stopped" action aria-label="stopped, lifecycle actions" />
+                            <StatusChip status="running" icon-only action aria-label="running, lifecycle actions" />
                         </div>
                     </div>
 
