@@ -10,6 +10,18 @@ before editing `## Unreleased`.
 
 ### Added
 
+- `jailbee agent close [CONTAINER] [SESSION]` ends a live agent session by
+  killing its tmux window; the transcript stays readable. A container or session
+  left out is picked from a list, and a picked session is confirmed. The terminal
+  dashboard's container menu and the web dashboard's session menu offer
+  **Close session…** with a confirmation, under the transport's command policy.
+- The web dashboard edits orchestration grants: **Orchestration…** opens an
+  editor with the terminal dashboard's Orchestration menu rows (grant with
+  defaults or a profile, children limit, operations, loose, mounts, egress,
+  default runner, publish rights and rate, save as profile, adopt, release,
+  revoke). Each change runs the terminal editor's `jailbee orchestrate …`
+  command as a shared queue entry; a right beyond what the web session may
+  grant itself is not offered and is refused, while narrowing is always allowed.
 - Web dashboard: a session's message draft and the answer session for its
   questions (answers, notes and the open question) are shared between every
   browser and device signed in to the dashboard. Text typed or answers chosen
@@ -26,7 +38,9 @@ before editing `## Unreleased`.
   blue ❆ once it has all passed (the cache is lost). The terminal dashboard's AI
   column draws the marker after the session's age; the web dashboard shows it
   on the session pill, with the exact age and the session's model in its
-  tooltip and the side panel. The TTL per model is set with
+  tooltip and the side panel. A Claude session's TTL comes from its transcript
+  (its latest cache-writing turn; 1 hour wins over 5 minutes), so a 1-hour
+  session stays warm for the hour; otherwise the TTL per model is set with
   `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
   match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5),
   read when the state service starts
@@ -39,10 +53,17 @@ before editing `## Unreleased`.
   hint that never counts in the tab title
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - The web dashboard's container action menus (card, container page and the
-  session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
-  actions into submenus the way the terminal dashboard does, and repository
+  session view's Container submenu) are built from the terminal dashboard's own
+  menu tree: the same entries in the same order (a stopped container's Start
+  first), Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
+  grouped into submenus, and no extra More submenus. Repository
   menus nest Network (Egress) and Diagnostics (Doctor, Disk usage) as the
-  terminal's do. A container's page has one three-dot title bar menu, which
+  terminal's do. An item the `remote.web` policy refuses stays in its menu,
+  disabled, with the reason under its label (the `remote.web` switch that is
+  off, or that repositories are hidden from the session), and is refused if
+  run anyway. On the front page the ⋮ menu's **System** group holds Resume and
+  Stop all; other pages leave them out. Clicking a card's status chip opens its
+  lifecycle actions; a running card shows an icon-only running chip for them. A container's page has one three-dot title bar menu, which
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
@@ -72,7 +93,8 @@ before editing `## Unreleased`.
   and the refusal; not running work, a waiting agent or unanswered questions).
   Dismissing, from a row or from the output dialog, hides the item at once and
   restores it with an error if the server refuses, does not confirm or the
-  connection is down. The title counts every
+  connection is down. Clear finished removes the swept rows at once, and a short
+  notice counts the rows that stayed because they need an answer. The title counts every
   listed row but running actions, so nothing is counted that the list cannot
   show or clear. A destroyed container's unanswered question set no longer
   stays unresolved.
@@ -106,7 +128,11 @@ before editing `## Unreleased`.
 - The web dashboard runs policy-filtered container, repository and bulk actions
   through the shared state service, with command questions, live output and a
   shared notification queue. Card menus, repository menus and quick settings
-  expose permitted actions; critical actions open their output immediately.
+  expose permitted actions; critical actions open their output immediately in
+  a wide, fixed-size output dialog that follows the newest line (scrolling up
+  pauses it) and whose **Continue in background** becomes **Close** once the
+  action has finished. Command questions answer with **OK**, or **Yes** and
+  **No** for a confirmation.
   Accounts are read-only, and container egress changes follow the network unlock.
   `remote.web` has the same policy defaults as `remote.ssh` (`commands.mode:
   full`, `orchestration: ssh`, host restriction always on), so commands and
@@ -244,7 +270,7 @@ before editing `## Unreleased`.
   order after reload and get message-qualified answer lines. Merging preserves the
   open section, current question and input focus. One send or confirmed discard handles
   the whole sequence; a newer parsed set replaces untouched older questions, and
-  sending a free message dismisses the offered set. In-flight sends remain authoritative
+  a free message sent meanwhile keeps every offered set (an older one marked earlier). In-flight sends remain authoritative
   across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
   become safe new-tab links, excluding trailing sentence punctuation, preserving
   surrounding Markdown emphasis, and leaving code unchanged. Reader shortcuts `/`,
@@ -275,7 +301,10 @@ before editing `## Unreleased`.
   disallowed questions remain visible read-only. The state database retains the
   newest 100 finished entries per repository for up to seven days, while live entries are never
   pruned; unfinished work after a service restart appears as interrupted and
-  needs attention. A newer dashboard can wait for an older service to drain or
+  needs attention. The terminal dashboard's orchestration grant edits run there
+  too, so the web dashboard sees them with their notices, and actions started in
+  the terminal dashboard pair with their notices in the web dashboard.
+  A newer dashboard can wait for an older service to drain or
   explicitly replace it and interrupt its work with a bounded cleanup grace period
   ([#169](https://github.com/VRTFinland/jailbee/issues/169)).
 - `jailbee litellm quota [-P PROFILE] [--json]` inside a container shows the
@@ -316,9 +345,8 @@ before editing `## Unreleased`.
   The container view uses the same rows, a labelled search field, tonal history
   paging buttons and vector live-session chips while preserving session ordering,
   search, pagination and orchestration links. Container and repository session lists
-  default to live sessions, with a per-visit switch to all sessions and a direct
-  shortcut to the only live session that preserves Back and breadcrumb navigation;
-  both defaults can be changed in Settings. Live status is included in session link
+  default to live sessions, with a per-visit switch to all sessions; the default
+  can be changed in Settings, and a list never opens a session on its own. Live status is included in session link
   names, filter labels stay stable, and newly started sessions without a transcript
   appear before recorded sessions.
   Login and security-key setup use the shared fields and buttons, preserving PIN,
@@ -335,7 +363,10 @@ before editing `## Unreleased`.
   ([#167](https://github.com/VRTFinland/jailbee/issues/167)).
 - Web dashboard reader improvements: compact breadcrumb title bars and session details,
   an in-context settings overlay, configurable e-ink page controls and page step,
-  prompt navigation, and an optional title bar.
+  prompt navigation, and an optional title bar. On e-ink a turn up moves as far
+  as a turn down; a partial step marks the old page edge in both directions and
+  the guide stays put until the next turn or scroll; new answers end with the
+  latest content at the bottom of the screen.
 
 - `agents.models` and `agents.model_policy` describe user-defined model aliases
   and selection rules, with field-level repo overrides. In any container,
