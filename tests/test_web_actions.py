@@ -13,7 +13,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, flat_items, snapshot
+from tests.web_fakes import FakeSourceFactory, enabled_items, flat_items, snapshot
 
 
 def receive(ws, kind):
@@ -436,7 +436,8 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
         assert not any(
-            "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items
+            "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower()
+            for i in enabled_items(items)
         )
         deps.action_policy.commands.allow = ["autostart status"]
         restart_with = next(i for i in flat_items(items) if i["label"] == "Restart with…")
@@ -495,11 +496,12 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             receive(ws, "hello")
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
-            items = menu["containers"]["alpha-one"]
-            # Files and Sessions are browser views, offered whatever the command policy.
-            assert [item["label"] for item in items] == ["Files", "Sessions", "Lifecycle"]
-            items = items[2]["items"]
-            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
+            items = enabled_items(menu["containers"]["alpha-one"])
+            # Sessions is a browser view, offered whatever the command policy (Files
+            # arrives disabled: no repository directory); everything else the
+            # allowlist does not name arrives disabled too.
+            assert [item["label"] for item in items] == ["Sessions", "Restart", "Restart with…"]
+            items = items[1:]
             assert all("argv" not in item for item in items)
             send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
             accepted = receive(ws, "action_started")
@@ -541,8 +543,8 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
             send(ws, "get_action_menus")
         menu_one = receive(one, "action_menus")
         menu_two = receive(two, "action_menus")
-        id_one = flat_items(menu_one["containers"]["alpha-one"])[2]["id"]
-        id_two = flat_items(menu_two["containers"]["alpha-one"])[2]["id"]
+        id_one = enabled_items(menu_one["containers"]["alpha-one"])[1]["id"]
+        id_two = enabled_items(menu_two["containers"]["alpha-one"])[1]["id"]
         assert id_one != id_two
         send(two, "run_menu_item", request_id="foreign", item_id=id_one)
         assert "stale" in receive(two, "action_rejected")["reason"]
@@ -615,7 +617,7 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         # Never expose commands outside the configured allowlist.
         assert not any(
             item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"}
-            for item in flat_items(items)
+            for item in enabled_items(items)
         )
         assert len(factory.only.runs) == len(expected)
 
