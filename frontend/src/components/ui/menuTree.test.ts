@@ -28,6 +28,18 @@ describe("menu icon keys", () => {
     })
 })
 
+describe("disabled leaves", () => {
+    it("carry the server's reason as a hint, and only when disabled", () => {
+        const refused: ActionMenuItem = {...item("loose", ""), disabled: true, reason: "disabled for remote use: remote.web.network is off"}
+        const plain = item("stop", "")
+        const [first, second, odd] = actionMenuEntries([refused, plain, {...item("odd", ""), reason: "ignored"}]) as {value: string; disabled?: boolean; hint?: string}[]
+        expect(first).toMatchObject({value: "loose", disabled: true, hint: "disabled for remote use: remote.web.network is off"})
+        expect(second!.disabled).toBeUndefined()
+        expect(second!.hint).toBeUndefined()
+        expect(odd!.hint).toBeUndefined()
+    })
+})
+
 describe("actionMenuEntries", () => {
     it("builds groups, nested submenus and runs from section descriptors in first-appearance order", () => {
         const entries = actionMenuEntries([

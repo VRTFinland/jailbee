@@ -319,6 +319,11 @@ explicitly set. While commands are disabled, action controls are hidden and Sett
 explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
+A container action the remote policy refuses (for example **Network: loose**
+while `remote.web.network` is off) is not hidden: it stays in its place, drawn
+disabled with the reason under its label ("disabled for remote use:
+remote.web.network is off"). The server still refuses to run it.
+
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
 menu is the terminal dashboard's container menu, in the same order and with the

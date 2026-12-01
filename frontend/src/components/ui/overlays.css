@@ -66,6 +66,13 @@
     flex: 1;
     min-width: 0;
 }
+/* The reason a disabled row is disabled, under its label. */
+.ui-menu-hint {
+    display: block;
+    color: var(--md-on-surface-variant);
+    font-size: var(--md-type-label-small-size);
+    font-weight: var(--md-type-label-small-weight);
+}
 .ui-menu-heading {
     padding: var(--md-space-8) var(--md-space-12) var(--md-space-4);
     color: var(--md-on-surface-variant);

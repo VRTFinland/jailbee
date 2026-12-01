@@ -13,7 +13,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, flat_items, snapshot
+from tests.web_fakes import FakeSourceFactory, enabled_items, flat_items, snapshot
 
 
 def receive(ws, kind):
@@ -436,7 +436,8 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
         assert not any(
-            "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items
+            "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower()
+            for i in enabled_items(items)
         )
         deps.action_policy.commands.allow = ["autostart status"]
         restart_with = next(i for i in flat_items(items) if i["label"] == "Restart with…")
@@ -495,11 +496,12 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             receive(ws, "hello")
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
-            items = menu["containers"]["alpha-one"]
-            # Files and Sessions are browser views, offered whatever the command policy.
-            assert [item["label"] for item in items] == ["Files", "Sessions", "Lifecycle"]
-            items = items[2]["items"]
-            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
+            items = enabled_items(menu["containers"]["alpha-one"])
+            # Sessions is a browser view, offered whatever the command policy (Files
+            # arrives disabled: no repository directory); everything else the
+            # allowlist does not name arrives disabled too.
+            assert [item["label"] for item in items] == ["Sessions", "Restart", "Restart with…"]
+            items = items[1:]
             assert all("argv" not in item for item in items)
             send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
             accepted = receive(ws, "action_started")
@@ -541,8 +543,8 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
             send(ws, "get_action_menus")
         menu_one = receive(one, "action_menus")
         menu_two = receive(two, "action_menus")
-        id_one = flat_items(menu_one["containers"]["alpha-one"])[2]["id"]
-        id_two = flat_items(menu_two["containers"]["alpha-one"])[2]["id"]
+        id_one = enabled_items(menu_one["containers"]["alpha-one"])[1]["id"]
+        id_two = enabled_items(menu_two["containers"]["alpha-one"])[1]["id"]
         assert id_one != id_two
         send(two, "run_menu_item", request_id="foreign", item_id=id_one)
         assert "stale" in receive(two, "action_rejected")["reason"]
@@ -615,7 +617,7 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         # Never expose commands outside the configured allowlist.
         assert not any(
             item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"}
-            for item in flat_items(items)
+            for item in enabled_items(items)
         )
         assert len(factory.only.runs) == len(expected)
 
@@ -931,7 +933,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
-        labels = {item["label"] for item in flat_items(menus["repositories"]["alpha"])}
+        labels = {item["label"] for item in enabled_items(menus["repositories"]["alpha"])}
         assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
         assert ("Doctor" in labels) is not excluded
         assert ("Disk usage" in labels) is not excluded
@@ -968,16 +970,16 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         menus = receive(ws, "action_menus")
         assert menus["disabled"] is False
         assert set(menus["repositories"]) == {"alpha"}
-        assert [item["label"] for item in menus["repositories"]["alpha"]] == [
-            "New container…",
-            "New from PR…",
-        ]
-        assert [item["label"] for item in menus["global_actions"]] == [
+        # What the allowlist does not name arrives disabled, not hidden.
+        repository = enabled_items(menus["repositories"]["alpha"])
+        assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
+        assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
             "Stop all…",
             "Notifications",
             "Help",
         ]
-        new = menus["repositories"]["alpha"][0]
+        assert "Egress…" in {i["label"] for i in flat_items(menus["repositories"]["alpha"])}
+        new = repository[0]
         assert "argv" not in new
         # Resolve the working directory again, not from the menu's old snapshot.
         updated = snapshot_of(
@@ -992,7 +994,7 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
         resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
-        for item in (menus["global_actions"][0], resume):
+        for item in (enabled_items(menus["global_actions"])[0], resume):
             send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
             receive(ws, "action_started")
             request = factory.only.runs[-1]
@@ -1353,3 +1355,75 @@ def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
         assert request.environment["HOME"] == "/home/web-user"
         assert request.environment["PATH"] == "/home/web-user/.local/bin:/usr/bin"
         assert request.environment["SSH_AUTH_SOCK"] == "/run/user/1000/agent.sock"
+
+
+def _network_deps(network: bool) -> WebDeps:
+    return WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, network=network),
+    )
+
+
+@pytest.mark.parametrize("network", [False, True])
+def test_policy_refused_leaf_is_sent_disabled_with_its_reason_and_never_runs(network):
+    deps = _network_deps(network)
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        loose = next(i for i in items if i["label"].startswith("Network: loose"))
+        if network:
+            assert "disabled" not in loose and "reason" not in loose
+            return
+        assert loose["disabled"] is True
+        assert loose["reason"] == "disabled for remote use: remote.web.network is off"
+        # Only refused leaves carry a reason; a permitted one is untouched.
+        stop = next(i for i in items if i["label"] == "Stop")
+        assert "disabled" not in stop and "reason" not in stop
+        send(ws, "run_menu_item", request_id="loose", item_id=loose["id"])
+        rejected = receive(ws, "action_rejected")
+        assert rejected["request_id"] == "loose"
+        assert rejected["reason"] == loose["reason"]
+        # The refused verb is not in the bulk allowlist either.
+        send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
+        bulk = receive(ws, "bulk_actions")
+        assert all("loose" not in a["label"].lower() for a in bulk["actions"])
+
+
+def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_and_never_run():
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["new"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        repository = flat_items(menus["repositories"]["alpha"])
+        new = next(i for i in repository if i["label"] == "New container…")
+        assert "disabled" not in new and "reason" not in new
+        egress = next(i for i in repository if i["label"] == "Egress…")
+        assert egress["disabled"] is True
+        assert egress["reason"].startswith("disabled for remote use: ")
+        stop_all = next(i for i in menus["global_actions"] if i["label"] == "Stop all…")
+        assert stop_all["disabled"] is True
+        assert stop_all["reason"] == "disabled for remote use: Jailbee command is not allowed: stop"
+        # The refused leaves never run, and say why.
+        for refused in (egress, stop_all):
+            send(ws, "run_menu_item", request_id=refused["label"], item_id=refused["id"])
+            rejected = receive(ws, "action_rejected")
+            assert rejected["request_id"] == refused["label"]
+            assert rejected["reason"] == refused["reason"]
+        # A permitted leaf still runs.
+        send(ws, "run_menu_item", request_id="new", item_id=new["id"])
+        receive(ws, "action_started")

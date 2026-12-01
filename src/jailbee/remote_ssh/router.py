@@ -362,6 +362,16 @@ _ORCHESTRATION_COMMANDS: frozenset[str] = frozenset(
 )
 
 
+def network_widening_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.network` turns into container commands."""
+    return _NETWORK_WIDENING_COMMANDS
+
+
+def mount_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.mounts` turns into container commands."""
+    return _MOUNT_COMMANDS
+
+
 @dataclass(frozen=True)
 class RemoteUnlocks:
     """The `remote.ssh` switches that move host commands to the container side.

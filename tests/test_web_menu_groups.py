@@ -185,7 +185,6 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
         "Services",
         "Network",
         "Snapshots",
-        "Orchestration",
         "Autostart",
     ]
     lifecycle = groups["Lifecycle"]
@@ -240,7 +239,6 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         "Network",
         "Snapshots",
         "Mounts",
-        "Orchestration",
         "Autostart",
     ]
 
