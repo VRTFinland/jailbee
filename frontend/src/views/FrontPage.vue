@@ -54,6 +54,12 @@ const connected = computed(() => dashboard?.state.connected ?? false)
     margin: 0 auto;
     padding: var(--md-space-16);
 }
+/* Desktop and tablet: a wider page gutter (28px at the 16px root), no family overhang. */
+@media (width >= 600px) {
+    .page {
+        padding-inline: 1.75rem;
+    }
+}
 .notice {
     margin: var(--md-space-16) 0;
     padding: var(--md-space-8) var(--md-space-16);

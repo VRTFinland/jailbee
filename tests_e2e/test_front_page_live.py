@@ -73,6 +73,38 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+@pytest.mark.parametrize(
+    ("width", "gutter", "overhang"), [(1280, 28, 0), (700, 28, 0), (390, 16, 8)]
+)
+def test_front_page_gutter_and_family_overhang(
+    server: E2EServer, logged_in: Page, width: int, gutter: int, overhang: int
+) -> None:
+    from jailbee.orchestration.view import ChildView
+
+    page = logged_in
+    parent = container("work-orch", repo="work")
+    child = container(
+        "work-task", repo="work", child=ChildView(parent.name, "working", (), False, ())
+    )
+    server.push(snapshot_of(repo_group("work", parent, child)))
+    page.set_viewport_size({"width": width, "height": 800})
+    family = page.locator('[data-family="work-orch"]')
+    expect(family).to_be_visible()
+    padding = page.locator(".page").evaluate(
+        "el => { const s = getComputedStyle(el);"
+        " return [parseFloat(s.paddingLeft), parseFloat(s.paddingRight)] }"
+    )
+    assert padding == [gutter, gutter]
+    box = family.bounding_box()
+    assert box
+    # Rects are in zoomed pixels (the interface scale zooms the root).
+    zoom = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom) || 1")
+    assert box["x"] / zoom == pytest.approx(gutter - overhang, abs=1)
+    assert (box["x"] + box["width"]) / zoom == pytest.approx(
+        width / zoom - gutter + overhang, abs=1
+    )
+
+
 def test_dark_eink_gallery_indicators_have_accessible_background(
     server: E2EServer, logged_in: Page
 ) -> None:
@@ -158,6 +190,7 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     ).to_be_visible()
     cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
     mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
+
     # The panel slides in and its plots size themselves after it settles: poll the
     # layout rather than measuring a frame of the opening animation under load.
     def side_by_side() -> bool:
