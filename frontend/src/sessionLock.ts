@@ -23,6 +23,17 @@ export const DEFAULT_IDLE_SECONDS = 600
 
 export const PIN_PATTERN = /^\d{4,12}$/
 
+/** The last allowed wrong PIN logged this device out (#206): the session is gone. */
+export class LockRevoked extends Unauthorized {
+    constructor() {
+        super()
+        this.name = "LockRevoked"
+    }
+}
+
+/** The login page's `reason` after a `LockRevoked`. */
+export const PIN_LOCKOUT_REASON = "pin_lockout"
+
 export type UnlockResult =
     | {ok: true}
     | {ok: false; error: string; attemptsRemaining: number | null; retryAfter: number}
@@ -164,16 +175,21 @@ export class SessionLockStore implements LockGate {
             body: JSON.stringify({pin}),
         }).catch(() => null)
         if (res === null) return {ok: false, error: "The server cannot be reached.", attemptsRemaining: null, retryAfter: 0}
-        if (res.status === 401) throw new Unauthorized()
+        if (res.status === 401) {
+            const body = (await res.json().catch(() => ({}))) as {detail?: unknown}
+            throw body.detail === "lock_revoked" ? new LockRevoked() : new Unauthorized()
+        }
         if (res.ok) {
             this.set((await res.json()) as LockStatus)
             return {ok: true}
         }
+        // 403: a wrong PIN; 429: tried during the server's wait, the PIN unchecked.
         const body = (await res.json().catch(() => ({}))) as {attempts_remaining?: number | null; retry_after?: number}
         const attemptsRemaining = body.attempts_remaining ?? null
+        const lead = res.status === 429 ? "Too many wrong PINs." : "Wrong PIN."
         const error = attemptsRemaining === null
-            ? "Wrong PIN."
-            : `Wrong PIN. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} left before this device is logged out.`
+            ? lead
+            : `${lead} ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} left before this device is logged out.`
         return {ok: false, error, attemptsRemaining, retryAfter: body.retry_after ?? 0}
     }
 

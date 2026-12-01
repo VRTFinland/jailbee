@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // The screen lock (#206): the login page's column, nothing from the dashboard
 // behind it. The PIN field is masked and asks for the OS number pad.
-import {computed, onMounted, ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref} from "vue"
 import {useRouter} from "vue-router"
 import Button from "../components/ui/Button.vue"
 import Field from "../components/ui/Field.vue"
 import Icon from "../components/ui/Icon.vue"
 import {clearToken, logout, Unauthorized} from "../api"
-import {idleLabel, type LockStatus, sessionLock} from "../sessionLock"
+import {idleLabel, LockRevoked, type LockStatus, PIN_LOCKOUT_REASON, sessionLock} from "../sessionLock"
 
 /** `sample` shows a fixed status and asks the server nothing (the `/ui` gallery). */
 const props = defineProps<{sample?: LockStatus; sampleError?: string}>()
@@ -15,7 +15,11 @@ const router = useRouter()
 const pin = ref("")
 const error = ref(props.sampleError ?? "")
 const busy = ref(false)
-const ready = computed(() => /^\d{4,12}$/.test(pin.value))
+/** Whole seconds left of the server's wait between guesses; 0 when none. */
+const waitSeconds = ref(0)
+let waitUntil = 0
+let waitTimer: ReturnType<typeof setInterval> | undefined
+const ready = computed(() => /^\d{4,12}$/.test(pin.value) && waitSeconds.value === 0)
 const status = computed(() => props.sample ?? sessionLock.state.status)
 const subtitle = computed(() => {
     const s = status.value
@@ -23,10 +27,29 @@ const subtitle = computed(() => {
     return s.forced || s.idle_seconds === null ? s.device_name : `${s.device_name} · locked after ${idleLabel(s.idle_seconds)}`
 })
 
-async function toLogin() {
+async function toLogin(reason?: string) {
     sessionLock.reset()
-    await router.replace({name: "login"})
+    await router.replace(reason ? {name: "login", query: {reason}} : {name: "login"})
 }
+
+function tick() {
+    waitSeconds.value = Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000))
+    if (waitSeconds.value === 0) stopWait()
+}
+
+function stopWait() {
+    if (waitTimer !== undefined) clearInterval(waitTimer)
+    waitTimer = undefined
+}
+
+function startWait(seconds: number) {
+    stopWait()
+    waitUntil = Date.now() + seconds * 1000
+    tick()
+    if (waitSeconds.value > 0) waitTimer = setInterval(tick, 250)
+}
+
+onBeforeUnmount(stopWait)
 
 onMounted(async () => {
     if (props.sample) return
@@ -53,11 +76,14 @@ async function submit() {
     try {
         const result = await sessionLock.unlock(pin.value)
         pin.value = ""
-        if (!result.ok) error.value = result.error
+        if (!result.ok) {
+            error.value = result.error
+            if (result.retryAfter > 0) startWait(result.retryAfter)
+        }
     } catch (e) {
         if (e instanceof Unauthorized) {
             clearToken()
-            await toLogin()
+            await toLogin(e instanceof LockRevoked ? PIN_LOCKOUT_REASON : undefined)
         }
     } finally {
         busy.value = false
@@ -96,7 +122,9 @@ async function signOut() {
                 :error="error || undefined"
                 :autofocus="!sample"
             />
-            <Button type="submit" variant="primary" :disabled="!ready || busy">Unlock</Button>
+            <Button type="submit" variant="primary" :disabled="!ready || busy">
+                {{ waitSeconds > 0 ? `Try again in ${waitSeconds} s` : "Unlock" }}
+            </Button>
         </form>
         <Button class="logout" variant="text" icon="logout" data-test="lock-logout" @click="signOut">Log out</Button>
     </main>

@@ -33,9 +33,9 @@ function authCalls(fetchMock: ReturnType<typeof routedFetch>) {
         .map(([, init]) => JSON.parse((init as RequestInit).body as string))
 }
 
-async function mountLogin() {
+async function mountLogin(path = "/login") {
     const router = createAppRouter(createMemoryHistory())
-    await router.push("/login")
+    await router.push(path)
     await router.isReady()
     const wrapper = mount(LoginView, {global: {plugins: [router]}})
     await flushPromises()
@@ -49,6 +49,22 @@ async function submit(wrapper: Awaited<ReturnType<typeof mountLogin>>["wrapper"]
 }
 
 describe("LoginView", () => {
+    it("says why after the screen lock logged the device out", async () => {
+        vi.stubGlobal("fetch", routedFetch({}))
+        const {wrapper} = await mountLogin("/login?reason=pin_lockout")
+
+        expect(wrapper.get("[data-test=login-reason]").text()).toBe(
+            "This device was logged out after 5 wrong PINs. Log in again with the login PIN or a security key.",
+        )
+    })
+
+    it("shows no reason on an ordinary login", async () => {
+        vi.stubGlobal("fetch", routedFetch({}))
+        const {wrapper} = await mountLogin()
+
+        expect(wrapper.find("[data-test=login-reason]").exists()).toBe(false)
+    })
+
     it("logs in with the PIN alone, then opens the front page", async () => {
         const fetchMock = routedFetch({"/api/auth": {status: 200, body: {token: "tok-1"}}})
         vi.stubGlobal("fetch", fetchMock)
