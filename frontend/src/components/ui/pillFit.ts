@@ -5,6 +5,13 @@ import {agentStatus, compactAge, exactAge} from "./status"
 
 /** A card narrower than this always shows one pill plus "+N". */
 export const NARROW_CARD_PX = 300
+/** The app's phone breakpoint: there a card always shows one pill plus "+N". */
+export const PHONE_QUERY = "(width < 600px)"
+
+/** Whether a card of `width` px folds to one pill: narrow, or on a phone. */
+export function narrowCard(width: number): boolean {
+    return width < NARROW_CARD_PX || (typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches)
+}
 
 /**
  * The number of leading pills (most urgent first) to show. `budget` is the

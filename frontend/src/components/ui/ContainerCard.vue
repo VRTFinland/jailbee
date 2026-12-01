@@ -12,7 +12,7 @@ import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
-import {fitPills, NARROW_CARD_PX, sessionLabel, sessionsTooltip} from "./pillFit"
+import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
 import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
 import type {IconName} from "./material-symbols/paths"
@@ -188,7 +188,7 @@ function fitSessions() {
     const gap = parseFloat(getComputedStyle(pills).columnGap) || 0
     const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
     const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
-    shownPills.value = fitPills({widths, gap, chip, budget, narrow: row.offsetWidth < NARROW_CARD_PX})
+    shownPills.value = fitPills({widths, gap, chip, budget, narrow: narrowCard(row.offsetWidth)})
 }
 let observer: ResizeObserver | undefined
 onMounted(() => {

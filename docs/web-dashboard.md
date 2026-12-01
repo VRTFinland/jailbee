@@ -153,7 +153,8 @@ browser Back closes a panel opened by a click. Escape or × closes it; **Open
 container view** in its header goes to the container page. On a phone the panel
 opens as a bottom sheet. Clicking a session pill opens that agent session; when
 some pills are folded into "+N", clicking "+N" offers a picker of the folded
-sessions. The three-dot menu, right-click and long-press work as before.
+sessions. On a phone, or a card narrower than about 300 px, only the most urgent
+pill stays beside "+N". The three-dot menu, right-click and long-press work as before.
 The panel shows each agent session's state, activity age and latest task,
 side-by-side CPU and memory history plots (stacked only at narrow widths), values
 and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
