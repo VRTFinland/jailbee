@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
     from jailbee.web.actions import BrowserActions
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import ActionRejected, ActionStarted, OpenAgentSession
+    from jailbee.web.protocol import ActionRejected, ActionStarted, CloseAgentSession, OpenAgentSession
 
 
 def open_argv(container: str, agent: str | None, session_id: str | None) -> list[str]:
@@ -134,6 +134,37 @@ def open_agent_session(
     ctx = actions.ctx
     try:
         argv = open_argv(message.container, message.agent, message.session_id)
+        found = _target(ctx, message.container)
+        if found is None:
+            raise ValueError("Container unavailable, stopped or outside repository scope")
+        group, _ = found
+        if group.repo_root is None:
+            raise ValueError("Repository unavailable")
+        return actions.start_command(
+            message.request_id,
+            argv,
+            target=message.container,
+            root=group.repo_root,
+            prefix=group.prefix,
+        )
+    except (ValueError, RouteError, RuntimeError, OSError) as exc:
+        return actions.refused(message.request_id, exc)
+
+
+def close_argv(container: str, session_id: str) -> list[str]:
+    """`jailbee agent close` for the request; refuses an id the CLI must not see."""
+    if not valid_session_id(session_id):
+        raise ValueError("Invalid session id")
+    return ["agent", "close", container, session_id]
+
+
+def close_agent_session(
+    actions: BrowserActions, message: CloseAgentSession
+) -> ActionStarted | ActionRejected:
+    """Run `jailbee agent close` for the request, or refuse it (audited either way)."""
+    ctx = actions.ctx
+    try:
+        argv = close_argv(message.container, message.session_id)
         found = _target(ctx, message.container)
         if found is None:
             raise ValueError("Container unavailable, stopped or outside repository scope")
