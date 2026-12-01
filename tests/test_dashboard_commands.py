@@ -328,3 +328,30 @@ def test_the_same_command_is_judged_by_the_policy_passed_not_the_transport_name(
 
 def test_local_transport_ignores_the_policy() -> None:
     assert permitted(["apply"], RemotePolicy(), transport="none") is True
+
+
+def test_refusal_reason_names_repository_exclusions_not_remote_use() -> None:
+    from jailbee.config.models_remote import RemoteWebConfig
+    from jailbee.dashboard.commands import refusal_reason
+
+    policy = RemoteWebConfig()
+    excluded = frozenset({"hidden"})
+    # `doctor` is a full-policy command that repository exclusions refuse.
+    assert refusal_reason(["doctor"], policy, transport="web", excluded_prefixes=frozenset()) is None
+    reason = refusal_reason(["doctor"], policy, transport="web", excluded_prefixes=excluded)
+    assert reason == "unavailable while repositories are hidden from this session"
+
+
+def test_refusal_reason_names_the_switch_that_unlocks_a_host_command() -> None:
+    from jailbee.config.models_remote import RemoteWebConfig
+    from jailbee.dashboard.commands import refusal_reason
+
+    reason = refusal_reason(
+        ["net", "loose", "alpha-one"], RemoteWebConfig(), transport="web", excluded_prefixes=frozenset()
+    )
+    assert reason == "disabled for remote use: remote.web.network is off"
+    unlocked = RemoteWebConfig(network=True)
+    assert (
+        refusal_reason(["net", "loose", "alpha-one"], unlocked, transport="web", excluded_prefixes=frozenset())
+        is None
+    )
