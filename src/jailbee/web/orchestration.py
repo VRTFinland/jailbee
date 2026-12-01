@@ -74,14 +74,22 @@ def edit_orchestration(
         argv = edit_argv(group, info, edit, actions.ctx.deps.action_policy.policy, transport="web")
         if edit.kind not in GRANT_CHANGES:
             return actions.start_command(
-                message.request_id, argv, target=info.name, root=group.repo_root, prefix=group.prefix
+                message.request_id,
+                argv,
+                target=info.name,
+                root=group.repo_root,
+                prefix=group.prefix,
             )
         source = actions.ctx.hub.source
         with actions.ctx.grant_edits.claim(
             info.name, info.grant, source.action_entries(), source.action_rejection
         ) as started:
             reply = actions.start_command(
-                message.request_id, argv, target=info.name, root=group.repo_root, prefix=group.prefix
+                message.request_id,
+                argv,
+                target=info.name,
+                root=group.repo_root,
+                prefix=group.prefix,
             )
             started(reply.entry_id)
         return reply

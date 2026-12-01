@@ -389,9 +389,7 @@ def acting() -> Iterator[Rig]:
     Its lock watcher never ticks after its first look, so only the receive
     path's own session check can stop a request.
     """
-    group = repo_group(
-        "alpha", container("alpha-orch", grant=GrantView(4, (), (), False, ()))
-    )
+    group = repo_group("alpha", container("alpha-orch", grant=GrantView(4, (), (), False, ())))
     r = Rig(
         3600,
         factory=FakeSourceFactory(initial=snapshot_of(group)),
@@ -403,7 +401,9 @@ def acting() -> Iterator[Rig]:
 
 def _request(ws: Any, kind: str, request_id: str) -> None:
     ws.send_text(
-        json.dumps({"type": kind, "v": PROTOCOL_VERSION, "request_id": request_id, **ACTING_REQUESTS[kind]})
+        json.dumps(
+            {"type": kind, "v": PROTOCOL_VERSION, "request_id": request_id, **ACTING_REQUESTS[kind]}
+        )
     )
 
 

@@ -27,12 +27,12 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import ActionEntry
 
 SETTLE_SECONDS = 15.0
-"""How long a finished change waits for a gather that shows it (the terminal's `GRANT_PATCH_SECONDS`)."""
+"""How long a finished change waits for a gather showing it (as `GRANT_PATCH_SECONDS`)."""
 START_SECONDS = 30.0
 """How long a change the state service has not listed yet still counts as running."""
 
 
-class GrantChangeBusy(ValueError):
+class GrantChangeBusyError(ValueError):
     """The container's previous grant change has not settled; the text says why."""
 
 
@@ -63,7 +63,7 @@ class GrantEditGuard:
     ) -> Iterator[Callable[[int], None]]:
         """Hold ``name`` for one change computed from ``grant`` (the gathered one).
 
-        Raises :class:`GrantChangeBusy` when the previous change has not
+        Raises :class:`GrantChangeBusyError` when the previous change has not
         settled. Otherwise yields ``started``: call it with the new run's entry
         id once the command is dispatched. The check and the record happen
         under one lock, so two tabs cannot both pass.
@@ -91,19 +91,23 @@ class GrantEditGuard:
             if entry is None:
                 if change.seen:  # listed, then dismissed: it finished
                     change.finished = now
-                elif rejection(change.entry_id) is not None or now - change.started >= START_SECONDS:
+                elif (
+                    rejection(change.entry_id) is not None or now - change.started >= START_SECONDS
+                ):
                     del self._changes[name]
                     return
                 else:
-                    raise GrantChangeBusy(f"A grant change for '{name}' is still running")
+                    raise GrantChangeBusyError(f"A grant change for '{name}' is still running")
             elif not entry.finished:
                 change.seen = True
-                raise GrantChangeBusy(f"A grant change for '{name}' is still running")
+                raise GrantChangeBusyError(f"A grant change for '{name}' is still running")
             elif entry.status != 0 or entry.refused or entry.error:
                 del self._changes[name]
                 return
             else:
                 change.finished = now
         if grant == change.grant and now - change.finished < SETTLE_SECONDS:
-            raise GrantChangeBusy(f"The new grant for '{name}' has not reached the dashboard yet")
+            raise GrantChangeBusyError(
+                f"The new grant for '{name}' has not reached the dashboard yet"
+            )
         del self._changes[name]
