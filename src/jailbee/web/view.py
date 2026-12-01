@@ -13,7 +13,7 @@ WebSocket message.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
@@ -31,6 +31,7 @@ from jailbee.lifecycle import (
     _parse_memory_limit,
     agent_compact_marks,
     format_duration_coarse,
+    is_recent_idle,
     sync_target_text,
 )
 from jailbee.web.protocol import (
@@ -135,7 +136,7 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
         return None
     segments: list[HostSegment] = []
     for seg in host_segments(system):
-        if seg.compact_only:
+        if seg.kind == "load":
             if system.load is not None:
                 segments.append(
                     HostSegment(
@@ -147,18 +148,9 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
                     )
                 )
             continue
-        kind: Literal["mem", "swap", "pool", "root"] = (
-            "mem"
-            if seg.label == "Mem"
-            else "swap"
-            if seg.label == "Swap"
-            else "root"
-            if seg.label == "/"
-            else "pool"
-        )
         segments.append(
             HostSegment(
-                kind=kind,
+                kind=seg.kind,
                 label=seg.label,
                 text=seg.numbers,
                 short=seg.short,
@@ -216,11 +208,6 @@ def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn
     return "ok"
 
 
-def _recent_idle(state: str, stamp: datetime | None, now: datetime) -> bool:
-    """The terminal dashboard's bright-idle rule (`agent_compact_marks`) for one session."""
-    return state == "idle" and stamp is not None and timedelta(0) <= now - stamp < RECENT_IDLE
-
-
 def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
@@ -246,7 +233,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
-                        recent_idle=_recent_idle(source.state, stamp, now),
+                        recent_idle=is_recent_idle(source.state, stamp, now, RECENT_IDLE),
                         cache_state=cache.state if cache else None,
                         cache_age_seconds=cache.age_seconds if cache else None,
                         model=source.model,
@@ -261,7 +248,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
                         if mark.stamp
                         else None,
-                        recent_idle=_recent_idle(mark.state, mark.stamp, now),
+                        recent_idle=is_recent_idle(mark.state, mark.stamp, now, RECENT_IDLE),
                     )
                 )
     return result

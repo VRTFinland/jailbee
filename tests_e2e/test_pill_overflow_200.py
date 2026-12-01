@@ -113,3 +113,17 @@ def test_the_chip_is_focusable_and_its_tooltip_lists_every_session(
     assert len(title.splitlines()) == 4
     for word in ("waiting for you", "working", "shell", "idle"):
         assert word in title
+
+
+def test_a_phone_card_wider_than_300px_still_shows_one_pill_and_the_chip(
+    server: E2EServer, logged_in: Page
+) -> None:
+    _push(server, 2)
+    logged_in.set_viewport_size({"width": 390, "height": 800})
+    logged_in.goto(server.url)
+    card = logged_in.locator('[data-container^="work-long-name"]')
+    expect(card).to_be_visible()
+    assert card.evaluate("el => el.offsetWidth") > 300
+    expect(_shown(card)).to_have_count(1)
+    expect(_shown(card).first).to_have_attribute("data-state", "busy")
+    expect(card.locator("[data-pill-more]")).to_have_text("+1")

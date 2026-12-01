@@ -12,7 +12,7 @@ import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
-import {fitPills, NARROW_CARD_PX, sessionLabel, sessionsTooltip} from "./pillFit"
+import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
 import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
 import type {IconName} from "./material-symbols/paths"
@@ -52,7 +52,7 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     prefix?: string; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean}>()
-const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]; more: [trigger: HTMLElement]}>()
+const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: {x: number; y: number} | undefined
 let suppressClick = false
@@ -188,7 +188,7 @@ function fitSessions() {
     const gap = parseFloat(getComputedStyle(pills).columnGap) || 0
     const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
     const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
-    shownPills.value = fitPills({widths, gap, chip, budget, narrow: row.offsetWidth < NARROW_CARD_PX})
+    shownPills.value = fitPills({widths, gap, chip, budget, narrow: narrowCard(row.offsetWidth)})
 }
 let observer: ResizeObserver | undefined
 onMounted(() => {
@@ -214,7 +214,7 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
             <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -249,6 +249,7 @@ function bytes(value: number | null): string {
     </ListRow>
 </template>
 
+<style src="./pill.css"></style>
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 /* The card whose details the side panel shows. */
@@ -262,13 +263,7 @@ function bytes(value: number | null): string {
 .phase { flex: none; }
 /* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
 .pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }
-.pill-more {
-    flex: none; box-sizing: border-box; height: var(--md-pill-height); padding: 0 var(--md-space-8);
-    border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full);
-    background: var(--md-surface-container-low); color: var(--md-on-surface-variant);
-    font-family: var(--md-font-mono); font-size: var(--md-type-label-small-size);
-    line-height: var(--md-type-label-small-line-height); white-space: nowrap; cursor: pointer;
-}
+.pill-more { cursor: pointer; }
 .pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
@@ -330,12 +325,22 @@ a.pr:hover { text-decoration: underline; }
 .mount-letter[data-level="hours"] { color: var(--md-mount-hours); }
 .mount-letter[data-level="long"] { color: var(--md-mount-long); }
 .mount-letter[data-level="unbounded"] { color: var(--md-mount-unbounded); }
-/* E-ink has no greys: an off letter is struck through instead of dimmed. */
+/* E-ink has no greys or hues: an off letter is struck through instead of dimmed, and the
+   time left is the underline (dotted under 15 min, dashed under 1 h, solid under 4 h,
+   none longer, double with no expiry). */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
 }
 .load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {

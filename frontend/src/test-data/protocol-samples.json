@@ -1496,8 +1496,8 @@
          {
           "activity_age_seconds": 60.0,
           "agent": "claude",
-          "cache_age_seconds": 60.0,
-          "cache_state": "warm",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,

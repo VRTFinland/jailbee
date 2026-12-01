@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.protocol import UserNotification
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
@@ -49,7 +50,11 @@ from jailbee.state_service.protocol import UserNotification
 # 28 adds the open_agent_session request (New session, Resume) and
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
-# 30 adds the front page's host status bar (``FrontPageView.host``).
+# 30 (#200 cards) adds the front page's host status bar (``FrontPageView.host``);
+#    per card session ``recent_idle``, ``cache_state``, ``cache_age_seconds`` and
+#    ``model``; the card's exception row (``ContainerCard.exceptions``: loose network,
+#    mounts, extra egress); ``CardPr.slug``; and the ``cache_cooling`` user
+#    notification type.
 PROTOCOL_VERSION = 30
 
 CLOSE_UNAUTHORIZED = 4001
@@ -472,9 +477,6 @@ class CardWarning(BaseModel):
     model_config = ConfigDict(frozen=True)
     kind: WarningKind
     label: str
-
-
-MountLevel = Literal["off", "short", "hour", "hours", "long", "unbounded"]
 
 
 class CardMount(BaseModel):

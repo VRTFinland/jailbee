@@ -32,14 +32,24 @@ _EMPTY_STYLE = "bright_black"  # numbers over the unused part of the bar
 _BRACKET_STYLE = "bright_white"  # the bar's ends, so its bounds stand out
 
 
+SegmentKind = Literal["mem", "swap", "load", "pool", "root"]
+
+
 @dataclass(frozen=True)
-class _Segment:
+class Segment:
+    """One figure of the status line; `kind` says what it measures, whatever its label."""
+
+    kind: SegmentKind
     label: str
     used: float  # fraction of the bar drawn in the level colour
     numbers: str
     short: str  # numbers when the bar is dropped and the segment is compact
     lvl: Literal["ok", "warn", "crit"]
-    compact_only: bool = False
+
+    @property
+    def compact_only(self) -> bool:
+        """The load has no bar: it is always shown as its bare figure."""
+        return self.kind == "load"
 
 
 def format_load(value: float) -> str:
@@ -54,10 +64,11 @@ def format_load(value: float) -> str:
     return f"{value:5.0f}"
 
 
-def _disk_segment(label: str, disk: DiskStatus) -> _Segment:
+def _disk_segment(kind: SegmentKind, label: str, disk: DiskStatus) -> Segment:
     total = disk.total or 1
     used = disk.used / total
-    return _Segment(
+    return Segment(
+        kind=kind,
         label=label,
         used=used,
         numbers=f"{_format_bytes(disk.used)}/{_format_bytes(disk.total)}",
@@ -66,9 +77,10 @@ def _disk_segment(label: str, disk: DiskStatus) -> _Segment:
     )
 
 
-def _memory_segment(mem: MemoryStatus) -> _Segment:
+def _memory_segment(mem: MemoryStatus) -> Segment:
     total = mem.total or 1
-    return _Segment(
+    return Segment(
+        kind="mem",
         label="Mem",
         used=mem.used / total,
         numbers=f"{_format_bytes(mem.used)}/{_format_bytes(mem.total)}",
@@ -77,9 +89,10 @@ def _memory_segment(mem: MemoryStatus) -> _Segment:
     )
 
 
-def _swap_segment(mem: MemoryStatus) -> _Segment:
+def _swap_segment(mem: MemoryStatus) -> Segment:
     total = mem.swap_total or 1
-    return _Segment(
+    return Segment(
+        kind="swap",
         label="Swap",
         used=mem.swap_used / total,
         numbers=f"{_format_bytes(mem.swap_used)}/{_format_bytes(mem.swap_total)}",
@@ -105,7 +118,8 @@ def usage_bar(label: str, used: int, total: int, width: int) -> Text:
     `min_usage_bar_cells`).
     """
     total = max(total, 1)
-    seg = _Segment(
+    seg = Segment(
+        kind="mem",
         label=label,
         used=used / total,
         numbers=memory_numbers(used, total),
@@ -115,34 +129,34 @@ def usage_bar(label: str, used: int, total: int, width: int) -> Text:
     return _bar(seg, width, seg.numbers)
 
 
-def _segments(status: SystemStatus) -> tuple[list[_Segment], _Segment | None]:
+def _segments(status: SystemStatus) -> tuple[list[Segment], Segment | None]:
     """Mem, swap, load and pool segments, with root apart (it degrades first)."""
-    segs: list[_Segment] = []
+    segs: list[Segment] = []
     if status.memory is not None:
         segs.append(_memory_segment(status.memory))
         if status.memory.swap_total:
             segs.append(_swap_segment(status.memory))
     if status.load is not None:
         number = format_load(status.load.load1)
-        segs.append(_Segment("", 0, number, number, load_level(status.load), compact_only=True))
+        segs.append(Segment("load", "", 0, number, number, load_level(status.load)))
     many = len(status.pools) > 1
     for pool in status.pools:
-        segs.append(_disk_segment(pool.name if many else "Pool", pool.disk))
-    root = _disk_segment("/", status.root) if status.root is not None else None
+        segs.append(_disk_segment("pool", pool.name if many else "Pool", pool.disk))
+    root = _disk_segment("root", "/", status.root) if status.root is not None else None
     return segs, root
 
 
-def host_segments(status: SystemStatus) -> list[_Segment]:
-    """Every segment of the line in order (root last); the load one is `compact_only`."""
+def host_segments(status: SystemStatus) -> list[Segment]:
+    """Every segment of the line in order (root last); the load one has no bar."""
     segs, root = _segments(status)
     return segs if root is None else [*segs, root]
 
 
-def _numbers_style(seg: _Segment) -> str:
+def _numbers_style(seg: Segment) -> str:
     return _LEVEL_STYLE[seg.lvl] if seg.lvl != "ok" else ""
 
 
-def _bar(seg: _Segment, width: int, text: str) -> Text:
+def _bar(seg: Segment, width: int, text: str) -> Text:
     """`[label|||||    text]`: fill drawn as `|`, label and `text` overlaid at the ends."""
     used = min(width, max(0, round(seg.used * width)))
     fill = _LEVEL_STYLE[seg.lvl]
@@ -166,19 +180,19 @@ def _bar(seg: _Segment, width: int, text: str) -> Text:
     return bar
 
 
-def _inner(seg: _Segment) -> str:
+def _inner(seg: Segment) -> str:
     """The text shown inside a bar: the root shows its percentage only."""
     return seg.short if seg.label == "/" else seg.numbers
 
 
-def _min_bar(seg: _Segment) -> int:
+def _min_bar(seg: Segment) -> int:
     """The narrowest bar that shows `seg`'s label and numbers whole, plus the pad."""
     return len(seg.label) + len(_inner(seg)) + _PAD
 
 
 def _items(
-    segs: list[_Segment], root: _Segment | None, root_short: bool
-) -> list[tuple[_Segment, bool]]:
+    segs: list[Segment], root: Segment | None, root_short: bool
+) -> list[tuple[Segment, bool]]:
     """Every segment in line order, each with whether it is shown compact (no bar)."""
     items = [(s, s.compact_only) for s in segs]
     if root is not None:
@@ -186,7 +200,7 @@ def _items(
     return items
 
 
-def _render(items: list[tuple[_Segment, bool]], widths: list[int] | None) -> Text:
+def _render(items: list[tuple[Segment, bool]], widths: list[int] | None) -> Text:
     """The line with the n-th bar `widths[n]` cells wide, or every segment compact on None."""
     line = Text(no_wrap=True, overflow="ellipsis")
     bars = iter(widths or ())
@@ -226,7 +240,7 @@ def _bar_widths(mins: list[int], room: int) -> list[int] | None:
 
 
 def _fit_bars(
-    segs: list[_Segment], root: _Segment | None, width: int, root_short: bool
+    segs: list[Segment], root: Segment | None, width: int, root_short: bool
 ) -> Text | None:
     """The line with its bars stretched to fill `width`, or None if they do not fit."""
     items = _items(segs, root, root_short)

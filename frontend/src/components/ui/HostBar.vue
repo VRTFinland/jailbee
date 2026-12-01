@@ -26,6 +26,13 @@ defineProps<{host: HostStatus}>()
 .host-segment[data-level="crit"] .host-fill { background: var(--md-indicator-load-hi); }
 .host-segment[data-level="warn"] .host-full, .host-segment[data-level="warn"] .host-short { color: var(--md-indicator-load-mid); font-weight: 600; }
 .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { color: var(--md-indicator-load-hi); font-weight: 600; }
+/* E-ink draws every level black: crit also underlines its figure (ok plain, warn bold). */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
+}
 /* A phone shows percentages only. */
 @media (width < 600px) {
     .host-bar { gap: var(--md-space-8); }

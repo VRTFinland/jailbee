@@ -3908,6 +3908,11 @@ _CACHE_MARKERS: dict[str, tuple[str, str]] = {
 """The `agent_compact` marker and Rich style per prompt-cache state; warm has none."""
 
 
+def is_recent_idle(state: str, stamp: datetime | None, now: datetime, window: timedelta) -> bool:
+    """The bright-idle rule: an idle session whose age is younger than `window`."""
+    return state == "idle" and stamp is not None and timedelta(0) <= now - stamp < window
+
+
 def agent_compact_marks(
     statuses: Sequence[AgentSummary],
     now: datetime,
@@ -3947,12 +3952,7 @@ def agent_compact_marks(
             emphasized = state in ("waiting", "busy", "shell") or state.startswith(ERROR_PREFIX)
             if state.startswith(ERROR_PREFIX):
                 colour = _AGENT_ERROR_GLYPH[1]
-            if (
-                state == "idle"
-                and recent_idle is not None
-                and stamp is not None
-                and timedelta(0) <= now - stamp < recent_idle
-            ):
+            if recent_idle is not None and is_recent_idle(state, stamp, now, recent_idle):
                 colour = recent_idle_style
                 emphasized = True
             marks.append(AgentCompactMark(state, stamp, colour, emphasized, caches[i]))

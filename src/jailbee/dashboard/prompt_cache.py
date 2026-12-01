@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 type CacheState = Literal["warm", "cooling", "cold"]
 
-DEFAULT_TTL_RULES: tuple[tuple[str, float], ...] = (("claude-*", 5), ("gpt-*", 30), ("o*", 30))
+DEFAULT_TTL_RULES: tuple[tuple[str, float], ...] = (("claude-*", 5), ("gpt-*", 30), ("o[0-9]*", 30))
 """Built-in `(glob, minutes)` rows, tried after the configured ones."""
 FALLBACK_TTL_MINUTES = 5.0
 """The TTL of a model no row matches, and of a session whose model is unknown."""
@@ -47,6 +47,8 @@ class CacheReading:
     state: CacheState
     age_seconds: float
     """Seconds since the session's last real transcript event."""
+    last_event_at: datetime
+    """That event: it names one cache episode."""
 
 
 def ttl_seconds(model: str | None, rules: Sequence[TtlRule] = ()) -> float:
@@ -73,11 +75,17 @@ def cache_reading(
     state: CacheState = (
         "cold" if age >= limit else "cooling" if age >= limit * COOLING_FRACTION else "warm"
     )
-    return CacheReading(state, age)
+    return CacheReading(state, age, last_event_at)
 
 
 def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:
-    """`cache_reading` for one live session as the state service carries it."""
+    """`cache_reading` for one live session as the state service carries it.
+
+    A busy session has none: the marker asks for an answer soon, and a session
+    at work needs no answer. Every frontend reads the state through here.
+    """
+    if mark.state == "busy":
+        return None
     return cache_reading(mark.last_event_at, mark.cache_ttl_seconds, now)
 
 

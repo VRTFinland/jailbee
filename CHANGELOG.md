@@ -23,9 +23,9 @@ before editing `## Unreleased`.
   are gone from the card, and the container's phase (stopped, booting, …) shows
   only when it is not running. When the pills would take more than half of
   the title row, the most urgent stay and the rest fold into a focusable "+N"
-  chip whose tooltip lists every session with its state and age; a card
-  narrower than 300 px always shows one pill plus "+N", and the fit follows
-  resizing
+  chip whose tooltip lists every session with its state and age; on a phone,
+  or on a card narrower than 300 px, the card always shows one pill plus "+N",
+  and the fit follows resizing
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: container details open in a side panel instead of a hover
   popup. Clicking a card opens the panel docked at the right, full page height,
@@ -56,16 +56,16 @@ before editing `## Unreleased`.
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
-  the terminal's thresholds, and collapsed to percentages on a phone. The
-  browser and server speak protocol version 30 and ship together.
-- Both dashboards show each agent session's prompt-cache state: nothing while
-  warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
+  the terminal's thresholds, and collapsed to percentages on a phone
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Both dashboards show each waiting or idle agent session's prompt-cache
+  state: nothing while warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
   session's last real transcript event (answer soon), a dim blue ❄ once it has
   all passed (the cache is lost). The web pill tooltip and the side panel give
   the exact age and the session's model; the terminal dashboard's AI column
   draws the same marker. The TTL per model is set with
   `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
-  match wins; built-in `claude-*` 5 min, `gpt-*` and `o*` 30 min, else 5)
+  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5)
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network

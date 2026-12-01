@@ -108,3 +108,14 @@ def test_segments_follow_the_terminal_order_with_text_and_short_forms() -> None:
 def test_unreadable_host_has_no_bar() -> None:
     assert host_status(None) is None
     assert host_status(SystemStatus(memory=None, pools=(), root=None)) is None
+
+
+def test_a_pool_named_like_a_memory_segment_is_still_a_pool() -> None:
+    status = SystemStatus(
+        memory=None,
+        pools=(PoolStatus("Swap", _disk(0.5)), PoolStatus("Mem", _disk(0.5))),
+        root=None,
+    )
+    host = host_status(status)
+    assert host is not None
+    assert [(s.kind, s.label) for s in host.segments] == [("pool", "Swap"), ("pool", "Mem")]

@@ -5,6 +5,7 @@ import {getAllByRole, getByRole} from "@testing-library/dom"
 import {createAppRouter} from "../../router"
 import type {ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
+import {PHONE_QUERY} from "./pillFit"
 
 const states = ["waiting", "busy", "shell", "idle"]
 function rowOf(count: number): ContainerRow {
@@ -38,7 +39,7 @@ async function mountCard(count: number, rowWidth: number, pill = 60) {
     return card
 }
 const shown = (card: ReturnType<typeof mount>) => card.findAll(".session-pill:not([data-folded])").length
-afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = "" })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard pill overflow", () => {
     it("shows every pill when they fit half the row, and no usable +N", async () => {
@@ -71,18 +72,23 @@ describe("ContainerCard pill overflow", () => {
         expect(card.get("[data-pill-more]").text()).toBe("+2")
     })
 
+    it("shows exactly the most urgent pill and +N on a phone, even on a card wider than 300px", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === PHONE_QUERY, media: query}))
+        const card = await mountCard(3, 358, 20) // a 390px phone's card; all three would fit
+        expect(shown(card)).toBe(1)
+        expect(card.get("[data-pill-more]").text()).toBe("+2")
+    })
+
+    it("keeps every fitting pill off a phone on the same card width", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: false, media: query}))
+        const card = await mountCard(3, 358, 20)
+        expect(shown(card)).toBe(3)
+    })
+
     it("lists every session in the +N tooltip", async () => {
         const card = await mountCard(4, 300)
         expect(card.get("[data-pill-more]").attributes("title")).toBe(
             "a0: waiting for you, 1m\na1: working, 2m\na2: shell, 3m\na3: idle, 4m")
-    })
-
-    it("emits more with the chip when it is activated", async () => {
-        const card = await mountCard(4, 300)
-        await card.get("[data-pill-more]").trigger("click")
-        const emitted = card.emitted("more")
-        expect(emitted).toHaveLength(1)
-        expect((emitted![0][0] as HTMLElement).hasAttribute("data-pill-more")).toBe(true)
     })
 
     it("has no layout (no width): shows every pill", async () => {
