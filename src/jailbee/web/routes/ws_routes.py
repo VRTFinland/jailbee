@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -45,6 +45,7 @@ from jailbee.web.protocol import (
     GetBulkActions,
     GetCardSettings,
     HistorySample,
+    Locked,
     NotificationVisibility,
     OpenAgentSession,
     ProtocolError,
@@ -57,6 +58,8 @@ from jailbee.web.protocol import (
     SetCardSettings,
     Status,
     Subscribe,
+    Unlocked,
+    Unsubscribe,
     UserNotifications,
     decode_client,
     encode,
@@ -101,14 +104,20 @@ async def _authenticate(ws: WebSocket, ctx: WebContext) -> tuple[str, SessionInf
 
 
 class _Outbox:
-    """Serialises sends on one socket."""
+    """Serialises sends on one socket. While the session is locked it carries
+    `Locked`/`Unlocked` only: every other message is dropped, whoever sends it."""
 
     def __init__(self, ws: WebSocket) -> None:
         self._ws = ws
         self._lock = asyncio.Lock()
+        self.locked = False
+        self.unlocked_since_push = False
+        """Set by an unlock; the push loop clears it after sending afresh."""
 
     async def send(self, message: _Message, *, exclude_none: bool = False) -> None:
         async with self._lock:
+            if self.locked:
+                return
             await self._ws.send_text(message.model_dump_json(exclude_none=exclude_none))
 
     async def send_quietly(self, message: _Message) -> None:
@@ -116,22 +125,73 @@ class _Outbox:
         with contextlib.suppress(WebSocketDisconnect, RuntimeError):
             await self.send(message)
 
+    async def set_locked(self, locked: bool) -> None:
+        """Switch between data and quiet, telling the browser. Under the send
+        lock, so no data frame is in flight once `Locked` has gone out."""
+        async with self._lock:
+            if self.locked == locked:
+                return
+            self.locked = locked
+            if not locked:
+                self.unlocked_since_push = True
+            notice: _Message = Locked() if locked else Unlocked()
+            await self._ws.send_text(notice.model_dump_json())
+
 
 Authorized = Callable[[], Awaitable[bool]]
+SessionState = Literal["active", "locked", "gone"]
 
 
-def _session_check(ws: WebSocket, ctx: WebContext, token: str) -> Authorized:
-    """Asked before every push and live append: False (and the socket closed
-    with 4001) once the session is revoked from the CLI or logged out."""
+class _SessionGate:
+    """What one connection's session may do right now: ``active`` (data flows),
+    ``locked`` (quiet; the screen lock, #206) or ``gone`` (revoked or expired:
+    the socket closes with 4001)."""
 
-    async def authorized() -> bool:
-        if not ctx.deps.auth_enabled or await run_in_threadpool(ctx.sessions.is_active, token):
-            return True
-        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
-            await ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
-        return False
+    def __init__(self, ws: WebSocket, ctx: WebContext, token: str) -> None:
+        self._ws = ws
+        self._ctx = ctx
+        self._token = token
 
-    return authorized
+    def _query(self) -> SessionState:
+        if not self._ctx.sessions.is_active(self._token):
+            return "gone"
+        return "locked" if self._ctx.session_lock.state(self._token) == "locked" else "active"
+
+    async def state(self) -> SessionState:
+        """The one query behind every send; closes the socket when ``gone``."""
+        if not self._ctx.deps.auth_enabled:
+            return "active"
+        state = await run_in_threadpool(self._query)
+        if state == "gone":
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await self._ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
+        return state
+
+    async def alive(self) -> bool:
+        """False once the session is revoked or logged out. A locked session is
+        alive: the outbox keeps it quiet."""
+        return await self.state() != "gone"
+
+    async def active(self) -> bool:
+        """True only while data may flow and requests may be served."""
+        return await self.state() == "active"
+
+
+async def _watch_lock(
+    gate: _SessionGate, outbox: _Outbox, subscriber: Subscriber, poll: float
+) -> None:
+    """Follow the session's lock: one `Locked` when it locks, `Unlocked` when it
+    opens (from any tab sharing the token). Ends when the session is gone."""
+    while True:
+        state = await gate.state()
+        if state == "gone":
+            return
+        locked = state == "locked"
+        if locked != outbox.locked:
+            await outbox.set_locked(locked)
+            if not locked:
+                subscriber.notify()  # the push loop sends everything afresh
+        await asyncio.sleep(poll)
 
 
 async def _push(
@@ -156,6 +216,15 @@ async def _push(
             periodic_refresh = True
         if not await authorized():
             return
+        if outbox.locked:
+            # Nothing is computed or marked as sent while locked.
+            continue
+        if outbox.unlocked_since_push:
+            # The browser dropped its data when the lock came: send it all again.
+            outbox.unlocked_since_push = False
+            last_view = last_status = last_notifications = last_snapshot = None
+            actions.last_state = None
+            actions.last_questions = None
         await follows.refresh_states()
         status = ctx.hub.status()
         if status != last_status:
@@ -292,6 +361,10 @@ async def _receive(
                 except ProtocolError:
                     await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
                     return
+                if outbox.locked and not isinstance(message, Unsubscribe):
+                    # A locked session is quiet both ways: the browser asks again
+                    # (it resynchronises) once it is unlocked.
+                    continue
                 if isinstance(message, (AnswerQuestion, QuestionAttention)):
                     if not await authorized():
                         return
@@ -453,19 +526,30 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     )
     subscriber = ctx.hub.attach()
     outbox = _Outbox(ws)
-    authorized = _session_check(ws, ctx, token)
+    gate = _SessionGate(ws, ctx, token)
+    authorized = gate.alive
     ctx.card_listeners[outbox] = authorized
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
     actions = BrowserActions(ctx, session.device_name)
     drafts = ConnectionDrafts(ctx, outbox.send_quietly, follows, subscriber)
+    # A session that is already locked never gets a data frame: decided before
+    # any task can send one.
+    initial = await gate.state()
+    if initial == "gone":
+        ctx.card_listeners.pop(outbox, None)
+        ctx.hub.detach(subscriber)
+        return
+    if initial == "locked":
+        await outbox.set_locked(True)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions, drafts)),
+        asyncio.create_task(_watch_lock(gate, outbox, subscriber, ctx.deps.lock_poll_seconds)),
         asyncio.create_task(
             _receive(
                 ws,
                 follows,
                 ctx,
-                authorized,
+                gate.active,
                 outbox,
                 actions,
                 session.id,

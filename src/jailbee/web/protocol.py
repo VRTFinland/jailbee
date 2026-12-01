@@ -895,6 +895,20 @@ class Status(_Message):
     message: str | None
 
 
+class Locked(_Message):
+    """The session's screen lock is on (#206): no data follows on this
+    connection until `Unlocked`. Sent once per locking."""
+
+    type: Literal["locked"] = "locked"
+
+
+class Unlocked(_Message):
+    """The session was unlocked (from any tab sharing the token): data resumes
+    on this connection, and the browser asks again for what it needs."""
+
+    type: Literal["unlocked"] = "unlocked"
+
+
 class TranscriptAppend(_Message):
     """Entries a followed transcript gained; ``offset`` is where the next read
     starts. Sent only when the offset moved: ``entries`` is empty when the Agent
@@ -962,6 +976,8 @@ ServerMessageType = (
     | ServerHello
     | FrontPage
     | Status
+    | Locked
+    | Unlocked
     | TranscriptAppend
     | SubscribeError
     | DraftState

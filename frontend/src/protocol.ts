@@ -260,6 +260,18 @@ export interface Status {
     message: string | null
 }
 
+/** The session's screen lock is on (#206): no data follows until `unlocked`. */
+export interface Locked {
+    type: "locked"
+    v: number
+}
+
+/** The session was unlocked: data resumes on this connection. */
+export interface Unlocked {
+    type: "unlocked"
+    v: number
+}
+
 /** Entries a followed transcript gained; never empty. */
 export interface ChatAvailability {
     available: boolean
@@ -291,7 +303,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {
