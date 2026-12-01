@@ -112,20 +112,40 @@ export function usePager(
         page.value = currentPage()
     }, {flush: "sync"})
 
-    function goTo(index: number, forward = false) {
-        measure()
+    /**
+     * Jump to `y` and, for a partial-step page turn (`drawGuide`), draw the guide at the edge of the
+     * old view that is still on screen: the old bottom edge after a turn down, the
+     * old top edge after a turn up. The guide is a viewport position, so it stays
+     * where it was drawn until the next turn or scroll.
+     */
+    function scrollToY(y: number, drawGuide: boolean) {
         guideTop.value = null
         const previousY = window.scrollY
         const previousBottom = previousY + readableBottom()
-        const target = Math.min(Math.max(0, index), pageCount.value - 1)
-        const y = Math.max(0, Math.min(maxScroll.value, target * pageHeight() - gridShift.value))
-        page.value = target
+        const previousTop = previousY + topInset()
+        y = Math.max(0, Math.min(maxScroll.value, y))
         turnScroll = y
         window.scrollTo(0, y)
-        if (forward && step() < 1 && window.scrollY > previousY) {
-            const top = previousBottom - window.scrollY
+        page.value = currentPage()
+        if (drawGuide && step() < 1 && window.scrollY !== previousY) {
+            const top = (window.scrollY > previousY ? previousBottom : previousTop) - window.scrollY
             if (top > topInset() && top < readableBottom()) guideTop.value = top
         }
+    }
+
+    function goTo(index: number) {
+        measure()
+        const target = Math.min(Math.max(0, index), pageCount.value - 1)
+        // The last page is the reachable (readable) bottom itself, never a grid
+        // line that falls a pixel short of it.
+        scrollToY(target === pageCount.value - 1 ? maxScroll.value : target * pageHeight() - gridShift.value, false)
+        page.value = target
+    }
+
+    /** One page-step in either direction from where the view really is. */
+    function turn(forward: boolean) {
+        measure()
+        scrollToY(window.scrollY + (forward ? 1 : -1) * pageHeight(), true)
     }
 
     function turnKey(event: KeyboardEvent) {
@@ -137,7 +157,7 @@ export function usePager(
         event.preventDefault()
         measure()
         const forward = event.key === "m" || event.key === "PageDown"
-        goTo(page.value + (forward ? 1 : -1), forward)
+        turn(forward)
     }
 
     let observer: ResizeObserver | null = null
@@ -162,14 +182,8 @@ export function usePager(
         page,
         pageCount,
         guideTop,
-        next: () => {
-            measure()
-            goTo(page.value + 1, true)
-        },
-        prev: () => {
-            measure()
-            goTo(page.value - 1)
-        },
+        next: () => turn(true),
+        prev: () => turn(false),
         end: () => {
             measure()
             anchorStop.value = 0
