@@ -107,3 +107,74 @@ def test_live_stream_is_scoped_and_mid_run_client_gets_output_so_far(runtime_dir
         release.set()
         for client in clients:
             client.close()
+
+
+def test_terminal_started_action_reaches_a_web_client(runtime_dir, tmp_path, monkeypatch):
+    """A terminal dashboard's `pr push` is published to a web client of the same service."""
+    from pathlib import Path
+
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.dashboard import service_actions
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.dashboard.runner import ActionRun
+    from jailbee.remote_ssh import repo_scope
+    from tests.web_fakes import container
+
+    repo = tmp_path / "alpha"
+    repo.mkdir()
+    config = global_config.GlobalConfig()
+    config.remote.web.commands = RemoteCommandPolicy(mode="full")
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kwargs: [repo_scope.RepoChoice("alpha", repo)]
+    )
+
+    class Child:
+        def __init__(self, sock):
+            read_fd, write_fd = os.pipe()
+            os.write(write_fd, b"pushed\n")
+            os.close(write_fd)
+            self.stdout = os.fdopen(read_fd, "rb")
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    terminal = StateClient(repo, dashboard_id="terminal", version="v1", spawn=lambda: None)
+    web = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
+    terminal.start()
+    web.start()
+    try:
+        terminal.wait_first_snapshot(3)
+        web.wait_first_snapshot(3)
+        _until(lambda: web.action_connection() is not None)
+        group = RepoGroup(
+            "alpha", str(repo), repo / ".jailbee/config.yaml", [container("alpha-one")]
+        )
+        argv = ["pr", "push", "alpha-one", "--config", str(repo / ".jailbee/config.yaml")]
+        outcome = service_actions.run_actions(
+            terminal, [ActionRun(argv, Path(repo))], groups=[group], transport="none"
+        )
+        assert outcome.results[0].status == 0
+        _until(lambda: any(e.finished for e in web.action_entries().values()))
+        (entry,) = web.action_entries().values()
+        assert entry.argv == argv
+        assert entry.output == "pushed\n"
+        _until(lambda: any(n.type == "action_succeeded" for n in web.notifications().values()))
+    finally:
+        terminal.close()
+        web.close()
