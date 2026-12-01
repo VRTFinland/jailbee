@@ -285,8 +285,9 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             }
         }
         const latest = latestSource.value
-        // An untouched set yields to a newer one; a set with answers stays (marked earlier) until dismissed or answered.
-        sets.value = sets.value.filter(item => edited.has(item.id) || item.id === latest?.id)
+        // Every offered set stays (marked earlier once a newer one arrives) until it is dismissed or answered.
+        // An untouched set goes only when its message has left the transcript.
+        sets.value = sets.value.filter(item => edited.has(item.id) || sources().some(source => source.id === item.id))
         if (latest && !dismissed.has(latest.id) && !sets.value.some(set => set.id === latest.id)) {
             const set = parseQuestionSet(latest.text)
             if (set) {

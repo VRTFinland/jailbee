@@ -656,7 +656,7 @@ same answers, notes and "other" texts and opens the panel at the same question,
 within about half a second. Sending or discarding the answers on any device ends
 the session everywhere and removes the panel's answers from the others. Scroll
 position, whether the composer is expanded and focus stay per device.
-Untouched recommendations follow the newest questions automatically.
+Older question sets stay answerable, marked earlier, until dismissed or answered.
 The browser also keeps the answer session in its storage, so closing the panel or
 reloading preserves it and answers chosen while disconnected are sent on
 reconnect. The browser retains at most 100 drafts and completion history for 100
@@ -666,16 +666,16 @@ Questionless follow-up replies never hide unanswered questions. Sending a user
 message, including from the terminal, ends the preceding question sets. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
 transcript as an answer card; other pasted messages remain unchanged. A newer parsed
-question set replaces an untouched older set and merges with every edited draft
+question set merges with every older set and edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
-an earlier/latest-message label to disambiguate them. Untouched older sets drop out.
+an earlier/latest-message label to disambiguate them. Older sets stay until dismissed, answered or gone from the transcript.
 Merging preserves the section's open state, current question and input focus. The
 title marks older questions with readable message labels, never raw message ids. Activating the question title reveals its own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;
 confirmed Discard removes every source draft. Sending a free message (or a later user
-message) keeps the offered questions answerable; an older set with answers stays, marked
+message) keeps the offered questions answerable; every older set stays, marked
 **earlier**, when the agent asks a newer one. All sent or discarded sources stay dismissed after reload,
 while unsent drafts merge again from their per-message storage. Programmatic
 focus of the composer and answer-note fields occurs only with a fine primary

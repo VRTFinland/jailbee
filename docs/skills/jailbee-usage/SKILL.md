@@ -1060,7 +1060,7 @@ question numbers are ordered earlier-source first, including after reload, and
 qualified with message labels in the outgoing text. A merge preserves the section's
 open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Questionless follow-ups never displace unanswered
-questions; newer question sets replace untouched older ones. Sending a free
+questions; newer question sets keep older ones, marked earlier. Sending a free
 message, or a later user message, leaves the questions answerable; only Discard, an
 answer send or a newer set (which marks the older one *earlier*) retires a set.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
