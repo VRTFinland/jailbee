@@ -58,7 +58,7 @@ before editing `## Unreleased`.
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
   the terminal's thresholds, and collapsed to percentages on a phone. The
   browser and server speak protocol version 30 and ship together.
-- Both dashboards show each agent session's prompt-cache state: nothing while
+- Both dashboards show each waiting or idle agent session's prompt-cache state: nothing while
   warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
   session's last real transcript event (answer soon), a dim blue ❄ once it has
   all passed (the cache is lost). The web pill tooltip and the side panel give

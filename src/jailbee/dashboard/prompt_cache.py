@@ -77,7 +77,13 @@ def cache_reading(
 
 
 def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:
-    """`cache_reading` for one live session as the state service carries it."""
+    """`cache_reading` for one live session as the state service carries it.
+
+    A busy session has none: the marker asks for an answer soon, and a session
+    at work needs no answer. Every frontend reads the state through here.
+    """
+    if mark.state == "busy":
+        return None
     return cache_reading(mark.last_event_at, mark.cache_ttl_seconds, now)
 
 

@@ -865,7 +865,7 @@ one dashboard run. No base rebuild or apply is required for these preferences.
 ### `dashboard.prompt_cache_ttl` (host-global only)
 
 The prompt-cache TTL per model, for the cache marker on each agent session in
-both dashboards: nothing while warm, an amber `⧗` once 80 % of the TTL has
+both dashboards (none while the session is busy): nothing while warm, an amber `⧗` once 80 % of the TTL has
 passed since the session's last real transcript event (answer soon to keep the
 cache), a dim blue `❄` at 100 % (the cache is lost). The pill tooltip and the
 side panel give the exact age; the model id is the session's latest real
