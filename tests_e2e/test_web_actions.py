@@ -422,6 +422,54 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue).to_have_count(0)
 
 
+def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    source = server.snapshots.only
+    base = ActionEntry(
+        1, ["stop", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id", "none",
+        "/repos/alpha", "alpha", finished=True, state="done",
+    )  # fmt: skip
+    source.entries[1] = base
+    source.entries[2] = replace(base, entry_id=2, argv=["start", "alpha-one"])
+    source.entries[3] = replace(
+        base, entry_id=3, argv=["restore", "alpha-one"], finished=False, state="awaiting"
+    )
+    source.questions[3] = ActionQuestion(
+        3, 1, Prompt(1, "confirm", "Restore alpha-one?", default=False), True
+    )
+    server.push(snapshot("alpha-one"))
+    queue = open_notifications(page)
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
+    # Hold the server's handling: the rows must go before any reply.
+    release = threading.Event()
+    handle = source.dismiss_action
+
+    def held_dismiss(entry_id: int) -> None:
+        release.wait(timeout=10)
+        handle(entry_id)
+
+    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
+    try:
+        queue.get_by_role("button", name="Clear finished", exact=True).click()
+        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+        expect(queue.get_by_text("start alpha-one", exact=True)).to_have_count(0)
+        assert {1, 2} <= set(source.entries)
+        expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+        expect(queue.get_by_role("status")).to_have_text(
+            "1 notification needs an answer and stayed."
+        )
+    finally:
+        release.set()
+    wait_until(lambda: set(source.entries) == {3})
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+    expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+
+
 def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
