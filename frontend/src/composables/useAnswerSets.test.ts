@@ -99,6 +99,14 @@ describe("session answer drafts", () => {
         scope.stop()
     })
 
+    it("offers a never-offered set when a user message already follows it at load", () => {
+        const {state, scope} = setup(ref<AnswerSource[]>([{id: "old", text}, {id: "user-1", text: "free message", kind: "user"} as AnswerSource]))
+        expect(state.sequence.value).not.toBeNull()
+        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["12"])
+        expect(state.sequence.value?.sourceIds).toEqual(["old"])
+        scope.stop()
+    })
+
     it("keeps an untouched set too, marked earlier, until its message leaves the transcript", async () => {
         const {state, sources, scope} = setup()
         sources.value.push({id: 'user-1', text: 'free message', kind: 'user'} as AnswerSource)
