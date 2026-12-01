@@ -13,6 +13,7 @@ WebSocket message.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 
@@ -23,6 +24,7 @@ from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
 from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
+from jailbee.dashboard.system import pool_names
 from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
 from jailbee.github_repo import is_github_slug
@@ -59,6 +61,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.system import SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.lifecycle import ContainerInfo
@@ -110,7 +113,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for visible in [{c.name for g in filtered.groups for c in g.containers}]
             for hidden in [[c for c in containers if c.name not in visible]]
         },
-        host=host_status(snapshot.system),
+        host=host_status(_scoped_system(snapshot.system, allowed, scope)),
         repos=[
             RepoRow(
                 prefix=group.prefix,
@@ -128,6 +131,20 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for group in groups
         ],
     )
+
+
+def _scoped_system(
+    system: SystemStatus | None, allowed: list[RepoGroup], scope: RemoteRepoScope
+) -> SystemStatus | None:
+    """A scoped session's host figures: only the pools its visible containers use.
+
+    Mem, Swap, Load and the ``/`` disk are host-level and stay; a pool that only
+    an excluded repository's containers use would leak its name and usage.
+    """
+    if system is None or not scope.excluded:
+        return system
+    visible = set(pool_names(allowed))
+    return replace(system, pools=tuple(p for p in system.pools if p.name in visible))
 
 
 def host_status(system: SystemStatus | None) -> HostStatus | None:

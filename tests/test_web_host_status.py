@@ -119,3 +119,36 @@ def test_a_pool_named_like_a_memory_segment_is_still_a_pool() -> None:
     host = host_status(status)
     assert host is not None
     assert [(s.kind, s.label) for s in host.segments] == [("pool", "Swap"), ("pool", "Mem")]
+
+
+def test_a_scoped_session_sees_only_its_visible_containers_pools() -> None:
+    from dataclasses import replace
+
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.web.view import front_page_view
+    from tests.web_fakes import START, container, repo_group, snapshot_of
+
+    snap = replace(
+        snapshot_of(
+            repo_group("alpha", container("alpha-1", root_pool="fast")),
+            repo_group("secret", container("secret-box", repo="secret", root_pool="vault")),
+        ),
+        system=SystemStatus(
+            memory=_memory(0.5),
+            pools=(PoolStatus("fast", _disk(0.5)), PoolStatus("vault", _disk(0.01))),
+            root=_disk(0.5),
+            load=LoadStatus(1.0, 4),
+        ),
+    )
+
+    def segments(excluded: frozenset[str]) -> list[tuple[str, str, str]]:
+        host = front_page_view(snap, RemoteRepoScope(excluded), START).host
+        assert host is not None
+        return [(s.kind, s.label, s.level) for s in host.segments]
+
+    assert ("pool", "vault", "crit") in segments(frozenset())
+    scoped = segments(frozenset({"secret"}))
+    # Host-level figures stay; only the excluded repository's (crit) pool goes,
+    # and the one pool left is labelled the terminal's way.
+    assert [s for s in scoped if s[0] == "pool"] == [("pool", "Pool", "ok")]
+    assert {"mem", "load", "root"} <= {kind for kind, _, _ in scoped}
