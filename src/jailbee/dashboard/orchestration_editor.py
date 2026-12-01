@@ -69,7 +69,7 @@ EditKind = Literal[
 ]
 
 
-class EditRefused(ValueError):
+class GrantEditError(ValueError):
     """An edit the session may not make, or one that no longer applies; the text says why."""
 
 
@@ -367,7 +367,7 @@ def edit_argv(
 ) -> list[str]:
     """The `jailbee orchestrate ...` command ``edit`` runs, as the terminal editor builds it.
 
-    Raises :class:`EditRefused` when the editor would not offer the edit: the
+    Raises :class:`GrantEditError` when the editor would not offer the edit: the
     container is not an orchestration candidate, the command is refused by
     policy, or the edit widens the grant past what this session may grant
     (`remote.<transport>.orchestration`, its network/mount unlocks, and the
@@ -375,23 +375,23 @@ def edit_argv(
     """
     name = info.name
     if not dact.orchestration_offered(info, policy, transport=transport, rows=group.containers):
-        raise EditRefused("Orchestration is not available for this container")
+        raise GrantEditError("Orchestration is not available for this container")
     grant = info.grant
     if edit.kind in ("save_profile", "revoke", "adopt", "release"):
         if grant is None:
-            raise EditRefused("Orchestration is not granted for this container")
+            raise GrantEditError("Orchestration is not granted for this container")
         argv = _lifecycle_argv(group, name, edit)
     elif edit.kind == "grant":
         if edit.name is not None and edit.name not in group.orchestration_profiles:
-            raise EditRefused(f"Unknown orchestration profile '{edit.name}'")
+            raise GrantEditError(f"Unknown orchestration profile '{edit.name}'")
         argv = dact.orchestrate_grant_argv(name, profile=edit.name)
     else:
         if grant is None:
-            raise EditRefused("Orchestration is not granted for this container")
+            raise GrantEditError("Orchestration is not granted for this container")
         argv = _field_argv(group, info, grant, edit, policy, transport=transport)
     refusal = _refusal(argv, policy, transport)
     if refusal is not None:
-        raise EditRefused(refusal)
+        raise GrantEditError(refusal)
     return argv
 
 
@@ -403,28 +403,28 @@ def _lifecycle_argv(group: RepoGroup, name: str, edit: GrantEdit) -> list[str]:
 
         profile = edit.name or ""
         if not PROFILE_NAME_RE.fullmatch(profile):
-            raise EditRefused(
+            raise GrantEditError(
                 f"invalid profile name '{profile}': use lowercase letters, digits and dashes, "
                 "starting with a letter"
             )
         if profile in group.orchestration_profiles and not edit.force:
-            raise EditRefused(f"Profile '{profile}' exists; confirm to replace it")
+            raise GrantEditError(f"Profile '{profile}' exists; confirm to replace it")
         return dact.orchestrate_profile_save_argv(
             name, profile, force=profile in group.orchestration_profiles
         )
     child = edit.name or ""
     if edit.kind == "adopt":
         if child not in {r.name for r in dact.adoptable_rows(group.containers, name)}:
-            raise EditRefused(f"'{child}' cannot be adopted")
+            raise GrantEditError(f"'{child}' cannot be adopted")
         return dact.orchestrate_adopt_argv(name, child)
     if child not in {r.name for r in _children(group, name)}:
-        raise EditRefused(f"'{child}' is not a child of this orchestrator")
+        raise GrantEditError(f"'{child}' is not a child of this orchestrator")
     return dact.orchestrate_release_argv(child)
 
 
 def _need(value: Any, what: str) -> Any:
     if value is None:
-        raise EditRefused(f"Missing {what}")
+        raise GrantEditError(f"Missing {what}")
     return value
 
 
@@ -448,12 +448,12 @@ def _field_argv(
     if kind == "limit":
         limit = _need(edit.value, "children limit")
         if not 1 <= limit <= 64:
-            raise EditRefused("Children limit must be 1-64")
+            raise GrantEditError("Children limit must be 1-64")
         return dact.orchestrate_grant_argv(name, children=limit)
     if kind == "operation":
         op = _need(edit.name, "operation")
         if op not in TOGGLE_OPERATIONS:
-            raise EditRefused(f"Unknown operation '{op}'")
+            raise GrantEditError(f"Unknown operation '{op}'")
         on = _need(edit.on, "state")
         return (
             dact.orchestrate_grant_argv(name, allow=(op,))
@@ -463,15 +463,15 @@ def _field_argv(
     if kind == "loose":
         on = _need(edit.on, "state")
         if on and not grant.loose and bound is not None and not bound.loose:
-            raise EditRefused(f"Loose for children {beyond}")
+            raise GrantEditError(f"Loose for children {beyond}")
         return dact.orchestrate_grant_argv(name, loose=on)
     if kind == "mount":
         mount = _need(edit.name, "mount kind")
         on = _need(edit.on, "state")
         if mount not in mount_kinds(group, info) and mount not in grant.mounts:
-            raise EditRefused(f"Unknown mount kind '{mount}'")
+            raise GrantEditError(f"Unknown mount kind '{mount}'")
         if on and mount not in grant.mounts and bound is not None and mount not in bound.mounts:
-            raise EditRefused(f"Mount '{mount}' {beyond}")
+            raise GrantEditError(f"Mount '{mount}' {beyond}")
         current = list(grant.mounts)
         new = [*current, mount] if on and mount not in current else current
         if not on:
@@ -486,7 +486,7 @@ def _field_argv(
                 if not egress_covered(host, bound.egress) and not egress_covered(
                     host, grant.egress
                 ):
-                    raise EditRefused(f"Egress '{host}' {beyond}")
+                    raise GrantEditError(f"Egress '{host}' {beyond}")
         return dact.orchestrate_grant_argv(name, egress=hosts)
     if kind == "runner":
         if edit.agent is None:
@@ -500,40 +500,38 @@ def _field_argv(
                 {"agent": edit.agent, "profile": edit.profile, "model": edit.model}
             )
         except ValidationError as e:
-            raise EditRefused(f"Invalid runner: {e.errors()[0]['msg']}") from e
+            raise GrantEditError(f"Invalid runner: {e.errors()[0]['msg']}") from e
         return dact.orchestrate_grant_argv(name, runner=runner)
     if kind == "publish_issues":
         kinds = tuple(sorted(set(_need(edit.items, "issue kinds"))))
         unknown = [k for k in kinds if k not in PUBLISH_ISSUE_KINDS]
         if unknown:
-            raise EditRefused(f"Unknown issue action '{unknown[0]}'")
+            raise GrantEditError(f"Unknown issue action '{unknown[0]}'")
         if set(kinds) - set(grant.publish_issues) and not widen("issues"):
-            raise EditRefused("Adding issue rights needs issue publish permission")
+            raise GrantEditError("Adding issue rights needs issue publish permission")
         return dact.orchestrate_grant_argv(name, publish_issues=kinds)
     if kind == "publish_project":
         from jailbee.issue_manifest import valid_project
 
         board = _need(edit.name, "project board").casefold()
         if not valid_project(board):
-            raise EditRefused("Project must be a valid owner/number")
+            raise GrantEditError("Project must be a valid owner/number")
         actions = tuple(sorted(set(_need(edit.items, "board actions"))))
         unknown = [a for a in actions if a not in PROJECT_ACTIONS]
         if unknown:
-            raise EditRefused(f"Unknown project action '{unknown[0]}'")
+            raise GrantEditError(f"Unknown project action '{unknown[0]}'")
         held = set(dict(grant.publish_projects).get(board, ()))
         if set(actions) - held and not widen("issues"):
-            raise EditRefused("Adding project rights needs issue publish permission")
+            raise GrantEditError("Adding project rights needs issue publish permission")
         return dact.orchestrate_grant_argv(name, publish_project=(board, actions))
     if kind == "publish_foreign":
         try:
             repos, kinds = dact.parse_foreign_issue_answer(edit.text or "")
         except ValueError as e:
-            raise EditRefused(str(e)) from e
-        pairs = {
-            (r, k) for r in grant.publish_foreign_repos for k in grant.publish_foreign_actions
-        }
+            raise GrantEditError(str(e)) from e
+        pairs = {(r, k) for r in grant.publish_foreign_repos for k in grant.publish_foreign_actions}
         if {(r, k) for r in repos for k in kinds} - pairs and not widen("issues"):
-            raise EditRefused("Adding foreign issue rights needs issue publish permission")
+            raise GrantEditError("Adding foreign issue rights needs issue publish permission")
         return dact.orchestrate_grant_argv(name, publish_foreign=(repos, kinds))
     if kind in ("publish_prs", "publish_pr_reviews", "publish_pr_comment_edits"):
         on = _need(edit.on, "state")
@@ -544,7 +542,7 @@ def _field_argv(
         }[kind]
         right = "prs" if kind == "publish_prs" else "reviews"
         if on and not held_right and not widen(right):
-            raise EditRefused("Adding this publish right needs manual publish permission")
+            raise GrantEditError("Adding this publish right needs manual publish permission")
         if kind == "publish_prs":
             return dact.orchestrate_grant_argv(name, publish_prs=on)
         if kind == "publish_pr_reviews":
@@ -552,10 +550,11 @@ def _field_argv(
         return dact.orchestrate_grant_argv(name, publish_pr_comment_edits=on)
     rate = _need(edit.value, "publish rate")
     if not 1 <= rate <= 500:
-        raise EditRefused("Publish rate must be 1-500")
+        raise GrantEditError("Publish rate must be 1-500")
     if rate > grant.publish_rate and not publish_rate_raise_permitted(
         name, grant, policy, transport=transport
     ):
-        raise EditRefused("Raising the publish rate needs manual publish permission in this session")
+        raise GrantEditError(
+            "Raising the publish rate needs manual publish permission in this session"
+        )
     return dact.orchestrate_grant_argv(name, publish_rate=rate)
-

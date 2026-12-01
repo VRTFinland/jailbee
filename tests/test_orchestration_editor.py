@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from jailbee.config.models_remote import RemoteWebConfig
-from jailbee.dashboard.orchestration_editor import EditRefused, GrantEdit, edit_argv, editor_view
+from jailbee.dashboard.orchestration_editor import GrantEdit, GrantEditError, edit_argv, editor_view
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import container, repo_group
 
@@ -16,9 +16,7 @@ GRANT = GrantView(4, ("import",), ("aws",), False, ("api.example",), publish_rat
 
 def _group(grant: GrantView | None = GRANT, **fields: Any) -> Any:
     orch = container("alpha-orch", grant=grant)
-    child = container(
-        "alpha-kid", child=ChildView("alpha-orch", "working", (), False, ())
-    )
+    child = container("alpha-kid", child=ChildView("alpha-orch", "working", (), False, ()))
     free = container("alpha-free")
     group = repo_group("alpha", orch, child, free)
     group.optional_mounts = ("aws", "gcp")
@@ -51,7 +49,10 @@ def _argv(edit: dict[str, Any], policy: Any = None, *, group: Any = None) -> lis
             {"kind": "grant", "name": "worker"},
             ["orchestrate", "grant", "--profile", "worker", "--", "alpha-orch"],
         ),
-        ({"kind": "limit", "value": 8}, ["orchestrate", "grant", "--children", "8", "--", "alpha-orch"]),
+        (
+            {"kind": "limit", "value": 8},
+            ["orchestrate", "grant", "--children", "8", "--", "alpha-orch"],
+        ),
         (
             {"kind": "operation", "name": "stop", "on": True},
             ["orchestrate", "grant", "--allow", "stop", "--", "alpha-orch"],
@@ -71,13 +72,34 @@ def _argv(edit: dict[str, Any], policy: Any = None, *, group: Any = None) -> lis
         ),
         (
             {"kind": "egress", "items": ["a.example, ", "b.example"]},
-            ["orchestrate", "grant", "--egress", "a.example,", "--egress", "b.example", "--", "alpha-orch"],
+            [
+                "orchestrate",
+                "grant",
+                "--egress",
+                "a.example,",
+                "--egress",
+                "b.example",
+                "--",
+                "alpha-orch",
+            ],
         ),
-        ({"kind": "egress", "items": []}, ["orchestrate", "grant", "--clear-egress", "--", "alpha-orch"]),
+        (
+            {"kind": "egress", "items": []},
+            ["orchestrate", "grant", "--clear-egress", "--", "alpha-orch"],
+        ),
         ({"kind": "runner"}, ["orchestrate", "grant", "--clear-runner", "--", "alpha-orch"]),
         (
             {"kind": "runner", "agent": "claude", "model": "opus"},
-            ["orchestrate", "grant", "--runner-agent", "claude", "--runner-model", "opus", "--", "alpha-orch"],
+            [
+                "orchestrate",
+                "grant",
+                "--runner-agent",
+                "claude",
+                "--runner-model",
+                "opus",
+                "--",
+                "alpha-orch",
+            ],
         ),
         (
             {"kind": "publish_issues", "items": ["edit", "create"]},
@@ -93,9 +115,19 @@ def _argv(edit: dict[str, Any], policy: Any = None, *, group: Any = None) -> lis
         ),
         (
             {"kind": "publish_foreign", "text": "Acme/Web: comment"},
-            ["orchestrate", "grant", "--publish-foreign-issues", "acme/web:comment", "--", "alpha-orch"],
+            [
+                "orchestrate",
+                "grant",
+                "--publish-foreign-issues",
+                "acme/web:comment",
+                "--",
+                "alpha-orch",
+            ],
         ),
-        ({"kind": "publish_prs", "on": True}, ["orchestrate", "grant", "--publish-prs", "--", "alpha-orch"]),
+        (
+            {"kind": "publish_prs", "on": True},
+            ["orchestrate", "grant", "--publish-prs", "--", "alpha-orch"],
+        ),
         (
             {"kind": "publish_pr_reviews", "on": False},
             ["orchestrate", "grant", "--no-publish-pr-reviews", "--", "alpha-orch"],
@@ -104,7 +136,10 @@ def _argv(edit: dict[str, Any], policy: Any = None, *, group: Any = None) -> lis
             {"kind": "publish_pr_comment_edits", "on": True},
             ["orchestrate", "grant", "--publish-pr-comment-edits", "--", "alpha-orch"],
         ),
-        ({"kind": "publish_rate", "value": 60}, ["orchestrate", "grant", "--publish-rate", "60", "--", "alpha-orch"]),
+        (
+            {"kind": "publish_rate", "value": 60},
+            ["orchestrate", "grant", "--publish-rate", "60", "--", "alpha-orch"],
+        ),
         (
             {"kind": "save_profile", "name": "lead"},
             ["orchestrate", "profile", "save", "--", "alpha-orch", "lead"],
@@ -114,7 +149,10 @@ def _argv(edit: dict[str, Any], policy: Any = None, *, group: Any = None) -> lis
             ["orchestrate", "profile", "save", "--force", "--", "alpha-orch", "worker"],
         ),
         ({"kind": "revoke"}, ["orchestrate", "revoke", "--", "alpha-orch"]),
-        ({"kind": "adopt", "name": "alpha-free"}, ["orchestrate", "adopt", "--", "alpha-orch", "alpha-free"]),
+        (
+            {"kind": "adopt", "name": "alpha-free"},
+            ["orchestrate", "adopt", "--", "alpha-orch", "alpha-free"],
+        ),
         ({"kind": "release", "name": "alpha-kid"}, ["orchestrate", "release", "--", "alpha-kid"]),
     ],
 )
@@ -141,15 +179,15 @@ def test_each_edit_runs_the_terminal_editors_command(edit: dict[str, Any], argv:
     ],
 )
 def test_malformed_or_stale_edits_are_refused(edit: dict[str, Any]) -> None:
-    with pytest.raises(EditRefused):
+    with pytest.raises(GrantEditError):
         _argv(edit)
 
 
 def test_field_edits_need_a_grant() -> None:
     group = _group(grant=None)
-    with pytest.raises(EditRefused, match="not granted"):
+    with pytest.raises(GrantEditError, match="not granted"):
         _argv({"kind": "limit", "value": 3}, group=group)
-    with pytest.raises(EditRefused, match="not granted"):
+    with pytest.raises(GrantEditError, match="not granted"):
         _argv({"kind": "revoke"}, group=group)
     assert _argv({"kind": "grant"}, group=group) == ["orchestrate", "grant", "--", "alpha-orch"]
 
@@ -159,14 +197,14 @@ def test_field_edits_need_a_grant() -> None:
 
 def test_web_refuses_grant_edits_when_orchestration_is_off() -> None:
     policy = _web(orchestration="off")
-    with pytest.raises(EditRefused):
+    with pytest.raises(GrantEditError):
         _argv({"kind": "limit", "value": 3}, policy)
-    with pytest.raises(EditRefused):
+    with pytest.raises(GrantEditError):
         _argv({"kind": "grant"}, policy, group=_group(grant=None))
 
 
 def test_web_loose_needs_the_network_unlock_but_turning_it_off_never_does() -> None:
-    with pytest.raises(EditRefused, match="beyond"):
+    with pytest.raises(GrantEditError, match="beyond"):
         _argv({"kind": "loose", "on": True}, _web(network=False))
     assert _argv({"kind": "loose", "on": True}, _web(network=True))[-3] == "--loose"
     loose = _group(grant=GrantView(4, (), (), True, ()))
@@ -174,14 +212,16 @@ def test_web_loose_needs_the_network_unlock_but_turning_it_off_never_does() -> N
 
 
 def test_web_mount_needs_the_mounts_unlock_but_removing_one_never_does() -> None:
-    with pytest.raises(EditRefused, match="beyond"):
+    with pytest.raises(GrantEditError, match="beyond"):
         _argv({"kind": "mount", "name": "gcp", "on": True}, _web(mounts=False))
     assert "gcp" in _argv({"kind": "mount", "name": "gcp", "on": True}, _web(mounts=True))
-    assert "--clear-mounts" in _argv({"kind": "mount", "name": "aws", "on": False}, _web(mounts=False))
+    assert "--clear-mounts" in _argv(
+        {"kind": "mount", "name": "aws", "on": False}, _web(mounts=False)
+    )
 
 
 def test_web_egress_beyond_the_bound_is_refused_but_kept_hosts_pass() -> None:
-    with pytest.raises(EditRefused, match="new.example"):
+    with pytest.raises(GrantEditError, match=r"new\.example"):
         _argv({"kind": "egress", "items": ["api.example", "new.example"]}, _web(network=False))
     assert _argv({"kind": "egress", "items": ["api.example"]}, _web(network=False))[2:4] == [
         "--egress",
@@ -208,14 +248,16 @@ def _publishless() -> Any:
 
 def test_web_publish_rights_are_added_only_when_the_session_could_publish_them() -> None:
     policy = _publishless()
-    held = _group(grant=GrantView(4, (), (), False, (), publish_issues=("comment",), publish_prs=True))
+    held = _group(
+        grant=GrantView(4, (), (), False, (), publish_issues=("comment",), publish_prs=True)
+    )
     for edit in (
         {"kind": "publish_issues", "items": ["comment", "create"]},
         {"kind": "publish_project", "name": "acme/3", "items": ["set"]},
         {"kind": "publish_foreign", "text": "acme/web: comment"},
         {"kind": "publish_pr_reviews", "on": True},
     ):
-        with pytest.raises(EditRefused, match="permission"):
+        with pytest.raises(GrantEditError, match="permission"):
             _argv(edit, policy, group=held)
     # narrowing and keeping are always allowed
     assert "none" in _argv({"kind": "publish_issues", "items": []}, policy, group=held)
@@ -230,7 +272,7 @@ def test_web_publish_rights_are_added_only_when_the_session_could_publish_them()
 def test_web_publish_rate_raise_needs_every_held_right_publishable() -> None:
     policy = _publishless()
     held = _group(grant=GrantView(4, (), (), False, (), publish_prs=True, publish_rate=30))
-    with pytest.raises(EditRefused, match="rate"):
+    with pytest.raises(GrantEditError, match="rate"):
         _argv({"kind": "publish_rate", "value": 31}, policy, group=held)
     assert "10" in _argv({"kind": "publish_rate", "value": 10}, policy, group=held)
     assert "31" in _argv({"kind": "publish_rate", "value": 31}, _web(), group=held)
@@ -243,7 +285,7 @@ def test_web_revoke_adopt_release_follow_their_own_command_policy() -> None:
         {"kind": "adopt", "name": "alpha-free"},
         {"kind": "release", "name": "alpha-kid"},
     ):
-        with pytest.raises(EditRefused):
+        with pytest.raises(GrantEditError):
             _argv(edit, policy)
 
 
@@ -263,7 +305,13 @@ def test_view_lists_every_terminal_row_locally() -> None:
     view = _view()
     grant = view["grant"]
     assert grant["limit"] == 4
-    assert [o["name"] for o in grant["operations"]] == ["import", "refresh", "restart", "stop", "destroy"]
+    assert [o["name"] for o in grant["operations"]] == [
+        "import",
+        "refresh",
+        "restart",
+        "stop",
+        "destroy",
+    ]
     assert grant["operations"][0]["on"] is True and grant["operations"][1]["on"] is False
     assert grant["loose"] == {"on": False}
     assert grant["mounts"] == [{"name": "aws", "on": True}, {"name": "gcp", "on": False}]
@@ -303,13 +351,14 @@ def test_view_is_none_when_orchestration_is_not_offered() -> None:
         editor_view(group, group.containers[0], _web(orchestration="off"), transport="web")
         is not None
     )  # revoke stays offered for a granted container
-    assert editor_view(group, group.containers[0], _web(orchestration="off"), transport="web")[
-        "grant"
-    ] is None
+    assert (
+        editor_view(group, group.containers[0], _web(orchestration="off"), transport="web")["grant"]
+        is None
+    )
 
 
 def test_a_child_container_is_no_orchestration_candidate() -> None:
     group = _group()
     child = group.containers[1]
-    with pytest.raises(EditRefused, match="not available"):
+    with pytest.raises(GrantEditError, match="not available"):
         edit_argv(group, child, GrantEdit(kind="grant"), None, transport="none")

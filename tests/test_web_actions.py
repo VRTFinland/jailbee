@@ -373,7 +373,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
             edit={"kind": "limit", "value": 2},
         )
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
-        send(ws, "edit_orchestration", request_id="narrow", name="alpha-one", edit={"kind": "revoke"})
+        send(
+            ws, "edit_orchestration", request_id="narrow", name="alpha-one", edit={"kind": "revoke"}
+        )
         receive(ws, "action_started")
         assert factory.only.runs[-1].argv == ["orchestrate", "revoke", "--", "alpha-one"]
         send(ws, "get_action_menus")

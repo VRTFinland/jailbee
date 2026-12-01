@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from jailbee.dashboard.orchestration_editor import EditRefused, GrantEdit, edit_argv, editor_view
+from jailbee.dashboard.orchestration_editor import GrantEdit, GrantEditError, edit_argv, editor_view
 from jailbee.remote_ssh.router import RouteError
 
 if TYPE_CHECKING:
@@ -59,11 +59,9 @@ def edit_orchestration(
             edit = GrantEdit.model_validate(message.edit)
         except ValidationError as exc:
             raise ValueError("Malformed orchestration change") from exc
-        argv = edit_argv(
-            group, info, edit, actions.ctx.deps.action_policy.policy, transport="web"
-        )
+        argv = edit_argv(group, info, edit, actions.ctx.deps.action_policy.policy, transport="web")
         return actions.start_command(
             message.request_id, argv, target=info.name, root=group.repo_root, prefix=group.prefix
         )
-    except (EditRefused, ValueError, RouteError, RuntimeError, OSError) as exc:
+    except (GrantEditError, ValueError, RouteError, RuntimeError, OSError) as exc:
         return actions.refused(message.request_id, exc)
