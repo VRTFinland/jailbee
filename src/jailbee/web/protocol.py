@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.protocol import UserNotification
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
@@ -476,9 +477,6 @@ class CardWarning(BaseModel):
     model_config = ConfigDict(frozen=True)
     kind: WarningKind
     label: str
-
-
-MountLevel = Literal["off", "short", "hour", "hours", "long", "unbounded"]
 
 
 class CardMount(BaseModel):

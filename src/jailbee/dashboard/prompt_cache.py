@@ -47,6 +47,8 @@ class CacheReading:
     state: CacheState
     age_seconds: float
     """Seconds since the session's last real transcript event."""
+    last_event_at: datetime
+    """That event: it names one cache episode."""
 
 
 def ttl_seconds(model: str | None, rules: Sequence[TtlRule] = ()) -> float:
@@ -73,7 +75,7 @@ def cache_reading(
     state: CacheState = (
         "cold" if age >= limit else "cooling" if age >= limit * COOLING_FRACTION else "warm"
     )
-    return CacheReading(state, age)
+    return CacheReading(state, age, last_event_at)
 
 
 def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:

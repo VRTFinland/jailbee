@@ -210,12 +210,11 @@ class NotificationProducer:
                             session.state in ("waiting", "idle")
                             and reading is not None
                             and reading.state == "cooling"
-                            and session.last_event_at is not None
                         ):
                             # One notice per episode: the last event names it, so a
                             # resolved one is final and a new turn starts a new one.
                             key = source_key(
-                                "cache_cooling", *identity, session.last_event_at.isoformat()
+                                "cache_cooling", *identity, reading.last_event_at.isoformat()
                             )
                             cooling.add(key)
                             if key not in self.entries:
