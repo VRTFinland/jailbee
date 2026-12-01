@@ -63,7 +63,7 @@ URLs in inline or fenced code remain text; path-like inline code can open
 container files. Disallowed schemes such as `javascript:` and `data:` never
 become clickable links.
 
-Container and repository session lists default to **Live only**. The visible
+The container session list defaults to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all
 sessions** reveals the history in one tap. **Settings > Sessions** remembers the
@@ -72,6 +72,10 @@ directly**, both on by default. With the filter and shortcut enabled, opening a
 list with exactly one live session opens that transcript directly, replacing the
 list in browser history so Back returns to the entry page. Returning from that
 transcript to its list never jumps back; reloading the list starts a new visit.
+
+The repository page is the front page scoped to one repository: the same
+cards, header and menus (including the repository actions menu), and no session
+list. Sessions are listed on the container page.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of

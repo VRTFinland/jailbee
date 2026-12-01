@@ -20,15 +20,13 @@ const SESSIONS: Session[] = corpus.manifest.sessions
 const marker = (prompt: string) => prompt.split(":", 1)[0]!
 const named = (shape: string) => SESSIONS.filter(session => session.shapes.includes(shape)).map(session => [session.name, session] as const)
 
+// The repository view lists no sessions; the reader is opened by its URL.
 async function openFromList(session: Session): Promise<MountedApp> {
-    const app = await mountApp(`/repos/${REPO}`, {
+    const app = await mountApp(`/repos/${REPO}/sessions/claude/${session.session_id}`, {
         fetch: fetchRouter(corpus.responses as Record<string, unknown>),
         storage: {"jailbee.liveSessionsOnly": "0"},
     })
     const first = marker(session.prompts[0]!)
-    const link = app.wrapper.findAll(".session a").find(a => a.text().includes(first))
-    expect(link, `no session row for ${first}`).toBeDefined()
-    await link!.trigger("click")
     await flushPromises()
     expect(app.wrapper.get("h1").text()).toContain(first)
     expect(app.wrapper.text()).not.toContain("Loading…")

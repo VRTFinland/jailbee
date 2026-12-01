@@ -1023,7 +1023,7 @@ describe("App", () => {
 
         it("returns a signed-in tab to the route it was sent to setup from", async () => {
             setToken("tok")
-            const {router, wrapper, sockets} = await setupTab(["dashboard", "setup"], "/repos/alpha")
+            const {router, wrapper, sockets} = await setupTab(["dashboard"], "/repos/alpha")
             expect(router.currentRoute.value.name).toBe("repo")
             sockets[0].handlers.onSetupMode?.()
             await flushPromises()
@@ -1050,7 +1050,7 @@ describe("App", () => {
 
         it("does not resume an old route after setup was left by hand", async () => {
             setToken("tok")
-            const {router, wrapper, sockets} = await setupTab(["dashboard", "setup"], "/repos/alpha")
+            const {router, wrapper, sockets} = await setupTab(["dashboard"], "/repos/alpha")
             sockets[0].handlers.onSetupMode?.()
             await flushPromises()
             expect(router.currentRoute.value.name).toBe("setup")
