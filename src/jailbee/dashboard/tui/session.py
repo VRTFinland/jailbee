@@ -31,6 +31,7 @@ from jailbee.dashboard import accounts as da
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard import advisories as dadv
 from jailbee.dashboard import outbox as dob
+from jailbee.dashboard import orchestration_editor
 from jailbee.dashboard.bulk import (
     BULK_KEYS,
     DETACHED_MENU_VERBS,
@@ -266,20 +267,9 @@ class _GrantPatch:
 
 log = logging.getLogger(__name__)
 
-_TOGGLE_OPERATIONS = ("import", "refresh", "restart", "stop", "destroy")  # spawn/message baseline
-# publish issue kinds in the order the sub-picker lists them
-_PUBLISH_ISSUE_KINDS = (
-    "create",
-    "edit",
-    "comment",
-    "comment_edit",
-    "labels",
-    "state",
-    "assign_self",
-    "assign",
-    "sub_issue",
-    "dependency",
-)
+# the grant editor's rows, shared with the web dashboard's editor
+_TOGGLE_OPERATIONS = orchestration_editor.TOGGLE_OPERATIONS
+_PUBLISH_ISSUE_KINDS = orchestration_editor.PUBLISH_ISSUE_KINDS
 GRANT_PATCH_SECONDS = 15.0  # how long a local grant edit outlasts a snapshot that lacks it
 NOTICE_SECONDS = 2.5  # how long a transient subtitle message stays up
 FAILURE_NOTICE_SECONDS = 8.0  # a refused account command's reason, long enough to read
@@ -2032,33 +2022,16 @@ class DashboardSession:
         )
 
     def _publish_widening_permitted(self, container: str, right: str) -> bool:
-        """Whether this session may add publish ``right``: it could publish that by hand.
-
-        Mirrors the CLI's remote check (`orchestrate grant` over SSH refuses a
-        new publish right the session's own policy would not let it publish);
-        always true locally.
-        """
-        argv = {
-            "issues": ["issue", "apply", container],
-            "prs": ["pr", "push", container, "--source-manifest", "publish.json"],
-            "reviews": ["review", "apply", container],
-        }[right]
-        return permitted(argv, self.ssh_policy, transport=self.transport)
+        """Whether this session may add publish ``right`` (`orchestration_editor`)."""
+        return orchestration_editor.publish_widening_permitted(
+            container, right, self.ssh_policy, transport=self.transport
+        )
 
     def _publish_rate_raise_permitted(self, container: str, grant: GrantView) -> bool:
         """Whether a higher rate passes the CLI's remote check: every held right is publishable."""
-        held = []
-        if (
-            grant.publish_issues
-            or grant.publish_projects
-            or (grant.publish_foreign_repos and grant.publish_foreign_actions)
-        ):
-            held.append("issues")
-        if grant.publish_prs:
-            held.append("prs")
-        if grant.publish_pr_reviews:
-            held.append("reviews")
-        return all(self._publish_widening_permitted(container, right) for right in held)
+        return orchestration_editor.publish_rate_raise_permitted(
+            container, grant, self.ssh_policy, transport=self.transport
+        )
 
     def _publish_entries(self, container: str, grant: GrantView) -> list[PickerEntry]:
         """The publish rows of the Orchestration menu; turning a right off is always offered."""
