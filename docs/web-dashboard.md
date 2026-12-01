@@ -361,14 +361,16 @@ session read view omit Resume and Stop all (the read view's **Actions** submenu
 keeps the other global actions). A container card's status chip (stopped,
 booting, ...) opens that container's lifecycle actions: the contextual Start
 (stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
-Destroy, as the card's own menu offers them. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+Destroy, as the card's own menu offers them. A plainly running card shows an
+icon-only running chip for the same menu, only when it has lifecycle actions. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
 Commands ask their own questions: destroy confirms, rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
-text and secrets. **Cancel** aborts the question; **Later** leaves it waiting
-in the queue on this tab. Questions from an action started here open while you
+text and secrets. Its buttons are named by the question: **Yes** and **No** for
+a confirmation, **OK** for a choice, text or secret. **Cancel** aborts the
+question; **Later** leaves it waiting in the queue on this tab. Questions from an action started here open while you
 are with that action. Questions from another tab or terminal dashboard wait in
 the queue instead. Any permitted dashboard can answer; the first answer wins.
 A read-only question explains why it cannot be answered here. Repo-free actions
@@ -397,14 +399,20 @@ waiting, whose menu keeps its place. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the connection is down; other open dashboards clear it
 when the server confirms. The sweep
-button clears finished entries together. The list also holds every unresolved
+button clears finished entries together, at once: the swept rows disappear
+without waiting for the server, and a stale update does not bring them back.
+Rows that need an answer (a question, a waiting agent) stay, and a short notice
+says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
 one row). A waiting agent clears when the agent stops waiting. The
 sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
-open their expanded output immediately; **Continue in background** returns them
-to the list. Diff, memory and log actions open their output too. Failures stay
+open their output immediately in the action output dialog: a wide dialog of
+fixed size (a full-height sheet on a phone), so it does not resize as output
+arrives. The output follows the newest line; scrolling up pauses that until you
+scroll back to the bottom. **Continue in background** returns the action to the
+list; once the action has finished the button reads **Close**. Diff, memory and log actions open their output too. Failures stay
 marked until dismissed.
 Closing the browser never aborts a running action or answers its question.
 
@@ -1224,8 +1232,12 @@ E-ink paging uses the left and right margin tap zones and the n/m keys, without
 side or bar page buttons. The bottom guard protects the device gesture area.
 At viewport widths of at least 600 px, a compact **N / M** indicator in the title
 bar opens **Jump to…**; narrower screens omit the counter. **Page step** selects
-100, 90, 75, 66 or 50 percent of the readable height; overlapping forward turns
-briefly mark the previous page boundary with a hairline.
+100, 90, 75, 66 or 50 percent of the readable height, and a turn up moves by the
+same amount as a turn down. A partial step marks the previous page edge with a
+hairline in both directions: after a turn down where the old bottom edge now
+is, after a turn up where the old top edge now is. The guide stays put until the
+next page turn or scroll. A new answer or message appended while you follow the
+end ends with the latest content at the bottom of the readable area.
 
 **Jump to** in the menu, the page counter or the `j` key opens the quick menu's
 Jump to submenu, with user prompts and Start, Latest answer and End. There is no
