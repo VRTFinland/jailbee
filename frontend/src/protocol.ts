@@ -3,7 +3,7 @@
 
 export const PROTOCOL_VERSION = 30
 
-export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
+export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
     key: string; type: UserNotificationType; container: string; session: string | null
     title: string; body: string | null; created_at: string; resolved: boolean

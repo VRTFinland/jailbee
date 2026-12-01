@@ -10,6 +10,10 @@ before editing `## Unreleased`.
 
 ### Added
 
+- A `cache_cooling` notification type, off by default and toggled with the other
+  types in the web and terminal notification settings. It fires once per cooling
+  episode when a waiting or idle session's prompt cache turns cooling, and
+  resolves itself when the session continues or the cache goes cold.
 - Web dashboard cards show one pill per agent session on the title row, in
   urgency order, each with the terminal dashboard's glyph and colour (◆ waiting,
   ● busy, ◐ shell, ○ idle — bright when recently idle — ✖ error) and its age;

@@ -49,7 +49,7 @@ export interface NotificationSources {
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
 
 const NOTICE_KINDS: Record<UserNotification['type'], NotificationKind> = {
-    waiting: 'waiting', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
+    waiting: 'waiting', cache_cooling: 'waiting', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
 }
 
 function sessionOf(notice: UserNotification): string {
@@ -116,7 +116,7 @@ export function attentionCount(rows: NotificationRow[]): number {
 
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
-    if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
+    if (row.notice) return !['waiting', 'questions', 'cache_cooling'].includes(row.notice.type)
     return !!row.entry?.finished || row.key === 'refusal'
 }
 

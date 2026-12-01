@@ -28,6 +28,7 @@ _NOTIFICATION_LABELS: dict[NotificationType, str] = {
     "action_failed": "Failed actions",
     "action_succeeded": "Successful actions",
     "agent": "Agent messages",
+    "cache_cooling": "Prompt cache cooling",
 }
 
 Tab = Literal["fields", "repos", "visibility", "notifications"]
