@@ -108,6 +108,7 @@
        select opened from a dialog sits above both. */
     --md-layer-raised: 10;
     --md-layer-sticky: 20;
+    --md-layer-panel: 21;
     --md-layer-scrim: 30;
     --md-layer-dialog: 40;
     --md-layer-popover: 50;
