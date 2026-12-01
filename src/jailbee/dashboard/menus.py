@@ -430,6 +430,7 @@ def _terminal_order(items: list[MenuItem]) -> list[MenuItem]:
         elif block:
             arranged.extend(block)
             block = []
+
     def slot(item: MenuItem) -> str | None:
         if isinstance(item, MenuGroup):
             return _PICKER_GROUP_SLOTS.get(item.label)
@@ -755,8 +756,7 @@ def arrange_container_actions(leaves: Sequence[tuple[str, str]]) -> list[tuple[s
     actions = [
         leaf
         for leaf in leaves
-        if terminal_slot(leaf[1]) not in _PLACED_SLOTS
-        and not leaf[1].startswith(VIEW_VERB_PREFIX)
+        if terminal_slot(leaf[1]) not in _PLACED_SLOTS and not leaf[1].startswith(VIEW_VERB_PREFIX)
     ]
     for leaf in slotted(RESTART_WITH[1]):
         anchor = next((i for i, (_, v) in enumerate(actions) if v == "restart"), None)
