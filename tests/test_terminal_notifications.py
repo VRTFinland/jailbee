@@ -36,7 +36,6 @@ def test_disabled_types_and_off_emit_nothing():
         assert stream.getvalue() == ""
 
 
-
 def test_cache_cooling_reaches_the_terminal_only_when_opted_in():
     # The state service produces a cache_cooling notice for every idle episode;
     # the terminal dashboard delivers it only when the type is enabled.
@@ -52,6 +51,7 @@ def test_cache_cooling_reaches_the_terminal_only_when_opted_in():
     notifier.update({"cool": notice(type="cache_cooling", title="Cache cooling")})
     notifier.close()
     assert "Cache cooling" in loud.getvalue()
+
 
 def test_auto_local_display_uses_notify_send_with_plain_text_and_app_name(monkeypatch, mocker):
     import subprocess
