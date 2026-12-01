@@ -67,7 +67,7 @@ def test_themes_and_font_sizes_apply_and_survive_reload(logged_in: Page) -> None
     expect(code).to_have_css("font-size", "27px")
 
     for label, background, text in [
-        ("Light", "rgb(236, 232, 223)", "rgb(28, 27, 24)"),
+        ("Light", "rgb(247, 243, 234)", "rgb(35, 32, 26)"),
         ("Dark", "rgb(11, 12, 14)", "rgb(232, 230, 227)"),
         ("E-ink", "rgb(255, 255, 255)", "rgb(0, 0, 0)"),
     ]:

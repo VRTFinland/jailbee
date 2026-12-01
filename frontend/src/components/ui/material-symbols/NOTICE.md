@@ -101,6 +101,8 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 | child | subdirectory_arrow_right |
 | mail | mail |
 | warning | warning |
+| swap-horiz | swap_horiz |
+| speed | speed |
 
 ## Component API
 

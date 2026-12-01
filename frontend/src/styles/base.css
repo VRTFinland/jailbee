@@ -39,6 +39,27 @@ code {
     font-family: var(--md-font-mono);
 }
 
+/* Keycap: a key named in prose or in the shortcuts dialog. */
+kbd {
+    display: inline-block;
+    min-width: 1.5em;
+    padding: 0 var(--md-space-4);
+    font-family: var(--md-font-mono);
+    font-size: var(--md-type-label-medium-size);
+    line-height: 1.5;
+    text-align: center;
+    color: var(--md-on-surface);
+    background: var(--md-surface-container-lowest);
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-extra-small);
+    box-shadow: var(--md-keycap-shadow);
+}
+[data-theme="eink"] kbd {
+    background: none;
+    border: 0;
+    border-radius: 0;
+}
+
 button.link {
     font: inherit;
     background: none;
