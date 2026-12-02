@@ -486,10 +486,9 @@ describe("ContainerView", () => {
     })
 })
 
-async function openContainerSubmenu(wrapper: ReturnType<typeof mount>) {
+async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
     await wrapper.get('header [aria-haspopup="dialog"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-action="container-actions"]').trigger('click')
     await flushPromises()
 }
 async function pressRow(wrapper: ReturnType<typeof mount>, label: string) {
@@ -508,7 +507,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
         'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}],
     }})
     const {wrapper} = await mountContainer(serve(), dashboard)
-    await openContainerSubmenu(wrapper)
+    await openContainerMenu(wrapper)
     await pressRow(wrapper, 'Network')
     await pressRow(wrapper, 'Egress…')
     const request = sent.find(m => m.type === 'get_action_view')!
@@ -540,7 +539,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'remove-extra'})
     await flushPromises()
     expect(wrapper.find('[aria-label="Egress for alpha-1"]').exists()).toBe(false)
-    await openContainerSubmenu(wrapper)
+    await openContainerMenu(wrapper)
     await pressRow(wrapper, 'Network')
     await pressRow(wrapper, 'Egress…')
     const next = sent.filter(m => m.type === 'get_action_view').at(-1)!

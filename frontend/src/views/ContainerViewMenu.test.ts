@@ -1,3 +1,4 @@
+import {containerMenuItems, menuLabel} from "../test-data/contextMenus"
 import {config, flushPromises} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: '<slot />'}
 import {mount} from "@vue/test-utils"
@@ -24,7 +25,7 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
         return {start() {}, stop() {}, send}
     })
     dashboard.start()
-    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled, sections: MENU_SECTIONS, containers})
+    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled, sections: MENU_SECTIONS, containers: Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))})
     setToken("tok")
     const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(sessions), {status: 200, headers: {"Content-Type": "application/json"}})))
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))
@@ -39,7 +40,7 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
 
 const buttons = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("button")]
 const press = async (root: ParentNode, label: string) => {
-    buttons(root).find(button => button.textContent?.trim() === label)!.click()
+    buttons(root).find(button => menuLabel(button) === label)!.click()
     await flushPromises()
 }
 
@@ -53,7 +54,7 @@ describe("the container page's single title bar menu", () => {
         wrapper.unmount()
     })
 
-    it("starts with a Container submenu whose grouped actions run when selected", async () => {
+    it("starts with inline container items whose grouped actions run when selected", async () => {
         const {wrapper, send} = await mountWithMenu({"alpha-1": [
             {id: "sessions", label: "Sessions", section: "", danger: false, view: "sessions"},
             {label: "Git", icon: "git", items: [{id: "pull-id", label: "Send commits", section: "", danger: false}]},
@@ -62,8 +63,7 @@ describe("the container page's single title bar menu", () => {
         await wrapper.get("header [aria-haspopup]").trigger("click")
         await flushPromises()
         const first = wrapper.get('[role="dialog"] button.menu-row').element
-        expect(first?.textContent?.trim()).toBe("Container")
-        await press(wrapper.element, "Container")
+        expect(menuLabel(first)).toBe("Sessions")
         await press(wrapper.element, "Git")
         await press(wrapper.element, "Send commits")
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))

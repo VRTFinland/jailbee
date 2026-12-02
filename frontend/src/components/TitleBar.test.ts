@@ -1,3 +1,4 @@
+import {seedContextMenus} from "../test-data/contextMenus"
 import {h, nextTick, reactive} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
@@ -5,7 +6,7 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
-import {DASHBOARD, type Dashboard} from "../dashboard"
+import {DASHBOARD, Dashboard} from "../dashboard"
 import samples from "../test-data/protocol-samples.json"
 import type {FrontPageView, HostStatus} from "../protocol"
 import {reloadSettings, settings, updateSettings} from "../settings"
@@ -22,10 +23,12 @@ async function titleBar() {
         {path: "/parent", component: {template: "<div />"}},
     ]})
     await router.push("/")
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    seedContextMenus(dashboard)
     const wrapper = mount(TitleBar, {props: {
         title: "Subagent",
         crumbs: [{label: "JailBee", to: "/"}, {label: "Repository", to: "/repo"}, {label: "Parent session", to: "/parent"}],
-    }, global: {plugins: [router]}})
+    }, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     return {wrapper, router}
 }
@@ -183,11 +186,13 @@ describe("TitleBar breadcrumbs", () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
         const {wrapper} = await titleBar()
-        await wrapper.setProps({context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
+        await wrapper.setProps({container: "box", context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
         const trigger = wrapper.get('button[aria-label="Quick settings, 2 new messages"]')
         expect(wrapper.text()).toContain("2")
         await trigger.trigger("click")
-        await wrapper.get('button[aria-label="Jump to end, 2 new messages"]').trigger("click")
+        await wrapper.get('[data-submenu="Session"]').trigger("click")
+        getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
+        await flushPromises()
         expect(wrapper.emitted("jump-to-end")).toHaveLength(1)
         updateSettings({showTitleBar: true})
     })
