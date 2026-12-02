@@ -1038,7 +1038,6 @@ def _fake_proc(root, pid: int, *, state: str, start_ticks: int, comm: str = "pyt
     ``comm`` may hold spaces and parentheses (the kernel does not escape it),
     which is why the state is read after the *last* ``)``.
     """
-    import os
 
     (root / str(pid)).mkdir(parents=True)
     fields = [state, "1", str(pid), str(pid), "0", "-1", "4194304", *["0"] * 12]
