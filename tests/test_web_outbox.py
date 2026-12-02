@@ -132,7 +132,7 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert receive(ws, "action_view")["editor"]["rows"][0]["marked"] is False
 
 
-def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_close():
+def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
     from jailbee.prompt_channel import Prompt
     from jailbee.state_service.protocol import ActionQuestion
     from tests.web_fakes import wait_until
@@ -151,7 +151,7 @@ def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_clo
         receive(ws, "hello")
         source = factory.only
         source.view_rows["outbox"] = [
-            {"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}
+            {"listing": json.loads(_listing(_proposal(), _proposal("issue/b.json"), name="alpha-one")), "sent": []}
         ]
 
         def intent(value, key=None, answer=None):
@@ -170,8 +170,9 @@ def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_clo
             assert result["error"] is None
             return result["editor"]
 
-        key = intent("refresh")["rows"][0]["key"]
-        intent("mark", key)
+        rows = intent("refresh")["rows"]
+        for row in rows:
+            intent("mark", row["key"])
         intent("publish")
         plan = source.runs[-1]
         # Web cannot use --yes: the CLI owns consent for every marked proposal.
@@ -201,4 +202,12 @@ def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_clo
         source.entries[apply.entry_id] = __import__("dataclasses").replace(
             source.entries[apply.entry_id], state="done", finished=True, status=0
         )
-        wait_until(lambda: source.entries[apply.entry_id].finished)
+        wait_until(lambda: len(source.runs) == 2)
+        followup = source.runs[-1]
+        assert followup.argv == ["outbox", "apply", "alpha-one", "issue/b.json", "--revision", "r1"]
+        source.push(snapshot("alpha-one", seq=3))
+        started = receive(ws, "action_started")
+        while started["entry_id"] != followup.entry_id:
+            started = receive(ws, "action_started")
+        assert started["request_id"].startswith("outbox-one-")
+        source.entries[followup.entry_id] = ActionEntry(followup.entry_id, followup.argv, followup.cwd, followup.target, followup.origin, followup.transport, followup.repo_root, followup.prefix, finished=True, state="done", status=0)
