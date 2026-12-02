@@ -889,53 +889,38 @@ def container_egress_keys(group: dmodel.RepoGroup, **menu_kwargs: Any) -> list[s
     """
     menu = tmenu.open_menu([group], group.containers[0].name, **menu_kwargs)
     assert menu is not None
-    root = tmenu.menu_entries(menu)
-    network_index = next(
-        i
-        for i, item in enumerate(root)
-        if isinstance(item, dmenus.MenuGroup) and item.label == "Network →"
-    )
-    network = root[network_index]
-    assert isinstance(network, dmenus.MenuGroup)
-    egress_index = next(i for i, (_, verb) in enumerate(network.actions) if verb == "net egress ls")
-    return ["j", "enter", *["j"] * network_index, "enter", *["j"] * egress_index, "enter"]
+    return ["j", "enter", "w", "e"]
+
+
+def _menu_key_path(nodes, verb):
+    for node in nodes:
+        if node.reason:
+            continue
+        if node.verb == verb:
+            return [node.key]
+        if node.children:
+            path = _menu_key_path(node.children, verb)
+            if path:
+                return [node.key, *path]
+    return None
 
 
 def repo_menu_keys(group: dmodel.RepoGroup, verb: str, **menu_kwargs: Any) -> list[str]:
-    """Keys that choose repo-menu ``verb`` from the first row (the repo header).
-
-    Finds a top-level leaf or one inside a submenu, so no test counts entries.
-    ``menu_kwargs`` (``ssh_policy``/``transport``) must match the ``drive()`` call.
-    """
+    """Select a permitted leaf by its displayed keys, not disabled-row counts."""
     menu = tmenu.open_repo_menu([group], group.prefix, frozenset(), **menu_kwargs)
     assert menu is not None
-    for i, item in enumerate(menu.actions):
-        if isinstance(item, dmenus.MenuGroup):
-            leaves = [leaf_verb for _label, leaf_verb in item.actions]
-            if verb in leaves:
-                return ["enter", *["j"] * i, "enter", *["j"] * leaves.index(verb), "enter"]
-        elif item[1] == verb:
-            return ["enter", *["j"] * i, "enter"]
-    raise AssertionError(f"{verb!r} is not in the repo menu")
+    path = _menu_key_path(tmenu.menu_nodes(menu), verb)
+    assert path is not None, f"Menu does not offer {verb}"
+    return ["enter", *path]
 
 
 def container_menu_keys(group: dmodel.RepoGroup, verb: str, **menu_kwargs: Any) -> list[str]:
-    """Keys that choose top-level container-menu leaf ``verb`` for the first container.
-
-    ``menu_kwargs`` (``remote``/``transport``/``ssh_policy``) must match the ``drive()`` call.
-    """
+    """Select a permitted container leaf by the shared tree's displayed keys."""
     menu = tmenu.open_menu([group], group.containers[0].name, **menu_kwargs)
     assert menu is not None
-    entries = list(tmenu.menu_entries(menu))
-    for at, entry in enumerate(entries):
-        prefix = ["j", "enter", *["j"] * at, "enter"]
-        if isinstance(entry, dmenus.MenuGroup):
-            for child_at, (_, child_verb) in enumerate(entry.actions):
-                if child_verb == verb:
-                    return [*prefix, *["j"] * child_at, "enter"]
-        elif entry[1] == verb:
-            return prefix
-    raise AssertionError(f"Menu does not offer {verb}")
+    path = _menu_key_path(tmenu.menu_nodes(menu), verb)
+    assert path is not None, f"Menu does not offer {verb}"
+    return ["j", "enter", *path]
 
 
 # repo header → Enter (menu) → past New container…, New from PR… → Enter

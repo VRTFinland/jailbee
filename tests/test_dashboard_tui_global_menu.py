@@ -122,18 +122,21 @@ def test_existing_shortcuts_select_global_entries(mocker, tmp_path, key):
         )
 
 
-def test_restrictive_ssh_menu_hides_disallowed_commands_on_the_pilot(mocker):
+def test_restrictive_ssh_menu_disables_disallowed_commands_on_the_pilot(mocker):
     policy = RemoteSSHConfig(commands={"mode": "allowlist", "allow": ["version"]})
     run = drive(mocker, ["f10"], [], transport="ssh", remote=True, ssh_policy=policy, screens=True)
     assert [item[0] for item in run.trace[1].overlay.actions] == [
+        "Stop all…",
+        "Accounts",
         "Notifications",
         "Settings",
         "Help",
         "Quit",
     ]
+    assert all(n.reason for n in run.trace[1].overlay.tree[:2])
     assert "[Q] Notifications" in run.screens[1]
     assert "[F2] Settings" in run.screens[1]
-    assert "Stop all" not in run.screens[1]
+    assert "Stop all" in run.screens[1]
 
 
 def test_ssh_menu_omits_terminal_config_editor_even_when_command_policy_allows_it(mocker):

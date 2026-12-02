@@ -92,6 +92,12 @@ The browser frontend of the dashboard, served from the host, reachable from any
 device that can log in.
 _Avoid_: web UI, web app, web GUI
 
+**Context menu**:
+The one menu a session, container, repository or global context shows wherever
+it is opened. Container actions stay inline; Session, Repository and Global
+ancestors open as submenus. Both dashboards draw the shared core tree, including
+its per-level hotkeys, inline section headings and disabled-action reasons.
+
 **Theme**:
 The colours and typography a dashboard frontend is drawn with.
 

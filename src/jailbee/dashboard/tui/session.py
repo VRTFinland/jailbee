@@ -105,7 +105,6 @@ from jailbee.dashboard.menus import (
     config_edit_reject_note_for_prefix,
     fork_container_argv,
     global_action_argv,
-    global_menu_actions,
     host_branches,
     new_container_argv,
     new_container_base_default,
@@ -189,6 +188,7 @@ from jailbee.dashboard.tui.menu_state import (
     menu_hotkeys,
     open_menu,
     open_repo_menu,
+    open_global_menu,
 )
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (
@@ -4015,14 +4015,10 @@ class DashboardSession:
         """
         menu = self.overlay
         if isinstance(menu, GlobalMenuState):
-            actions = global_menu_actions(
-                self.ssh_policy,
-                transport=self.transport,
-                remote=self.remote,
-                resumable_repos=self.resumable_repos,
-            )
-            if actions != menu.actions:
-                self.overlay = replace(menu, actions=list(actions))
+            fresh_global = open_global_menu(policy=self.ssh_policy, transport=self.transport,
+                                            remote=self.remote, resumable_repos=self.resumable_repos)
+            if fresh_global.tree != menu.tree:
+                self.overlay = replace(menu, actions=fresh_global.actions, tree=fresh_global.tree)
             return
         if not isinstance(menu, MenuState):
             return
@@ -4031,9 +4027,10 @@ class DashboardSession:
             menu.container,
             remote=self.remote,
             ssh_policy=self.ssh_policy,
-            transport=self.transport,
+            transport=self.transport, folded=self.folded, all_groups=self.all_groups,
+            resumable_repos=self.resumable_repos,
         )
-        if fresh is None or fresh.actions == menu.actions:
+        if fresh is None or fresh.tree == menu.tree:
             return
         self.overlay = replace(
             fresh, start_group=menu.start_group, start_index=menu.start_index, direct=menu.direct
@@ -4295,7 +4292,8 @@ class DashboardSession:
     def menu_chosen(self, verb: str, group: str | None, index: int) -> Outcome:
         """A menu leaf was chosen at ``group``/``index``: a panel, a question, or a verb to run."""
         menu = self.overlay
-        if isinstance(menu, GlobalMenuState):
+        repo_ancestor = isinstance(menu, MenuState) and bool(group and group.split(" / ")[0] == "Repository ▸")
+        if isinstance(menu, GlobalMenuState) or verb.startswith("global-"):
             self.overlay = None
             if verb in ("global-stop-all", "global-resume"):
                 argv = global_action_argv(verb)
@@ -4317,8 +4315,14 @@ class DashboardSession:
         assert isinstance(menu, (MenuState, RepoMenuState))
         # Where the menu reopens if the panel this opens is backed out of.
         parent = replace(menu, start_group=group, start_index=index)
-        if isinstance(menu, RepoMenuState):
-            target = menu.repo
+        if isinstance(menu, RepoMenuState) or repo_ancestor:
+            if isinstance(menu, RepoMenuState):
+                target = menu.repo
+            else:
+                owner = _find_group(self.groups, menu.container)
+                if owner is None:
+                    return None
+                target = owner.prefix
             repo_parent = parent
             self.overlay = None
             if verb == "new":
@@ -4490,16 +4494,8 @@ class DashboardSession:
         elif key == "help":
             self.overlay = "help"
         elif key == "global-menu":
-            self.overlay = GlobalMenuState(
-                list(
-                    global_menu_actions(
-                        self.ssh_policy,
-                        transport=self.transport,
-                        remote=self.remote,
-                        resumable_repos=self.resumable_repos,
-                    )
-                )
-            )
+            self.overlay = open_global_menu(policy=self.ssh_policy, transport=self.transport,
+                                            remote=self.remote, resumable_repos=self.resumable_repos)
         elif key == "command":
             self.overlay = CommandState()
         elif key == "settings":
@@ -5098,14 +5094,15 @@ class DashboardSession:
                 self.folded,
                 ssh_policy=self.ssh_policy,
                 transport=self.transport,
-                all_groups=self.all_groups,
+                all_groups=self.all_groups, remote=self.remote, resumable_repos=self.resumable_repos,
             )
         return open_menu(
             self.groups,
             container_of(self.selected),
             remote=self.remote,
             ssh_policy=self.ssh_policy,
-            transport=self.transport,
+            transport=self.transport, folded=self.folded, all_groups=self.all_groups,
+            resumable_repos=self.resumable_repos,
         )
 
     def open_menu_for_letter(self, char: str) -> bool:

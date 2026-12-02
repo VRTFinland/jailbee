@@ -1406,7 +1406,7 @@ panel and the menu behind it; a failed one keeps the panel open for a retry.
 Over SSH, the read panel requires `net egress ls`; add/remove require their own permitted command leaves, and
 `restrict_host: true` keeps them unavailable even under a full command policy.
 
-`A` (or `Accounts…` in the repo menu) opens the credential-group overlay — every credential group and stored
+`A` (or `Accounts` under `Global ▸`, not the repository menu) opens the credential-group overlay — every credential group and stored
 login on the host, as `jailbee account ls` lists them. `Enter` on a row offers
 what applies to it: use a stored login in a group, park a group's live login,
 use a parked login in a group, delete a parked login, or remove an unused group
@@ -1498,6 +1498,17 @@ same command `apps run` documents above, with the container passed as its
 `--container` option rather than a positional — regardless of whether the
 entry set `top_level: true`, so it launches correctly either way.
 
+The terminal draws the shared context menu tree. A container menu ends with
+`Repository ▸` (`,`), then `Global ▸` (`.`); a repository menu ends with
+`Global ▸` (`.`). Repository sections are Create, Configure, Maintenance and
+Base image; global sections are System, Views and Settings. Stop all and Resume
+are available under Global from every context (Resume only when eligible).
+Accounts and Notifications are global; the separate repository Accounts and
+Sent entries are removed (the repository Outbox slot is reserved for its dialog).
+Refused actions stay visible but disabled with their reason. Esc returns one
+submenu level, or to the table when opened there by a direct letter. Enter,
+F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
+
 A row's actions are its menu's letters; most work in the table without
 Enter: `g` opens Git → on a container or the Agent picker on a repo row.
 F10 / the title's left-edge ☰ opens Global: Stop all…, Resume…,
@@ -1516,7 +1527,7 @@ configs offer local-only Resume for saved containers or running containers
 needing setup, so the command can report the error and recovery hint. No guest
 boot marker is probed on refresh. Stale interrupted-stop entries for running
 containers do not count as saved work. An unreadable journal offers local-only
-Resume so the command can report the error. Remote policy hides disallowed commands and
+Resume so the command can report the error. Remote policy disables refused menu actions and
 limits stop/resume to visible repositories. Escape or
 an outside click closes it.
 With a container highlighted, `l` opens `Lifecycle →`, `t`
