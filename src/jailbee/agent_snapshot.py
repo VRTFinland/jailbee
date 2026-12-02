@@ -268,6 +268,24 @@ def register_session(
     pid, start, launcher, tmux = _hook_process(home, PROC)
     if not ended and any(arg in {"-p", "--print"} for arg in launcher[1:]):
         return
+    if not ended and pid and start:
+        profile = "claude" if launcher and Path(launcher[0]).name == "claude" else ""
+        if launcher and Path(launcher[0]).name == "claude-jb":
+            for i, arg in enumerate(launcher[1:], 1):
+                if arg in ("-P", "--profile") and i + 1 < len(launcher):
+                    profile = launcher[i + 1]
+                elif arg.startswith("--profile="):
+                    profile = arg.partition("=")[2]
+                elif arg.startswith("-P") and len(arg) > 2:
+                    profile = arg[2:]
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile):
+            try:
+                _write_snapshot(
+                    home / SESSIONS_RELPATH / f"jailbee-{sid}.profile",
+                    f"{start}\0{sid}\0{profile}".encode(),
+                )
+            except OSError:
+                pass
     record = _record(home / SESSIONS_RELPATH / f"{pid}.json") if pid else None
     if (
         not ended

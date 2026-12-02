@@ -881,6 +881,7 @@ class TranscriptView(BaseModel):
     last_activity: datetime | None
     models: list[str]
     entries: list[RenderedEntry]
+    profile: str | None = None
     agent_state: str | None = None
     chat: ChatAvailability = ChatAvailability(
         available=False, code="permission_denied", message="Agent chat is disabled"

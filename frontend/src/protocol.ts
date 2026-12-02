@@ -533,6 +533,7 @@ export interface TranscriptView {
     last_activity: string | null
     models: string[]
     entries: RenderedEntry[]
+    profile?: string | null
     agent_state?: string | null
     chat?: ChatAvailability
     /** Byte offset the entries were read to: where a live subscription resumes. */
