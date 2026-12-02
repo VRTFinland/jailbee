@@ -16,7 +16,6 @@ import Field from "./ui/Field.vue"
 import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 import {
-    DISPLAY_PROFILES,
     CONTENT_WIDTH_RANGE,
     FONT_SIZE_RANGE,
     INTERFACE_SCALES,
@@ -27,13 +26,7 @@ import {
     availableThemes,
     THEME_LABELS,
     updateSettings,
-    type DisplayProfile,
 } from "../settings"
-
-const PROFILE_LABELS: Record<DisplayProfile, string> = {
-    normal: "Normal (scrolling)",
-    eink: "E-ink (page turns, no animation, slow refresh)",
-}
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
@@ -204,9 +197,9 @@ function number(event: Event): number {
             </template>
         </fieldset>
 
-        <fieldset>
+        <fieldset v-if="!settings.einkMode">
             <legend>Theme</legend>
-            <label v-for="t in availableThemes(settings.displayProfile)" :key="t" class="choice">
+            <label v-for="t in availableThemes('normal').filter(theme => theme !== 'eink')" :key="t" class="choice">
                 <input
                     type="radio"
                     name="theme"
@@ -219,16 +212,10 @@ function number(event: Event): number {
         </fieldset>
 
         <fieldset>
-            <legend>Display profile</legend>
-            <label v-for="p in DISPLAY_PROFILES" :key="p" class="choice">
-                <input
-                    type="radio"
-                    name="profile"
-                    :value="p"
-                    :checked="settings.displayProfile === p"
-                    @change="updateSettings({displayProfile: p})"
-                />
-                {{ PROFILE_LABELS[p] }}
+            <legend>Display</legend>
+            <label class="switch-row">
+                <span>E-ink mode</span>
+                <Switch label="E-ink mode" :model-value="settings.einkMode" @update:model-value="updateSettings({einkMode: $event})" />
             </label>
             <label class="switch-row">
                 <span>Show title bar</span>

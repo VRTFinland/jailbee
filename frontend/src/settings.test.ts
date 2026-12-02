@@ -18,6 +18,27 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("restores the previous theme after e-ink mode and reload", () => {
+        updateSettings({theme: "dark"})
+        updateSettings({einkMode: true})
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("eink")
+        reloadSettings()
+        expect(settings.einkMode).toBe(true)
+        updateSettings({einkMode: false})
+        expect(settings.theme).toBe("dark")
+        expect(settings.displayProfile).toBe("normal")
+    })
+
+    it.each(["jailbee.theme", "jailbee.displayProfile"])("migrates legacy %s", key => {
+        localStorage.setItem(key, "eink")
+        reloadSettings()
+        expect(settings.einkMode).toBe(true)
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("eink")
+        expect(readItem("jailbee.einkMode")).toBe("1")
+    })
+
     it("defaults scale by pointer and persists and applies a chosen scale", () => {
         expect(settings.interfaceScale).toBe(90)
         vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(pointer: coarse)", addEventListener: () => {}}))

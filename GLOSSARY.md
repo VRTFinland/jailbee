@@ -93,14 +93,16 @@ device that can log in.
 _Avoid_: web UI, web app, web GUI
 
 **Theme**:
-The colours and typography a dashboard frontend is drawn with.
+The colours and typography a dashboard frontend is drawn with. E-ink mode
+selects the e-ink theme; otherwise the user chooses the theme.
 
 **Display profile**:
-How the web dashboard behaves for one kind of screen — normal or e-ink —
-independently of its theme, except that choosing the e-ink theme also turns
-on the e-ink profile and under the e-ink profile a dark or automatic theme
-resolves to the e-ink theme (only light and e-ink are offered).
-_Avoid_: e-ink mode, e-ink theme (for the behaviour)
+How the web dashboard behaves for one kind of screen: normal or e-ink.
+E-ink mode switches the e-ink profile and theme together.
+
+**E-ink mode**:
+The web dashboard setting that enables the e-ink theme and display profile
+together, restoring the previous theme when turned off.
 
 **Design token**:
 A named value of the web dashboard's design system — a colour role, type

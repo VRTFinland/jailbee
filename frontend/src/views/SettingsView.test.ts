@@ -43,29 +43,17 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
-    it("switching the theme sets data-theme on the document", async () => {
+    it("switches e-ink mode and restores the selected theme", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get("input[name=theme][value=dark]").setValue(true)
-        expect(document.documentElement.dataset.theme).toBe("dark")
-        await wrapper.get("input[name=theme][value=eink]").setValue(true)
+        expect(wrapper.find("input[name=theme][value=eink]").exists()).toBe(false)
+        await wrapper.get('[role=switch][aria-label="E-ink mode"]').trigger("click")
         expect(document.documentElement.dataset.theme).toBe("eink")
-    })
-
-    it("offers only light and e-ink themes under the e-ink profile", async () => {
-        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        const themes = () => wrapper.findAll("input[name=theme]").map(input => input.attributes("value"))
-        expect(themes()).toEqual(["auto", "light", "dark", "eink"])
-        await wrapper.get("input[name=profile][value=eink]").setValue(true)
-        expect(themes()).toEqual(["light", "eink"])
-        await wrapper.get("input[name=profile][value=normal]").setValue(true)
-        expect(themes()).toEqual(["auto", "light", "dark", "eink"])
-        wrapper.unmount()
-    })
-
-    it("picking the e-ink theme selects the e-ink profile", async () => {
-        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        await wrapper.get("input[name=theme][value=eink]").setValue(true)
-        expect((wrapper.get("input[name=profile][value=eink]").element as HTMLInputElement).checked).toBe(true)
+        expect(document.documentElement.dataset.profile).toBe("eink")
+        expect(wrapper.find("input[name=theme]").exists()).toBe(false)
+        await wrapper.get('[role=switch][aria-label="E-ink mode"]').trigger("click")
+        expect(document.documentElement.dataset.theme).toBe("dark")
+        expect(document.documentElement.dataset.profile).toBe("normal")
         wrapper.unmount()
     })
 
@@ -110,7 +98,7 @@ describe("SettingsView", () => {
     it("offers page step percentages only for e-ink and remembers the selection", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         expect(wrapper.find('[aria-label="Page step"]').exists()).toBe(false)
-        await wrapper.get("input[name=profile][value=eink]").setValue(true)
+        await wrapper.get('[role=switch][aria-label="E-ink mode"]').trigger("click")
         const select = wrapper.get('[aria-label="Page step"]')
         // The removed page-controls choice (bar, side, indicator) stays gone.
         expect(wrapper.text()).not.toContain("Page controls")
@@ -141,16 +129,6 @@ describe("SettingsView", () => {
         expect(settings.bodyFontSize).toBe(19)
         expect(settings.codeFontSize).toBe(13)
         expect(settings.showThinking).toBe(true)
-    })
-
-    it("chooses the display profile independently of the theme", async () => {
-        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        await wrapper.get("input[name=profile][value=eink]").setValue(true)
-        expect(document.documentElement.dataset.profile).toBe("eink")
-        await wrapper.get("input[name=theme][value=light]").setValue(true)
-        expect(document.documentElement.dataset.profile).toBe("eink")
-        await wrapper.get("input[name=profile][value=normal]").setValue(true)
-        expect(document.documentElement.dataset.profile).toBe("normal")
     })
 
     it("signs out from settings and disconnects the dashboard", async () => {

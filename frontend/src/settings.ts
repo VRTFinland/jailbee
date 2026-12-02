@@ -30,6 +30,8 @@ const LEGACY_WIDTHS: Record<string, ContentWidth> = {narrow: 80, medium: 105, wi
 
 export interface Settings {
     contentWidth: ContentWidth
+    einkMode: boolean
+    previousTheme: Theme
     theme: Theme
     displayProfile: DisplayProfile
     pageStep: PageStep
@@ -89,6 +91,8 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    einkMode: {key: "jailbee.einkMode", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
+    previousTheme: {key: "jailbee.previousTheme", parse: raw => THEMES.find(t => t !== "eink" && t === raw), serialize: String, fallback: () => "auto"},
     liveSessionsOnly: {
         key: "jailbee.liveSessionsOnly",
         parse: (raw) => (raw === "1" ? true : raw === "0" ? false : undefined),
@@ -199,10 +203,19 @@ function coupled(theme: Theme, profile: DisplayProfile, patch: Partial<Settings>
 }
 
 function loadAll(): Settings {
-    const {theme, displayProfile} = coupled(load("theme"), load("displayProfile"), {})
+    const storedMode = readItem("jailbee.einkMode")
+    const oldTheme = load("theme")
+    const einkMode = storedMode === null ? oldTheme === "eink" || load("displayProfile") === "eink" : load("einkMode")
+    const previousTheme = storedMode === null && oldTheme !== "eink" ? oldTheme : load("previousTheme")
+    if (storedMode === null && einkMode) {
+        writeItem("jailbee.einkMode", "1")
+        writeItem("jailbee.previousTheme", previousTheme)
+    }
     return {
-        theme,
-        displayProfile,
+        einkMode,
+        previousTheme,
+        theme: einkMode ? "eink" : (oldTheme === "eink" ? previousTheme : oldTheme),
+        displayProfile: einkMode ? "eink" : "normal",
         contentWidth: load("contentWidth"),
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
@@ -231,7 +244,16 @@ export function updateSettings(patch: Partial<Settings>): void {
     const next: Partial<Settings> = {...patch}
     if (next.bodyFontSize !== undefined) next.bodyFontSize = clampSize(next.bodyFontSize)
     if (next.codeFontSize !== undefined) next.codeFontSize = clampSize(next.codeFontSize)
-    if (next.theme !== undefined || next.displayProfile !== undefined) {
+    if (next.einkMode !== undefined) {
+        if (next.einkMode) {
+            next.previousTheme = settings.theme === "eink" ? settings.previousTheme : settings.theme
+            next.theme = "eink"
+            next.displayProfile = "eink"
+        } else {
+            next.theme = settings.previousTheme
+            next.displayProfile = "normal"
+        }
+    } else if (next.theme !== undefined || next.displayProfile !== undefined) {
         Object.assign(next, coupled(next.theme ?? settings.theme, next.displayProfile ?? settings.displayProfile, next))
     }
     Object.assign(settings, next)
