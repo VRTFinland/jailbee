@@ -334,4 +334,4 @@ def test_question_arrival_updates_queue_and_notice(mocker, tmp_path):
     prompt = Prompt(1, "text", "Name?")
     assert not session.question_arrived(entry_id, prompt, on_top=False, queue_key="N")
     assert session.queue.get(entry_id).pending_question == prompt
-    assert session.notice == "'jailbee start alpha' awaiting answer · N: queue"
+    assert session.notice == "Awaiting answer: 'jailbee start alpha' · N: queue"

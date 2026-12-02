@@ -14,6 +14,8 @@ from playwright.sync_api import Browser, Page, Route, expect
 from jailbee.accounts.adapters.base import get_adapter
 from jailbee.agent_status import AgentSummary
 from jailbee.config import Config, resolve_agents_raw
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import log_in_with_pin, pause_reader_follow
 from tests_e2e.server import E2EServer
@@ -65,7 +67,14 @@ def test_composer_delivery_and_refusal(
 
     incus.exec.side_effect = execute
     homes = {"work": [("claude", home)]}
-    server = make_server(agent_chat=True, incus_factory=lambda: incus, agent_homes=homes.get)
+    server = make_server(
+        agent_chat=True,
+        incus_factory=lambda: incus,
+        agent_homes=homes.get,
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
+        ),
+    )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     page.set_viewport_size({"width": 390, "height": 800})
@@ -86,6 +95,30 @@ def test_composer_delivery_and_refusal(
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()
+    page.get_by_role("button", name=re.compile(r"^Quick settings")).click()
+    page.locator('[data-action="container-actions"]').click()
+    page.get_by_role("button", name="Lifecycle", exact=True).click()
+    page.get_by_role("button", name="Restart", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    run = server.snapshots.only.runs[0]
+    server.snapshots.only.entries[run.entry_id] = ActionEntry(
+        run.entry_id,
+        run.argv,
+        run.cwd,
+        run.target,
+        run.origin,
+        "web",
+        run.repo_root,
+        run.prefix,
+    )
+    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    toast = page.get_by_label("Action feedback")
+    expect(toast).to_contain_text("Restart")
+    toast_box = toast.bounding_box()
+    composer_box = page.locator(".agent-composer").bounding_box()
+    assert toast_box and composer_box and empty_composer
+    assert toast_box["y"] + toast_box["height"] <= composer_box["y"]
+    assert composer_box == empty_composer
     field.fill("first")
     field.press("Shift+Enter")
     expect(field).to_have_value("first\n")

@@ -567,6 +567,10 @@ function typeStyle(token: string): Record<string, string> {
                                     <Button variant="danger" @click="close">Destroy</Button>
                                 </template>
                             </Dialog>
+                            <Dialog title="Action output" maximizable fixed>
+                                <template #trigger><Button>Open resizable dialog</Button></template>
+                                <p>Action output remains readable at either size.</p>
+                            </Dialog>
                             <Dialog title="Container settings" description="Preferences for dev-plan." placement="drawer">
                                 <template #trigger><Button>Open drawer</Button></template>
                                 <Field label="Drawer name" model-value="dev-plan" />
