@@ -14,6 +14,7 @@ from jailbee.orchestration.view import ChildView
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
+from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scroll_settled
 
 
@@ -151,6 +152,70 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
         else:
             assert moved == pytest.approx(readable, abs=1)
         assert after + before["top"] <= before["y"] + before["bottom"] + 1
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_guides_follow_bottom_panel_changes_without_scrolling(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    page.add_init_script("localStorage.setItem('jailbee.pageStep', '75')")
+    open_questions(page, make_server, tmp_path, monkeypatch, profile="eink")
+    wait_for_scroll_settled(page)
+    # Isolate guide measurement from intentional question-placement jumps and
+    # bottom-clamping when the reader releases the composer's trailing space.
+    page.evaluate("window.scrollTo(0, 0)")
+    wait_for_scroll_settled(page)
+    page.mouse.click(width / 2, 150)
+    page.evaluate("""() => {
+        window.scrollTo = () => {};
+        window.panelScrollEvents = 0;
+        window.addEventListener('scroll', () => window.panelScrollEvents++);
+    }""")
+    initial_y = page.evaluate("window.scrollY")
+
+    def assert_guides() -> list[float]:
+        page.wait_for_function("""() => {
+            const top = Number.parseFloat(getComputedStyle(document.querySelector('.page'))
+                .getPropertyValue('--session-readable-top')) *
+                Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+            const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+            const bottom = composer.height > 0 ? composer.top :
+                document.querySelector('.bottom-guard').getBoundingClientRect().top;
+            const distance = Math.floor((bottom - top) * 0.75);
+            const guides = [...document.querySelectorAll('.page-guide')];
+            return guides.length === 2 &&
+                Math.abs(guides[0].getBoundingClientRect().top - (bottom - distance)) < 0.1 &&
+                Math.abs(guides[1].getBoundingClientRect().top - (top + distance)) < 0.1;
+        }""")
+        assert page.evaluate("window.scrollY") == initial_y
+        assert page.evaluate("window.panelScrollEvents") == 0
+        return cast(
+            list[float],
+            page.locator(".page-guide").evaluate_all(
+                "els => els.map(el => el.getBoundingClientRect().top)"
+            ),
+        )
+
+    answers = assert_guides()
+    page.get_by_role("button", name="Hide composer", exact=True).click()
+    hidden = assert_guides()
+    assert hidden != answers
+    page.get_by_role("button", name="Message agent, 2 pending questions", exact=True).click()
+    assert assert_guides() == pytest.approx(answers)
+    page.get_by_role("button", name="Write message", exact=True).click()
+    message = assert_guides()
+    assert message != answers
+    page.get_by_role("button", name="Hide composer", exact=True).click()
+    assert assert_guides() == pytest.approx(hidden)
+    page.get_by_role("button", name="Message agent, 2 pending questions", exact=True).click()
+    assert assert_guides() == pytest.approx(message)
+    page.get_by_role("button", name="Back to questions (2)", exact=True).click()
+    assert assert_guides() == pytest.approx(answers)
 
 
 @pytest.mark.parametrize("step", [50, 66, 75, 100])

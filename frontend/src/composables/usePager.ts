@@ -2,7 +2,7 @@
 // pages and moved a page at a time, jumping (never smooth-scrolling) so the
 // screen repaints once per turn. The bottom guard or composer bounds the
 // readable area; a view with a sticky header reserves that too.
-import {computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, onUpdated, ref, watch, type ComputedRef, type Ref} from "vue"
 
 import {settings} from "../settings"
 import {readableBottom} from "./readableBottom"
@@ -51,7 +51,8 @@ export function usePager(
     const readableHeight = ref(1)
     const guideTops = computed(() => {
         if (step() >= 1) return []
-        // Use the rounded turn distance so guides and text movement agree exactly.
+        // Match the integer turn distance, except at 50%: the merged guide
+        // stays at the true midpoint (half a pixel from the step on odd heights).
         const upper = readableTop.value + readableHeight.value - pageHeight()
         const lower = readableTop.value + pageHeight()
         return step() === 0.5 ? [readableTop.value + readableHeight.value / 2] : [upper, lower]
@@ -158,6 +159,26 @@ export function usePager(
     }
 
     let observer: ResizeObserver | null = null
+    const boundaries = new Set<Element>()
+    function observeBoundaries() {
+        if (!observer) return
+        const current = new Set(document.querySelectorAll(".agent-composer, .answer-panel-layout, .bottom-guard"))
+        for (const boundary of boundaries) {
+            if (!current.has(boundary)) {
+                observer.unobserve(boundary)
+                boundaries.delete(boundary)
+            }
+        }
+        for (const boundary of current) {
+            if (!boundaries.has(boundary)) {
+                observer.observe(boundary)
+                boundaries.add(boundary)
+            }
+        }
+    }
+    // Fixed bottom panels can resize without changing the body's dimensions.
+    // A session loads its composer asynchronously, so refresh targets on updates.
+    onUpdated(observeBoundaries)
     onMounted(() => {
         measure()
         window.addEventListener("scroll", syncFromScroll, {passive: true})
@@ -166,6 +187,7 @@ export function usePager(
         if (typeof ResizeObserver !== "undefined") {
             observer = new ResizeObserver(measure)
             observer.observe(document.body)
+            observeBoundaries()
         }
     })
     onBeforeUnmount(() => {
