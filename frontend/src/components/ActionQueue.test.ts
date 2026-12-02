@@ -4,7 +4,9 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {PROTOCOL_VERSION} from '../protocol'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionQueue from "./ActionQueue.vue"
-import type {ActionEntry, ActionMenuEntry, ContainerRow, PendingCommandQuestion, UserNotification} from "../protocol"
+import {jobMenuItems} from '../actionNotifications'
+import {menuItem} from '../test-builders'
+import type {ActionEntry, ActionMenuEntry, ActionMenuItem, ContainerRow, PendingCommandQuestion, UserNotification} from "../protocol"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import {clearToken, setToken} from "../api"
@@ -120,12 +122,12 @@ describe("Notification sheet", () => {
     })
 
     describe("background jobs", () => {
-        const item = (id: string, label: string, icon: string, danger = false) => ({id, label, section: '', danger, icon})
+        const item = (id: string, label: string, icon: string, danger = false, job_action?: 'log' | 'clear' | 'cancel'): ActionMenuItem => menuItem(id, label, {danger, icon, ...(job_action ? {job_action} : {})})
         const container = (name: string, job: ContainerRow['job']): ContainerRow => ({name, agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job})
         // Container menus as the server sends them: a live autostart offers cancel and the followed log, a dead one clear and the plain log.
         const menus: Record<string, ActionMenuEntry[]> = {
-            'alpha-live': [item('open', 'Open shell', 'terminal'), item('log-f', 'Job log', 'job-log'), item('cancel', 'Cancel…', 'cancel', true), {label: 'Git', items: [item('pull', 'Pull', 'git-pull')]}],
-            'alpha-dead': [item('clear', 'Clear failed job', 'job-clear'), item('log', 'Job log', 'job-log'), item('restart', 'Restart', 'restart')],
+            'alpha-live': [item('open', 'Open shell', 'terminal'), item('log-f', 'Job log', 'job-log', false, 'log'), item('cancel', 'Cancel…', 'cancel', true, 'cancel'), {label: 'Git', items: [item('pull', 'Pull', 'git-pull')]}],
+            'alpha-dead': [item('clear', 'Clear failed job', 'job-clear', false, 'clear'), item('log', 'Job log', 'job-log', false, 'log'), item('restart', 'Restart', 'restart')],
             'alpha-idle': [item('open', 'Open shell', 'terminal')],
         }
         const withJobs = (dashboard: Dashboard) => {
@@ -157,6 +159,11 @@ describe("Notification sheet", () => {
             expect(await rowMenu(panel, 'alpha-dead')).toEqual(['Clear failed job', 'Job log'])
             // A job row is derived from the snapshot: it has no dismissal.
             expect(panel().findAll('.notification-row').map(controls)).toEqual([['Actions for alpha-live'], ['Actions for alpha-dead']])
+        })
+
+        it("matches job entries by the server's job_action, not by icon", async () => {
+            const lookalike = [item('log', 'Job log', 'job-log', false, 'log'), item('fake-log', 'Look-alike log', 'job-log'), item('fake-cancel', 'Look-alike cancel', 'cancel'), item('clear', 'Clear', 'job-clear', false, 'clear')]
+            expect(jobMenuItems(lookalike).map(entry => entry.id)).toEqual(['log', 'clear'])
         })
 
         it("runs a picked entry as the container menu does, and drops the row with the job", async () => {

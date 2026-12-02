@@ -48,6 +48,7 @@ from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
     GROUP_ICONS,
+    JOB_ACTIONS,
     ORCHESTRATION_VERB,
     SESSIONS_VERB,
     global_section,
@@ -261,6 +262,8 @@ class BrowserActions:
                 icon = icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
+                if kind == "container" and verb in JOB_ACTIONS:
+                    item["job_action"] = JOB_ACTIONS[verb]
                 if kind == "repository" and verb in dact.SHOW_OUTPUT_VERBS:
                     item["show_output"] = True
                 view = {

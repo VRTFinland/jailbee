@@ -386,7 +386,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 34
+  "v": 35
  },
  "action_state": {
   "entries": [
@@ -409,7 +409,7 @@
    }
   ],
   "type": "action_state",
-  "v": 34
+  "v": 35
  },
  "answers": {
   "content_blocks": {
@@ -942,7 +942,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 34,
+  "v": 35,
   "view": {
    "columns": [
     {
@@ -2453,7 +2453,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 34
+  "v": 35
  },
  "orchestration_editor": {
   "add": null,
@@ -2670,7 +2670,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 34
+  "v": 35
  },
  "transcript": {
   "agent": "claude",

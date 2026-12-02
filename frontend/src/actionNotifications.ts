@@ -59,13 +59,9 @@ export interface NotificationSources {
     actionMenus?: Record<string, ActionMenuEntry[]>
 }
 
-/** Icon keys of the container menu's job entries: Job log (both forms), Clear failed
- *  job and Cancel autostart. The server's verb is not on the wire, its icon key is. */
-const JOB_ICONS = new Set(['job-log', 'job-clear', 'cancel'])
-
-/** The container menu's entries that act on its job; a menu without any offers none. */
+/** The container menu's entries that act on its job (the server marks them with `job_action`); a menu without any offers none. */
 export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuItem[] {
-    return flatMenuItems(menu).filter(item => item.icon !== undefined && JOB_ICONS.has(item.icon))
+    return flatMenuItems(menu).filter(item => item.job_action !== undefined)
 }
 
 /** One row per container with a lifecycle job, as the terminal queue lists them: a live job
