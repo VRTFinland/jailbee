@@ -209,9 +209,10 @@ class ContainerDetailsReply:
 @dataclass(frozen=True)
 class ActionViewQuery:
     request_id: str
-    view: Literal["accounts", "egress"]
+    view: Literal["accounts", "egress", "outbox", "mounts"]
     name: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
+    argv: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,10 @@ import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
 import {actionMenuEntries, type MenuEntry} from "./ui/menuTree"
 import IconButton from "./ui/IconButton.vue"
+import OutboxDialog from './OutboxDialog.vue'
+import {flatMenuItems} from './ui/menuTree'
+const outboxRepo = ref('')
+const outboxOpen = ref(false)
 
 const dashboard = useDashboard()
 const route = useRoute()
@@ -26,6 +30,7 @@ function repoItems(prefix: string): MenuEntry[] {
 }
 function selectRepoItem(prefix: string, value: string) {
     if (value === SESSION_HISTORY) void router.push({name: "repo-sessions", params: {prefix}})
+    else if (flatMenuItems(dashboard?.state.repositoryMenus[prefix] ?? []).find(item => item.id === value)?.view === 'outbox') { outboxRepo.value = prefix; outboxOpen.value = true }
     else void dashboard?.runMenuItem(value)
 }
 
@@ -165,6 +170,7 @@ function counts(rows: ContainerRow[]) {
 </script>
 
 <template>
+    <OutboxDialog v-model:open="outboxOpen" :name="outboxRepo" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">

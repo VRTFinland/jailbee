@@ -174,8 +174,12 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress", "orchestration"]
+    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts"]
     name: str | None = Field(default=None, max_length=256)
+    dialog_id: str = Field(default="", max_length=128)
+    intent: str = Field(default="refresh", max_length=32)
+    key: tuple[str, str, int | None, int | None] | None = None
+    value: str | None = Field(default=None, max_length=64)
 
 
 class ActionView(_Message):

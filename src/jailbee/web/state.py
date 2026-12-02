@@ -84,10 +84,11 @@ class SnapshotSource(Protocol):
 
     def action_view(
         self,
-        view: Literal["accounts", "egress"],
+        view: Literal["accounts", "egress", "outbox", "mounts"],
         name: str | None = None,
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
+        argv: list[str] | None = None,
     ) -> ActionViewReply: ...
 
     def close(self) -> None: ...

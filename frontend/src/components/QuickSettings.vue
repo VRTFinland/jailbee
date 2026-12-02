@@ -23,6 +23,8 @@ import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
+import OutboxDialog from './OutboxDialog.vue'
+import MountsDialog from './MountsDialog.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
@@ -96,6 +98,8 @@ const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
+const mountsOpen = ref(false)
+const outboxOpen = ref(false)
 const egressOpen = ref(false)
 const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
@@ -105,7 +109,9 @@ function containerAction(id: string) {
     const item = flatMenuItems(containerItems.value).find(entry => entry.id === id)
     if (!dashboard || !item || item.disabled) return
     void close(false)
-    if (item.view === 'egress') egressOpen.value = true
+    if (item.view === 'mounts') mountsOpen.value = true
+    else if (item.view === 'outbox') outboxOpen.value = true
+    else if (item.view === 'egress') egressOpen.value = true
     else if (item.view === 'orchestration') orchestrationOpen.value = true
     else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
 }
@@ -489,6 +495,8 @@ onBeforeUnmount(() => {
         <Dialog v-if="container" v-model:open="egressOpen" :title="`Egress for ${container}`" :aria-label="`Egress for ${container}`" close-label="Close egress" placement="drawer">
             <EgressPanel v-if="egressOpen" :name="container" @launched="egressOpen = false" />
         </Dialog>
+        <MountsDialog v-if="container" v-model:open="mountsOpen" :name="container" />
+        <OutboxDialog v-if="container" v-model:open="outboxOpen" :name="container" />
         <OrchestrationDialog v-if="container" v-model:open="orchestrationOpen" :name="container" />
         <ReaderShortcuts v-model:open="shortcutsOpen" />
         <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
