@@ -139,7 +139,7 @@ defineExpose({refresh, download, source})
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
-        <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source">
+        <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source highlight">
             <div v-for="(lineHtml, index) in entry.lines" :key="index" :data-line="index + 1" :class="{selected: selected(index + 1)}" class="file-line"><span class="line-number">{{ index + 1 }}</span><code v-html="lineHtml || ' '" /></div>
         </div>
         <div v-else-if="entry.kind !== 'image'" class="file-info">
@@ -152,7 +152,7 @@ defineExpose({refresh, download, source})
 
 <style scoped>
 .file-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
-.file-source { font-family: var(--md-font-mono); overflow-x: auto; }
+.file-source { font-family: var(--md-font-mono); font-size: var(--font-size-code); overflow-x: auto; }
 .file-line { display: flex; white-space: pre; }
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .line-number { color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }

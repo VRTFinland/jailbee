@@ -43,12 +43,22 @@ def stylesheet() -> str:
             role = "on-surface-variant"
         elif Token.Keyword in ancestors or Token.Name.Tag in ancestors:
             role = "primary"
+        elif Token.Name.Attribute in ancestors or Token.Name.Function in ancestors:
+            role = "phase-job"
+        elif (
+            Token.Name in ancestors or Token.Operator in ancestors or Token.Punctuation in ancestors
+        ):
+            role = "on-surface"
         elif Token.Literal.Number in ancestors:
             role = "phase-job"
         elif Token.Literal.String in ancestors:
             role = "phase-autostart"
         if role:
             rules.append(f".highlight .{name} {{ color: var(--md-{role}); }}")
+        if Token.Keyword in ancestors:
+            rules.append(f".highlight .{name} {{ font-weight: var(--md-type-emphasis-weight); }}")
+        if Token.Comment in ancestors or Token.Literal.String in ancestors:
+            rules.append(f'[data-theme="eink"] .highlight .{name} {{ font-style: italic; }}')
     rules.extend(
         [
             ".highlight .c, .highlight .c1, .highlight .cm { font-style: italic; }",
