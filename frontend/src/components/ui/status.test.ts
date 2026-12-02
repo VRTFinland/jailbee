@@ -86,10 +86,11 @@ describe("icon-only statuses", () => {
     it("shows a tooltip on touch long-press without activating the lifecycle action", async () => {
         vi.useFakeTimers()
         const click = vi.fn()
-        const chip = mount(StatusChip, {props: {status: "stopped", action: true, iconOnly: true, onClick: click}})
+        const chip = mount(StatusChip, {attachTo: document.body, props: {status: "stopped", action: true, iconOnly: true, onClick: click}})
         await chip.trigger("pointerdown", {pointerType: "touch"})
         await vi.advanceTimersByTimeAsync(500)
-        expect(chip.find('[role="tooltip"]').text()).toBe("stopped")
+        expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("stopped")
+        expect(chip.find('[role="tooltip"]').exists()).toBe(false)
         await chip.trigger("pointerup", {pointerType: "touch"})
         await chip.trigger("click")
         expect(click).not.toHaveBeenCalled()

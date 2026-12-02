@@ -99,7 +99,10 @@ def test_status_long_press_shows_label_without_opening_card(
         cdp = context.new_cdp_session(page)
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        expect(trigger.get_by_role("tooltip", include_hidden=True)).to_have_text("stopped")
+        tooltip = page.get_by_role("tooltip", include_hidden=True)
+        expect(tooltip).to_have_text("stopped")
+        expect(tooltip).to_be_visible()
+        assert tooltip.evaluate("el => el.parentElement === document.body")
         url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_timeout(200)
