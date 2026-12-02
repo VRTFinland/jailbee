@@ -117,7 +117,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
-    expect(page.get_by_role("dialog", name="Action output")).to_be_visible()
+    expect(page.get_by_role("dialog", name="restart alpha-one")).to_be_visible()
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
