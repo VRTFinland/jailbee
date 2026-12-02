@@ -13,6 +13,8 @@ exactly instead of keeping the previous sort's order.
 
 Orchestration children are moved under their orchestrator (``fork_tree.tree_order``),
 so every sort sorts roots and siblings without splitting a child from its orchestrator.
+Running roots and siblings always precede stopped ones, preserving the selected
+order within each state. A family is placed by its orchestrator's state.
 """
 
 from __future__ import annotations
@@ -75,6 +77,9 @@ def sort_groups(
             # Python's sort is stable under reverse=True too: ties keep the default order.
             present.sort(key=lambda kc: kc[0], reverse=sort.desc)
             rows = [c for _, c in present] + [c for k, c in keyed if k is None]
+        # Partition before the tree walk: roots and siblings are running-first,
+        # but every child still follows its own orchestrator, regardless of state.
+        rows.sort(key=lambda c: c.state != "Running")
         out.append(replace(group, containers=tree_order(rows)))
     return out
 
