@@ -165,22 +165,21 @@ onBeforeUnmount(() => {
 .host-icon.host-icon { position: absolute; left: var(--host-icon-start); top: 0; bottom: 0; width: var(--host-icon-size); height: var(--host-icon-size); margin-block: auto; opacity: 0.85; }
 .host-short { display: none; }
 .host-tooltip { position: absolute; top: calc(var(--host-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); padding: var(--host-tooltip-pad-block) var(--md-space-8); border-radius: var(--host-tooltip-radius); background: var(--md-on-surface); color: var(--md-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); line-height: 1.35; width: max-content; max-width: 100%; box-sizing: border-box; pointer-events: none; }
-/* E-ink: white chips outlined in black, a hatched fill, the figure on a white
-   backing, a critical figure underlined; the tooltip a white outlined chip. */
+/* Difference blending inverts the figure exactly at the solid fill edge. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
-    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 var(--host-hatch-line), transparent var(--host-hatch-line) var(--host-hatch-period)); }
+    .host-segment { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .host-fill, .host-segment[data-level] .host-fill { background: var(--md-indicator-load-ok); }
     .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
-    .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
-    .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
+    .host-full, .host-short { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+    .host-icon.host-icon { color: var(--md-indicator-surface); mix-blend-mode: difference; opacity: 1; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
-    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 var(--host-hatch-line), transparent var(--host-hatch-line) var(--host-hatch-period)); }
+    .host-segment { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .host-fill, .host-segment[data-level] .host-fill { background: var(--md-indicator-load-ok); }
     .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
-    .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
-    .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
+    .host-full, .host-short { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+    .host-icon.host-icon { color: var(--md-indicator-surface); mix-blend-mode: difference; opacity: 1; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 }
 /* A phone shows short figures only, the chips a little tighter. */

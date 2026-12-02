@@ -19,4 +19,6 @@ defineProps<{context: CardContext}>()
 .fill { height: 100%; background: var(--md-indicator-load-ok); border-radius: var(--md-shape-extra-small); }
 .context-meter[data-level="warn"] .fill { background: var(--md-indicator-load-mid); }
 .context-meter[data-level="high"] .fill { background: var(--md-indicator-load-hi); }
+[data-profile="eink"] .track, [data-theme="eink"] .track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
+[data-profile="eink"] .fill, [data-theme="eink"] .fill { background: var(--md-indicator-load-ok); }
 </style>

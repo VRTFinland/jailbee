@@ -103,6 +103,17 @@ def test_eink_disabled_icon_button_remains_visible(logged_in: Page) -> None:
     expect(button).to_have_css("color", "rgb(0, 0, 0)")
 
 
+def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    fill = panel.locator(".host-fill").first
+    expect(fill).to_have_css("background-color", "rgb(0, 0, 0)")
+    expect(fill).to_have_css("background-image", "none")
+    expect(panel.locator(".context-track").first).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
+
+
 def _open_gallery(page: Page) -> None:
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")

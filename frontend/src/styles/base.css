@@ -105,6 +105,16 @@ body {
     animation: none !important;
     scroll-behavior: auto !important;
 }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    button:disabled {
+        border: 1px dashed var(--md-indicator-load-ok);
+        background: var(--md-indicator-surface);
+        color: var(--md-indicator-load-ok);
+        font-weight: normal;
+        opacity: 1;
+        visibility: visible;
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

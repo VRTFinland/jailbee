@@ -40,11 +40,9 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 [data-cache="cold"] .context-track { background: var(--md-cache-cold); }
 [data-cache="cold"] .context-fill { background: var(--md-cache-cold); }
 [data-cache="cold"] .cache-icon { color: var(--md-cache-cold); }
-/* E-ink does not rely on colour: a plain fill, cooling dashed, cold on a hatched track. */
-[data-profile="eink"] .context-track, [data-theme="eink"] .context-track { height: var(--md-space-4); background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
-[data-profile="eink"] .context-fill, [data-theme="eink"] .context-fill { background: var(--md-on-surface); }
-[data-profile="eink"] [data-cache="cooling"] .context-fill, [data-theme="eink"] [data-cache="cooling"] .context-fill { background: repeating-linear-gradient(90deg, var(--md-on-surface) 0 3px, var(--md-surface) 3px 5px); }
-[data-profile="eink"] [data-cache="cold"] .context-track, [data-theme="eink"] [data-cache="cold"] .context-track { background: repeating-linear-gradient(90deg, var(--md-on-surface) 0 1px, var(--md-surface) 1px 3px); }
+/* Cache state stays visible in its icon; the track uses solid ink. */
+[data-profile="eink"] .context-track, [data-theme="eink"] .context-track { height: var(--md-space-4); background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
+[data-profile="eink"] .context-fill, [data-theme="eink"] .context-fill { background: var(--md-indicator-load-ok); }
 [data-profile="eink"] [data-cache="cold"] .cache-icon, [data-theme="eink"] [data-cache="cold"] .cache-icon, [data-profile="eink"] [data-cache="cooling"] .cache-icon, [data-theme="eink"] [data-cache="cooling"] .cache-icon { color: var(--md-on-surface); }
 .context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-space-12) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
 .context-tooltip > span { display: block; }
