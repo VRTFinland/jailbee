@@ -1211,3 +1211,135 @@ PRINTING_VERBS: frozenset[str] = frozenset(
         "net egress ls",
     }
 )
+
+
+# Each menu entry's own key, by leaf verb (labels carry counts) or group label.
+# Scoped to the level that is open, so `l` is Lifecycle at the root and `git
+# pull` inside Git. The same letters work in the table without Enter, so a
+# root letter is never one the table itself answers (`n`, `A`, `O`, `M`, `r`, …):
+# that is why Snapshots is `N`, autostart status `T` and prune `X`. Destroy is a
+# capital. Every entry a menu can show has one,
+# unique among the entries that can share its level, so no key moves when
+# another entry comes or goes; the tests enumerate those combinations. Only
+# app launches (`Launch →`, labels from the repo's config) take a free letter
+# of their label (see `menu_hotkeys`).
+_MENU_KEYS: dict[str, str] = {
+    # container root (start and shell never share it)
+    "tmux": "t",
+    "shell": "s",
+    "outbox browse": "o",
+    "outbox clear": "X",
+    "Launch →": "a",
+    "start": "s",
+    "job log": "b",
+    "job log --follow": "b",
+    "job clear": "x",
+    "Autostart →": "u",  # `a` launches apps; `A` is a table action.
+    dact.AUTOSTART_RERUN: "r",
+    dact.AUTOSTART_PROFILE: "p",
+    dact.AUTOSTART_STATUS: "T",
+    dact.AUTOSTART_CANCEL: "C",
+    "Git →": "g",
+    "PR →": "p",
+    "Lifecycle →": "l",
+    dact.SNAPSHOTS: "N",
+    dact.MOUNTS: "m",
+    dact.SERVICES: "V",  # lowercase `v` belongs to the table's details panel
+    dact.ORCHESTRATION: "G",  # grants; `O` is the table's optimize-widths key
+    dact.CONTAINER_AGENT: "i",  # `g` is Git →, `e` and `A` are table keys
+    dact.AGENT_WINDOW: "Y",
+    dact.AGENT_CLOSE: "K",
+    "credential-group": "c",
+    "Network →": "w",
+    "fork": "f",
+    "rename": "R",
+    "mem": "z",
+    # Git →
+    "merge": "m",
+    "git pull": "l",
+    "git push": "u",
+    "git push --pr": "r",
+    "git retarget": "b",
+    "git diff": "d",
+    # PR →
+    "pr open": "p",
+    "pr push": "P",
+    "pr bind": "b",
+    "pr unbind": "u",
+    "pr fetch": "F",
+    # Lifecycle → (each also alone at the root when the SSH policy hides the rest)
+    "restart": "r",
+    "restart-with": "W",
+    "stop": "H",  # not `s`: shell and start own it, and a lone stop can sit beside them
+    "destroy": "D",
+    # Network → (modes take their own initial, see `_preferred_menu_key`)
+    "net egress ls": "e",
+    # repo menu
+    "new": "n",
+    "new-pr": "p",
+    "accounts": "a",
+    dact.REPO_AGENT: "g",
+    dact.REPO_APPLY: "y",
+    dact.REPO_BASE_BUILD: "b",
+    dact.REPO_DISMISS_ADVISORIES: "i",
+    dact.REPO_UPGRADE_ALL: "U",
+    dact.DIAGNOSTICS_LABEL: "d",
+    dact.REPO_PRUNE: "X",
+    dact.REPO_SENT: "s",
+    dact.REPO_REMOVE: "R",
+    "fold": "f",
+    # Diagnostics →
+    dact.REPO_DOCTOR: "d",
+    dact.REPO_DISK_USAGE: "u",
+}
+
+# Printable menu navigation and global control keys cannot select entries.
+_MENU_RESERVED_KEYS = frozenset({"j", "k", "q", "h", "S"})
+
+
+def _preferred_menu_key(item: MenuItem) -> str | None:
+    if isinstance(item, MenuGroup):
+        return _MENU_KEYS.get(item.label)
+    verb = item[1]
+    if verb.startswith("net ") and verb.removeprefix("net ") in _NETWORK_MODES:
+        return verb.removeprefix("net ")[0]
+    return _MENU_KEYS.get(verb)
+
+
+def menu_hotkeys(entries: Sequence[MenuItem]) -> list[str | None]:
+    """Each entry's key at this level, parallel to ``entries``.
+
+    Preferred keys (:data:`_MENU_KEYS`) are handed out first, in entry order,
+    so a fixed key never moves because an entry above it appeared. The rest
+    take the first free letter of their label, then a digit; None once those
+    run out. Keys the open menu already handles are never assigned.
+    """
+    global_keys = {
+        "global-stop-all": "s",
+        "global-resume": "r",
+        "global-accounts": "A",
+        "global-queue": "Q",
+        "global-config-edit-global": "E",
+        "global-settings": "F2",
+        "global-help": "h",
+        "global-quit": "q",
+    }
+    if entries and all(isinstance(i, tuple) and i[1] in global_keys for i in entries):
+        return [global_keys[i[1]] if isinstance(i, tuple) else None for i in entries]
+    taken = set(_MENU_RESERVED_KEYS)
+    keys: list[str | None] = [None] * len(entries)
+    for i, item in enumerate(entries):
+        key = _preferred_menu_key(item)
+        if key is not None and key not in taken:
+            keys[i] = key
+            taken.add(key)
+    for i, item in enumerate(entries):
+        if keys[i] is not None:
+            continue
+        label = item.label if isinstance(item, MenuGroup) else item[0]
+        candidates = [ch for ch in label.lower() if ch.isascii() and ch.isalpha()]
+        key = next((ch for ch in (*candidates, *"123456789") if ch not in taken), None)
+        keys[i] = key
+        if key is not None:
+            taken.add(key)
+    return keys

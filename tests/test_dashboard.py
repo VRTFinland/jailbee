@@ -1953,6 +1953,16 @@ def _hotkeys(
     return dict(zip(labels, tmenu.menu_hotkeys(entries), strict=True))
 
 
+def test_shared_menu_hotkeys_pin_existing_container_repo_and_global_keys():
+    container = tmenu.MenuState("alpha-x", dmenus.menu_actions(_ctx(state="Stopped")))
+    repo = tmenu.RepoMenuState("alpha", [("New container…", "new"), ("Fold", "fold")])
+    global_entries = dmenus.global_menu_actions(resumable_repos=["alpha"])
+
+    assert dmenus.menu_hotkeys(tmenu.menu_entries(container)) == ["s", "o", "p", "D", "w", "R", "z"]
+    assert dmenus.menu_hotkeys(tmenu.menu_entries(repo)) == ["n", "f"]
+    assert dmenus.menu_hotkeys(global_entries) == ["s", "r", "A", "Q", "E", "F2", "h", "q"]
+
+
 def test_menu_hotkeys_give_running_root_entries_their_mnemonics():
     ctx = _ctx(
         pr_number=7, has_job=True, job_clearable=True, git_status=_dirty(pending_pr_actions=2)
