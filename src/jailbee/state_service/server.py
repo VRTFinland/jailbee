@@ -647,12 +647,16 @@ class StateServer:
             if query.view == "accounts":
                 rows = account_rows(groups, self._view_incus)
             else:
+                repository = (query.name or "").startswith("repo:")
                 group = next(
-                    (g for g in groups if any(c.name == query.name for c in g.containers)), None
+                    (g for g in groups if (
+                        g.prefix == (query.name or "").removeprefix("repo:")
+                        if repository else any(c.name == query.name for c in g.containers)
+                    )), None
                 )
                 if group is None or query.name is None:
-                    raise ValueError("Container unavailable or outside repository scope")
-                rows = egress_rows(group, query.name, self._view_incus)
+                    raise ValueError("Target unavailable or outside repository scope")
+                rows = egress_rows(group, None if repository else query.name, self._view_incus)
             # Config can change during a domain read. Never return data acquired
             # under a wider scope than the policy currently permits.
             if scope_before != scope_key(self._view_groups(client, query)):

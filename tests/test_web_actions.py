@@ -72,6 +72,40 @@ def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
         assert denied["error"] and denied["rows"] == []
 
 
+def test_repository_egress_opens_read_only_scoped_view():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, network=True),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menu = receive(ws, "action_menus")
+        item = next(i for i in flat_items(menu["repositories"]["alpha"]) if i["label"] == "Egress…")
+        assert item["view"] == "egress"
+        assert item["target"] == "repo:alpha"
+        factory.only.view_rows["egress"] = [
+            {"entry": "repo.example", "source": "repo", "redundant": False},
+        ]
+        send(ws, "get_action_view", request_id="repo", view="egress", name="repo:alpha")
+        panel = receive(ws, "action_view")
+        assert panel["error"] is None
+        assert [row["entry"] for row in panel["rows"]] == ["repo.example"]
+        assert panel["add"] is None and panel["rows"][0].get("remove") is None
+        assert factory.only.view_queries[-1][1] == "repo:alpha"
+        send(ws, "run_menu_item", request_id="no-command", item_id=item["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "no-command"
+        assert not factory.only.runs
+        send(ws, "get_action_view", request_id="hidden", view="egress", name="repo:hidden")
+        assert receive(ws, "action_view")["error"]
+
+
 @pytest.mark.parametrize("network", [False, True])
 def test_egress_view_scoped_rows_opaque_actions_and_network_gate(network):
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))

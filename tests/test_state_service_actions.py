@@ -161,6 +161,11 @@ def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_rea
         reply = client.action_view("egress", "alpha-one")
         assert reply.error is None
         assert [row["source"] for row in reply.rows] == ["repo", "container"]
+        repo_reply = client.action_view("egress", "repo:alpha")
+        assert repo_reply.error is None
+        assert [row["source"] for row in repo_reply.rows] == ["repo"]
+        assert client.action_view("egress", "repo:hidden").error
+        assert client.action_view("egress", "repo:alpha", ["alpha"]).error
         assert client.action_view("egress", "hidden-secret").error
         assert client.action_view("egress", "alpha-one", ["alpha"]).error
 

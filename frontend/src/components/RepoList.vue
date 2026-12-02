@@ -11,7 +11,9 @@ import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
-import {actionMenuEntries, type MenuEntry} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, type MenuEntry} from "./ui/menuTree"
+import Dialog from './ui/Dialog.vue'
+import EgressPanel from './EgressPanel.vue'
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
@@ -24,7 +26,10 @@ function repoItems(prefix: string): MenuEntry[] {
     const history: MenuEntry = {value: SESSION_HISTORY, label: "Session history", icon: "history"}
     return [...actions, actions.length ? {kind: "group", items: [history]} : history]
 }
+const egressRepo = ref<string | null>(null)
 function selectRepoItem(prefix: string, value: string) {
+    const item = flatMenuItems(dashboard?.state.repositoryMenus[prefix] ?? []).find(item => item.id === value)
+    if (item?.view === 'egress') { egressRepo.value = prefix; return }
     if (value === SESSION_HISTORY) void router.push({name: "repo-sessions", params: {prefix}})
     else void dashboard?.runMenuItem(value)
 }
@@ -165,6 +170,9 @@ function counts(rows: ContainerRow[]) {
 </script>
 
 <template>
+    <Dialog :open="!!egressRepo" :title="`Egress for repository ${egressRepo}`" :aria-label="`Egress for repository ${egressRepo}`" close-label="Close egress" placement="drawer" @update:open="(open: boolean) => { if (!open) egressRepo = null }">
+        <EgressPanel v-if="egressRepo" :name="`repo:${egressRepo}`" @launched="egressRepo = null" />
+    </Dialog>
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">

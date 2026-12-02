@@ -18,6 +18,26 @@ from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notificatio
 from tests_e2e.server import E2EServer
 
 
+def test_repository_egress_opens_rules_without_background_command(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    server.snapshots.only.view_rows["egress"] = [
+        {"entry": "repo.example", "source": "repo", "redundant": False},
+    ]
+    page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
+    page.get_by_role("menuitem", name="Network", exact=True).click()
+    page.get_by_role("menuitem", name="Egress…", exact=True).click()
+    panel = page.get_by_role("dialog", name="Egress for repository alpha", exact=True)
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text("repo.example")
+    expect(panel.get_by_role("button", name="Add rule")).to_have_count(0)
+    assert server.snapshots.only.view_queries[-1][1] == "repo:alpha"
+    assert not server.snapshots.only.runs
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_snapshot_submenu_uses_cli_question_over_real_socket(
     make_server: Callable[..., E2EServer], page: Page, profile: str

@@ -273,8 +273,9 @@ class BrowserActions:
                 }.get(verb)
                 if kind == "global" and view:
                     item["view"] = view
-                if kind == "container" and verb == "net egress ls":
+                if kind in {"container", "repository"} and verb == "net egress ls":
                     item["view"] = "egress"
+                    item["target"] = f"repo:{name}" if kind == "repository" else name
                 if kind == "container" and verb in {FILES_VERB, SESSIONS_VERB}:
                     item["view"] = verb.removeprefix("view:")
                 if kind == "container" and verb == ORCHESTRATION_VERB:
@@ -501,10 +502,13 @@ class BrowserActions:
                 return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
 
             scope_before = scope_key(groups)
-            if message.view == "egress" and not any(
-                c.name == message.name for g in groups for c in g.containers
+            repository_egress = message.view == "egress" and (message.name or "").startswith("repo:")
+            if message.view == "egress" and not (
+                any(g.prefix == message.name.removeprefix("repo:") for g in groups)
+                if repository_egress
+                else any(c.name == message.name for g in groups for c in g.containers)
             ):
-                raise ValueError("Container unavailable or outside repository scope")
+                raise ValueError("Target unavailable or outside repository scope")
             excluded = sorted(
                 self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
             )
@@ -532,7 +536,7 @@ class BrowserActions:
                     or set(row.get("containers", [])) & names
                 ]
             add = None
-            if message.view == "egress":
+            if message.view == "egress" and not repository_egress:
                 self.egress_choices = {
                     key: choice
                     for key, choice in self.egress_choices.items()
@@ -669,7 +673,7 @@ class BrowserActions:
             kind, name, verb = choice
             if (
                 verb == "global-accounts"
-                or (kind == "container" and verb == "net egress ls")
+                or (kind in {"container", "repository"} and verb == "net egress ls")
                 or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
             ):
                 raise ValueError("This menu item opens a scoped browser view")
