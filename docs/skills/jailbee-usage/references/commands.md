@@ -473,9 +473,20 @@ The bottom bar offers only verbs permitted for every selected container.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows open the shared notification sheet with
-All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A **Container actions** submenu in a conversation's ⋮ menu
-uses the same policy-filtered server actions, confirmation prompts and execution
-path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
+All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss.
+One shared context tree places container actions inline on cards, container pages
+and in the reader, followed by Repository and Global submenus; the reader also
+has Session. Repository menus end with Global. Accounts and Notifications occur
+only at global level, as do Stop all and Resume in every context. Quick settings
+stay above the hierarchy; the reader includes a compact container card there.
+Repository Egress opens a read-only scoped rules panel. Credential group uses the
+command's group picker when the remote policy permits it; refused rows keep their
+reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
+Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
+? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
+arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
+suppress dashboard keys. Breadcrumb repo/container popups navigate compact cards
+and sibling sessions from the current snapshot, without another query. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
 actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
