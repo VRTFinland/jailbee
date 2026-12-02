@@ -21,10 +21,10 @@ describe("SettingsView", () => {
 
     it("lets the user select and remember the content width", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        await wrapper.get('select[aria-label="Content width"]').setValue("wide")
-        expect(settings.contentWidth).toBe("wide")
-        expect(readItem("jailbee.contentWidth")).toBe("wide")
-        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("80rem")
+        await wrapper.get('input[aria-label="Content width"]').setValue("115")
+        expect(settings.contentWidth).toBe(115)
+        expect(readItem("jailbee.contentWidth")).toBe("115")
+        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("115ch")
         wrapper.unmount()
     })
 

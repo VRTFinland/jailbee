@@ -23,11 +23,10 @@ export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
 
-/** Reading column width: Narrow is the original 48rem; Full removes the cap. */
-export type ContentWidth = "narrow" | "medium" | "wide" | "full"
-export const CONTENT_WIDTHS: readonly ContentWidth[] = ["narrow", "medium", "wide", "full"]
-export const CONTENT_WIDTH_LABELS: Record<ContentWidth, string> = {narrow: "Narrow", medium: "Medium", wide: "Wide", full: "Full"}
-export const CONTENT_WIDTH_VALUES: Record<ContentWidth, string> = {narrow: "48rem", medium: "64rem", wide: "80rem", full: "none"}
+/** Character widths from 50 to 120; the slider endpoint removes the cap. */
+export type ContentWidth = number | "full"
+export const CONTENT_WIDTH_RANGE = {min: 50, max: 125, step: 5} as const
+const LEGACY_WIDTHS: Record<string, ContentWidth> = {narrow: 80, medium: 105, wide: 120, full: "full"}
 
 export interface Settings {
     contentWidth: ContentWidth
@@ -125,9 +124,18 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
     },
     contentWidth: {
         key: "jailbee.contentWidth",
-        parse: (raw) => CONTENT_WIDTHS.find((w) => w === raw),
+        parse: (raw) => {
+            if (raw === null) return undefined
+            if (raw in LEGACY_WIDTHS) {
+                const value = LEGACY_WIDTHS[raw]
+                writeItem("jailbee.contentWidth", String(value))
+                return value
+            }
+            const value = Number(raw)
+            return Number.isInteger(value) && value >= 50 && value <= 120 && value % 5 === 0 ? value : undefined
+        },
         serialize: String,
-        fallback: () => "narrow",
+        fallback: () => 80,
     },
     pageStep: {
         key: "jailbee.pageStep",
@@ -247,7 +255,7 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
         (s) => {
             applyTheme()
             root.dataset.profile = s.displayProfile
-            root.style.setProperty("--content-width", CONTENT_WIDTH_VALUES[s.contentWidth])
+            root.style.setProperty("--content-width", s.contentWidth === "full" ? "none" : `${s.contentWidth}ch`)
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

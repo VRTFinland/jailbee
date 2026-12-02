@@ -152,6 +152,7 @@ defineExpose({refresh, download, source})
 
 <style scoped>
 .file-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
+.markdown { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; }
 .file-source { font-family: var(--md-font-mono); overflow-x: auto; }
 .file-line { display: flex; white-space: pre; }
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }

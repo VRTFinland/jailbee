@@ -17,9 +17,7 @@ import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 import {
     DISPLAY_PROFILES,
-    CONTENT_WIDTHS,
-    CONTENT_WIDTH_LABELS,
-    type ContentWidth,
+    CONTENT_WIDTH_RANGE,
     FONT_SIZE_RANGE,
     INTERFACE_SCALES,
     type InterfaceScale,
@@ -253,10 +251,12 @@ function number(event: Event): number {
 
         <fieldset>
             <legend>Content width</legend>
-            <Select native label="Content width" aria-label="Content width" class="setting-field" :model-value="settings.contentWidth"
-                :options="CONTENT_WIDTHS.map(width => ({value: width, label: CONTENT_WIDTH_LABELS[width]}))"
-                @update:model-value="updateSettings({contentWidth: $event as ContentWidth})" />
-            <p class="muted">Applies to the reading page, the composer and the answer panel.</p>
+            <label class="slider">Content width: {{ settings.contentWidth === 'full' ? 'Full width' : `${settings.contentWidth} characters` }}
+                <input type="range" aria-label="Content width" :min="CONTENT_WIDTH_RANGE.min" :max="CONTENT_WIDTH_RANGE.max" :step="CONTENT_WIDTH_RANGE.step"
+                    :value="settings.contentWidth === 'full' ? CONTENT_WIDTH_RANGE.max : settings.contentWidth"
+                    @input="updateSettings({contentWidth: number($event) === CONTENT_WIDTH_RANGE.max ? 'full' : number($event)})" />
+            </label>
+            <p class="muted">Applies to prose in transcripts and files.</p>
         </fieldset>
 
         <fieldset>
