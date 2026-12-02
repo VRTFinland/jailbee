@@ -80,8 +80,8 @@ def outbox_rows(
         payload = json.loads(result.stdout)
         listing["containers"].extend(c for c in payload.get("containers", []) if c.get("name") == info.name)
     live = {c.name: c.uuid for c in group.containers}
-    info = next((c for c in group.containers if c.name == container), None)
-    sent = read_sent(group.prefix, instance=container, uuid=info.uuid if info else None, live=live)
+    selected = next((c for c in group.containers if c.name == container), None)
+    sent = read_sent(group.prefix, instance=container, uuid=selected.uuid if selected else None, live=live)
     records = []
     for item in sent:
         row = asdict(item.row)
