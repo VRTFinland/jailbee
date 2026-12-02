@@ -80,6 +80,13 @@ The repository page is the front page scoped to one repository: the same
 cards, header and menus (including the repository actions menu), and no session
 list. Sessions are listed on the container page.
 
+**Session history** is a page of its own, opened from the repository actions
+menu (`#/repos/<repo>/sessions`; the breadcrumb leads back to the repository
+page). It lists every session the repository's agent homes hold, newest first,
+including those of containers that no longer exist (shown as `unattributed`);
+a row opens the transcript. The **Live only** switch starts from the saved
+preference and filters for this visit.
+
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
 history paging or search. A live session whose agent has not written a

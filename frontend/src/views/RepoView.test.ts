@@ -220,10 +220,28 @@ describe("RepoView repository menu", () => {
             await flushPromises()
         }
         // Grouped leaves are not top-level rows: they sit in their submenus.
-        expect(rows().map(row => row.textContent?.trim())).toEqual(["New container…", "Network", "Agent…", "Diagnostics"])
+        expect(rows().map(row => row.textContent?.trim())).toEqual(["New container…", "Network", "Agent…", "Diagnostics", "Session history"])
         await press("Diagnostics")
         await press("Doctor")
         expect(sent).toContainEqual(expect.objectContaining({type: "run_menu_item", item_id: "doctor-id"}))
+        wrapper.unmount()
+    })
+})
+
+describe("RepoView Session history entry", () => {
+    it("is in the repository menu, also without server items, and opens the page", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = orchestrationView()
+        dashboard.state.actionsDisabled = false
+        const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        await wrapper.get('button[aria-label="Actions for repository alpha"]').trigger("click")
+        await flushPromises()
+        const row = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(r => r.textContent?.trim() === "Session history")!
+        expect(row).toBeTruthy()
+        row.click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("repo-sessions")
+        expect(router.currentRoute.value.params.prefix).toBe("alpha")
         wrapper.unmount()
     })
 })

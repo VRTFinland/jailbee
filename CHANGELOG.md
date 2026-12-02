@@ -53,7 +53,9 @@ before editing `## Unreleased`.
   tablet; keyboard shortcuts render as keycaps; hovering or long-pressing a
   container card's CPU or memory figure opens that metric's history; the
   repository view is the front page scoped to one repository, without a
-  session list.
+  session list; the repository's sessions, also those of destroyed
+  containers, are on a separate Session history page opened from the
+  repository actions menu.
 - Web dashboard: a session's message draft and the answer session for its
   questions (answers, notes and the open question) are shared between every
   browser and device signed in to the dashboard. Text typed or answers chosen

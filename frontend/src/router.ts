@@ -9,6 +9,7 @@ import {
 import {authIsDisabled, fetchServerMode, getToken, NO_LOGIN_TOKEN, setToken} from "./api"
 import FrontPage from "./views/FrontPage.vue"
 import RepoView from "./views/RepoView.vue"
+import RepoSessionsView from "./views/RepoSessionsView.vue"
 import ContainerView from "./views/ContainerView.vue"
 import ContainerFilesView from "./views/ContainerFilesView.vue"
 import SessionView from "./views/SessionView.vue"
@@ -26,6 +27,7 @@ export const routes: RouteRecordRaw[] = [
     {path: "/locked", name: "locked", component: LockedView, meta: {public: true}},
     {path: "/", name: "front", component: FrontPage},
     {path: "/repos/:prefix", name: "repo", component: RepoView},
+    {path: "/repos/:prefix/sessions", name: "repo-sessions", component: RepoSessionsView},
     {path: "/containers/:name", name: "container", component: ContainerView},
     {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: ContainerFilesView},
     {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: SessionView},

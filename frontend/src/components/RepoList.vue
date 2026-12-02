@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import {useRoute} from "vue-router"
+import {useRoute, useRouter} from "vue-router"
 import SelectionBar from './ui/SelectionBar.vue'
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
@@ -11,13 +11,22 @@ import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
-import {actionMenuEntries} from "./ui/menuTree"
+import {actionMenuEntries, type MenuEntry} from "./ui/menuTree"
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
 const route = useRoute()
-function repoItems(prefix: string) {
-    return actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
+const router = useRouter()
+const SESSION_HISTORY = "client:session-history"
+/** The repository menu: the server's actions, then the client-side Session history page link. */
+function repoItems(prefix: string): MenuEntry[] {
+    const actions = actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
+    const history: MenuEntry = {value: SESSION_HISTORY, label: "Session history", icon: "history"}
+    return [...actions, actions.length ? {kind: "group", items: [history]} : history]
+}
+function selectRepoItem(prefix: string, value: string) {
+    if (value === SESSION_HISTORY) void router.push({name: "repo-sessions", params: {prefix}})
+    else void dashboard?.runMenuItem(value)
 }
 
 const props = withDefaults(defineProps<{
@@ -162,7 +171,7 @@ function counts(rows: ContainerRow[]) {
                 <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
                 <RepoCounts v-bind="counts(repo.containers)" />
             </span>
-            <Menu v-if="dashboard && !dashboard.state.actionsDisabled && repoItems(repo.prefix).length" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="dashboard.runMenuItem($event)">
+            <Menu v-if="dashboard && !dashboard.state.actionsDisabled" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="selectRepoItem(repo.prefix, $event)">
                 <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
             </Menu>
         </h2>
