@@ -649,7 +649,9 @@ class StateServer:
             elif query.view == "outbox":
                 from jailbee.state_service.action_views import outbox_rows
 
-                rows = outbox_rows(groups, query.name, query.argv, lambda argv: self._check_policy(client, argv))
+                rows = outbox_rows(
+                    groups, query.name, query.argv, lambda argv: self._check_policy(client, argv)
+                )
             else:
                 group = next(
                     (g for g in groups if any(c.name == query.name for c in g.containers)), None
@@ -661,7 +663,10 @@ class StateServer:
 
                     assert group.repo_root is not None
                     cfg = load_repo_config(Path(group.repo_root))
-                    rows = [{"kind": kind, "description": mount.description, "path": mount.container} for kind, mount in cfg.optional_mounts.items()]
+                    rows = [
+                        {"kind": kind, "description": mount.description, "path": mount.container}
+                        for kind, mount in cfg.optional_mounts.items()
+                    ]
                 else:
                     rows = egress_rows(group, query.name, self._view_incus)
             # Config can change during a domain read. Never return data acquired

@@ -250,7 +250,9 @@ class BrowserActions:
                 key = (kind, name, verb)
                 live.add(key)
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
-                if kind == "container" and (verb.startswith("extra:mount:") or verb.startswith("extra:unmount:")):
+                if kind == "container" and (
+                    verb.startswith("extra:mount:") or verb.startswith("extra:unmount:")
+                ):
                     continue
                 item: dict[str, str | bool] = {
                     "id": item_id,
@@ -396,7 +398,10 @@ class BrowserActions:
                 continue
             for container in group.containers:
                 leaves = [("Sessions", SESSIONS_VERB)]
-                if group.optional_mounts and self.ctx.deps.action_policy.commands.mode != "disabled":
+                if (
+                    group.optional_mounts
+                    and self.ctx.deps.action_policy.commands.mode != "disabled"
+                ):
                     leaves.append(("Mounts", "view:mounts"))
                 disabled: frozenset[str] = frozenset()
                 if self.ctx.deps.files.enabled:
@@ -451,9 +456,17 @@ class BrowserActions:
                 group, self.ctx.deps.action_policy.policy, transport="web"
             )
             allowed[group.prefix], denied[group.prefix] = self.filtered(permitted, refused)
-            if group.repo_root is not None and group.prefix not in self.ctx.deps.action_policy.excluded_repos:
+            if (
+                group.repo_root is not None
+                and group.prefix not in self.ctx.deps.action_policy.excluded_repos
+            ):
                 count = sum((c.outbox_pr or 0) + (c.outbox_issue or 0) for c in group.containers)
-                reason = refusal_reason(["outbox", "ls"], self.ctx.deps.action_policy.policy, transport="web", excluded_prefixes=frozenset())
+                reason = refusal_reason(
+                    ["outbox", "ls"],
+                    self.ctx.deps.action_policy.policy,
+                    transport="web",
+                    excluded_prefixes=frozenset(),
+                )
                 if reason is None:
                     allowed[group.prefix].append((f"Outbox ({count})", "outbox browse"))
                 else:
@@ -507,11 +520,14 @@ class BrowserActions:
 
         try:
             if message.view == "outbox":
-                from jailbee.web.outbox import outbox_view
-
                 from starlette.concurrency import run_in_threadpool
 
-                return ActionView(request_id=message.request_id, editor=await run_in_threadpool(outbox_view, self, message))
+                from jailbee.web.outbox import outbox_view
+
+                return ActionView(
+                    request_id=message.request_id,
+                    editor=await run_in_threadpool(outbox_view, self, message),
+                )
             if message.view == "orchestration":
                 from jailbee.web.orchestration import orchestration_view
 
@@ -543,12 +559,18 @@ class BrowserActions:
                 raise ValueError("Repository scope changed; refresh this view")
             rows = reply.rows
             if message.view == "mounts":
-                group = next((g for g in groups if any(c.name == message.name for c in g.containers)), None)
+                group = next(
+                    (g for g in groups if any(c.name == message.name for c in g.containers)), None
+                )
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
                 info = next(c for c in group.containers if c.name == message.name)
                 allowed, refused = self.container_leaves()
-                rows = [self.mount_row(message.name, info, group, row, allowed, refused) for row in rows if row.get("kind") in group.optional_mounts]
+                rows = [
+                    self.mount_row(message.name, info, group, row, allowed, refused)
+                    for row in rows
+                    if row.get("kind") in group.optional_mounts
+                ]
             if message.view == "accounts":
                 prefixes = {g.prefix for g in groups}
                 names = {c.name for g in groups for c in g.containers}
@@ -609,7 +631,15 @@ class BrowserActions:
                 else "View unavailable; retry when connected",
             )
 
-    def mount_row(self, name: str, info: Any, group: Any, row: dict[str, Any], allowed: dict[str, list[tuple[str, str]]], refused: dict[str, list[tuple[str, str, str]]]) -> dict[str, Any]:
+    def mount_row(
+        self,
+        name: str,
+        info: Any,
+        group: Any,
+        row: dict[str, Any],
+        allowed: dict[str, list[tuple[str, str]]],
+        refused: dict[str, list[tuple[str, str, str]]],
+    ) -> dict[str, Any]:
         kind = row["kind"]
         attached = kind in info.optional_mounts
         verb = ("extra:unmount:" if attached else "extra:mount:") + kind
@@ -621,7 +651,12 @@ class BrowserActions:
             key = ("container", name, verb)
             item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
             self.items[item_id] = key
-            action = {"id": item_id, "label": ("Unmount " if attached else "Mount ") + kind, "section": "", "danger": False}
+            action = {
+                "id": item_id,
+                "label": ("Unmount " if attached else "Mount ") + kind,
+                "section": "",
+                "danger": False,
+            }
         return {**row, "on": attached, "reason": reason, "action": action}
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
@@ -1128,9 +1163,13 @@ class BrowserActions:
         self.last_questions = comparable
         return [state]
 
-    def updates(self) -> list[ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused]:
+    def updates(
+        self,
+    ) -> list[ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused]:
         source = self.ctx.hub.source
-        updates: list[ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused] = list(self.outbox_started)
+        updates: list[
+            ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused
+        ] = list(self.outbox_started)
         self.outbox_started.clear()
         generation = source.action_connection()
         if generation is None:

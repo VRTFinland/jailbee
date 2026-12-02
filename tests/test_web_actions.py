@@ -134,11 +134,21 @@ def test_mounts_dialog_lists_disabled_kinds_and_runs_existing_actions():
     initial = snapshot("alpha-one")
     initial.groups[0].optional_mounts = ("aws", "data")
     factory = FakeSourceFactory(initial=initial)
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, action_policy=RemoteWebConfig(commands={"mode": "full"}, mounts=False))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, mounts=False),
+    )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
-        factory.only.view_rows["mounts"] = [{"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"}, {"kind": "data", "description": "Data", "path": "/data"}]
+        factory.only.view_rows["mounts"] = [
+            {"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"},
+            {"kind": "data", "description": "Data", "path": "/data"},
+        ]
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
         reply = receive(ws, "action_view")
         assert reply["error"] is None
@@ -261,7 +271,9 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         # A previously issued handle cannot survive unlock revocation or scope changes.
         guarded = None
         if mounts:
-            factory.only.view_rows["mounts"] = [{"kind": "aws", "description": "", "path": "/root/.aws"}]
+            factory.only.view_rows["mounts"] = [
+                {"kind": "aws", "description": "", "path": "/root/.aws"}
+            ]
             send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
             guarded = receive(ws, "action_view")["rows"][0]["action"]
         if guarded:
@@ -325,7 +337,10 @@ def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, m
         items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         labels = {i["label"] for i in items}
         assert "Mounts" in labels
-        factory.only.view_rows["mounts"] = [{"kind": "web-data", "description": "", "path": "/web"}, {"kind": "ssh-only", "description": "", "path": "/ssh"}]
+        factory.only.view_rows["mounts"] = [
+            {"kind": "web-data", "description": "", "path": "/web"},
+            {"kind": "ssh-only", "description": "", "path": "/ssh"},
+        ]
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
         rows = receive(ws, "action_view")["rows"]
         item = rows[0]["action"]
@@ -370,7 +385,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
         receive(ws, "hello")
         send(ws, "get_action_menus")
         items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
-        factory.only.view_rows["mounts"] = [{"kind": "aws", "description": "", "path": "/root/.aws"}]
+        factory.only.view_rows["mounts"] = [
+            {"kind": "aws", "description": "", "path": "/root/.aws"}
+        ]
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
         unmount = receive(ws, "action_view")["rows"][0]["action"]
         send(ws, "run_menu_item", request_id="unmount", item_id=unmount["id"])
