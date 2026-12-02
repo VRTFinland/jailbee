@@ -39,11 +39,11 @@ describe('HostBar', () => {
             await seg.trigger('mouseleave')
         }
         expect(texts).toEqual([
-            'Memory 88 % · 14.0G/16.0G · low free memory',
-            'Swap 0 % · 0B/4.0G · ok',
+            'Memory 88 % · 14.0 / 16.0 GiB · low free memory',
+            'Swap 0 % · 0 B / 4.0 GiB · ok',
             'Load over CPU cores 5.00 / 8 · ok',
-            'Pool 97 % · 97.0G/100.0G · very low free space',
-            'Disk / 25 % · 50.0G/200.0G · ok',
+            'Pool 97 % · 97.0 / 100.0 GiB · very low free space',
+            'Disk / 25 % · 50.0 / 200.0 GiB · ok',
         ])
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         wrapper.unmount()
@@ -53,8 +53,9 @@ describe('HostBar', () => {
         const mem = wrapper.get('[data-kind="mem"]')
         expect(mem.attributes('tabindex')).toBe('0')
         await mem.trigger('focus')
-        const tip = wrapper.get('[role="tooltip"]')
-        expect(mem.attributes('aria-describedby')).toBe(tip.attributes('id'))
+        // The segment's name carries the whole detail; the visual chip is not announced twice.
+        expect(mem.attributes('aria-label')).toBe('Memory 88 % · 14.0 / 16.0 GiB · low free memory')
+        expect(wrapper.get('[role="tooltip"]').attributes('aria-hidden')).toBe('true')
         await mem.trigger('keydown', {key: 'Escape'})
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         await mem.trigger('blur')
@@ -71,6 +72,42 @@ describe('HostBar', () => {
         expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
         await swap.trigger('click')
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    })
+    it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const mem = wrapper.get('[data-kind="mem"]')
+        await mem.trigger('mouseenter')
+        await mem.trigger('pointerdown', {pointerType: 'mouse'})
+        await mem.trigger('focus')
+        await mem.trigger('click')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        wrapper.unmount()
+    })
+    it('closes a tapped tooltip when a tap lands outside the row', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const mem = wrapper.get('[data-kind="mem"]')
+        await mem.trigger('pointerdown', {pointerType: 'touch'})
+        await mem.trigger('click')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('words each kind\'s warn and crit level', async () => {
+        const segments: HostStatus['segments'] = [
+            {kind: 'swap', label: 'Swap', text: '3.0G/4.0G', short: '75%', fraction: 0.75, level: 'warn'},
+            {kind: 'load', label: 'Load', text: '12.00 / 8', short: '12.00', fraction: null, level: 'crit'},
+            {kind: 'load', label: 'Load2', text: '7.00 / 8', short: '7.00', fraction: null, level: 'warn'},
+            {kind: 'root', label: '/', text: '512.0M/1.0T', short: '50%', fraction: 0.5, level: 'crit'},
+        ]
+        const wrapper = mount(HostBar, {props: {host: {segments}}})
+        expect(wrapper.findAll('.host-segment').map(s => s.attributes('aria-label'))).toEqual([
+            'Swap 75 % · 3.0 / 4.0 GiB · low free swap',
+            'Load over CPU cores 12.00 / 8 · very high load',
+            'Load over CPU cores 7.00 / 8 · high load',
+            'Disk / 50 % · 512.0 MiB / 1.0 TiB · very low free space',
+        ])
     })
     it('draws no bar for the load, which has no used share', () => {
         const wrapper = mount(HostBar, {props: {host}})

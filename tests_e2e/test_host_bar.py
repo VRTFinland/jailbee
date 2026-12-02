@@ -79,7 +79,7 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
 
 
-MEM_TIP = "Memory 88 % · 14.0G/16.0G · low free memory"
+MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"
 
 
 def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logged_in: Page) -> None:
@@ -87,7 +87,7 @@ def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logge
     logged_in.set_viewport_size({"width": 1280, "height": 600})
     logged_in.goto(server.url)
     bar = logged_in.locator("header.title-bar .host-bar")
-    tip = logged_in.get_by_role("tooltip")
+    tip = logged_in.locator(".host-tooltip")  # aria-hidden: the segment's name carries the text
     expect(bar).to_be_visible()
     expect(tip).to_have_count(0)
     bar.locator("[data-kind=mem]").hover()
@@ -119,14 +119,25 @@ def test_host_tooltip_opens_on_tap(server: E2EServer, logged_in: Page) -> None:
     cdp = logged_in.context.new_cdp_session(logged_in)
     point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
 
-    def tap() -> None:
+    def tap(at: dict[str, float] | None = None) -> None:
+        at = at or point
         for kind in ("touchStart", "touchEnd"):
             cdp.send(
                 "Input.dispatchTouchEvent",
-                {"type": kind, "touchPoints": [point] if kind == "touchStart" else []},
+                {"type": kind, "touchPoints": [at] if kind == "touchStart" else []},
             )
 
     tap()
-    expect(logged_in.get_by_role("tooltip")).to_have_text(MEM_TIP)
+    expect(logged_in.locator(".host-tooltip")).to_have_text(MEM_TIP)
     tap()
-    expect(logged_in.get_by_role("tooltip")).to_have_count(0)
+    expect(logged_in.locator(".host-tooltip")).to_have_count(0)
+    tap()
+    expect(logged_in.locator(".host-tooltip")).to_be_visible()
+    # A tap elsewhere closes it.
+    tap({"x": 195, "y": 600})
+    expect(logged_in.locator(".host-tooltip")).to_have_count(0)
+    # The widest detail stays inside a phone's viewport, at the right edge too.
+    root = logged_in.locator("header.title-bar .host-bar [data-kind=root]")
+    root.focus()
+    box = logged_in.locator(".host-tooltip").bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
