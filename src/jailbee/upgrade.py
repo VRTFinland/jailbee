@@ -99,11 +99,6 @@ class UpgradeNote:
 
 UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
     UpgradeNote(
-        version=(1, 8, 10),
-        actions=frozenset({"base_build"}),
-        reason="`claude-jb` records its resolved profile in launcher metadata",
-    ),
-    UpgradeNote(
         version=(1, 2, 0),
         actions=frozenset({"base_build"}),
         reason=(
@@ -731,6 +726,11 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
             "attaches per-instance notification spools and stages the notify command and "
             "Notification hook; restart Claude after apply to load the hook (no base rebuild)"
         ),
+    ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"base_build"}),
+        reason="`claude-jb` records its resolved profile in launcher metadata",
     ),
 )
 """What each release requires, ascending by version. Maintained by hand.

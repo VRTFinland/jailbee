@@ -39,6 +39,7 @@ All live in `src/components/ui/`.
 | Send or retry a message or answer set | `SendControl` | `label`, optional `error`, `description`, `busy`, `disabled` and `iconOnly`; emits `click` for ordinary activation. Owns the stable-size error-container state, corner badge and described tooltip on hover or focus. A touch tap in the error state opens a dialog with the message, Retry and Close and never resends by itself; a mouse or keyboard activation retries. The error appears only here, never under the message field. Callers clear errors on edit or delivery. The answer panel's last-step send uses it `iconOnly`, as does the composer; the composer's Copy is an `IconButton` labelled "Copy message". Send controls gallery shows ready, busy and failed states. |
 | A menu trigger that carries notification state | `MenuButton` | `IconButton` (default icon `menu`) with an optional `severity` dot (`info`: `--md-indicator-info`, `attention`: primary, `failed`: error) and a `running` ring. Both are decorative: put the state in `label`. The ring spins only where motion is allowed; reduced motion and the e-ink profile draw it static and dashed, and e-ink draws the dot black. The container filter reuses it (icon `filter`, `attention` dot while a filter is active). The Notification trigger gallery group shows every state. |
 | Work in progress, icon-sized | `Spinner` | A small ring whose primary arc turns; static and dashed under reduced motion and e-ink. Decorative unless `label` names it (`role="img"`). Used by the quick menu's summary row and the notification sheet's running rows; shown in the Notification trigger gallery group. |
+| Transient action feedback | `Toast` | Running, done, failed and waiting action states; Open or Answer and dismiss controls preserve access to the underlying notification. E-ink uses distinct borders without motion or shadow. |
 | A notification row's leading mark | `NotificationMark` | `kind` (`running`, `question`, `waiting`, `failed`, `done`) is the one mapping to a symbol and colour role: the `Spinner` for running, primary for a question or a waiting agent, error for a failure, quiet `on-surface-variant` for done. Decorative unless `label` names it. Used by the notification sheet and the quick menu's summary rows; shown in the Notification trigger gallery group. |
 | A single-choice filter row | `FilterChips` | `label` names the group, `options` carry `value`, `label` and an optional `count` shown after the label; `v-model` is the chosen value. Each chip is a toggle with `aria-pressed`; the chosen one is tonal (bold with a thicker hairline in e-ink). Shown in the Notification trigger gallery group. |
 | A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. The default slot holds decorations drawn over the icon (`MenuButton`'s dot and ring). `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. In the e-ink theme or profile a disabled icon button keeps its space but draws no glyph or outline. |
@@ -73,6 +74,8 @@ at least a 48px target (56px on coarse pointers), without changing the ordinary
 44px minimum. `target="phone-row"` applies that larger target below 600px only;
 composer Attach, Hide and Send controls use it without changing desktop geometry.
 The Buttons and Reader gallery groups show these targets.
+
+The reader's `components/TranscriptMarkdown.vue` renders assistant HTML, hydrates local images with authenticated `TranscriptImage` controls and splits question options for selection and highlighting. External and rejected image paths remain links.
 
 Transcript Markdown is rendered and sanitised on the server, including bare
 HTTP(S) URLs and container file links in Markdown, path-like inline code and supported
@@ -193,6 +196,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Context | `--md-context-opacity` | Reduced visual prominence for supporting context rather than primary results. `ListRow`'s `context` prop owns this treatment; e-ink keeps full black ink and uses a dashed hairline instead of grey. |
 | Disabled | `--md-disabled-*` (`content-opacity`, `container-opacity`) | Material 3 fading; none in e-ink (no greys). |
 | Focus ring | `--md-focus-ring-*` (`width`, `offset`) | Through `ui-focus-ring`; kept in every theme. |
+| Toast geometry | `--md-toast-*` | Width and border widths for ordinary, running, question and failed action feedback. |
 | Motion | `--md-motion-*` (`duration`, `sheet-duration`, `easing`) | State transitions: 150ms; drawer entry and scrim fade: 280ms with emphasized easing. Both durations are 0ms in the e-ink profile and under reduced motion. |
 | Menu elevation | `--md-elevation-level-2` | Shared menu/select/preferences surface shadow; none in the e-ink theme. The e-ink profile drops shadows and adds a hairline too. Desktop drawers share this elevation; other surfaces draw no shadow. |
 | Switch geometry | `--md-switch-*` (`track-width`, `track-height`, `handle-inset`) | `Switch` only. |
@@ -201,8 +205,7 @@ Only `--md-*` design tokens are supported; the migration aliases have been
 removed. `tokens.test.ts` rejects legacy declarations and references anywhere
 in the app sources. App metrics at the end of `tokens.css`
 (`--title-bar-height`, `--guard-bottom`, …) are layout values set by code,
-not design tokens. Generated syntax highlighting also uses the semantic colour
-roles, so scoped themes and e-ink apply without a separate palette.
+not design tokens. Generated syntax highlighting uses semantic colour roles under `.highlight`, including the file source container. Names, attributes, operators and punctuation are mapped as well as keywords, strings and numbers; e-ink uses bold keywords and italic comments and strings. File source, transcript code and command output use `--font-size-code`.
 
 ### Spacing naming rule
 
