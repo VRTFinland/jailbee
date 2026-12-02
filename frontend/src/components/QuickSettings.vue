@@ -6,6 +6,7 @@ import {useContainerViews} from "../composables/containerViews"
 import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
+import ContainerCard from './ui/ContainerCard.vue'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
@@ -17,9 +18,8 @@ import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
-import type {ActionMenuItem, MenuSection} from "../protocol"
-import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
-import type {IconName} from "./ui/material-symbols/paths"
+import type {MenuSection} from "../protocol"
+import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
@@ -91,18 +91,19 @@ const notificationsItem = computed(() => globalItems.value.find(item => item.vie
 const itemBadges = computed<Record<string, string>>(() => notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {})
 const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
 const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabel.value}, ${notificationLabel.value}` : baseTriggerLabel.value)
-const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
+const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const egressOpen = ref(false)
+const egressTarget = ref('')
 const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
-    const item = flatMenuItems(containerItems.value).find(entry => entry.id === id)
+    const item = flatMenuItems(contextItems.value).find(entry => entry.id === id)
     if (!dashboard || !item || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true
@@ -110,7 +111,13 @@ function containerAction(id: string) {
     else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
 }
 // The System group (Stop all, Resume) belongs to the front page only.
-const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? (dashboard.state.globalActions ?? []).filter(item => props.context === "containers" || item.section !== SYSTEM_SECTION.path) : [])
+const globalItems = computed(() => flatMenuItems(dashboard?.state.globalActions ?? []))
+const repositoryPrefix = computed(() => String(route.params.prefix ?? dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.container))?.prefix ?? ''))
+const contextItems = computed(() => props.context === 'session' && props.container
+    ? dashboard?.state.sessionMenus?.[props.container] ?? containerItems.value
+    : props.context === 'container' ? containerItems.value
+    : route.name === 'repo' ? dashboard?.state.repositoryMenus[repositoryPrefix.value] ?? []
+    : dashboard?.state.globalActions ?? [])
 // "System" and "Settings" are the global menu's server sections that hold
 // local rows too; described here as well so those rows keep their groups
 // before the first menus message (or when commands are disabled).
@@ -124,37 +131,33 @@ const sections = computed(() => {
 // server's opaque ids (URL-safe tokens never contain ":").
 const LOCAL_FILTER = "local:filter"
 const LOCAL_SETTINGS = "local:settings"
-const LOCAL_SHORTCUTS = "local:shortcuts"
-const LOCAL_LOCK = "local:lock"
 const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
-const localIcons = computed<Record<string, IconName>>(() => ({[LOCAL_FILTER]: currentFilter.value.icon, [LOCAL_SETTINGS]: "settings", [LOCAL_SHORTCUTS]: "keyboard", [LOCAL_LOCK]: "lock"}))
-function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
-    return entries.map(entry => entry.kind === "group" || entry.kind === "submenu" ? {...entry, items: withLocalIcons(entry.items)}
-        : Object.hasOwn(localIcons.value, entry.value) ? {...entry, icon: localIcons.value[entry.value]} : entry)
-}
 // The dashboard's global menu: System (the filter, then the server's
 // all-container actions), the views, then the settings group with Settings and
 // Keyboard shortcuts placed before Help.
 // Lock now (#206) only while this session has a lock: the store's word, not a guess.
 const hasLock = computed(() => sessionLock.state.available && (sessionLock.state.status?.state ?? "none") !== "none")
-const dashboardRows = computed(() => {
-    const local = (id: string, label: string, section: string): ActionMenuItem => ({id, label, section, danger: false})
-    const items = [...globalItems.value]
-    const help = items.findIndex(item => item.view === "help")
-    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", SETTINGS_SECTION.path),
-        ...(hasLock.value ? [local(LOCAL_LOCK, "Lock now", SETTINGS_SECTION.path)] : []),
-        local(LOCAL_SHORTCUTS, "Keyboard shortcuts", SETTINGS_SECTION.path))
-    if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, SYSTEM_SECTION.path))
-    return menuRows(withLocalIcons(actionMenuEntries(items, sections.value)))
+const contextEntries = computed(() => {
+    function decorate(entries: import('./ui/menuTree').MenuEntry[]): import('./ui/menuTree').MenuEntry[] {
+        return entries.flatMap<import('./ui/menuTree').MenuEntry>(entry => {
+            if (entry.kind === 'group' || entry.kind === 'submenu') {
+                const children = decorate(entry.items)
+                if (entry.kind === 'submenu' && entry.label === 'Session') {
+                    const recentRows = recent.value.map(session => ({value: `recent:${session.prefix}:${session.agent}:${session.id}`, label: `${session.title} · ${agentStatus(session.state)?.label ?? session.state}`}))
+                    return [{...entry, items: [...recentRows, ...children]}]
+                }
+                return [{...entry, items: children}]
+            }
+            const item = flatMenuItems(contextItems.value).find(item => item.id === entry.value)
+            if (item?.view === 'lock' && !hasLock.value) return []
+            if (item?.view === 'close-session' && !closable.value) return []
+            return [entry]
+        })
+    }
+    return decorate(actionMenuEntries(contextItems.value, sections.value))
 })
+const dashboardRows = computed(() => menuRows(contextEntries.value))
 const localAttrs = {[LOCAL_FILTER]: {"data-action": "filter"}, [LOCAL_SETTINGS]: {class: "settings-action"}}
-function selectMain(value: string) {
-    if (value === LOCAL_FILTER) void setView("filter")
-    else if (value === LOCAL_SETTINGS) showSettings()
-    else if (value === LOCAL_SHORTCUTS) showShortcuts()
-    else if (value === LOCAL_LOCK) lockNow()
-    else globalAction(value)
-}
 function selectFilter(value: typeof filters[number]["value"]) {
     updateSettings({containerFilter: value})
     void setView("main")
@@ -162,9 +165,7 @@ function selectFilter(value: typeof filters[number]["value"]) {
 // The read view's Container › and Actions › submenus drill in place; `path`
 // names the nested submenus entered below the root.
 const submenu = ref<{root: "container" | "global"; path: string[]}>({root: "container", path: []})
-const submenuRoot = computed(() => submenu.value.root === "container"
-    ? {label: "Container", entries: actionMenuEntries(containerItems.value, sections.value)}
-    : {label: "Actions", entries: actionMenuEntries(globalItems.value, sections.value)})
+const submenuRoot = computed(() => ({label: 'Context', entries: contextEntries.value}))
 const submenuLevel = computed(() => {
     let level = submenuRoot.value
     for (const label of submenu.value.path) {
@@ -176,13 +177,27 @@ const submenuLevel = computed(() => {
     }
     return {label: level.label, rows: menuRows(level.entries)}
 })
-function selectSubmenu(value: string) {
-    if (submenu.value.root === "container") containerAction(value)
-    else globalAction(value)
-}
-function openSubmenu(root: "container" | "global") {
-    submenu.value = {root, path: []}
-    void setView("submenu")
+function selectSubmenu(value: string) { selectContext(value) }
+function selectContext(value: string) {
+    if (value.startsWith('recent:')) {
+        const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
+        if (session) openSession(session)
+        return
+    }
+    const item = flatMenuItems(contextItems.value).find(item => item.id === value)
+    if (!item || item.disabled) return
+    if (item.view === 'more-sessions') { void setView('sessions'); return }
+    if (item.view === 'jump') { showJump(); return }
+    if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
+    if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
+    if (item.view === 'settings') { showSettings(); return }
+    if (item.view === 'shortcuts') { showShortcuts(); return }
+    if (item.view === 'lock') { if (hasLock.value) lockNow(); return }
+    if (item.view === 'session-history') { void close(false); void router.push({name: 'repo-sessions', params: {prefix: item.target?.replace(/^repo:/, '') || repositoryPrefix.value}}); return }
+    if (item.view === 'egress') { egressTarget.value = item.target || props.container || ''; void close(false); egressOpen.value = true; return }
+    if (item.context === 'global') { globalAction(value); return }
+    if (item.context === 'repository') { void close(false); dashboard?.runMenuItem(value); return }
+    containerAction(value)
 }
 async function enterSubmenu(label: string) {
     submenu.value.path.push(label)
@@ -202,12 +217,20 @@ async function refreshView(selector: string) {
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
 const recent = computed(() => recentSessions(live.value, current.value))
-const waiting = computed(() => live.value.filter(s => s.state === "waiting").length)
 const groups = computed(() => (["waiting", "busy", "idle"] as const).map(state => ({state, label: state === "busy" ? "Working" : state === "waiting" ? "Waiting" : "Idle", sessions: live.value.filter(s => s.state === state)})).filter(group => group.sessions.length))
 function isCurrent(session: LiveSession) { return !!current.value && session.prefix === current.value.prefix && session.agent === current.value.agent && session.id === current.value.id }
 function openSession(session: LiveSession) {
     void close(false)
     void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
+}
+const statusMenu = inject<{register: (opener: ((origin: HTMLElement | null, header: string) => void) | null) => void} | null>('session-status-menu', null)
+const statusHeader = ref('')
+function openStatus(origin: HTMLElement | null, header: string) {
+    openingOrigin = origin
+    statusHeader.value = header
+    submenu.value = {root: 'container', path: ['Session']}
+    view.value = 'submenu'
+    open.value = true
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
@@ -351,7 +374,7 @@ function returnFocus(event: Event) {
     openingOrigin = null
 }
 watch(open, async value => {
-    if (!value) { view.value = "main"; return }
+    if (!value) { view.value = "main"; statusHeader.value = ''; submenu.value.path = []; return }
     restoreOnClose = true
     page.value = 0
     await nextTick()
@@ -369,7 +392,17 @@ async function close(restoreFocus = true) {
 }
 watch(() => route.path, () => { if (open.value) void close(false) })
 function onKey(event: KeyboardEvent) {
-    if (!open.value) return
+    if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row') ?? []).filter(row => !row.hidden && row.matches('button:not(:disabled), a[href]'))
+    const hotkey = rows.find(row => row.dataset.hotkey === event.key)
+    if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        const index = rows.indexOf(document.activeElement as HTMLElement)
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+        if (rows[next]) { event.preventDefault(); event.stopImmediatePropagation(); rows[next].focus() }
+        return
+    }
     if (event.key === "Escape" && view.value !== "main") {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -385,11 +418,13 @@ function onKey(event: KeyboardEvent) {
 }
 onMounted(() => {
     jumpContext?.register(openJumpView)
+    statusMenu?.register(openStatus)
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
     jumpContext?.register(null)
+    statusMenu?.register(null)
     window.removeEventListener("keydown", onKey, true)
     window.removeEventListener("resize", paginate)
 })
@@ -404,7 +439,7 @@ onBeforeUnmount(() => {
 
             <template v-if="view === 'main'">
             <div v-if="context === 'container' && containerItems.length" role="group" aria-label="Page context" class="context-start">
-                <MenuRow action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
+                <MenuRowList :rows="[]" />
             </div>
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
@@ -421,23 +456,9 @@ onBeforeUnmount(() => {
                 <Button v-for="width in CONTENT_WIDTHS" :key="width" compact :variant="settings.contentWidth === width ? 'tonal' : 'text'" :aria-pressed="settings.contentWidth === width"
                     @click="updateSettings({contentWidth: width})">{{ CONTENT_WIDTH_LABELS[width] }}</Button>
             </div>
-            <template v-if="context === 'session'">
-                <div role="group" aria-label="Sessions">
-                    <MenuRow v-for="(session, index) in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :section-start="index === 0" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
-                    </MenuRow>
-                    <MenuRow action type="button" class="menu-row" icon="chat" data-action="sessions" :section-start="!recent.length" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
-                    <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" icon="end" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
-                    <MenuRow action type="button" class="menu-row" icon="jump" data-action="jump" @click="showJump">Jump to…</MenuRow>
-                    <MenuRow v-if="closable && dashboard && !dashboard.state.actionsDisabled" action type="button" class="menu-row" icon="close" data-action="close-session" @click="closeNotice = null; setView('close')">Close session…</MenuRow>
-                </div>
-                <MenuRow v-if="containerItems.length" action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" section-start @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
-                <MenuRow v-if="globalItems.length" action type="button" class="menu-row submenu-row" icon="menu" data-action="global-actions" :section-start="!containerItems.length" @click="openSubmenu('global')"><span class="submenu-label">Actions</span><Icon name="forward" size="small" /></MenuRow>
-                <MenuRow action type="button" class="menu-row settings-action" icon="settings" section-start @click="showSettings">Settings</MenuRow>
-                <MenuRow v-if="hasLock" action type="button" class="menu-row" icon="lock" data-action="lock-now" @click="lockNow">Lock now</MenuRow>
-                <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
-            </template>
-            <MenuRowList v-else :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectMain" />
+            <MenuRow v-if="context === 'containers'" action class="menu-row" icon="filter" data-action="filter" @click="setView('filter')">Show: {{ currentFilter.label }}</MenuRow>
+            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact /></ul>
+            <MenuRowList :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectContext" @open="label => { submenu = {root: 'container', path: [label]}; setView('submenu') }" />
             </template>
             <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
@@ -453,7 +474,8 @@ onBeforeUnmount(() => {
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
             <template v-else-if="view === 'submenu'">
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
+                <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
+                <MenuRow v-else class="menu-row" heading>{{ statusHeader }}</MenuRow>
                 <MenuRowList :rows="submenuLevel.rows" @select="selectSubmenu" @open="enterSubmenu" />
             </template>
             <template v-else-if="view === 'filter'">
@@ -486,8 +508,8 @@ onBeforeUnmount(() => {
                 <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
             </template>
         </Dialog>
-        <Dialog v-if="container" v-model:open="egressOpen" :title="`Egress for ${container}`" :aria-label="`Egress for ${container}`" close-label="Close egress" placement="drawer">
-            <EgressPanel v-if="egressOpen" :name="container" @launched="egressOpen = false" />
+        <Dialog v-model:open="egressOpen" :title="`Egress for ${egressTarget}`" :aria-label="`Egress for ${egressTarget}`" close-label="Close egress" placement="drawer">
+            <EgressPanel v-if="egressOpen" :name="egressTarget" @launched="egressOpen = false" />
         </Dialog>
         <OrchestrationDialog v-if="container" v-model:open="orchestrationOpen" :name="container" />
         <ReaderShortcuts v-model:open="shortcutsOpen" />
@@ -496,6 +518,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }

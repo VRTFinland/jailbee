@@ -1,31 +1,22 @@
 <script setup lang="ts">
-import {computed, ref} from "vue"
-import {useContainerViews} from "../composables/containerViews"
-import Dialog from './ui/Dialog.vue'
-import EgressPanel from './EgressPanel.vue'
-import OrchestrationDialog from './OrchestrationDialog.vue'
+import {computed} from "vue"
 import {useDashboard} from "../dashboard"
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
+import {useContextActions} from '../composables/contextActions'
+import ContextActionViews from './ContextActionViews.vue'
 const props = defineProps<{name: string}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const items = computed(() => dashboard?.state.actionMenus[props.name] ?? [])
-const egressOpen = ref(false)
-const orchestrationOpen = ref(false)
-const {openView} = useContainerViews()
+const actions = useContextActions()
 function select(id: string) {
     const item = flatMenuItems(items.value).find(entry => entry.id === id)
-    if (item?.view === 'egress') egressOpen.value = true
-    else if (item?.view === 'orchestration') orchestrationOpen.value = true
-    else if (!item || !openView(props.name, item)) dashboard?.runMenuItem(id)
+    if (item) actions.select(item, props.name)
 }
 </script>
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
         :label="`Actions for ${name}`" :items="items" :sections="dashboard.state.menuSections" @select="select" />
-    <Dialog v-model:open="egressOpen" :title="`Egress for ${name}`" :aria-label="`Egress for ${name}`" close-label="Close egress" placement="drawer">
-        <EgressPanel v-if="egressOpen" :name="name" @launched="egressOpen = false" />
-    </Dialog>
-    <OrchestrationDialog v-model:open="orchestrationOpen" :name="name" />
+    <ContextActionViews :actions="actions" />
 </template>

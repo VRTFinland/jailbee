@@ -291,59 +291,53 @@ class BrowserActions:
         # keeps them even when commands are disabled or none is allowed.
         available, refused = ({}, {}) if commands_disabled else self.container_leaves()
         editors = set() if commands_disabled else self.orchestration_offered()
-        containers = {
-            name: wire(
-                "container",
-                name,
-                # The terminal dashboard's tree (`arrange_container_actions`),
-                # keeping "Clear name": the browser's Rename does not clear.
-                group_menu_actions(
-                    arrange_container_actions(
-                        [
-                            *views,
-                            *available.get(name, []),
-                            # Shown disabled with a reason; never runnable.
-                            *((label, verb) for label, verb, _ in refused.get(name, [])),
-                            *([("Orchestration…", ORCHESTRATION_VERB)] if name in editors else []),
-                        ]
-                    ),
-                    include_network=True,
-                    terminal_order=True,
-                    clear_name=True,
-                ),
-                {
-                    **dict.fromkeys(disabled, ""),
-                    **{verb: reason for _, verb, reason in refused.get(name, [])},
-                },
-            )
-            for name, (views, disabled) in self.view_leaves().items()
-        }
         repo_leaves, repo_refused = ({}, {}) if commands_disabled else self.repository_leaves()
-        repositories = {
-            prefix: wire(
-                "repository",
-                prefix,
-                group_repository_actions(
-                    [*leaves, *((label, verb) for label, verb, _ in repo_refused.get(prefix, []))]
-                ),
-                {verb: reason for _, verb, reason in repo_refused.get(prefix, [])},
-            )
-            for prefix, leaves in repo_leaves.items()
-            if leaves or repo_refused.get(prefix)
-        }
         global_allowed, global_refused = ([], []) if commands_disabled else self.global_leaves()
-        global_actions = (
-            []
-            if commands_disabled
-            else wire(
-                "global",
-                "",
-                ordered_global(
-                    [*global_allowed, *((label, verb) for label, verb, _ in global_refused)]
-                ),
-                {verb: reason for _, verb, reason in global_refused},
-            )
+        from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
+
+        def context_wire(nodes: Sequence[MenuNode], group: Any = None, container: str = "") -> list[dict[str, Any]]:
+            result: list[dict[str, Any]] = []
+            for node in nodes:
+                kind = node.context or "global"
+                name = container if kind in {"container", "session"} else group.prefix if kind == "repository" and group else ""
+                if node.children:
+                    item: dict[str, Any] = {
+                        "label": node.label.removesuffix(" ▸").removesuffix(" →"),
+                        "items": context_wire(node.children, group, container),
+                        "section": node.section,
+                    }
+                else:
+                    item = wire(kind, name, [(node.label, node.verb)], {node.verb: node.reason} if node.reason is not None else {})[0]
+                    item["section"] = node.section
+                    item["target"] = f"repo:{name}" if kind == "repository" else name
+                    if node.view:
+                        item["view"] = node.view
+                if node.hotkey:
+                    item["hotkey"] = node.hotkey
+                item["context"] = kind
+                result.append(item)
+            return result
+
+        groups = self.view_groups()
+        shared: dict[str, Any] = dict(
+            policy=self.ctx.deps.action_policy.policy, transport="web", frontend="web",
+            global_actions=global_allowed, global_refused=global_refused, lock_available=True,
         )
+        global_actions = context_wire(context_menu_tree("global", **shared))
+        repositories = {}
+        sessions: dict[str, list[dict[str, Any]]] = {}
+        containers = {}
+        for group in groups:
+            repo_args: dict[str, Any] = dict(repository_actions=repo_leaves.get(group.prefix, []), repository_refused=repo_refused.get(group.prefix, []))
+            repositories[group.prefix] = context_wire(context_menu_tree("repository", group=group, **repo_args, **shared), group)
+            for container in group.containers:
+                views, disabled = self.view_leaves().get(container.name, ([], frozenset()))
+                allowed = [*views, *available.get(container.name, []), *([("Orchestration…", ORCHESTRATION_VERB)] if container.name in editors else [])]
+                denied = [*refused.get(container.name, []), *((label, verb, "View unavailable") for label, verb in views if verb in disabled)]
+                allowed = [(label, verb) for label, verb in allowed if verb not in disabled]
+                args: dict[str, Any] = dict(group=group, container=container.name, container_actions=allowed, container_refused=denied, **repo_args, **shared)
+                containers[container.name] = context_wire(context_menu_tree("container", **args), group, container.name)
+                sessions[container.name] = context_wire(context_menu_tree("session", **args), group, container.name)
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
         return ActionMenus(
@@ -351,7 +345,8 @@ class BrowserActions:
             containers=containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
-            sections=section_descriptors(),
+            sessions=sessions or None,
+            sections=[{"path": label, "label": label, "icon": "", "kind": "group"} for label in ("Create", "Configure", "Maintenance", "Base image", "System", "Views", "Settings")],
         )
 
     def orchestration_offered(self) -> set[str]:
@@ -671,12 +666,6 @@ class BrowserActions:
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
             kind, name, verb = choice
-            if (
-                verb == "global-accounts"
-                or (kind in {"container", "repository"} and verb == "net egress ls")
-                or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
-            ):
-                raise ValueError("This menu item opens a scoped browser view")
             if kind == "container":
                 permitted, refusals = self.container_leaves()
                 leaves = permitted.get(name, [])
@@ -691,6 +680,13 @@ class BrowserActions:
             for _, refused_verb, reason in refused:
                 if refused_verb == verb:
                     raise ValueError(reason)
+            if (
+                verb == "global-accounts"
+                or (kind in {"container", "repository"} and verb == "net egress ls")
+                or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
+                or verb.startswith("view:")
+            ):
+                raise ValueError("This menu item opens a scoped browser view")
             if verb not in {v for _, v in leaves}:
                 raise ValueError("Unknown or stale menu item")
             snapshot = self.ctx.hub.latest()

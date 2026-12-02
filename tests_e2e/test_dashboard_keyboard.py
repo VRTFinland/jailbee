@@ -28,6 +28,7 @@ def test_card_keys_context_chord_and_global_help(
     page.keyboard.press("Control+k")
     expect(page.get_by_role("menu", name="Actions for alpha-one", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
+    expect(page.get_by_role("menu")).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Control+k")
     expect(page.get_by_role("dialog", name="Quick settings", exact=True)).to_be_visible()

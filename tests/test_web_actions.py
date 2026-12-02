@@ -72,6 +72,28 @@ def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
         assert denied["error"] and denied["rows"] == []
 
 
+def test_full_context_trees_reuse_scopes_keys_and_global_items():
+    from tests.test_web_menu_layout import menus_for
+    from tests.web_fakes import container, repo_group
+
+    menus = menus_for(repo_group("alpha", container("alpha-one")))
+    root = menus["containers"]["alpha-one"]
+    assert [item["label"] for item in root[-2:]] == ["Repository", "Global"]
+    assert [item["hotkey"] for item in root[-2:]] == [",", "."]
+    assert not any(item["label"] in {"Container", "Actions"} for item in root)
+    repository = root[-2]["items"]
+    assert [item["label"] for item in repository] == [item["label"] for item in menus["repositories"]["alpha"][:-1]]
+    egress = next(item for item in flat_items(repository) if item["label"] == "Egress…")
+    assert egress["target"] == "repo:alpha" and egress["hotkey"] == "e"
+    global_items = flat_items(root[-1]["items"])
+    assert sum(item["view"] == "notifications" for item in global_items if "view" in item) == 1
+    assert {item["label"] for item in global_items} >= {"Stop all…", "Accounts", "Settings", "Keyboard shortcuts"}
+    session = menus["sessions"]["alpha-one"]
+    assert [item["label"] for item in session[-3:]] == ["Session", "Repository", "Global"]
+    assert session[-3]["hotkey"] == "S"
+    assert [item["label"] for item in session[-3]["items"]] == ["More sessions", "Jump to…", "Jump to end", "Close session…"]
+
+
 def test_repository_egress_opens_read_only_scoped_view():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(

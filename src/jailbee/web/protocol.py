@@ -71,7 +71,8 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
-PROTOCOL_VERSION = 35
+# 36 sends complete recursive context trees, shared hotkeys and session menus.
+PROTOCOL_VERSION = 36
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -274,7 +275,8 @@ class ActionMenus(_Message):
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
-    global_actions: list[dict[str, str | bool]] | None = None
+    global_actions: list[dict[str, Any]] | None = None
+    sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
 
 

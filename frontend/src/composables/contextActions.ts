@@ -1,0 +1,30 @@
+import {inject, ref} from 'vue'
+import {useRouter} from 'vue-router'
+import {useDashboard} from '../dashboard'
+import {useContainerViews} from './containerViews'
+import {sessionLock} from '../sessionLock'
+import type {ActionMenuItem} from '../protocol'
+
+/** Dispatch browser views identically from a card, repository or page menu. */
+export function useContextActions() {
+    const dashboard = useDashboard(), router = useRouter()
+    const {openView} = useContainerViews()
+    const settings = inject<(origin: HTMLElement | null) => void>('open-settings', () => {})
+    const shortcuts = inject<(origin: HTMLElement | null) => void>('open-shortcuts', () => {})
+    const egress = ref(''), orchestration = ref(''), accounts = ref(false), help = ref(false)
+    function select(item: ActionMenuItem, container = '') {
+        if (item.disabled) return
+        const target = item.target || container
+        if (item.view === 'egress') egress.value = target
+        else if (item.view === 'orchestration') orchestration.value = target
+        else if (item.view === 'accounts') accounts.value = true
+        else if (item.view === 'help') help.value = true
+        else if (item.view === 'notifications' && dashboard) dashboard.state.questionQueueOpen = true
+        else if (item.view === 'settings') settings(document.activeElement as HTMLElement)
+        else if (item.view === 'shortcuts') shortcuts(document.activeElement as HTMLElement)
+        else if (item.view === 'lock') void sessionLock.lockNow()
+        else if (item.view === 'session-history') void router.push({name: 'repo-sessions', params: {prefix: target.replace(/^repo:/, '')}})
+        else if (!openView(container, item)) dashboard?.runMenuItem(item.id)
+    }
+    return {select, egress, orchestration, accounts, help}
+}
