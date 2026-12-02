@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Dialog from './ui/Dialog.vue'
+import MenuRow from './ui/MenuRow.vue'
 import EgressPanel from './EgressPanel.vue'
 import AccountsView from './AccountsView.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
@@ -12,5 +13,8 @@ defineProps<{actions: ReturnType<typeof useContextActions>}>()
     </Dialog>
     <OrchestrationDialog v-if="actions.orchestration.value" :open="!!actions.orchestration.value" :name="actions.orchestration.value" @update:open="value => { if (!value) actions.orchestration.value = '' }" />
     <Dialog v-model:open="actions.accounts.value" title="Accounts" close-label="Close Accounts"><AccountsView v-if="actions.accounts.value" /></Dialog>
-    <Dialog v-model:open="actions.help.value" title="Help" close-label="Close Help"><p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p></Dialog>
+    <Dialog v-model:open="actions.help.value" title="Help" close-label="Close Help">
+        <MenuRow action type="button" @click="actions.helpShortcuts">Keyboard shortcuts</MenuRow>
+        <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
+    </Dialog>
 </template>

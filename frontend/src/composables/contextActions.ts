@@ -3,7 +3,19 @@ import {useRouter} from 'vue-router'
 import {useDashboard} from '../dashboard'
 import {useContainerViews} from './containerViews'
 import {sessionLock} from '../sessionLock'
-import type {ActionMenuItem} from '../protocol'
+import type {ActionMenuEntry, ActionMenuItem} from '../protocol'
+
+/** Browser-only availability applies to every level of the server's context tree. */
+export function presentContextActions(entries: readonly ActionMenuEntry[]): ActionMenuEntry[] {
+    const hasLock = sessionLock.state.available && (sessionLock.state.status?.state ?? 'none') !== 'none'
+    return entries.flatMap<ActionMenuEntry>(entry => {
+        if ('items' in entry) {
+            const items = presentContextActions(entry.items)
+            return items.length ? [{...entry, items}] : []
+        }
+        return entry.view === 'lock' && !hasLock ? [] : [entry]
+    })
+}
 
 /** Dispatch browser views identically from a card, repository or page menu. */
 export function useContextActions() {
@@ -26,5 +38,9 @@ export function useContextActions() {
         else if (item.view === 'session-history') void router.push({name: 'repo-sessions', params: {prefix: target.replace(/^repo:/, '')}})
         else if (!openView(container, item)) dashboard?.runMenuItem(item.id)
     }
-    return {select, egress, orchestration, accounts, help}
+    function helpShortcuts() {
+        help.value = false
+        shortcuts(document.activeElement as HTMLElement | null)
+    }
+    return {select, egress, orchestration, accounts, help, helpShortcuts}
 }
