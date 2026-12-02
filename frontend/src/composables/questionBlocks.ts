@@ -36,5 +36,30 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
     const start = target ? blocks.indexOf(target) : -1
     if (start < 0) return []
     const next = blocks.findIndex((el, i) => i > start && el.tagName === "P" && /^\s*❓/.test(el.textContent ?? ""))
-    return blocks.slice(start, next < 0 ? undefined : next)
+    const selected = blocks.slice(start, next < 0 ? undefined : next)
+    for (const block of selected) {
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+        const nodes: Text[] = []
+        while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+        for (const node of nodes) {
+            if (node.parentElement?.closest('[data-question-option]')) continue
+            const text = node.data
+            const lines = [...text.matchAll(/(?:^|\n)([a-z])\) ([^\n]*)/g)]
+            if (!lines.length) continue
+            const fragment = document.createDocumentFragment()
+            let offset = 0
+            for (const match of lines) {
+                const start = match.index! + (match[0].startsWith('\n') ? 1 : 0)
+                fragment.append(text.slice(offset, start))
+                const option = document.createElement('span')
+                option.dataset.questionOption = match[1]!
+                option.textContent = text.slice(start, match.index! + match[0].length)
+                fragment.append(option)
+                offset = match.index! + match[0].length
+            }
+            fragment.append(text.slice(offset))
+            node.replaceWith(fragment)
+        }
+    }
+    return selected
 }

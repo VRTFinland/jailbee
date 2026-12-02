@@ -3,6 +3,14 @@ import {parseQuestionSet} from "../questions"
 import {questionBlocks} from "./questionBlocks"
 
 describe("questionBlocks", () => {
+    it("splits question option lines into individually addressable elements", () => {
+        const prose = document.createElement('div')
+        prose.innerHTML = '<p>❓ <strong>Q1</strong> - <strong>Choice</strong>: Pick\na) Alpha\nb) Beta</p>'
+        const set = parseQuestionSet('❓ **Q1** - **Choice**: Pick\na) Alpha\nb) Beta')!
+        const blocks = questionBlocks(prose, set, 0)
+        expect(blocks[0]!.querySelector('[data-question-option="a"]')?.textContent).toBe('a) Alpha')
+        expect(blocks[0]!.querySelector('[data-question-option="b"]')?.textContent).toBe('b) Beta')
+    })
     it.each(["-", "–", "—"])("locates colon-free questions with the %s dash", dash => {
         const set = parseQuestionSet(`❓ **Q6** ${dash} **Build?** Rebuild.\n❓ **Q7** ${dash} **Account**: Ready?`)!
         const prose = document.createElement("div")

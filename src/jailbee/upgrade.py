@@ -99,6 +99,11 @@ class UpgradeNote:
 
 UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
     UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"base_build"}),
+        reason="`claude-jb` records its resolved profile in launcher metadata",
+    ),
+    UpgradeNote(
         version=(1, 2, 0),
         actions=frozenset({"base_build"}),
         reason=(
