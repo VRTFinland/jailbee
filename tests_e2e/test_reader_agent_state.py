@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -29,7 +29,12 @@ def test_status_indicator_opens_only_session_items_with_matching_header(
     page.reload()
     since = server.deps.clock() - timedelta(seconds=181)
     summary = AgentSummary(
-        "claude", "busy", since, None, 1, session_ids=(SESSION,),
+        "claude",
+        "busy",
+        since,
+        None,
+        1,
+        session_ids=(SESSION,),
         sessions=(SessionMark("busy", since=since, session_id=SESSION),),
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
