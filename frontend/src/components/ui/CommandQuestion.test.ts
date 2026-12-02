@@ -19,6 +19,14 @@ it.each(['text', 'secret', 'choose_one', 'choose_many'] as const)('labels the su
     expect(submitLabels(wrapper)).not.toContain('Answer')
 })
 
+it('renders multiline detail separately from the answer buttons', () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: {id: 1, kind: 'confirm', question: 'Publish?', options: [], detail: 'CREATE issue: Example\nCOMMENT issue: Follow up'}}})
+    const detail = wrapper.get('[role="region"][aria-label="Question details"]')
+    expect(detail.text()).toContain('CREATE issue: Example\nCOMMENT issue: Follow up')
+    expect(detail.find('button').exists()).toBe(false)
+    expect(submitLabels(wrapper)).toEqual(['Later', 'Cancel', 'No', 'Yes'])
+})
+
 it('answers a confirmation with Yes and No buttons', async () => {
     const wrapper = mount(CommandQuestion, {props: {prompt: {id: 1, kind: 'confirm', question: 'Destroy sample?', options: []}}})
     expect(submitLabels(wrapper)).toEqual(['Later', 'Cancel', 'No', 'Yes'])
