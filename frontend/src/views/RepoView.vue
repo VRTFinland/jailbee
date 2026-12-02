@@ -16,8 +16,21 @@ const route = useRoute()
 const prefix = computed(() => String(route.params.prefix))
 const dashboard = useDashboard()
 const full = computed(() => dashboard?.state.view ?? null)
-const view = computed(() => full.value
-    ? {...full.value, repos: full.value.repos.filter(repo => repo.prefix === prefix.value)} : null)
+const view = computed(() => {
+    if (!full.value) return null
+    const repos = full.value.repos.filter(repo => repo.prefix === prefix.value)
+    const rows = repos.flatMap(repo => repo.containers)
+    // The server's quiet counts cover every repository; this page counts its own
+    // (and names no hidden repository: it is about this one).
+    const filters = full.value.filters && Object.fromEntries(Object.entries(full.value.filters).map(([mode, selection]) => {
+        const visible = new Set(selection.visible)
+        const hidden = rows.filter(row => !visible.has(row.name))
+        return [mode, {...selection, aggregate: selection.aggregate && {hidden_repositories: 0,
+            quiet_containers: hidden.length,
+            stopped: hidden.filter(row => row.state.toLowerCase() === "stopped").length}}]
+    })) as typeof full.value.filters
+    return {...full.value, repos, filters}
+})
 const listedContainers = computed(() => full.value?.repos.flatMap(
     repo => repo.containers.map(row => row.name),
 ) ?? [])

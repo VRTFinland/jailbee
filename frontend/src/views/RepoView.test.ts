@@ -155,6 +155,30 @@ describe("RepoView", () => {
         wrapper.unmount()
     })
 
+    it("counts only its own repository's quiet containers under a filter", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        view.repos[0].containers[0].state = "Stopped"
+        view.repos.push({prefix: "beta", containers: view.repos[0].containers.map(row => ({...row, name: row.name.replace("alpha", "beta"), state: "Stopped"}))})
+        // The server's aggregate covers every repository on the front page.
+        view.filters = {
+            running: {visible: [], context: [], aggregate: {hidden_repositories: 2, quiet_containers: 6, stopped: 4}},
+            active: {visible: ["alpha-task-a"], context: [], aggregate: {hidden_repositories: 1, quiet_containers: 5, stopped: 4}},
+        }
+        dashboard.state.view = view
+        updateSettings({containerFilter: "running"})
+        try {
+            const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})), dashboard)
+            expect(wrapper.find("footer").text()).toMatch(/^3 quiet containers · 1 stopped · show all$/)
+            updateSettings({containerFilter: "active"})
+            await flushPromises()
+            expect(wrapper.find("footer").text()).toMatch(/^2 quiet containers · 1 stopped · show all$/)
+            wrapper.unmount()
+        } finally {
+            updateSettings({containerFilter: "all"})
+        }
+    })
+
     it("says the repository was not found when the view has no such prefix", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
