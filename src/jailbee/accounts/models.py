@@ -260,6 +260,7 @@ class AgentSession:
     since: datetime | None
     updated_at: int | None
     session_id: str | None = None
+    profile: str | None = None
 
 
 RECENT_EVENTS = 20

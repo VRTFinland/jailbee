@@ -153,6 +153,24 @@ def live_session_state(
     return states[0] if len(states) == 1 else None
 
 
+def live_session_profile(
+    snapshot: Snapshot | None, prefix: str, agent: str, session_id: str
+) -> str | None:
+    if snapshot is None or agent != "claude":
+        return None
+    profiles = [
+        mark.profile
+        for group in snapshot.groups
+        if group.prefix == prefix
+        for container in group.containers
+        for summary in container.agent_status
+        if summary.agent == agent
+        for mark in summary.sessions
+        if mark.session_id == session_id
+    ]
+    return profiles[0] if len(profiles) == 1 else None
+
+
 def _views(
     repo_sessions: RepoSessions, prefix: str, keys: list[tuple[str, str]], live: bool
 ) -> list[ContainerSessionView]:

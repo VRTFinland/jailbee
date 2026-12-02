@@ -81,6 +81,7 @@ class SessionMark:
     questions_known: bool = False
     model: str | None = None
     """The session's latest real model id, from its transcript; None when unknown."""
+    profile: str | None = None
     cache_ttl_seconds: float | None = None
     """The prompt-cache TTL, set by the state service (`prompt_cache`)."""
     cache_write_ttl_seconds: float | None = None
@@ -194,6 +195,7 @@ def summarize(
                     found.question_title if found else None,
                     found.questions_known if found else False,
                     found.model if found else None,
+                    profile=session.profile,
                     cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
                 )
             )
