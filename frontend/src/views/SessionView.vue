@@ -153,6 +153,13 @@ const sessionRef = computed(() => ({
 }))
 
 const transcript = ref<TranscriptView | null>(null)
+const latestModel = computed(() => {
+    const entries = transcript.value?.entries ?? []
+    const entry = [...entries].reverse().find(item => 'model' in item && item.model)
+    const model = entry && 'model' in entry ? entry.model : transcript.value?.models.at(-1)
+    if (!model) return null
+    return model.match(/(?:^|[-/])(opus|sonnet|haiku|fable)(?:[-/]|$)/i)?.[1]?.toLowerCase() ?? model
+})
 /** Cursor of the first loaded entry: older entries exist while above zero. */
 const olderStart = ref(0)
 /** Every typed prompt of the session, from the tail page. */
@@ -1054,9 +1061,9 @@ watch(
                     :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></template>
+                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></div>
+                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

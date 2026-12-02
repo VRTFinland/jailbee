@@ -232,6 +232,8 @@ class BrowserActions:
                 if isinstance(entry, MenuGroup):
                     group_label = entry.label.removesuffix(" →")
                     nested = wire(kind, name, list(entry.actions), disabled)
+                    if not nested:
+                        continue
                     for leaf in nested:
                         leaf["section"] = ""
                     group: dict[str, Any] = {"label": group_label, "items": nested}

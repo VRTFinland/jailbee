@@ -2281,6 +2281,19 @@ def _write_session(home: Path, name: str, body: object) -> Path:
     return path
 
 
+@pytest.mark.parametrize("profile", ["claude", "codex", None])
+def test_session_profile_from_overlay(tmp_path: Path, profile: str | None) -> None:
+    home = _sessions_home(tmp_path)
+    _write_session(home, "3679", _REAL_SESSION)
+    sid = _REAL_SESSION["sessionId"]
+    if profile is not None:
+        (home / "sessions" / f"jailbee-{sid}.profile").write_bytes(
+            f"557381979\0{sid}\0{profile}".encode()
+        )
+    [session] = CLAUDE.read_sessions(home)
+    assert session.profile == profile
+
+
 def test_the_claude_adapter_satisfies_the_protocol() -> None:
     """`AccountAdapter` is runtime-checkable, so a missing method is a False here."""
     assert isinstance(CLAUDE, base.AccountAdapter)

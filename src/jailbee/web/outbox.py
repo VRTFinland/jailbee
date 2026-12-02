@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
+import threading
 
 from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.accounts import CliResult
@@ -25,8 +26,12 @@ class WebOutboxRunner:
         self.actions = actions
         self.name = name
         self.dialog_id = dialog_id
+        self.lock = threading.RLock()
         self.pending: dict[int, Callable[[JobResult], None]] = {}
         self.sent: tuple[dob.SentItem, ...] = ()
+        self.started: list[dict[str, Any]] = []
+        self.closed = False
+        self.watching = False
 
     def group(self) -> Any:
         group = next((g for g in self.actions.view_groups() if g.prefix == self.name or any(c.name == self.name for c in g.containers)), None)
@@ -68,10 +73,36 @@ class WebOutboxRunner:
 
     def start(self, key: str, label: str, argv: Sequence[str], on_done: Callable[[JobResult], None], on_progress: Callable[[int, int], None] | None = None) -> None:
         group = self.group()
-        reply = self.actions.start_command(f"outbox-{self.dialog_id}-{key}", list(argv), target=self.name, root=group.repo_root, prefix=group.prefix)
+        reply = self.actions.start_command(f"outbox-{self.dialog_id}-{key}", list(argv), target=self.name, root=group.repo_root, prefix=group.prefix, originating_surface=f"outbox:{self.dialog_id}")
         self.pending[reply.entry_id] = on_done
+        self.started.append(reply.model_dump())
+        from jailbee.web.actions import _on_loop
+
+        _on_loop(self.watch)
+
+    def watch(self) -> None:
+        import asyncio
+        from starlette.concurrency import run_in_threadpool
+
+        if self.watching:
+            return
+        self.watching = True
+
+        async def follow() -> None:
+            try:
+                while self.pending:
+                    await asyncio.sleep(0.2)
+                    await run_in_threadpool(self.poll)
+            finally:
+                self.watching = False
+
+        asyncio.create_task(follow())
 
     def poll(self) -> None:
+        with self.lock:
+            self._poll()
+
+    def _poll(self) -> None:
         source = self.actions.ctx.hub.source
         for entry_id, done in list(self.pending.items()):
             entry = source.action_entries().get(entry_id)
@@ -95,7 +126,9 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
     if not dialog_id or not message.name:
         raise ValueError("An Outbox dialog and scope are required")
     if message.intent == "close":
-        actions.outboxes.pop(dialog_id, None)
+        existing = actions.outboxes.pop(dialog_id, None)
+        if existing:
+            existing[0].closed = True
         return {}
     existing = actions.outboxes.get(dialog_id)
     if existing is None:
@@ -133,4 +166,5 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             if sent and sent.row.url and sent.row.url.startswith("https://"):
                 item["url"] = sent.row.url
         rows.append(item)
-    return {"title": state.title, "rows": rows, "cursor": cursor, "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)], "raw": state.raw, "tab": state.tab, "busy": state.busy, "status": [safe_text(s) for s in state.status], "abilities": asdict(state.abilities), "question": asdict(state.question) if state.question else None}
+    started, runner.started = runner.started, []
+    return {"started": started, "title": state.title, "rows": rows, "cursor": cursor, "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)], "raw": state.raw, "tab": state.tab, "busy": state.busy, "status": [safe_text(s) for s in state.status], "abilities": asdict(state.abilities), "question": asdict(state.question) if state.question else None}

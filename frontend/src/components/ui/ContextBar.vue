@@ -6,7 +6,7 @@ import type {CacheState, CardContext} from '../../protocol'
 import {compactNumber, contextPercent} from './context'
 import {exactAge} from './status'
 
-const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null}>()
+const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null}>()
 const open = ref(false)
 const id = useId()
 const percent = computed(() => props.context ? contextPercent(props.context) : null)
@@ -19,17 +19,20 @@ const label = computed(() => props.cache && props.cache !== 'warm' && idle.value
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div v-if="context?.context_window && context.context_window > 0" class="context-strip" @keydown.esc="open = false">
-        <div class="context-bar" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
+    <div v-if="(context?.context_window && context.context_window > 0) || model" class="context-strip" @keydown.esc="open = false">
+        <div v-if="context?.context_window" class="context-bar" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
             <div class="context-track"><div class="context-fill" :style="{width: `${Math.min(100, percent ?? 0)}%`}" /></div>
             <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
         </div>
+        <span v-if="model" class="runner-label"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span>
         <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText }}</span> <span v-if="cacheText">{{ cacheText }}</span></div>
     </div>
 </template>
 <style scoped>
-.context-strip { --strip-icon: var(--md-type-label-small-size); position: relative; height: var(--md-space-12); }
-.context-bar { display: flex; align-items: center; gap: var(--md-space-4); height: 100%; padding-inline: var(--md-space-12); cursor: default; }
+.context-strip { --strip-icon: var(--md-type-label-small-size); position: relative; height: var(--md-space-12); display: flex; align-items: center; }
+.runner-label { flex: none; font-size: var(--md-type-label-small-size); line-height: 1; padding-right: var(--md-space-8); }
+@media (width < 600px) { .runner-profile { display: none; } }
+.context-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); height: 100%; padding-inline: var(--md-space-12); cursor: default; }
 .context-track { flex: 1; height: calc(var(--md-space-4) * .75); border-radius: var(--md-shape-full); background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); overflow: hidden; }
 .context-fill { height: 100%; background: var(--md-primary); pointer-events: none; }
 .context-bar[data-level="warn"] .context-fill { background: var(--md-indicator-load-mid); }
