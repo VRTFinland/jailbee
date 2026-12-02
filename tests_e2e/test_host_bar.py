@@ -66,7 +66,7 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
     expect(bar).to_be_visible()
     assert bar.locator(".host-label").count() == 0
     expect(bar.locator("[data-kind=load] .host-full")).to_have_text("5.00 / 8")
-    expect(bar.locator("[data-kind=mem]")).to_have_attribute("title", "Memory: 14.0G/16.0G (warn)")
+    assert bar.locator("[title]").count() == 0
     assert bar.bounding_box()["height"] <= 17  # type: ignore[index]
     logged_in.evaluate(
         "document.querySelector('header.title-bar').parentElement.style.minHeight = '4000px';"
@@ -77,3 +77,56 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
     logged_in.goto(f"{server.url}#/containers/work-a")
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
+
+
+MEM_TIP = "Memory 88 % · 14.0G/16.0G · low free memory"
+
+
+def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logged_in: Page) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 600})
+    logged_in.goto(server.url)
+    bar = logged_in.locator("header.title-bar .host-bar")
+    tip = logged_in.get_by_role("tooltip")
+    expect(bar).to_be_visible()
+    expect(tip).to_have_count(0)
+    bar.locator("[data-kind=mem]").hover()
+    expect(tip).to_have_text(MEM_TIP)
+    # The chip sits below the row, inside the viewport, and draws on top of the page.
+    row, box = bar.bounding_box(), tip.bounding_box()
+    assert row and box and box["y"] >= row["y"] + row["height"]
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 1280
+    logged_in.mouse.move(640, 500)
+    expect(tip).to_have_count(0)
+    bar.locator("[data-kind=root]").focus()
+    expect(tip).to_contain_text("Disk / ")
+    box = tip.bounding_box()
+    assert box and box["x"] + box["width"] <= 1280
+    logged_in.keyboard.press("Shift+Tab")
+    expect(tip).to_contain_text("Pool 97 %")
+    logged_in.keyboard.press("Escape")
+    expect(tip).to_have_count(0)
+
+
+def test_host_tooltip_opens_on_tap(server: E2EServer, logged_in: Page) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    logged_in.set_viewport_size({"width": 390, "height": 844})
+    logged_in.goto(server.url)
+    mem = logged_in.locator("header.title-bar .host-bar [data-kind=mem]")
+    expect(mem).to_be_visible()
+    box = mem.bounding_box()
+    assert box
+    cdp = logged_in.context.new_cdp_session(logged_in)
+    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+
+    def tap() -> None:
+        for kind in ("touchStart", "touchEnd"):
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {"type": kind, "touchPoints": [point] if kind == "touchStart" else []},
+            )
+
+    tap()
+    expect(logged_in.get_by_role("tooltip")).to_have_text(MEM_TIP)
+    tap()
+    expect(logged_in.get_by_role("tooltip")).to_have_count(0)
