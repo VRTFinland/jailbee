@@ -69,7 +69,11 @@ def open_notifications(page: Page, summary: str = "activity") -> Locator:
 
 
 def choose_row_action(sheet: Locator, title: str, item: str) -> None:
-    """Open a notification row's actions menu and pick one of its items."""
+    """Run a direct notification action or pick it from a multi-action menu."""
+    direct = sheet.get_by_role("button", name=f"{item}: {title}", exact=True)
+    if direct.count():
+        direct.click()
+        return
     sheet.get_by_role("button", name=f"Actions for {title}", exact=True).click()
     sheet.page.get_by_role("menuitem", name=item, exact=True).click()
 

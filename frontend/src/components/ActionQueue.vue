@@ -79,6 +79,8 @@ const ACTION_ITEMS: Record<Exclude<RowAction, 'dismiss'>, Pick<MenuItem, 'label'
 }
 const menuItems = (row: NotificationRow): MenuItem[] => row.job ? actionMenuEntries(row.job.items) as MenuItem[]
     : menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action], ...(action === 'stop' ? {variant: 'danger' as const} : {})}))
+const primaryAction = (row: NotificationRow): string | undefined => row.question ? 'answer'
+    : row.notice?.session && row.notice.agent && row.notice.prefix ? 'open' : undefined
 function runAction(row: NotificationRow, action: string) {
     if (!dashboard) return
     // A job row's items are its container menu's own: run through the same request, so its
@@ -135,7 +137,8 @@ watch([entries, () => settings.displayProfile], () => {
         </div>
         <p v-if="sweptNotice" class="notification-swept" role="status">{{ sweptNotice }}</p>
         <ul v-if="shown.length" class="notification-rows">
-            <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
+            <ListRow v-for="row in shown" :key="row.key" class="notification-row" compact :title="row.title" :secondary="row.detail" :data-kind="row.kind"
+                :action="!!primaryAction(row)" :link-label="`Open ${row.title}`" @activate="runAction(row, primaryAction(row)!)">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
                     <NotificationRowControls :title="row.title" :items="menuItems(row)" :dismissable="dismissable(row)"
