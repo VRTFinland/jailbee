@@ -110,7 +110,9 @@ def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
     fill = panel.locator(".host-fill").first
     expect(fill).to_have_css("background-color", "rgb(0, 0, 0)")
     expect(fill).to_have_css("background-image", "none")
-    expect(panel.locator(".context-track").first).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(panel.locator(".context-track").first).to_have_css(
+        "background-color", "rgb(255, 255, 255)"
+    )
     expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
 
 
