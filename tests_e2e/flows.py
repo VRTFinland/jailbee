@@ -59,6 +59,16 @@ def open_quick_settings(page: Page) -> None:
     expect(panel).to_be_visible()
 
 
+def open_context_submenu(page: Page, name: str) -> Locator:
+    """Enter a context submenu, paging to it on short e-ink screens."""
+    open_quick_settings(page)
+    panel = page.get_by_role("dialog", name="Quick settings")
+    target = panel.get_by_role("button", name=name, exact=True)
+    _page_to(panel, target)
+    target.click()
+    return panel
+
+
 def open_notifications(page: Page, summary: str = "activity") -> Locator:
     """Open the notification sheet from a summary row ("activity" or "questions")."""
     open_quick_settings(page)
@@ -90,6 +100,12 @@ def reveal_setting(page: Page, role: str, name: str) -> None:
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     target = panel.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]  # Shared role-based step.
+    if (role, name) == ("button", "Settings"):
+        global_menu = panel.locator('[data-submenu="Global"]')
+        target.or_(global_menu).first.wait_for(state="attached")
+        if global_menu.count():
+            _page_to(panel, global_menu)
+            global_menu.click()
     if (role, name) in FILTER_CHOICES and not target.is_visible():
         # The filter choices sit behind the global menu's "Show: …" row.
         show = panel.locator('[data-action="filter"]')

@@ -447,13 +447,12 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
 def _open_notification_drawer(page: Page) -> Locator:
     open_quick_settings(page)
     menu = page.get_by_role("dialog", name="Quick settings")
-    notifications = menu.get_by_text(re.compile("^Notifications")).first
-    actions = menu.get_by_text(re.compile("^Actions")).first
-    # The server menus arrive after the page: wait for either row.
-    notifications.or_(actions).first.wait_for()
-    if not notifications.is_visible():
-        # Inside a session the global actions sit behind the Actions row.
-        actions.click()
+    notifications = menu.get_by_role("button", name="Notifications", exact=True)
+    global_menu = menu.get_by_role("button", name="Global", exact=True)
+    # The server menus arrive after the page: wait for either context.
+    notifications.or_(global_menu).first.wait_for()
+    if global_menu.count():
+        global_menu.click()
     notifications.click()
     sheet = page.get_by_role("dialog", name="Notifications", exact=True)
     expect(sheet).to_be_visible()

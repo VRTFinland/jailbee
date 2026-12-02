@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests_e2e.flows import open_context_submenu
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript
 
@@ -35,6 +36,6 @@ def test_eink_reader_jumps_through_the_quick_menu_without_a_title_indicator(
     use_eink(page)
     expect(page.locator("article.transcript")).to_be_visible()
     expect(page.get_by_role("button", name="Jump to page")).to_have_count(0)
-    page.get_by_role("button", name="Quick settings").click()
+    open_context_submenu(page, "Session")
     page.get_by_role("button", name="Jump to…").click()
     expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()

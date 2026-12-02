@@ -1,13 +1,17 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
 from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import snapshot
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
+from tests_e2e.test_answer_panel import open_questions
 
 
 def test_card_keys_context_chord_and_global_help(
@@ -31,7 +35,10 @@ def test_card_keys_context_chord_and_global_help(
     expect(page.get_by_role("menu")).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="Quick settings", exact=True)).to_be_visible()
+    quick = page.get_by_role("dialog", name="Quick settings", exact=True)
+    expect(quick).to_be_visible()
+    expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("?")
     help_dialog = page.get_by_role("dialog", name="Keyboard shortcuts", exact=True)
@@ -39,4 +46,80 @@ def test_card_keys_context_chord_and_global_help(
     page.keyboard.press("Escape")
     page.goto(f"{server.url}/#/repos/alpha")
     page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="Quick settings", exact=True)).to_be_visible()
+    expect(quick).to_be_visible()
+    expect(quick.get_by_role("button", name="New container…", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+
+
+@pytest.mark.parametrize("chord", ["Control+k", "Meta+k"], ids=["ctrl", "cmd"])
+def test_context_chord_opens_container_view_inline_actions(
+    page: Page, make_server: Callable[..., E2EServer], chord: str
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/alpha-one")
+    page.keyboard.press(chord)
+    quick = page.get_by_role("dialog", name="Quick settings", exact=True)
+    expect(quick).to_be_visible()
+    expect(quick.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+    for old_root in ("Container", "Actions", "Session"):
+        expect(quick.get_by_role("button", name=old_root, exact=True)).to_have_count(0)
+    page.keyboard.press("l")
+    expect(quick.get_by_role("button", name="Stop", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(quick.get_by_role("button", name="Lifecycle", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(quick).not_to_be_visible()
+
+
+def test_reader_context_chord_opens_session_ancestors_and_compact_card(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    open_questions(
+        page,
+        partial(
+            make_server,
+            action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
+        ),
+        tmp_path,
+        monkeypatch,
+    )
+    page.get_by_role("button", name="Hide composer").click()
+    page.locator("body").click(position={"x": 1, "y": 100})
+    page.keyboard.press("Control+k")
+    quick = page.get_by_role("dialog", name="Quick settings", exact=True)
+    expect(quick).to_be_visible()
+    for label in ("Sessions", "Session", "Repository", "Global"):
+        expect(quick.get_by_role("button", name=label, exact=True)).to_be_visible()
+    for old_root in ("Container", "Actions"):
+        expect(quick.get_by_role("button", name=old_root, exact=True)).to_have_count(0)
+    expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
+    card = quick.locator('[data-container="work-1"].compact')
+    expect(card).to_be_visible()
+    expect(card.get_by_role("button")).to_have_count(0)
+    expect(card.get_by_role("link")).to_have_count(1)
+    expect(card.get_by_role("link")).to_have_attribute("href", "#/containers/work-1")
+    assert quick.get_by_role("group", name="Content width").evaluate(
+        "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        card.element_handle(),
+    )
+    page.keyboard.press("S")
+    expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(quick.get_by_role("button", name="Session", exact=True)).to_be_focused()
+    page.keyboard.press(".")
+    expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Notifications", exact=True)).to_have_count(1)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(quick).not_to_be_visible()
+    expect(page.locator("button.quick-trigger")).to_be_focused()

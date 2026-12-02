@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, WebSocketRoute, expect
 
-from tests.web_fakes import wait_until
+from tests.web_fakes import repo_group, snapshot_of, wait_until
 from tests_e2e.flows import (
     log_in_with_pin,
+    open_context_submenu,
     open_quick_settings,
     open_settings,
     pause_reader_follow,
@@ -57,6 +58,7 @@ def open_transcript(
     )
     homes = {"work": [("claude", home)]}
     server = make_server(agent_homes=homes.get, agent_chat=True)
+    server.push(snapshot_of(repo_group("work")))
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
@@ -287,7 +289,7 @@ def test_long_answer_jump_does_not_follow_away_from_its_start(
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     pause_reader_follow(page)
     wait_for_scroll_settled(page)
-    page.get_by_role("button", name="Quick settings").click()
+    open_context_submenu(page, "Session")
     page.get_by_role("button", name="Jump to…").click()
     page.get_by_role("dialog", name="Quick settings").get_by_role(
         "button", name="Latest answer"
@@ -369,7 +371,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     page.wait_for_function(title_bar_clear)
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_in_viewport()
     # The readable area now starts below banner and header together.
-    page.get_by_role("button", name="Quick settings").click()
+    open_context_submenu(page, "Session")
     page.get_by_role("button", name="Jump to…").click()
     page.get_by_role("dialog", name="Quick settings").get_by_role(
         "button", name="Latest answer"
