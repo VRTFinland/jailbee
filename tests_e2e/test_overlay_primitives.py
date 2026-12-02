@@ -158,9 +158,16 @@ def test_dialog_size_states_keep_scroll_and_release_the_page(
     expect(dialog).to_have_attribute("data-size", "maximized")
     maximum = dialog.bounding_box()
     assert maximum
-    title_height = page.locator("html").evaluate(
-        "el => parseFloat(getComputedStyle(el).getPropertyValue('--title-bar-height'))"
-    )
+    # The token is a calc() of the title and host rows: resolve it on a probe.
+    title_height = page.evaluate("""() => {
+        const probe = document.createElement('div');
+        probe.style.height = 'var(--title-bar-height)';
+        document.body.append(probe);
+        const height = probe.getBoundingClientRect().height;
+        probe.remove();
+        return height;
+    }""")
+    assert title_height > 0
     expected_top = title_height if width >= 768 and placement == "drawer" else 0
     assert abs(maximum["y"] - expected_top) < 2
     assert abs(maximum["height"] - (844 - expected_top)) < 2

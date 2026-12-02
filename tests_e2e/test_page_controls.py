@@ -1,8 +1,9 @@
-"""E-ink page turns use a title-bar jump indicator from tablet width.
+"""E-ink page jumps go through the quick menu; the reader has no page indicator.
 
-Margin taps and the m/n keys (usePager.test.ts), the absent page chrome on
-other pages (FrontPage.test.ts, RepoView.test.ts), the normal profile's
-missing taps (usePager.test.ts) and the removed page-controls setting
+The title-bar page indicator was removed from the reading view, e-ink included
+(web UI batch A). Margin taps and the m/n keys (usePager.test.ts), the absent
+page chrome on other pages (FrontPage.test.ts, RepoView.test.ts), the normal
+profile's missing taps (usePager.test.ts) and the removed page-controls setting
 (settings.test.ts, SettingsView.test.ts) are Vitest cases.
 """
 
@@ -24,21 +25,16 @@ def use_eink(page: Page) -> None:
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
 
 
-# The indicator's one breakpoint is `min-width: 600px` (SessionView.vue).
-@pytest.mark.parametrize("width,visible", [(599, False), (600, True)])
-def test_title_indicator_opens_jump_at_tablet_width(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, width: int, visible: bool
+# The old indicator appeared from `min-width: 600px`; check both sides of it.
+@pytest.mark.parametrize("width", [599, 600])
+def test_eink_reader_jumps_through_the_quick_menu_without_a_title_indicator(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, width: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
     open_transcript(page, make_server, tmp_path)
     use_eink(page)
-    indicator = page.get_by_role("button", name="Jump to page")
-    if visible:
-        expect(indicator).to_be_visible()
-        assert indicator.evaluate("el => !!el.closest('header')")
-        indicator.click()
-    else:
-        expect(indicator).to_be_hidden()
-        page.get_by_role("button", name="Quick settings").click()
-        page.get_by_role("button", name="Jump to…").click()
+    expect(page.locator("article.transcript")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to page")).to_have_count(0)
+    page.get_by_role("button", name="Quick settings").click()
+    page.get_by_role("button", name="Jump to…").click()
     expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()

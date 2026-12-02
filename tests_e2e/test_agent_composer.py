@@ -309,11 +309,17 @@ def test_composer_choice_and_focus(
     )
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
-    guard_height = page.locator(".bottom-guard").evaluate("el => el.getBoundingClientRect().height")
+    # The bottom panel is flush with the screen bottom and covers the guard
+    # strip: no guard gap below it, only its own 8px edge (no safe-area inset here).
     assert composer.evaluate(
         "el => parseFloat(getComputedStyle(el).paddingBottom)"
-    ) == pytest.approx(guard_height)
+    ) == pytest.approx(8)
     assert composer.evaluate("el => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1")
+    assert page.evaluate("""() => {
+        const panel = document.querySelector('.agent-composer').getBoundingClientRect();
+        const guard = document.querySelector('.bottom-guard').getBoundingClientRect();
+        return panel.top <= guard.top && panel.bottom >= guard.bottom;
+    }""")
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)
