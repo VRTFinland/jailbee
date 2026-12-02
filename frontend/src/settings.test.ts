@@ -18,6 +18,27 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("restores the previous theme after e-ink mode and reload", () => {
+        updateSettings({theme: "dark"})
+        updateSettings({einkMode: true})
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("eink")
+        reloadSettings()
+        expect(settings.einkMode).toBe(true)
+        updateSettings({einkMode: false})
+        expect(settings.theme).toBe("dark")
+        expect(settings.displayProfile).toBe("normal")
+    })
+
+    it.each(["jailbee.theme", "jailbee.displayProfile"])("migrates legacy %s", key => {
+        localStorage.setItem(key, "eink")
+        reloadSettings()
+        expect(settings.einkMode).toBe(true)
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("eink")
+        expect(readItem("jailbee.einkMode")).toBe("1")
+    })
+
     it("defaults scale by pointer and persists and applies a chosen scale", () => {
         expect(settings.interfaceScale).toBe(90)
         vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(pointer: coarse)", addEventListener: () => {}}))
@@ -96,20 +117,20 @@ describe("settings", () => {
         expect(document.documentElement.style.getPropertyValue("--font-size-code")).toBe("15px")
     })
 
-    it("drives the content-width custom property from the preset and remembers it", () => {
-        const root = document.documentElement
-        startSettings(root)
-        expect(settings.contentWidth).toBe("narrow")
-        expect(root.style.getPropertyValue("--content-width")).toBe("48rem")
-        for (const [preset, value] of [["medium", "64rem"], ["wide", "80rem"], ["full", "none"]] as const) {
-            updateSettings({contentWidth: preset})
-            expect(root.style.getPropertyValue("--content-width")).toBe(value)
+    it("migrates named widths and applies character widths and full width", () => {
+        startSettings()
+        for (const [old, value] of [["narrow", 80], ["medium", 105], ["wide", 120], ["full", "full"]] as const) {
+            localStorage.setItem("jailbee.contentWidth", old)
+            reloadSettings()
+            expect(settings.contentWidth).toBe(value)
+            expect(readItem("jailbee.contentWidth")).toBe(String(value))
         }
+        updateSettings({contentWidth: 55})
+        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("55ch")
         reloadSettings()
-        expect(settings.contentWidth).toBe("full")
-        localStorage.setItem("jailbee.contentWidth", "huge")
-        reloadSettings()
-        expect(settings.contentWidth).toBe("narrow")
+        expect(settings.contentWidth).toBe(55)
+        updateSettings({contentWidth: "full"})
+        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("none")
     })
 
     it("remembers choices per device across a reload", () => {

@@ -46,5 +46,5 @@ function navigate(next: string) {
 </template>
 
 <style scoped>
-.page { max-width: 64rem; margin: 0 auto; padding: var(--md-space-16); }
+.page { margin: 0 auto; padding: var(--md-space-16); }
 </style>

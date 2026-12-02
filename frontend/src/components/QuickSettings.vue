@@ -10,7 +10,7 @@ import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
 import {sessionLock} from "../sessionLock"
-import {CONTENT_WIDTHS, CONTENT_WIDTH_LABELS, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
+import {CONTENT_WIDTH_RANGE, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -417,10 +417,12 @@ onBeforeUnmount(() => {
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
             </div>
-            <div v-if="context === 'session'" role="group" aria-label="Content width" class="menu-row content-width">
-                <Button v-for="width in CONTENT_WIDTHS" :key="width" compact :variant="settings.contentWidth === width ? 'tonal' : 'text'" :aria-pressed="settings.contentWidth === width"
-                    @click="updateSettings({contentWidth: width})">{{ CONTENT_WIDTH_LABELS[width] }}</Button>
-            </div>
+            <label v-if="context === 'session'" class="menu-row content-width">
+                <span>Content width: {{ settings.contentWidth === 'full' ? 'Full width' : `${settings.contentWidth} characters` }}</span>
+                <input type="range" aria-label="Content width" :min="CONTENT_WIDTH_RANGE.min" :max="CONTENT_WIDTH_RANGE.max" :step="CONTENT_WIDTH_RANGE.step"
+                    :value="settings.contentWidth === 'full' ? CONTENT_WIDTH_RANGE.max : settings.contentWidth"
+                    @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
+            </label>
             <template v-if="context === 'session'">
                 <div role="group" aria-label="Sessions">
                     <MenuRow v-for="(session, index) in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :section-start="index === 0" @click="openSession(session)">

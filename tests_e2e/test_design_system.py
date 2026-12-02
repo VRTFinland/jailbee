@@ -440,9 +440,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     page.emulate_media(reduced_motion="no-preference")
 
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_role(
-        "radio", name="E-ink", exact=False
-    ).check()
+    page.get_by_role("switch", name="E-ink mode").click()
     # The app's own page: the gallery's normal-profile panels keep their motion
     # on an e-ink page by design (see the panel test above).
     page.goto(f"{page.url.split('#')[0]}#/")

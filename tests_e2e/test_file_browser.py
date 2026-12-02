@@ -99,3 +99,51 @@ def test_card_menu_files_item_opens_the_container_files(
     page.get_by_role("menuitem", name="Files", exact=True).click()
     expect(page.get_by_role("button", name="Open docs")).to_be_visible()
     assert "/containers/alpha-c/files/home/dev/repo" in page.url
+
+
+def test_file_markdown_width_and_source_full_width(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            path = cmd[4]
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00" + path.encode() + b"\x00file\x005\x001\x00"
+            return b"# Readable markdown\n\nSome prose in the file."
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    page.set_viewport_size({"width": 1600, "height": 900})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.evaluate("localStorage.setItem('jailbee.contentWidth', '50')")
+    page.goto(f"{server.url}/#/containers/alpha-c/files/home/dev/repo/readme.md")
+    prose = page.locator("main .markdown")
+    expect(prose).to_contain_text("Readable markdown")
+    narrow = prose.bounding_box()["width"]
+    page.evaluate("localStorage.setItem('jailbee.contentWidth', '120')")
+    page.reload()
+    expect(prose).to_contain_text("Readable markdown")
+    wide = prose.bounding_box()["width"]
+    assert wide > narrow
+    page.goto(
+        f"{server.url}/#/containers/alpha-c/files/home/dev/repo/readme.md?file=/home/dev/repo/readme.md"
+    )
+    dialog = page.get_by_role("dialog")
+    expect(dialog.locator(".markdown")).to_be_visible()
+    dialog.get_by_role("button", name="Maximize dialog").click()
+    wide_dialog = dialog.locator(".markdown").bounding_box()["width"]
+    dialog.get_by_role("button", name="Source", exact=True).click()
+    source_width = dialog.locator(".file-source").bounding_box()["width"]
+    assert source_width > wide_dialog
+    page.evaluate("localStorage.setItem('jailbee.contentWidth', '50')")
+    page.reload()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.locator(".markdown")).to_be_visible()
+    assert dialog.locator(".markdown").bounding_box()["width"] < wide_dialog
+    dialog.get_by_role("button", name="Source", exact=True).click()
+    assert abs(dialog.locator(".file-source").bounding_box()["width"] - source_width) < 2
