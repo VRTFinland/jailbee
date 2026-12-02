@@ -350,8 +350,8 @@ credential group). It opens with what the container's state makes likely:
 The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
 terminal; a leaf the terminal leaves ungrouped, such as Fork or Rename, stays in
 the menu itself. Where the terminal opens a picker of its own (Snapshots…,
-Mounts…, Services…), the web shows a **Snapshots**, **Mounts** or **Services**
-submenu in the same place. **Orchestration…** opens the grant editor described
+Services…), the web shows a **Snapshots** or **Services** submenu in the same
+place. **Mounts** instead opens a switch-based overview. **Orchestration…** opens the grant editor described
 below. The few leaves only
 the web offers sit next to their terminal counterpart: **Update and merge from
 base** after **Update from base** in **Git**, **Clear name** after Rename. **Lifecycle** holds Restart, Restart with,
@@ -472,8 +472,30 @@ requires the network unlock. Repository rules are read-only. Snapshot,
 service, mount, orchestration and per-container agent actions appear only when
 the policy permits them. Mount-root allowances use the web policy independently
 of SSH; host paths are not sent to the browser. Credential-group changes remain
-host-only under the current remote policy. Outbox browsing shows a read-only
-proposal list in expanded output, not a separate outbox management view.
+host-only under the current remote policy.
+
+**Outbox** opens a maximizable dialog, scoped to one container or to every
+container of the repository from its repository menu. Browse the proposal,
+action and inline-comment tree beside the preview; on a phone the preview
+replaces the list and Back preserves the cursor. Mark rows for deletion or
+publication (without marks, the cursor row is used), inspect the manifest, or
+switch to Sent for published text, URLs and uncertain or destroyed-container
+records. Deletion names dependent actions before it runs. Publication pins the
+shown revision, warns about foreign targets, and runs in the shared action
+queue, including PR creation. Closing the dialog does not stop publication.
+
+**Mounts** opens one row per configured kind, with its description and
+in-container path. The switch reflects gathered state, stays busy while its
+mount/unmount action runs, and shows policy refusals beside disabled rows. The
+terminal dashboard retains its Mounts submenu.
+
+Menu actions without their own view show up to three floating toasts. Running
+stays until completion; Done disappears after five seconds, while failures and
+deferred questions stay until closed or resolved. Open shows the retained log;
+Answer opens a pending question. A question opens immediately over its
+originating surface while that surface remains on top, but waits in the queue
+after navigation elsewhere. Publish confirmations include the publication
+plan. Action logs can be maximized; that preference is remembered per browser.
 
 The e-ink display profile keeps the queue still: new output raises a notice
 instead of repainting expanded output live, and completion notices are
