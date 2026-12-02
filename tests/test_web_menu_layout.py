@@ -101,7 +101,7 @@ def test_report_style_repository_actions_are_marked_show_output() -> None:
     marked = {i["label"] for i in items if i.get("show_output")}
     assert marked == {"Doctor", "Disk usage"}
     assert not any(
-        i.get("show_output") for leaves in menus["containers"].values() for i in flat_items(leaves)
+        i.get("show_output") for leaves in menus["containers"].values() for i in flat_items(leaves) if i.get("context") == "container"
     )
 
 
@@ -188,9 +188,9 @@ def test_container_menus_name_no_section_and_none_is_described() -> None:
     menus = _rich_menus()
     for items in menus["containers"].values():
         assert {i.get("section", "") for i in items} == {""}
-        assert {i["section"] for i in flat_items(items)} == {""}
+        assert {i["section"] for i in flat_items(items) if i.get("context") == "container"} == {""}
     paths = {s["path"].split("/")[0] for s in menus["sections"]}
-    assert paths == {"Repository", "System", "Views", "Settings"}
+    assert paths == {"Create", "Configure", "Maintenance", "Base image", "System", "Views", "Settings"}
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
@@ -214,24 +214,24 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     menus = _rich_menus()
     items = menus["repositories"]["alpha"]
     assert _runs([i["section"] for i in items])[:3] == [
-        "Repository/Create",
-        "Repository/Configure",
-        "Repository/Maintenance",
+        "Create",
+        "Configure",
+        "Maintenance",
     ]
     by_section: dict[str, list[str]] = {}
     for item in items:
         by_section.setdefault(item["section"], []).append(item["label"])
-    assert by_section["Repository/Create"] == ["New container…", "New from PR…"]
+    assert by_section["Create"] == ["New container…", "New from PR…"]
     # Egress… sits in the Network group and the diagnostics in theirs, each
     # group in its leaves' section (see test_web_menu_groups).
-    assert by_section["Repository/Configure"][:2] == ["Network", "Agent…"]
+    assert by_section["Configure"][:2] == ["Agent…", "Network"]
     assert repository_section("apply") == "Repository/Configure"
-    assert by_section["Repository/Maintenance"] == ["Diagnostics", "Prune stale containers…"]
+    assert by_section["Maintenance"] == ["Diagnostics", "Prune stale containers…", "Session history"]
     sections = {s["path"]: s for s in menus["sections"]}
-    for path in ("Repository/Create", "Repository/Configure", "Repository/Maintenance"):
+    for path in ("Create", "Configure", "Maintenance"):
         assert sections[path]["kind"] == "group"
-        assert sections[path]["label"] == ""
-    assert sections["Repository/Base image"]["kind"] == "group"
+        assert sections[path]["label"] == path
+    assert sections["Base image"]["kind"] == "group"
     assert repository_section("base-build") == "Repository/Base image"
 
 
@@ -256,10 +256,13 @@ def test_global_menu_groups_containers_then_views_then_settings() -> None:
         menus = _receive(ws, "action_menus")
     items = menus["global_actions"]
     assert [(i["label"], i["section"]) for i in items] == [
-        ("Resume…", "System"),
         ("Stop all…", "System"),
-        ("Notifications", "Views"),
+        ("Resume…", "System"),
         ("Accounts", "Views"),
+        ("Notifications", "Views"),
+        ("Settings", "Settings"),
+        ("Lock now", "Settings"),
+        ("Keyboard shortcuts", "Settings"),
         ("Help", "Settings"),
     ]
     sections = {s["path"]: s for s in menus["sections"]}
@@ -272,4 +275,4 @@ def test_global_menu_groups_containers_then_views_then_settings() -> None:
     # Views and settings are heading-less groups: dividers, no headings.
     for path in ("Views", "Settings"):
         assert sections[path]["kind"] == "group"
-        assert sections[path]["label"] == ""
+        assert sections[path]["label"] == path

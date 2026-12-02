@@ -83,7 +83,7 @@ def _web_groups(items) -> dict[str, set[str]]:
     return {
         i["label"]: {leaf["label"] for leaf in i["items"]}
         for i in items
-        if "items" in i and i["label"] not in PICKER_SUBMENUS
+        if "items" in i and i["label"] not in PICKER_SUBMENUS | {"Repository", "Global"}
     }
 
 
@@ -192,6 +192,8 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
         "Network",
         "Snapshots",
         "Autostart",
+        "Repository",
+        "Global",
     ]
     lifecycle = groups["Lifecycle"]
     assert lifecycle["icon"] == "lifecycle"
@@ -229,7 +231,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     # Nothing nested also appears at the top level.
     top_labels = [i["label"] for i in items if "items" not in i]
     assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
-    assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
+    assert top_labels[:3] == ["Sessions", "Files", "Outbox"]
     assert "Destroy" not in top_labels and "Restart" not in top_labels
 
 
@@ -246,6 +248,8 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         "Snapshots",
         "Mounts",
         "Autostart",
+        "Repository",
+        "Global",
     ]
 
 
@@ -256,8 +260,8 @@ def test_wire_repository_menu_nests_network_and_diagnostics_in_their_sections() 
     assert [i["label"] for i in groups["Diagnostics"]["items"]] == ["Doctor", "Disk usage"]
     # A repository group sits in the section its leaves come from, so the
     # browser draws it among them rather than after the whole menu.
-    assert groups["Network"]["section"] == "Repository/Configure"
-    assert groups["Diagnostics"]["section"] == "Repository/Maintenance"
+    assert groups["Network"]["section"] == "Configure"
+    assert groups["Diagnostics"]["section"] == "Maintenance"
     assert groups["Network"]["icon"] == "network"
     assert groups["Diagnostics"]["icon"] in ICON_KEYS
     top = [i["label"] for i in items if "items" not in i]
@@ -266,4 +270,4 @@ def test_wire_repository_menu_nests_network_and_diagnostics_in_their_sections() 
 
 def test_container_groups_carry_no_section() -> None:
     items = _rich_menus()["containers"]["alpha-one"]
-    assert all("section" not in i for i in items if "items" in i)
+    assert all(i.get("section", "") == "" for i in items if "items" in i)

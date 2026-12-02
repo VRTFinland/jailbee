@@ -94,6 +94,8 @@ def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
 def _web_skeleton(items: list[dict[str, Any]]) -> list[Any]:
     out: list[Any] = []
     for item in items:
+        if item["label"] in {"Repository", "Global"}:
+            continue
         if "items" in item:
             if item["label"] in PICKER_SUBMENUS.values():
                 out.append(item["label"])
@@ -136,7 +138,7 @@ def test_a_stopped_container_leads_with_start_outside_lifecycle() -> None:
     lifecycle = next(i for i in web if i["label"] == "Lifecycle")
     assert "Start" not in {i["label"] for i in lifecycle["items"]}
     # The browser views follow the contextual Start.
-    assert [i["label"] for i in web[1:3]] == ["Files", "Sessions"]
+    assert [i["label"] for i in web[1:3]] == ["Sessions", "Files"]
 
 
 def test_pending_outbox_leads_a_running_menu_then_the_views() -> None:

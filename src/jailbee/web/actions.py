@@ -301,8 +301,10 @@ class BrowserActions:
                 kind = node.context or "global"
                 name = container if kind in {"container", "session"} else group.prefix if kind == "repository" and group else ""
                 if node.children:
+                    group_label = node.label.removesuffix(" ▸").removesuffix(" →")
                     item: dict[str, Any] = {
-                        "label": node.label.removesuffix(" ▸").removesuffix(" →"),
+                        "label": group_label,
+                        "icon": GROUP_ICONS.get(group_label, {"Repository": "new", "Global": "settings", "Session": "sessions"}.get(group_label, "list")),
                         "items": context_wire(node.children, group, container),
                         "section": node.section,
                     }
@@ -312,6 +314,7 @@ class BrowserActions:
                     item["target"] = f"repo:{name}" if kind == "repository" else name
                     if node.view:
                         item["view"] = node.view
+                        item["icon"] = {"settings": "settings", "shortcuts": "help", "lock": "network-strict", "session-history": "sessions", "more-sessions": "sessions", "jump": "list", "jump-end": "list", "close-session": "cancel", "orchestration": "orchestration"}.get(node.view, item.get("icon", "list"))
                 if node.hotkey:
                     item["hotkey"] = node.hotkey
                 item["context"] = kind
@@ -346,7 +349,7 @@ class BrowserActions:
             repositories=repositories or None,
             global_actions=global_actions or None,
             sessions=sessions or None,
-            sections=[{"path": label, "label": label, "icon": "", "kind": "group"} for label in ("Create", "Configure", "Maintenance", "Base image", "System", "Views", "Settings")],
+            sections=[{"path": label, "label": label, "icon": {"Create": "new", "Configure": "config", "Maintenance": "doctor", "Base image": "base-build", "System": "stop-all", "Views": "sessions", "Settings": "settings"}[label], "kind": "group"} for label in ("Create", "Configure", "Maintenance", "Base image", "System", "Views", "Settings")],
         )
 
     def orchestration_offered(self) -> set[str]:

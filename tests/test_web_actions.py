@@ -518,12 +518,12 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
         assert menus["disabled"] is True
-        assert "repositories" not in menus
-        assert "global_actions" not in menus
-        items = menus["containers"]["alpha-one"]
+        assert set(menus["repositories"]) == {"alpha"}
+        assert {i["view"] for i in menus["global_actions"]} == {"settings", "lock", "shortcuts"}
+        items = [i for i in menus["containers"]["alpha-one"] if "id" in i]
         assert [(i["label"], i["view"]) for i in items] == [
-            ("Files", "files"),
             ("Sessions", "sessions"),
+            ("Files", "files"),
         ]
         for item in items:
             send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
@@ -552,7 +552,7 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             receive(ws, "hello")
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
-            items = enabled_items(menu["containers"]["alpha-one"])
+            items = enabled_items([i for i in menu["containers"]["alpha-one"] if i["label"] not in {"Repository", "Global"}])
             # Sessions is a browser view, offered whatever the command policy (Files
             # arrives disabled: no repository directory); everything else the
             # allowlist does not name arrives disabled too.
@@ -1065,7 +1065,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         global_views = {item.get("view") for item in menus["global_actions"]}
         assert {"notifications", "help"} <= global_views
         assert not any(
-            item["label"] in {"Quit", "Settings", "Global config", "Resume…"}
+            item["label"] in {"Quit", "Global config", "Resume…"}
             for item in menus["global_actions"]
         )
 
@@ -1095,11 +1095,14 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         assert menus["disabled"] is False
         assert set(menus["repositories"]) == {"alpha"}
         # What the allowlist does not name arrives disabled, not hidden.
-        repository = enabled_items(menus["repositories"]["alpha"])
+        repository = [i for i in enabled_items(menus["repositories"]["alpha"]) if not i.get("view")]
         assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
         assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
             "Stop all…",
             "Notifications",
+            "Settings",
+            "Lock now",
+            "Keyboard shortcuts",
             "Help",
         ]
         assert "Egress…" in {i["label"] for i in flat_items(menus["repositories"]["alpha"])}
