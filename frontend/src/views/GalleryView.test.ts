@@ -195,7 +195,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(output.get('.ui-output-red').text()).toBe('Conflict')
             expect(output.get('.ui-output-bg-blue').text()).toBe('Highlighted output')
             expect(output.get('.ui-output-added').text()).toBe('+new value')
-            expect(output.get('[aria-label="Outbox proposals"]').findAll('li')).toHaveLength(2)
+            expect(output.find('[aria-label="Outbox proposals"]').exists()).toBe(false)
             expect(output.text()).toContain('The merge stopped on a conflict. What now?')
             expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null, null])
             expect(rows.flatMap(row => row.findAll('.icon-button')).map(button => button.attributes('aria-label')))

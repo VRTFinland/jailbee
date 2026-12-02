@@ -45,7 +45,7 @@ watch(output, (component, _previous, onCleanup) => {
         <header><strong>{{ command }}</strong><StatusChip :status="status" :label="question ? 'Needs answer' : entry.state" /></header>
         <p class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
         <p v-if="entry.error || entry.refused" class="ui-queue-error">{{ entry.error || entry.refused }}</p>
-        <CommandOutput v-if="text" ref="output" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :outbox="entry.argv[0] === 'outbox' && entry.argv[1] === 'browse'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
+        <CommandOutput v-if="text" ref="output" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
         <slot />
         <div class="ui-queue-controls">
             <Button v-if="question" variant="tonal" :aria-label="`Answer pending question: ${question}`" @click="emit('answer')">Answer</Button>

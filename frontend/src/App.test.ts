@@ -861,7 +861,7 @@ describe("App", () => {
         expect(output.findAll('.ui-output-red')).toHaveLength(1)
     })
 
-    it('opens outbox browse as an inert proposal list and retains incomplete or failed output', async () => {
+    it('renders historical outbox browse output as inert raw text', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
         const {wrapper, sockets, dashboard} = await mountAt('/')
@@ -878,13 +878,10 @@ describe("App", () => {
         const output = JSON.stringify({schema: 1, containers: [{name: 'alpha', available: true, proposals: [{id: 'issue/001.json', state: 'pending', actions: [{title: '<script>evil</script>'}]}, {id: 'pr/002.json', state: 'invalid', error: 'Invalid proposal', actions: []}]}]})
         push({type: 'action_state', v: 16, entries: [{...entry, output, finished: true, state: 'done'}]})
         await flushPromises()
-        const list = wrapper.get('[aria-label="Outbox proposals"]')
-        expect(list.findAll('li')).toHaveLength(2)
-        expect(list.text()).toContain('issue/001.json')
-        expect(list.text()).toContain('pending')
-        expect(list.text()).toContain('<script>evil</script>')
-        expect(list.text()).toContain('Invalid proposal')
-        expect(list.find('script').exists()).toBe(false)
+        const raw = wrapper.get('[aria-label="Action output"] pre')
+        expect(raw.text()).toBe(output)
+        expect(raw.find('script').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Outbox proposals"]').exists()).toBe(false)
         push({type: 'action_state', v: 16, entries: [{...entry, output: 'Permission denied', finished: true, state: 'failed'}]})
         await flushPromises()
         expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('Permission denied')
