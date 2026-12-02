@@ -41,6 +41,8 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan"; m
     background: var(--md-primary-container);
     color: var(--md-on-primary-container);
 }
+.entry :deep([data-question-option]) { display: block; }
+.entry :deep(.question-option-selected) { background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
 .orphan { color: var(--md-on-surface-variant); }
 .thinking {
     padding-left: var(--md-space-16);

@@ -15,6 +15,7 @@ import AnswerCard from "../components/ui/AnswerCard.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
+import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
 import {sessionCache} from "../components/ui/sessionCache"
@@ -360,7 +361,7 @@ function showNewAnswerSet(index: number) {
 }
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
-    highlighted.forEach(el => el.classList.remove("question-highlight"))
+    highlighted.forEach(el => { el.classList.remove("question-highlight"); el.querySelectorAll('.question-option-selected').forEach(option => option.classList.remove('question-option-selected')) })
     highlighted = []
     placedIndex = null
 }
@@ -401,6 +402,15 @@ async function showQuestion(index: number): Promise<boolean> {
     scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination))
     placedIndex = index
     return true
+}
+
+async function chooseQuestionOption(index: number, value: string) {
+    if (!await showQuestion(index)) return
+    for (const block of highlighted) {
+        block.querySelectorAll<HTMLElement>('[data-question-option]').forEach(option => {
+            option.classList.toggle('question-option-selected', option.dataset.questionOption === value)
+        })
+    }
 }
 
 const atTranscriptEnd = ref(false)
@@ -989,7 +999,7 @@ watch(
                             kind="assistant"
                         >
                             <div v-if="e.model" class="model">{{ e.model }}</div>
-                            <div class="prose" v-html="e.html" />
+                            <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'thinking'"
@@ -1043,7 +1053,7 @@ watch(
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
                     <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></div>
@@ -1081,9 +1091,9 @@ watch(
        bottom (only the safe-area inset stays below its controls). */
     z-index: var(--md-layer-panel);
 }
-.agent-composer.collapsed { bottom: var(--guard-bottom); }
+.agent-composer.collapsed { bottom: 0; }
 /* A subagent view has no composer; the context strip stays as the bottom panel's thin edge. */
-.agent-strip { position: fixed; left: 0; right: 0; bottom: var(--guard-bottom); z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
+.agent-strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .muted {
     color: var(--md-on-surface-variant);
 }

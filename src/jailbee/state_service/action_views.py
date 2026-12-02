@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Sequence
+from dataclasses import asdict
+import json
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
@@ -16,11 +19,50 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
     # account ls is host-wide and rightly refused by the CLI with exclusions.
     # This dedicated query exposes only scoped holders and sanitised usage.
     check_dashboard_command(
-        ["account", "ls"] if view == "accounts" else ["net", "egress", "ls"],
+        ["account", "ls"] if view == "accounts" else ["outbox", "ls"] if view == "outbox" else ["net", "egress", "ls"],
         policy.model_copy(update={"excluded_repos": []}),
         transport=transport,
         excluded_prefixes=frozenset(),
     )
+
+
+def outbox_rows(
+    groups: Sequence[RepoGroup], name: str | None, argv: list[str],
+    check: Callable[[list[str]], Any],
+) -> list[dict[str, Any]]:
+    """Quiet, scoped Outbox reads/drops. Long publications use RunAction instead."""
+    from jailbee.dashboard.accounts import run_cli_quiet
+    from jailbee.dashboard.outbox import read_sent
+
+    group = next((g for g in groups if g.prefix == name or any(c.name == name for c in g.containers)), None)
+    if group is None or group.repo_root is None:
+        raise ValueError("Outbox unavailable or outside repository scope")
+    container = name if name != group.prefix else None
+    if argv[:2] == ["outbox", "ls"]:
+        expected = ["outbox", "ls", *([container] if container else []), "-o", "json"]
+        if argv != expected:
+            raise ValueError("Invalid Outbox listing scope")
+    elif argv[:2] == ["outbox", "drop"]:
+        if len(argv) < 4 or argv[2] not in {c.name for c in group.containers} or (container and argv[2] != container) or "--revision" not in argv or "--force" in argv:
+            raise ValueError("Invalid Outbox deletion scope")
+    else:
+        raise ValueError("Only Outbox listing and revision-pinned deletion may run quietly")
+    check(argv)
+    result = run_cli_quiet(argv, cwd=Path(group.repo_root))
+    if argv[:2] != ["outbox", "ls"] or not result.stdout:
+        return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
+    listing = json.loads(result.stdout)
+    allowed = {c.name for c in group.containers if container is None or c.name == container}
+    listing["containers"] = [c for c in listing.get("containers", []) if c.get("name") in allowed]
+    live = {c.name: c.uuid for c in group.containers}
+    info = next((c for c in group.containers if c.name == container), None)
+    sent = read_sent(group.prefix, instance=container, uuid=info.uuid if info else None, live=live)
+    records = []
+    for item in sent:
+        row = asdict(item.row)
+        row["sent_at"] = item.row.sent_at.isoformat()
+        records.append({"row": row, "gone": item.gone})
+    return [{"listing": listing, "sent": records}]
 
 
 def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:

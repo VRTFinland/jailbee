@@ -6,6 +6,13 @@ import {apiFetch} from "../api"
 vi.mock("../api", () => ({apiFetch: vi.fn(async () => ({path: "/a.md", kind: "markdown", size: 8, mtime: 0, text: "one\ntwo", lines: ["one", "two"], html: "<p>one</p>"})), getToken: () => "secret"}))
 
 describe("ContainerFileReader", () => {
+    it("scopes syntax-highlighted source to the highlighting stylesheet", async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/app.vue", kind: "text", lines: ['<span class="nt">template</span>']} as never)
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/app.vue"}})
+        await flushPromises()
+        expect(wrapper.get(".highlight .nt").text()).toBe("template")
+        wrapper.unmount()
+    })
     it("loads local markdown images through authenticated raw requests", async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.md", kind: "markdown", html: '<p><img alt="diagram" data-container-image="/diagram.png"><a href="https://example.com/image.png">remote</a></p>'} as never)
         const fetchMock = vi.fn().mockResolvedValue({ok: true, headers: new Headers({"Content-Type": "image/png"}), blob: async () => new Blob(["png"], {type: "image/png"})})

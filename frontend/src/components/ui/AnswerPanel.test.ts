@@ -1,7 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest"
 import {mount} from "@vue/test-utils"
 import AnswerPanel from "./AnswerPanel.vue"
-import {INLINE_OPTION_MAX_LENGTH} from "../../questions"
 import {ICON_PATHS} from "./material-symbols/paths"
 
 function stubPhone(phone: boolean) {
@@ -9,6 +8,14 @@ function stubPhone(phone: boolean) {
 }
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
+
+it("shows short option pills and emits selection for the conversation", async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["Long description", "Another description"], {recommendation: "a"})]}, available: true}})
+    expect(wrapper.text()).not.toContain("Long description")
+    expect(wrapper.get('[value="a"]').element.closest("label")?.querySelector(".recommended")?.textContent).toBe("a")
+    await wrapper.get('[value="b"]').setValue()
+    expect(wrapper.emitted("choose")?.[0]).toEqual([0, "b"])
+})
 
 it.each([false, true])("never repeats the question body and has no show-question control (phone: %s)", phone => {
     stubPhone(phone)
@@ -49,31 +56,31 @@ it("keeps the note beside a chosen letter and leaves Other empty-blocking", asyn
     expect(wrapper.get('button[aria-label^="Send"]').attributes("disabled")).toBeDefined()
 })
 
-it("lays options side by side only when every one is short", () => {
+it("lays short pills side by side regardless of option text", () => {
     stubPhone(false)
-    const short = "x".repeat(INLINE_OPTION_MAX_LENGTH)
+    const short = "x".repeat(24)
     const inline = mount(AnswerPanel, {props: {set: {questions: [q("1", [short, "y"])]}, available: true}})
     expect(inline.get("fieldset").classes()).toContain("inline")
     const stacked = mount(AnswerPanel, {props: {set: {questions: [q("1", [short + "x", "y"])]}, available: true}})
-    expect(stacked.get("fieldset").classes()).not.toContain("inline")
+    expect(stacked.get("fieldset").classes()).toContain("inline")
 })
 
 it("shows progress and dots by answered state; a dot opens its question; phones get the count only", async () => {
     stubPhone(false)
     const set = {questions: [q("1", ["a1"], {recommendation: "a"}), q("2", ["a2"]), q("3", ["a3"])]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
-    expect(wrapper.get(".progress").text()).toBe("1 / 3")
+    expect(wrapper.get(".progress").text()).toBe("· 1/3")
     const dots = wrapper.findAll(".dot")
     expect(dots.map(dot => dot.classes().includes("answered"))).toEqual([true, false, false])
     expect(dots[0]!.classes()).toContain("current")
     await dots[2]!.trigger("click")
-    expect(wrapper.get(".progress").text()).toBe("3 / 3")
+    expect(wrapper.get(".progress").text()).toBe("· 3/3")
     expect(wrapper.findAll(".dot")[2]!.classes()).toContain("current")
     await wrapper.get('input[value="a"]').setValue(true)
     expect(wrapper.findAll(".dot")[2]!.classes()).toContain("answered")
     stubPhone(true)
     const phone = mount(AnswerPanel, {props: {set, available: true}})
-    expect(phone.get(".progress").text()).toBe("1 / 3")
+    expect(phone.get(".progress").text()).toBe("· 1/3")
     expect(phone.find(".dot").exists()).toBe(false)
 })
 
@@ -81,8 +88,8 @@ it("renders Markdown while preserving plain option names", async () => {
     const question = {number: '1', title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
     stubPhone(true)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
-    expect(wrapper.find('header code').text()).toBe('one')
-    expect(wrapper.find('label code').text()).toBe('code')
+    expect(wrapper.find('header code').exists()).toBe(false)
+    expect(wrapper.find('label code').exists()).toBe(false)
     expect(wrapper.get('input[type=radio]').attributes('aria-label')).toBe('a) Use `code`')
 })
 
@@ -101,7 +108,7 @@ it("keeps the question title and actions in one compact header with a discard fo
     const set = {questions: [{number: '1', title: "Deploy", body: "Choose the safest route", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     const header = wrapper.get('header')
-    expect(header.text()).toContain('Q1 · Deploy')
+    expect(header.text()).toContain('Q1')
     expect(header.text()).not.toContain('Choose the safest route')
     expect(header.find('[aria-label="Answer steps"]').exists()).toBe(false)
     expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(false)
@@ -129,7 +136,7 @@ it("marks merged steps with their source and sends the entire sequence", async (
         {number: '12', title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true}})
-    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toContain("earlier")
+    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toBe("Q2")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])
@@ -158,7 +165,7 @@ it("opens a completely new source on its first question instead of the previous 
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.setProps({set: {questions: [{...question, sourceId: "new", title: "New"}]}})
     expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
-    expect(wrapper.get('header').text()).toContain("Q1 · New")
+    expect(wrapper.get('header').text()).toContain("Q1")
     expect(wrapper.find('textarea').exists()).toBe(true)
 })
 
@@ -202,7 +209,7 @@ it("advances free-text Enter through questions to the summary without sending", 
 
 it("keeps an answer when collapsed and offers send only in the summary", async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [{number: '1', title: "Choice", body: "Choose", options: [{letter: "a", text: "First"}, {letter: "b", text: "Second"}], recommendation: "a", start: 0, end: 1}]}, available: true}})
-    expect(wrapper.text()).toContain("Q1 · Choice")
+    expect(wrapper.text()).toContain("Q1")
     expect(wrapper.find('button[aria-label="Send answers"]').exists()).toBe(false)
     await wrapper.get('input[value="b"]').setValue()
     expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
@@ -341,12 +348,12 @@ it("hints that a lone letter typed into Other counts as that option", async () =
 it("opens the question another device has open, without scrolling the conversation", async () => {
     const questions = ["1", "2", "3"].map(number => ({number, title: `Step ${number}`, body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, openQuestion: "m:3"}})
-    expect(wrapper.get('header').text()).toContain("Q3 · Step 3")
+    expect(wrapper.get('header').text()).toContain("Q3")
     await wrapper.setProps({openQuestion: "m:2"})
-    expect(wrapper.get('header').text()).toContain("Q2 · Step 2")
+    expect(wrapper.get('header').text()).toContain("Q2")
     // Not a question of this panel: stays where it is.
     await wrapper.setProps({openQuestion: "other:1"})
-    expect(wrapper.get('header').text()).toContain("Q2 · Step 2")
+    expect(wrapper.get('header').text()).toContain("Q2")
     expect(wrapper.emitted('show')).toBeUndefined()
     expect(wrapper.emitted('update:openQuestion')).toBeUndefined()
 })
@@ -364,7 +371,7 @@ it("reports a step the user opens as the open question, not one only displayed",
 it("follows a shared open sub-question such as Q2.1", async () => {
     const questions = ["2", "2.1", "3"].map(number => ({number, title: `Step ${number}`, body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, openQuestion: "m:2.1"}})
-    expect(wrapper.get('header').text()).toContain("Step 2.1")
+    expect(wrapper.get('header').text()).toContain("Q2.1")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
     expect(wrapper.emitted('update:openQuestion')).toEqual([["m:3"]])
 })
@@ -373,7 +380,7 @@ it("goes to the shared open question when its set arrives after it", async () =>
     const question = {number: "1", title: "First", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, openQuestion: "late:7"}})
     await wrapper.setProps({set: {questions: [question, {...question, number: "7", title: "Late", sourceId: "late"}]}})
-    expect(wrapper.get('header').text()).toContain("Q7 · Late")
+    expect(wrapper.get('header').text()).toContain("Q7")
 })
 
 it("keeps each panel's radio group to itself when two panels share a document", async () => {

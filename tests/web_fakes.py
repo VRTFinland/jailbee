@@ -145,8 +145,9 @@ class FakeSnapshotSource:
         name: str | None = None,
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
+        argv: list[str] | None = None,
     ) -> ActionViewReply:
-        self.view_queries.append((view, name, excluded_prefixes))
+        self.view_queries.append((view, name, excluded_prefixes, argv))
         return ActionViewReply("fake", self.view_rows.get(view, []), self.view_error)
 
     def run_action(self, request: Any) -> None:

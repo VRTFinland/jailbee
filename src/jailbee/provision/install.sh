@@ -544,7 +544,7 @@ fi
     proc_start="$(awk '{print $20}' <<< "$proc_start" 2>/dev/null)" || true
     if [ -n "$proc_start" ]; then
         launcher_tmp="$launcher_dir/.$$.$RANDOM.tmp"
-        if { printf '%s\0' "$proc_start" "claude-jb" "${orig[@]}" > "$launcher_tmp"; } 2>/dev/null; then
+        if { printf '%s\0' "$proc_start" "claude-jb" "-P" "$profile" "${orig[@]}" > "$launcher_tmp"; } 2>/dev/null; then
             mv -f -- "$launcher_tmp" "$launcher_dir/$$" 2>/dev/null || rm -f -- "$launcher_tmp" 2>/dev/null || true
         fi
     fi

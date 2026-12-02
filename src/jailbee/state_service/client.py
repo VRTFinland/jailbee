@@ -315,10 +315,11 @@ class StateClient:
 
     def action_view(
         self,
-        view: Literal["accounts", "egress"],
+        view: Literal["accounts", "egress", "outbox", "mounts"],
         name: str | None = None,
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
+        argv: list[str] | None = None,
     ) -> ActionViewReply:
         event = threading.Event()
         replies: list[ActionViewReply] = []
@@ -329,7 +330,7 @@ class StateClient:
             request_id = f"view-{self._details_serial}"
             self._views[request_id] = (event, replies)
         try:
-            self._send(ActionViewQuery(request_id, view, name, excluded_prefixes or []))
+            self._send(ActionViewQuery(request_id, view, name, excluded_prefixes or [], argv or []))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("view query timed out")
             return replies[0]

@@ -201,6 +201,16 @@ class _BareUrl(InlineProcessor):
         return link, m.start(), m.start() + end
 
 
+class _BareImage(InlineProcessor):
+    ANCESTOR_EXCLUDES = ("a", "code", "pre")
+
+    def handleMatch(  # type: ignore[override]  # noqa: N802 - Markdown's API name
+        self, m: re.Match[str], data: str
+    ) -> tuple[Element | str, int, int]:
+        image = Element("img", src=m.group(), alt=m.group())
+        return image, m.start(), m.end()
+
+
 class _HeadingsAsBold(Treeprocessor):
     """Turn every heading into a paragraph holding its content in ``<strong>``."""
 
@@ -237,6 +247,15 @@ class _SafeExtension(Extension):
         md.inlinePatterns.register(
             _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
+        if self.local_images and self.link_base:
+            md.inlinePatterns.register(
+                _BareImage(
+                    r'(?<![^\s(\[{\'"*_])/[^\s<>"\x02\x03]*?\.(?:png|jpe?g|gif|webp|svg)(?![\w/])',
+                    md,
+                ),
+                "jailbee_bare_image",
+                104,
+            )
         md.treeprocessors.register(
             _LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1
         )

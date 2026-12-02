@@ -864,6 +864,21 @@ def test_render_cache_reuses_html_and_stays_bounded() -> None:
     assert calls == ["one", "changed", "two", "one"]
 
 
+def test_file_source_tokens_have_styles() -> None:
+    from jailbee.web.file_content import render_file
+    from jailbee.web.highlight import stylesheet
+
+    css = stylesheet()
+    for path, content, token in (
+        ("app.vue", b"<template><div id='app'></div></template>", "nt"),
+        ("app.py", b"def main():\n    return 42\n", "k"),
+        ("app.ts", b"const answer = 42;\n", "kd"),
+    ):
+        rendered = render_file(path, content, "c")
+        assert f'class="{token}"' in "".join(rendered["lines"])
+        assert f".highlight .{token} {{ color:" in css
+
+
 def test_committed_highlight_stylesheet_is_current() -> None:
     from jailbee.web.highlight import stylesheet
 
