@@ -19,11 +19,10 @@ from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
 
-from jailbee import background
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
-from jailbee.dashboard.notifications import LIFECYCLE_JOB_KINDS
+from jailbee.dashboard.notifications import job_row
 from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system import pool_names
@@ -419,17 +418,9 @@ def _card_git(gs: GitStatus | None) -> CardGit:
 
 
 def _job(info: ContainerInfo) -> ContainerJob | None:
-    """The lifecycle job of ``info``, derived as the terminal queue's ``job_rows`` does."""
-    if info.job_phase is None or info.job_kind not in LIFECYCLE_JOB_KINDS:
-        return None
-    if info.job_pid is None:
-        failed = info.job_phase in background.TERMINAL_PHASES
-    else:
-        failed = background.clearable(info.job_phase, info.job_pid, live=info.job_live)
-    label = background.job_label_or_empty(
-        info.job_phase, info.job_pid, kind=info.job_kind, live=info.job_live
-    )
-    return ContainerJob(label=label or info.job_phase, failed=failed)
+    """The lifecycle job of ``info``, the row the terminal queue lists for it."""
+    row = job_row(info)
+    return None if row is None else ContainerJob(label=row.phase, failed=row.failed)
 
 
 def _rows(
