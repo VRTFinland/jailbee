@@ -1,4 +1,7 @@
 export const readerShortcuts = [
+    {key: "Ctrl+K / Cmd+K", description: "Open the focused card or current view context menu"},
+    {key: "j / k / Arrow keys", description: "Move card focus; Enter opens its menu; Escape clears focus"},
+    {key: "Menu letters / arrows / Enter", description: "Activate menu entries; Escape goes back or closes"},
     {key: "j", description: "Open Jump to menu", action: "jump"},
     {key: "/", description: "Focus message", action: "message"},
     {key: ".", description: "Open answers", action: "answers"},

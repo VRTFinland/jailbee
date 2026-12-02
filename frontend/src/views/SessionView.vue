@@ -111,7 +111,7 @@ function restoreShortcutsFocus(event: Event) {
 function jumpKey(event: KeyboardEvent) {
     const target = event.target
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey ||
-        document.querySelector('[role="dialog"], dialog[open]') ||
+        document.querySelector('[role="dialog"], [role="menu"], dialog[open]') ||
         (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
     const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
     if (!shortcut || !("action" in shortcut)) return

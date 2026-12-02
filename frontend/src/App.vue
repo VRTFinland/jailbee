@@ -20,6 +20,27 @@ import {closePushNotifications, restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
+import {createCardFocus, handleDashboardKey} from './dashboardKeyboard'
+import ReaderShortcuts from './components/ReaderShortcuts.vue'
+
+const shortcutsOpen = ref(false)
+provide('open-shortcuts', () => { shortcutsOpen.value = true })
+let moveCards: ReturnType<typeof createCardFocus>
+function dashboardKey(event: KeyboardEvent) {
+    if (route.meta.public) return
+    handleDashboardKey(event, {
+        menu: () => {
+            const card = document.activeElement?.closest('[data-container]')
+            const trigger = card?.querySelector<HTMLElement>('[aria-label^="Actions for "]')
+                ?? document.querySelector<HTMLElement>('.quick-trigger')
+            trigger?.click()
+        },
+        help: () => { shortcutsOpen.value = true },
+        move: key => ['front', 'repo', 'containers'].includes(String(route.name)) ? moveCards(key) : false,
+    })
+}
+onMounted(() => { moveCards = createCardFocus(document.body); window.addEventListener('keydown', dashboardKey, true) })
+onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 
 const route = useRoute()
 const router = useRouter()
@@ -279,6 +300,7 @@ onBeforeUnmount(() => {
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
     <div ref="viewRoot" :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
+    <ReaderShortcuts v-model:open="shortcutsOpen" />
     <CommandQuestions v-if="route.meta.public !== true" />
     <Dialog :open="settingsOpen" title="Settings" placement="drawer" close-label="Close settings" preserve-scroll
         aria-label="Settings" @update:open="value => { if (!value) dismissSettings() }"

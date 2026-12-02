@@ -11,8 +11,8 @@ import MENU_ICONS from "./menu-icons.json"
 
 export type {MenuSection}
 
-export interface MenuItem {kind?: "item"; value: string; label: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
-export interface MenuSubmenu {kind: "submenu"; label: string; icon?: IconName; items: MenuEntry[]}
+export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
+export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; items: MenuEntry[]}
 export type MenuEntry = MenuItem | MenuSubmenu | MenuGroup

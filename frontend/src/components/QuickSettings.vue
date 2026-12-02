@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
     <div class="quick-settings">
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" :severity="notificationState.severity" :running="notificationState.running > 0"
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity" :running="notificationState.running > 0"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
