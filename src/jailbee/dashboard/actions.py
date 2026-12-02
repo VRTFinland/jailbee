@@ -894,7 +894,6 @@ def container_prompt_commands(
     if container.state not in _EXISTING_STATES:
         return commands
     add("restart-with", "Restart with…", ["restart", "--choose-options", name])
-    add("memory", "Show memory", ["mem", "--show", name])
     if group.autostart_profiles:
         add(AUTOSTART_PROFILE, "Profile…", ["autostart", "profile", "--choose", name])
     for op, label in (

@@ -19,7 +19,7 @@ from jailbee.dashboard.tui.menu_state import menu_entries, open_menu
 from jailbee.lifecycle import ServiceState
 from jailbee.orchestration.view import GrantView
 from tests.test_web_menu_layout import menus_for
-from tests.web_fakes import container, repo_group
+from tests.web_fakes import container, flat_items, repo_group
 
 # Entries a browser never offers: terminal attaches, the host's own browser
 # and app windows, and the host-only credential group picker.
@@ -42,7 +42,6 @@ WEB_ONLY = {
     "Files",
     "Sessions",
     "Clear name",
-    "Show memory",
     "Update and merge from base (git push --merge)",
 }
 
@@ -152,7 +151,8 @@ def test_web_only_leaves_sit_beside_their_terminal_counterparts() -> None:
     web, _ = _both("running with pending outbox")
     top = [i["label"] for i in web]
     assert top[top.index("Rename…") + 1] == "Clear name"
-    assert top[top.index("Memory: unknown…") + 1] == "Show memory"
+    assert "Show memory" not in top
+    assert "Show memory" not in {i["label"] for i in flat_items(web)}
     git = [i["label"] for i in next(i for i in web if i["label"] == "Git")["items"]]
     assert git[git.index("Update from base (git push)") + 1] == (
         "Update and merge from base (git push --merge)"

@@ -354,9 +354,8 @@ Mounts…, Services…), the web shows a **Snapshots**, **Mounts** or **Services
 submenu in the same place. **Orchestration…** opens the grant editor described
 below. The few leaves only
 the web offers sit next to their terminal counterpart: **Update and merge from
-base** after **Update from base** in **Git**, **Clear name** after Rename,
-**Show memory** after Memory. **Lifecycle** holds Restart, Restart with, Stop and
-Destroy whenever the terminal makes that group (Start is never in it; a lone
+base** after **Update from base** in **Git**, **Clear name** after Rename. **Lifecycle** holds Restart, Restart with,
+Stop and Destroy whenever the terminal makes that group (Start is never in it; a lone
 Destroy stays a plain row). **Autostart** holds Re-run, Status, Cancel and
 Profile, each when it applies. A menu taller than the screen scrolls. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the

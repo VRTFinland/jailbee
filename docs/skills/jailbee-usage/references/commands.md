@@ -481,8 +481,7 @@ and leave pending on this tab. The first answer across dashboards wins. Critical
 actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
 dialog with inline command questions. Output actions (`git diff`, `mem`, `job log`,
 `service logs`, `outbox browse`, snapshot/service listings and autostart status)
-also open expanded. Show memory uses read-only `mem --show`; the separate Memory
-limit entry retains its CLI picker. Running job logs follow live;
+also open expanded. The Memory limit entry retains its CLI picker. Running job logs follow live;
 service selection uses the command's question. ANSI colours use theme tokens,
 diffs are highlighted, and outbox proposals are a read-only list. Continue in
 background leaves work running in the state service, even after the browser

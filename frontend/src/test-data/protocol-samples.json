@@ -173,13 +173,6 @@
      "section": ""
     },
     {
-     "danger": false,
-     "icon": "memory",
-     "id": "Show memory",
-     "label": "Show memory",
-     "section": ""
-    },
-    {
      "icon": "snapshot",
      "items": [
       {
