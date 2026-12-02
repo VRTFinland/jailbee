@@ -45,6 +45,23 @@ def test_absolute_home_and_hostile_link_targets() -> None:
     assert html.count("data-container-file=") == 3
 
 
+def test_assistant_local_images_use_file_resolver() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    base = LinkBase("/repo", "/session", "c")
+    entry = AssistantText(
+        id="image",
+        timestamp=None,
+        text="![diagram](/tmp/a.png)\n\n/tmp/b.jpg\n\n![remote](https://example.com/a.png)",
+        model=None,
+    )
+    html = render_entries([entry], RenderCache(), link_base=base)[0].html
+    assert 'data-container-image="/tmp/a.png"' in html
+    assert 'data-container-image="/tmp/b.jpg"' in html
+    assert 'data-container-image="https:' not in html
+    assert 'href="https://example.com/a.png"' in html
+
+
 def test_cache_keeps_session_link_bases_separate() -> None:
     from jailbee.web.file_links import LinkBase
 

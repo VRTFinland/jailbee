@@ -15,6 +15,7 @@ import AnswerCard from "../components/ui/AnswerCard.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
+import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
 import {sessionCache} from "../components/ui/sessionCache"
@@ -989,7 +990,7 @@ watch(
                             kind="assistant"
                         >
                             <div v-if="e.model" class="model">{{ e.model }}</div>
-                            <div class="prose" v-html="e.html" />
+                            <TranscriptMarkdown :html="e.html" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'thinking'"
