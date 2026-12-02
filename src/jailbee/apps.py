@@ -380,17 +380,25 @@ def launch_autostart_apps(cfg: Config, incus: Incus, container: str) -> None:
 # provision. Past this it is abandoned so the command (or detached worker)
 # always ends; the apps that did start keep running.
 GUI_LAUNCH_TIMEOUT_SECONDS = 300.0
+# How long past the deadline a launch gets to notice its killed call and end.
+_GUI_LAUNCH_GRACE_SECONDS = 5.0
 
 
 def launch_autostart_apps_bounded(cfg: Config, incus: Incus, container: str) -> None:
     """:func:`launch_autostart_apps` for at most :data:`GUI_LAUNCH_TIMEOUT_SECONDS`.
 
-    On a daemon thread, so a launch still waiting at the limit does not keep
-    the process alive; it is abandoned, not killed, so an app may still come
-    up late. Says how it ended. A failure is reported, never raised: the
-    container is up by now, and its job is already done (#210).
+    Every `incus` call of the launch is bounded by the same deadline, so one
+    still running at the limit (provisioning the shared display, a wait in
+    the guest) is killed with it rather than left behind the process; the
+    call fails and the launch ends. It runs on a daemon thread joined a little
+    past the limit, so a launch that is between calls then (a sleep) cannot
+    keep the process alive either. An app already started keeps running: that
+    is what it was launched for. Says how it ended. A failure is reported,
+    never raised: the container is up by now, and its job is already done
+    (#210).
     """
     import threading
+    import time
 
     from jailbee.tui import error_plain, info, warn
 
@@ -398,16 +406,19 @@ def launch_autostart_apps_bounded(cfg: Config, incus: Incus, container: str) -> 
 
     def run() -> None:
         try:
-            launch_autostart_apps(cfg, incus, container)
+            launch_autostart_apps(cfg, bounded, container)
         except Exception as e:  # reported below; the container is already up
             outcome.append(e)
         else:
             outcome.append(None)
 
+    deadline = time.monotonic() + GUI_LAUNCH_TIMEOUT_SECONDS
+    bounded = incus.with_deadline(deadline)
     thread = threading.Thread(target=run, name="jailbee-gui-autostart", daemon=True)
     thread.start()
-    thread.join(GUI_LAUNCH_TIMEOUT_SECONDS)
-    if not outcome:
+    thread.join(GUI_LAUNCH_TIMEOUT_SECONDS + _GUI_LAUNCH_GRACE_SECONDS)
+    # Ending at the deadline means the launch was cut off, however it reported it.
+    if not outcome or time.monotonic() >= deadline:
         warn(
             f"GUI autostart: gave up after {GUI_LAUNCH_TIMEOUT_SECONDS:g}s "
             "waiting for the display; start the apps from the dashboard or `jailbee apps run`"

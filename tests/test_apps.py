@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 from jailbee.apps import app_log_path, get_app, resolve_apps
@@ -709,3 +711,45 @@ def test_a_waypipe_attached_launch_after_a_move_restores_the_session(
 
     detached.assert_not_called()
     assert "--restore-last-session" in attached.call_args.args[3]
+
+
+def test_a_gui_launch_cut_off_at_the_limit_leaves_no_incus_call_behind(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """#210: the abandoned launch's `incus` child is killed, not orphaned."""
+    import os
+    import signal
+    import time
+
+    from jailbee import apps
+    from jailbee.incus import Incus
+
+    pid_file = tmp_path / "incus.pid"
+    fake = tmp_path / "incus"
+    fake.write_text(f'#!/bin/sh\necho $$ > "{pid_file}"\nexec sleep 30\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(apps, "GUI_LAUNCH_TIMEOUT_SECONDS", 0.5)
+    monkeypatch.setattr(apps, "_GUI_LAUNCH_GRACE_SECONDS", 2.0)
+
+    def provisioning(_cfg, incus, _container) -> None:
+        incus.exec("display", ["true"], timeout=600)  # e.g. preparing the shared display
+
+    monkeypatch.setattr(apps, "launch_autostart_apps", provisioning)
+    try:
+        apps.launch_autostart_apps_bounded(make_cfg(tmp_path), Incus(binary=str(fake)), "c")
+        pid = int(pid_file.read_text())
+        deadline = time.monotonic() + 2
+        alive = True
+        while alive and time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                alive = False
+            else:
+                time.sleep(0.02)
+        assert not alive, "the cut-off launch left its incus call running"
+        assert "gave up after" in capsys.readouterr().out
+    finally:
+        if pid_file.exists():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
