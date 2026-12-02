@@ -121,7 +121,9 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
 
 
 def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: Page) -> None:
-    """E-ink renders states by shape, not colour alone: every level looks different in black."""
+    """E-ink renders states by shape, not colour alone. Mount TTLs all differ; the
+    host row follows its mockup, where only a critical level differs (underlined
+    figure) and ok and warn share one hatch, the share told by the fill length."""
     page = logged_in
     _open_gallery(page)
     look = """els => els.map(el => {
@@ -134,16 +136,24 @@ def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: P
     ):
         panel = page.get_by_role("region", name=name)
         bar = panel.locator(".host-bar").first
-        levels = {
-            level: bar.locator(f'[data-level="{level}"] .host-full').first.evaluate_all(look)[0]
-            for level in ("ok", "warn", "crit")
-        }
-        # The host row's figure keeps one weight at every level (the fill length
-        # carries the share); e-ink underlines a critical figure.
+        levels = {level: _host_level_look(bar, level) for level in ("ok", "warn", "crit")}
         assert levels["crit"] != levels["ok"] and levels["crit"] != levels["warn"], levels
         letters = panel.locator('[data-exception="mounts"]').first.locator(".mount-letter")
         assert letters.count() == 6
         assert len(set(letters.evaluate_all(look))) == 6
+
+
+def _host_level_look(bar: Locator, level: str) -> str:
+    """A host segment's level as drawn without its colours: figure weight and
+    decoration, and the fill's pattern with every colour masked out."""
+    return str(
+        bar.locator(f'[data-level="{level}"]:has(.host-fill)').first.evaluate("""seg => {
+        const figure = getComputedStyle(seg.querySelector('.host-full'))
+        const fill = getComputedStyle(seg.querySelector('.host-fill'))
+        const shape = fill.backgroundImage.replace(/(rgba?|color|oklch|lab)\\([^)]*\\)/g, 'C')
+        return [figure.fontWeight, figure.textDecorationLine, shape].join(' | ')
+    }""")
+    )
 
 
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:

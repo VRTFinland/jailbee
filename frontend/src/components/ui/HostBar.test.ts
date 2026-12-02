@@ -51,13 +51,22 @@ describe('HostBar', () => {
     it('opens the tooltip on keyboard focus and closes it on blur or Escape', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
         const mem = wrapper.get('[data-kind="mem"]')
-        expect(mem.attributes('tabindex')).toBe('0')
         await mem.trigger('focus')
         // The segment's name carries the whole detail; the visual chip is not announced twice.
         expect(mem.attributes('aria-label')).toBe('Memory 88 % · 14.0 / 16.0 GiB · low free memory')
         expect(wrapper.get('[role="tooltip"]').attributes('aria-hidden')).toBe('true')
-        await mem.trigger('keydown', {key: 'Escape'})
+        let reachedDocument = false
+        const listener = () => { reachedDocument = true }
+        document.addEventListener('keydown', listener)
+        mem.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        await wrapper.vm.$nextTick()
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        // A handled Escape stops there (an enclosing sheet or dialog keeps its own Escape).
+        expect(reachedDocument).toBe(false)
+        // With nothing open, Escape passes through.
+        mem.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        expect(reachedDocument).toBe(true)
+        document.removeEventListener('keydown', listener)
         await mem.trigger('blur')
         await wrapper.get('[data-kind="pool"]').trigger('focus')
         expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
@@ -65,13 +74,56 @@ describe('HostBar', () => {
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         wrapper.unmount()
     })
-    it('toggles the tooltip with a tap, as on touch', async () => {
-        const wrapper = mount(HostBar, {props: {host}})
-        const swap = wrapper.get('[data-kind="swap"]')
-        await swap.trigger('click')
+    it('is one tab stop; arrow keys, Home and End move between segments', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const tabindex = () => wrapper.findAll('.host-segment').map(s => s.attributes('tabindex'))
+        expect(tabindex()).toEqual(['0', '-1', '-1', '-1', '-1'])
+        const mem = wrapper.get('[data-kind="mem"]')
+        ;(mem.element as HTMLElement).focus()
+        await mem.trigger('keydown', {key: 'ArrowRight'})
+        expect(document.activeElement).toBe(wrapper.get('[data-kind="swap"]').element)
+        expect(tabindex()).toEqual(['-1', '0', '-1', '-1', '-1'])
         expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
-        await swap.trigger('click')
+        await wrapper.get('[data-kind="swap"]').trigger('keydown', {key: 'End'})
+        expect(document.activeElement).toBe(wrapper.get('[data-kind="root"]').element)
+        await wrapper.get('[data-kind="root"]').trigger('keydown', {key: 'ArrowRight'})
+        expect(document.activeElement).toBe(wrapper.get('[data-kind="root"]').element)
+        await wrapper.get('[data-kind="root"]').trigger('keydown', {key: 'Home'})
+        expect(document.activeElement).toBe(mem.element)
+        await mem.trigger('keydown', {key: 'ArrowLeft'})
+        expect(document.activeElement).toBe(mem.element)
+        wrapper.unmount()
+    })
+    it('keeps the open tooltip on its metric when the swap segment appears or goes', async () => {
+        const noSwap = {segments: host.segments.filter(s => s.kind !== 'swap')}
+        const wrapper = mount(HostBar, {props: {host: noSwap}, attachTo: document.body})
+        await wrapper.get('[data-kind="pool"]').trigger('mouseenter')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        await wrapper.setProps({host})
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        await wrapper.setProps({host: noSwap})
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        await wrapper.get('[data-kind="mem"]').trigger('mouseenter')
+        await wrapper.setProps({host: {segments: host.segments.filter(s => s.kind !== 'mem')}})
+        // The metric it named is gone: the tooltip closes rather than naming a neighbour.
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('toggles the tooltip with a tap, as on touch', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const swap = wrapper.get('[data-kind="swap"]')
+        const tap = async () => {
+            await swap.trigger('pointerdown', {pointerType: 'touch'})
+            // A touch also fires an emulated mouseenter and moves focus before its click.
+            await swap.trigger('mouseenter')
+            await swap.trigger('focus')
+            await swap.trigger('click')
+        }
+        await tap()
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
+        await tap()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
     })
     it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})

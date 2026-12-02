@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {nextTick, onBeforeUnmount, onMounted, ref} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {HostSegment, HostStatus} from '../../protocol'
 import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
@@ -40,7 +40,13 @@ function tip(seg: HostSegment): string {
 const bar = ref<HTMLElement | null>(null)
 const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
-const openIndex = ref<number | null>(null)
+// The open tooltip and the roving tab stop follow a metric, not a position:
+// a swap segment appearing or going must not move them to a neighbour.
+const key = (seg: HostSegment) => `${seg.kind}:${seg.label}`
+const openKey = ref<string | null>(null)
+const focusKey = ref<string | null>(null)
+const openSegment = computed(() => props.host.segments.find(seg => key(seg) === openKey.value) ?? null)
+const tabStop = computed(() => props.host.segments.some(seg => key(seg) === focusKey.value) ? focusKey.value : props.host.segments[0] ? key(props.host.segments[0]) : null)
 const left = ref(0)
 // A press focuses the segment before its click: that focus must not open the
 // tooltip the click then toggles. A touch also fires an emulated mouseenter
@@ -50,57 +56,90 @@ let pressing = false
 let lastPointer = ''
 let lastTouch = 0
 
-async function show(index: number, target: EventTarget | null) {
-    openIndex.value = index
-    const seg = target as HTMLElement | null
+function segmentElement(k: string): HTMLElement | null {
+    return bar.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null
+}
+async function place() {
     await nextTick()
+    if (!openKey.value) return
     const width = tooltip.value?.offsetWidth ?? 0
     const room = bar.value?.clientWidth ?? 0
-    left.value = Math.max(0, Math.min(seg?.offsetLeft ?? 0, room - width))
+    left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
-function hide() { openIndex.value = null }
+function show(seg: HostSegment) {
+    openKey.value = key(seg)
+    void place()
+}
+function hide() { openKey.value = null }
+// The metric it named is gone: close; otherwise follow the segment to its new place.
+watch(() => props.host.segments.map(key).join('|'), () => {
+    if (openKey.value && !openSegment.value) hide()
+    else void place()
+})
 function onPointerdown(event: PointerEvent) {
     pressing = true
     lastPointer = event.pointerType || 'mouse'
     if (lastPointer !== 'mouse') lastTouch = Date.now()
 }
-function onMouseenter(index: number, event: MouseEvent) {
+function onMouseenter(seg: HostSegment) {
     if (Date.now() - lastTouch < EMULATED_MOUSE_MS) return
-    void show(index, event.currentTarget)
+    show(seg)
 }
-function onFocus(index: number, event: FocusEvent) {
+function onFocus(seg: HostSegment) {
+    focusKey.value = key(seg)
     const pressed = pressing
     pressing = false
-    if (!pressed) void show(index, event.currentTarget)
+    if (!pressed) show(seg)
 }
 // A tap toggles; a mouse click keeps what its hover opened.
-function onClick(index: number, event: MouseEvent) {
+function onClick(seg: HostSegment) {
     pressing = false
-    if (openIndex.value === index && lastPointer !== 'mouse') hide()
-    else void show(index, event.currentTarget)
+    if (openKey.value === key(seg) && lastPointer !== 'mouse') hide()
+    else show(seg)
 }
-function onBlur(index: number) {
-    if (openIndex.value === index) hide()
+function onBlur(seg: HostSegment) {
+    if (openKey.value === key(seg)) hide()
 }
-function onMouseleave(index: number) {
-    if (openIndex.value === index && document.activeElement !== bar.value?.children[index]) hide()
+function onMouseleave(seg: HostSegment) {
+    if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
+}
+// One tab stop for the row; arrows, Home and End move between segments.
+function onKeydown(event: KeyboardEvent, index: number) {
+    const last = props.host.segments.length - 1
+    const target = {ArrowRight: Math.min(last, index + 1), ArrowLeft: Math.max(0, index - 1), Home: 0, End: last}[event.key]
+    if (target === undefined) return
+    event.preventDefault()
+    const seg = props.host.segments[target]
+    if (seg) segmentElement(key(seg))?.focus()
+}
+function onEscape(event: KeyboardEvent) {
+    if (openKey.value === null) return
+    event.stopPropagation()
+    hide()
 }
 // A tap elsewhere closes a tapped tooltip (touch moves no focus on a plain tap).
 function onDocumentPointerdown(event: PointerEvent) {
-    if (openIndex.value !== null && !wrap.value?.contains(event.target as Node)) hide()
+    if (openKey.value !== null && !wrap.value?.contains(event.target as Node)) hide()
 }
-onMounted(() => document.addEventListener('pointerdown', onDocumentPointerdown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerdown))
+function onResize() { void place() }
+onMounted(() => {
+    document.addEventListener('pointerdown', onDocumentPointerdown)
+    window.addEventListener('resize', onResize)
+})
+onBeforeUnmount(() => {
+    document.removeEventListener('pointerdown', onDocumentPointerdown)
+    window.removeEventListener('resize', onResize)
+})
 </script>
 <template>
     <div ref="wrap" class="host-bar-wrap">
-        <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="hide">
+        <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="onEscape">
             <li
-                v-for="(seg, index) in props.host.segments" :key="`${seg.kind}:${seg.label}`"
-                class="host-segment" :data-kind="seg.kind" :data-level="seg.level" tabindex="0"
+                v-for="(seg, index) in props.host.segments" :key="key(seg)" :data-key="key(seg)"
+                class="host-segment" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
                 :aria-label="tip(seg)"
-                @pointerdown="onPointerdown" @mouseenter="onMouseenter(index, $event)" @mouseleave="onMouseleave(index)"
-                @focus="onFocus(index, $event)" @blur="onBlur(index)" @click="onClick(index, $event)"
+                @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
+                @focus="onFocus(seg)" @blur="onBlur(seg)" @click="onClick(seg)" @keydown="onKeydown($event, index)"
             >
                 <span v-if="seg.fraction !== null" class="host-fill" aria-hidden="true" :style="{width: `${Math.round(seg.fraction * 100)}%`}" />
                 <Icon :name="ICONS[seg.kind]" size="extra-small" class="host-icon" />
@@ -108,7 +147,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
                 <span class="host-short" aria-hidden="true">{{ seg.short }}</span>
             </li>
         </ul>
-        <div v-if="openIndex !== null && props.host.segments[openIndex]" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(props.host.segments[openIndex]) }}</div>
+        <div v-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
     </div>
 </template>
 <style scoped>
@@ -130,18 +169,18 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
    backing, a critical figure underlined; the tooltip a white outlined chip. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
-    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 1px, transparent 1px 4px); }
+    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 var(--host-hatch-line), transparent var(--host-hatch-line) var(--host-hatch-period)); }
+    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
     .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
-    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
-    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 1px, transparent 1px 4px); }
+    .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 var(--host-hatch-line), transparent var(--host-hatch-line) var(--host-hatch-period)); }
+    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
     .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
-    .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 }
 /* A phone shows short figures only, the chips a little tighter. */
