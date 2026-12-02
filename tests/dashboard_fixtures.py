@@ -9,7 +9,6 @@ from pathlib import Path
 
 from rich.console import Console
 
-from jailbee.dashboard import menus as dmenus
 from jailbee.dashboard import model as dmodel
 from jailbee.dashboard.tui import fleet
 from jailbee.dashboard.tui import menu_state as tmenu
@@ -227,11 +226,16 @@ def cfg_group(tmp_path: Path, containers: tuple[ContainerInfo, ...] = ()) -> dmo
 def repo_menu_verbs(menu: tmenu.RepoMenuState | None) -> set[str]:
     """Every leaf verb of a repo menu, submenus included."""
     assert menu is not None
-    def verbs(nodes):
-        return {verb for node in nodes if not node.reason
-                for verb in (verbs(node.children) if node.children else {node.verb})}
-    return verbs(tmenu.menu_nodes(menu))
 
+    def verbs(nodes):
+        return {
+            verb
+            for node in nodes
+            if not node.reason
+            for verb in (verbs(node.children) if node.children else {node.verb})
+        }
+
+    return verbs(tmenu.menu_nodes(menu))
 
 
 TEAM_ROWS = (

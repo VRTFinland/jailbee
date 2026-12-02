@@ -186,9 +186,9 @@ from jailbee.dashboard.tui.menu_state import (
     RepoMenuState,
     menu_entries,
     menu_hotkeys,
+    open_global_menu,
     open_menu,
     open_repo_menu,
-    open_global_menu,
 )
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (
@@ -4015,8 +4015,12 @@ class DashboardSession:
         """
         menu = self.overlay
         if isinstance(menu, GlobalMenuState):
-            fresh_global = open_global_menu(policy=self.ssh_policy, transport=self.transport,
-                                            remote=self.remote, resumable_repos=self.resumable_repos)
+            fresh_global = open_global_menu(
+                policy=self.ssh_policy,
+                transport=self.transport,
+                remote=self.remote,
+                resumable_repos=self.resumable_repos,
+            )
             if fresh_global.tree != menu.tree:
                 self.overlay = replace(menu, actions=fresh_global.actions, tree=fresh_global.tree)
             return
@@ -4027,7 +4031,9 @@ class DashboardSession:
             menu.container,
             remote=self.remote,
             ssh_policy=self.ssh_policy,
-            transport=self.transport, folded=self.folded, all_groups=self.all_groups,
+            transport=self.transport,
+            folded=self.folded,
+            all_groups=self.all_groups,
             resumable_repos=self.resumable_repos,
         )
         if fresh is None or fresh.tree == menu.tree:
@@ -4292,7 +4298,9 @@ class DashboardSession:
     def menu_chosen(self, verb: str, group: str | None, index: int) -> Outcome:
         """A menu leaf was chosen at ``group``/``index``: a panel, a question, or a verb to run."""
         menu = self.overlay
-        repo_ancestor = isinstance(menu, MenuState) and bool(group and group.split(" / ")[0] == "Repository ▸")
+        repo_ancestor = isinstance(menu, MenuState) and bool(
+            group and group.split(" / ")[0] == "Repository ▸"
+        )
         if isinstance(menu, GlobalMenuState) or verb.startswith("global-"):
             self.overlay = None
             if verb in ("global-stop-all", "global-resume"):
@@ -4494,8 +4502,12 @@ class DashboardSession:
         elif key == "help":
             self.overlay = "help"
         elif key == "global-menu":
-            self.overlay = open_global_menu(policy=self.ssh_policy, transport=self.transport,
-                                            remote=self.remote, resumable_repos=self.resumable_repos)
+            self.overlay = open_global_menu(
+                policy=self.ssh_policy,
+                transport=self.transport,
+                remote=self.remote,
+                resumable_repos=self.resumable_repos,
+            )
         elif key == "command":
             self.overlay = CommandState()
         elif key == "settings":
@@ -5094,14 +5106,18 @@ class DashboardSession:
                 self.folded,
                 ssh_policy=self.ssh_policy,
                 transport=self.transport,
-                all_groups=self.all_groups, remote=self.remote, resumable_repos=self.resumable_repos,
+                all_groups=self.all_groups,
+                remote=self.remote,
+                resumable_repos=self.resumable_repos,
             )
         return open_menu(
             self.groups,
             container_of(self.selected),
             remote=self.remote,
             ssh_policy=self.ssh_policy,
-            transport=self.transport, folded=self.folded, all_groups=self.all_groups,
+            transport=self.transport,
+            folded=self.folded,
+            all_groups=self.all_groups,
             resumable_repos=self.resumable_repos,
         )
 

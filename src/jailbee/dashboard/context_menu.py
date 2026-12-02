@@ -83,18 +83,26 @@ def _nodes(
                     "group:" + item.label.removesuffix(" →").lower(),
                     key,
                     children=children,
-                    reason="All actions are unavailable" if all(c.reason for c in children) else None,
+                    reason="All actions are unavailable"
+                    if all(c.reason for c in children)
+                    else None,
                 )
             )
         else:
             label, verb = item
             view = verb.removeprefix("view:") if verb.startswith("view:") else None
-            result.append(MenuNode(label, verb, key, reason=reasons.get(verb), view=view, web_only=view is not None))
+            result.append(
+                MenuNode(
+                    label, verb, key, reason=reasons.get(verb), view=view, web_only=view is not None
+                )
+            )
     return tuple(result)
 
 
 def _scoped(nodes: Sequence[MenuNode], context: ContextKind) -> tuple[MenuNode, ...]:
-    return tuple(replace(node, context=context, children=_scoped(node.children, context)) for node in nodes)
+    return tuple(
+        replace(node, context=context, children=_scoped(node.children, context)) for node in nodes
+    )
 
 
 def _repository(
@@ -107,7 +115,11 @@ def _repository(
     actions: Sequence[Leaf] | None = None,
     refusals: Sequence[RefusedLeaf] = (),
 ) -> tuple[MenuNode, ...]:
-    allowed, refused = repository_actions_and_refusals(group, policy, transport=transport) if actions is None else (list(actions), list(refusals))
+    allowed, refused = (
+        repository_actions_and_refusals(group, policy, transport=transport)
+        if actions is None
+        else (list(actions), list(refusals))
+    )
     leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
     reasons = {verb: reason for _, verb, reason in refused}
 
@@ -130,20 +142,42 @@ def _repository(
         add("Session history", "view:session-history")
     # The Outbox slot is reserved for spec C+D, not an inert action here.
     order = (
-        "new", "new-pr", "credential-group", "agent", "net egress ls", "apply",
-        "doctor", "disk-usage", "prune", "repo-remove", "fold", "view:session-history",
-        "base-build", "dismiss-advisories", "upgrade-all",
+        "new",
+        "new-pr",
+        "credential-group",
+        "agent",
+        "net egress ls",
+        "apply",
+        "doctor",
+        "disk-usage",
+        "prune",
+        "repo-remove",
+        "fold",
+        "view:session-history",
+        "base-build",
+        "dismiss-advisories",
+        "upgrade-all",
     )
     leaves.sort(key=lambda item: order.index(item[1]) if item[1] in order else len(order))
     sections = {
-        "new": "Create", "new-pr": "Create", "credential-group": "Configure",
-        "agent": "Configure", "net egress ls": "Configure", "apply": "Configure",
-        "base-build": "Base image", "dismiss-advisories": "Base image", "upgrade-all": "Base image",
+        "new": "Create",
+        "new-pr": "Create",
+        "credential-group": "Configure",
+        "agent": "Configure",
+        "net egress ls": "Configure",
+        "apply": "Configure",
+        "base-build": "Base image",
+        "dismiss-advisories": "Base image",
+        "upgrade-all": "Base image",
     }
     tree = _nodes(group_repository_actions(leaves), reasons)
     result = []
     for node in tree:
-        section = "Configure" if node.children and node.label == "Network →" else sections.get(node.verb, "Maintenance")
+        section = (
+            "Configure"
+            if node.children and node.label == "Network →"
+            else sections.get(node.verb, "Maintenance")
+        )
         if node.verb == "view:session-history":
             node = replace(node, key="v")
         result.append(replace(node, section=section))
@@ -180,34 +214,87 @@ def context_menu_tree(
     Files and Lock are feature-gated. Resume candidates must already respect
     the caller's repository scope, as with the existing global builder.
     """
-    allowed, refused = global_actions_and_refusals(
-        policy, transport=transport, frontend=frontend, remote=remote,
-        resumable_repos=resumable_repos,
-    ) if global_actions is None else (list(global_actions), list(global_refused))
+    allowed, refused = (
+        global_actions_and_refusals(
+            policy,
+            transport=transport,
+            frontend=frontend,
+            remote=remote,
+            resumable_repos=resumable_repos,
+        )
+        if global_actions is None
+        else (list(global_actions), list(global_refused))
+    )
     reasons = {verb: reason for _, verb, reason in refused}
     order = (
-        "global-stop-all", "global-resume", "global-accounts", "global-queue",
-        "global-config-edit-global", "global-settings", "global-help", "global-quit",
+        "global-stop-all",
+        "global-resume",
+        "global-accounts",
+        "global-queue",
+        "global-config-edit-global",
+        "global-settings",
+        "global-help",
+        "global-quit",
     )
-    leaves = sorted([*allowed, *((label, verb) for label, verb, _ in refused)], key=lambda item: order.index(item[1]))
+    leaves = sorted(
+        [*allowed, *((label, verb) for label, verb, _ in refused)],
+        key=lambda item: order.index(item[1]),
+    )
     global_nodes = tuple(
-        replace(node, section="System" if node.verb in order[:2] else "Views" if node.verb in order[2:4] else "Settings")
+        replace(
+            node,
+            section="System"
+            if node.verb in order[:2]
+            else "Views"
+            if node.verb in order[2:4]
+            else "Settings",
+        )
         for node in _nodes(leaves, reasons)
     )
     if frontend == "web":
-        local = [MenuNode("Settings", "view:settings", "F2", "Settings", web_only=True, view="settings")]
+        local = [
+            MenuNode("Settings", "view:settings", "F2", "Settings", web_only=True, view="settings")
+        ]
         if lock_available:
-            local.append(MenuNode("Lock now", "view:lock", None, "Settings", web_only=True, view="lock"))
-        local.append(MenuNode("Keyboard shortcuts", "view:shortcuts", "?", "Settings", web_only=True, view="shortcuts"))
-        at = next((i for i, node in enumerate(global_nodes) if node.section == "Settings"), len(global_nodes))
+            local.append(
+                MenuNode("Lock now", "view:lock", None, "Settings", web_only=True, view="lock")
+            )
+        local.append(
+            MenuNode(
+                "Keyboard shortcuts",
+                "view:shortcuts",
+                "?",
+                "Settings",
+                web_only=True,
+                view="shortcuts",
+            )
+        )
+        at = next(
+            (i for i, node in enumerate(global_nodes) if node.section == "Settings"),
+            len(global_nodes),
+        )
         global_nodes = (*global_nodes[:at], *local, *global_nodes[at:])
     if kind == "global":
         return _scoped(global_nodes, "global")
     global_nodes = _scoped(global_nodes, "global")
     if group is None:
         raise ValueError(f"{kind} context requires a repository group")
-    repository = _scoped(_repository(group, policy, transport, frontend, folded, all_groups or (group,), repository_actions, repository_refused), "repository")
-    global_parent = MenuNode("Global ▸", "context:global", ".", children=global_nodes, context="global")
+    repository = _scoped(
+        _repository(
+            group,
+            policy,
+            transport,
+            frontend,
+            folded,
+            all_groups or (group,),
+            repository_actions,
+            repository_refused,
+        ),
+        "repository",
+    )
+    global_parent = MenuNode(
+        "Global ▸", "context:global", ".", children=global_nodes, context="global"
+    )
     if kind == "repository":
         return (*repository, global_parent)
     if kind not in ("container", "session"):
@@ -216,10 +303,18 @@ def context_menu_tree(
     if row is None:
         raise ValueError("Container context requires a container in its repository group")
     is_web = frontend == "web"
-    allowed, refused = container_actions_and_refusals(
-        [group], container, remote=remote or is_web, ssh_policy=policy,
-        transport=transport, orphans=not is_web,
-    ) if container_actions is None else (list(container_actions), list(container_refused))
+    allowed, refused = (
+        container_actions_and_refusals(
+            [group],
+            container,
+            remote=remote or is_web,
+            ssh_policy=policy,
+            transport=transport,
+            orphans=not is_web,
+        )
+        if container_actions is None
+        else (list(container_actions), list(container_refused))
+    )
     reasons = {verb: reason for _, verb, reason in refused}
     leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
     if RepoTarget.of(group) is None:
@@ -227,9 +322,13 @@ def context_menu_tree(
     # Build policy-independent eligible extras, then retain refusals instead of
     # letting their builder hide them. Eligibility still belongs to the builders.
     if is_web and container_actions is None:
-        leaves = [(label, verb) for label, verb in leaves
-                  if verb not in ATTACH_VERBS and not verb.startswith("apps ")
-                  and verb not in {"config edit", "pr open", "agent open"}]
+        leaves = [
+            (label, verb)
+            for label, verb in leaves
+            if verb not in ATTACH_VERBS
+            and not verb.startswith("apps ")
+            and verb not in {"config edit", "pr open", "agent open"}
+        ]
         commands = dact.container_prompt_commands(row, group, None, transport="none")
         existing = {verb for _, verb in leaves}
         for verb, (label, argv) in commands.items():
@@ -243,12 +342,18 @@ def context_menu_tree(
         if files_enabled:
             leaves.append(("Files", "view:files"))
             if row.state != "Running" or not row.repo_dir:
-                reasons["view:files"] = "Files require a running container with a repository directory"
+                reasons["view:files"] = (
+                    "Files require a running container with a repository directory"
+                )
         leaves.append(("Sessions", "view:sessions"))
     elif not is_web and container_actions is None:
         extras = dact.container_extras(
-            row, group.optional_mounts, None, transport="none",
-            remote_mountable=group.remote_mountable, rows=group.containers,
+            row,
+            group.optional_mounts,
+            None,
+            transport="none",
+            remote_mountable=group.remote_mountable,
+            rows=group.containers,
             services=group.autostart_services,
         )
         extra_leaves = [*extras.after_job, *extras.before_network]
@@ -273,11 +378,17 @@ def context_menu_tree(
             "credential-group": ["account", "group", "use", "x", "y"],
         }
         permitted_extras = dact.container_extras(
-            row, group.optional_mounts, policy, transport=transport,
-            remote_mountable=group.remote_mountable, rows=group.containers,
+            row,
+            group.optional_mounts,
+            policy,
+            transport=transport,
+            remote_mountable=group.remote_mountable,
+            rows=group.containers,
             services=group.autostart_services,
         )
-        usable = {verb for _, verb in (*permitted_extras.after_job, *permitted_extras.before_network)}
+        usable = {
+            verb for _, verb in (*permitted_extras.after_job, *permitted_extras.before_network)
+        }
         for label, verb in extra_leaves:
             leaves.append((label, verb))
             reason = refusal_reason(argv_for[verb], policy, transport=transport)
@@ -286,27 +397,56 @@ def context_menu_tree(
             if reason:
                 reasons[verb] = reason
     items = group_menu_actions(
-        arrange_container_actions(leaves), include_network=True,
-        terminal_order=True, clear_name=is_web,
+        arrange_container_actions(leaves),
+        include_network=True,
+        terminal_order=True,
+        clear_name=is_web,
     )
     nodes = _scoped(_nodes(items, reasons), "container")
     if is_web:
         views = {"view:files": ("F", "files"), "view:sessions": (None, "sessions")}
         nodes = tuple(
-            replace(n, key=views[n.verb][0]) if n.verb in views else
-            replace(n, verb="view:orchestration", view="orchestration", web_only=True)
-            if n.verb == dact.ORCHESTRATION else n for n in nodes
+            replace(n, key=views[n.verb][0])
+            if n.verb in views
+            else replace(n, verb="view:orchestration", view="orchestration", web_only=True)
+            if n.verb == dact.ORCHESTRATION
+            else n
+            for n in nodes
         )
     ancestors = []
     if kind == "session":
         session = (
             *session_items,
-            MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
+            MenuNode(
+                "More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"
+            ),
             MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
             MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
-            MenuNode("Close session…", "view:close-session", "K", web_only=True, view="close-session",
-                     reason=refusal_reason(dact.agent_close_argv(row.name), policy, transport=transport)),
+            MenuNode(
+                "Close session…",
+                "view:close-session",
+                "K",
+                web_only=True,
+                view="close-session",
+                reason=refusal_reason(dact.agent_close_argv(row.name), policy, transport=transport),
+            ),
         )
-        ancestors.append(MenuNode("Session ▸", "context:session", "S", web_only=True, children=_scoped(session, "session"), context="session"))
-    ancestors.extend((MenuNode("Repository ▸", "context:repository", ",", children=repository, context="repository"), global_parent))
+        ancestors.append(
+            MenuNode(
+                "Session ▸",
+                "context:session",
+                "S",
+                web_only=True,
+                children=_scoped(session, "session"),
+                context="session",
+            )
+        )
+    ancestors.extend(
+        (
+            MenuNode(
+                "Repository ▸", "context:repository", ",", children=repository, context="repository"
+            ),
+            global_parent,
+        )
+    )
     return (*nodes, *ancestors)

@@ -11,7 +11,13 @@ from rich.text import Text
 from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard.commands import Transport
 from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
-from jailbee.dashboard.menus import (MenuGroup, MenuItem, group_menu_actions, actions_for_container, arrange_container_actions)
+from jailbee.dashboard.menus import (
+    MenuGroup,
+    MenuItem,
+    actions_for_container,
+    arrange_container_actions,
+    group_menu_actions,
+)
 from jailbee.dashboard.menus import _preferred_menu_key as _preferred_menu_key
 from jailbee.dashboard.menus import menu_hotkeys as menu_hotkeys
 from jailbee.dashboard.model import RepoGroup, _find_group
@@ -73,15 +79,22 @@ def _items(nodes: Sequence[MenuNode]) -> list[MenuItem]:
     """Legacy leaf/group view used by table letters and non-widget callers."""
     return [
         MenuGroup(node.label, tuple((child.label, child.verb) for child in node.children))
-        if node.children else (node.label, node.verb)
-        for node in nodes if not node.web_only
+        if node.children
+        else (node.label, node.verb)
+        for node in nodes
+        if not node.web_only
     ]
 
 
 def open_menu(
-    groups: list[RepoGroup], name: str | None, *, remote: bool = False,
-    ssh_policy: RemotePolicy | None = None, transport: Transport = "none",
-    folded: frozenset[str] = frozenset(), all_groups: Sequence[RepoGroup] = (),
+    groups: list[RepoGroup],
+    name: str | None,
+    *,
+    remote: bool = False,
+    ssh_policy: RemotePolicy | None = None,
+    transport: Transport = "none",
+    folded: frozenset[str] = frozenset(),
+    all_groups: Sequence[RepoGroup] = (),
     resumable_repos: Sequence[str | None] = (),
 ) -> MenuState | None:
     """Capture the shared context tree for one container (orphans keep their small menu)."""
@@ -89,28 +102,48 @@ def open_menu(
     if group is None or name is None:
         return None
     tree = context_menu_tree(
-        "container", group=group, container=name, policy=ssh_policy,
-        transport=transport, remote=remote, folded=folded, all_groups=all_groups or groups,
+        "container",
+        group=group,
+        container=name,
+        policy=ssh_policy,
+        transport=transport,
+        remote=remote,
+        folded=folded,
+        all_groups=all_groups or groups,
         resumable_repos=resumable_repos,
     )
     if not tree:
         return None
+
     # Existing terminal pickers query their own leaf's eligibility here. Ancestors
     # never join this list: their verbs belong to another dispatch scope.
     def leaves(nodes: Sequence[MenuNode]) -> list[tuple[str, str]]:
-        return [leaf for node in nodes if not node.verb.startswith("context:") and not node.reason
-                for leaf in (leaves(node.children) if node.children else [(node.label, node.verb)])]
-    shared = actions_for_container(groups, name, remote=remote, ssh_policy=ssh_policy,
-                                   transport=transport, orphans=True)
+        return [
+            leaf
+            for node in nodes
+            if not node.verb.startswith("context:") and not node.reason
+            for leaf in (leaves(node.children) if node.children else [(node.label, node.verb)])
+        ]
+
+    shared = actions_for_container(
+        groups, name, remote=remote, ssh_policy=ssh_policy, transport=transport, orphans=True
+    )
     shared_verbs = {verb for _, verb in shared}
-    actions = arrange_container_actions([*shared, *(leaf for leaf in leaves(tree) if leaf[1] not in shared_verbs)])
+    actions = arrange_container_actions(
+        [*shared, *(leaf for leaf in leaves(tree) if leaf[1] not in shared_verbs)]
+    )
     return MenuState(name, actions, tree=tree)
 
 
 def open_repo_menu(
-    groups: list[RepoGroup], prefix: str, folded: frozenset[str], *,
-    ssh_policy: RemotePolicy | None = None, transport: Transport = "none",
-    all_groups: list[RepoGroup] | None = None, remote: bool = False,
+    groups: list[RepoGroup],
+    prefix: str,
+    folded: frozenset[str],
+    *,
+    ssh_policy: RemotePolicy | None = None,
+    transport: Transport = "none",
+    all_groups: list[RepoGroup] | None = None,
+    remote: bool = False,
     resumable_repos: Sequence[str | None] = (),
 ) -> RepoMenuState | None:
     """Capture repository actions and the Global ancestor from the shared tree."""
@@ -118,19 +151,28 @@ def open_repo_menu(
     if group is None:
         return None
     tree = context_menu_tree(
-        "repository", group=group, policy=ssh_policy, transport=transport,
-        folded=folded, all_groups=groups if all_groups is None else all_groups,
-        remote=remote, resumable_repos=resumable_repos,
+        "repository",
+        group=group,
+        policy=ssh_policy,
+        transport=transport,
+        folded=folded,
+        all_groups=groups if all_groups is None else all_groups,
+        remote=remote,
+        resumable_repos=resumable_repos,
     )
     return RepoMenuState(prefix, _items(tree), tree=tree)
 
 
 def open_global_menu(
-    *, policy: RemotePolicy | None = None, transport: Transport = "none",
-    remote: bool = False, resumable_repos: Sequence[str | None] = (),
+    *,
+    policy: RemotePolicy | None = None,
+    transport: Transport = "none",
+    remote: bool = False,
+    resumable_repos: Sequence[str | None] = (),
 ) -> GlobalMenuState:
-    tree = context_menu_tree("global", policy=policy, transport=transport,
-                             remote=remote, resumable_repos=resumable_repos)
+    tree = context_menu_tree(
+        "global", policy=policy, transport=transport, remote=remote, resumable_repos=resumable_repos
+    )
     return GlobalMenuState(_items(tree), tree=tree)
 
 
@@ -140,7 +182,12 @@ def menu_nodes(menu: ActionMenuState, group: str | None = None) -> tuple[MenuNod
     if not nodes:
         # Hand-built states (bulk/test callers) retain the original leaf interface.
         from jailbee.dashboard.context_menu import _nodes
-        items = menu.actions if isinstance(menu, (RepoMenuState, GlobalMenuState)) else group_menu_actions(menu.actions, include_network=True, terminal_order=True)
+
+        items = (
+            menu.actions
+            if isinstance(menu, (RepoMenuState, GlobalMenuState))
+            else group_menu_actions(menu.actions, include_network=True, terminal_order=True)
+        )
         nodes = _nodes(items)
     for label in group.split(" / ") if group else ():
         nodes = next((node.children for node in nodes if node.label == label), ())
@@ -172,9 +219,16 @@ def menu_option_text(item: MenuItem, key: str | None) -> Text:
 
 def menu_width(menu: ActionMenuState) -> int:
     """Content cells needed by every level, including headings and refusal reasons."""
+
     def widths(nodes: Sequence[MenuNode]) -> list[int]:
-        return [width for node in nodes for width in (
-            cell_len(f"[{node.key or ' '}] {node.label}"), cell_len(node.section),
-            *widths(node.children),
-        )]
+        return [
+            width
+            for node in nodes
+            for width in (
+                cell_len(f"[{node.key or ' '}] {node.label}"),
+                cell_len(node.section),
+                *widths(node.children),
+            )
+        ]
+
     return max([cell_len(menu_title(menu, None)) + 2, *widths(menu_nodes(menu))])

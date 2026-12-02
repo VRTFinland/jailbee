@@ -407,7 +407,6 @@ def test_restart_with_menu_is_adjacent_and_permission_gated(mocker, tmp_path):
     assert "restart-with" not in [v for _, v in menu.actions]
 
 
-
 @pytest.mark.parametrize("flow", ["branch", "pr"])
 def test_create_custom_services_and_escape_keep_flow_answers(mocker, tmp_path, flow):
     child = mocker.patch.object(ts.subprocess, "run", return_value=mocker.Mock(returncode=0))
@@ -755,7 +754,11 @@ def test_combined_menu_has_unique_leaves_groups_and_hotkeys(mocker, tmp_path, st
     mocker.patch("jailbee.background.clearable", return_value=not live)
     menu = tm.open_menu([group], "alpha-x")
     root = tm.menu_entries(menu)
-    root = [i for i in root if not (isinstance(i, MenuGroup) and i.label in {"Repository ▸", "Global ▸"})]
+    root = [
+        i
+        for i in root
+        if not (isinstance(i, MenuGroup) and i.label in {"Repository ▸", "Global ▸"})
+    ]
     levels = [root, *(i.actions for i in root if isinstance(i, MenuGroup))]
     leaves = [i for level in levels for i in level if isinstance(i, tuple)]
     verbs = [verb for _, verb in leaves]

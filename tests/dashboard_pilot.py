@@ -24,7 +24,6 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.widget import Widget
 
-from jailbee.dashboard import menus as dmenus
 from jailbee.dashboard import model as dmodel
 from jailbee.dashboard import runner as drunner
 from jailbee.dashboard.commands import Transport
