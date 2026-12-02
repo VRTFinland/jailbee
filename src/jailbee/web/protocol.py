@@ -71,7 +71,7 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
-PROTOCOL_VERSION = 35
+PROTOCOL_VERSION = 36
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

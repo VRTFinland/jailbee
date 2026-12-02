@@ -181,7 +181,6 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
         "Git",
         "PR",
         "Lifecycle",
-        "Mounts",
         "Services",
         "Network",
         "Snapshots",
@@ -223,7 +222,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     # Nothing nested also appears at the top level.
     top_labels = [i["label"] for i in items if "items" not in i]
     assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
-    assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
+    assert top_labels[:4] == ["Files", "Sessions", "Mounts", "Outbox"]
     assert "Destroy" not in top_labels and "Restart" not in top_labels
 
 
@@ -238,7 +237,6 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         "Lifecycle",
         "Network",
         "Snapshots",
-        "Mounts",
         "Autostart",
     ]
 

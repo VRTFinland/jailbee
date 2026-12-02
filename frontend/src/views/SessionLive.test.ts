@@ -151,7 +151,7 @@ describe("SessionView live follow", () => {
         await wrapper.get('input[type="radio"]').setValue()
         scroll.mockClear()
         await append(sessionKey, [{...question, id: "q2", html: "<p>❓ <strong>Q2</strong> - <strong>Owner</strong>: Who?</p>", text: "❓ **Q2** - **Owner**: Who?"}])
-        expect(wrapper.get('[aria-label^="Show Q1 in conversation"]').text()).toContain('earlier')
+        expect(wrapper.get('[aria-label^="Show Q1 in conversation"]').attributes('aria-label')).toContain('earlier')
         expect(scroll).not.toHaveBeenCalled()
         // A corrected transcript removes Q1, leaving the already-seen merged source alone.
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({...transcript, entries: [

@@ -232,7 +232,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(panel.text()).toContain("Open drawer")
             expect(panel.text()).toContain("Container actions")
             const labels = panel.findAll("label").map(label => label.text())
-            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a) Keep the current approach Recommendation", "b) Try a new approach"]) {
+            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a", "b"]) {
                 expect(labels).toContain(label)
             }
             expect(panel.text()).not.toContain("Answer summary variants")

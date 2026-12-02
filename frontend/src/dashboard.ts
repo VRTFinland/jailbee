@@ -876,6 +876,10 @@ export class Dashboard {
                 this.state.menuSections = message.sections ?? []
                 break
             case "action_started":
+                if (message.request_id.startsWith('outbox-')) {
+                    this.actionRuns.add(message.entry_id)
+                    this.updateToasts()
+                }
                 if (this.actionRequests.has(message.request_id)) {
                     const showOutput = this.outputRequests.delete(message.request_id)
                     const toastLabel = this.toastRequests.get(message.request_id)

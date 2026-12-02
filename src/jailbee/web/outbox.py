@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
-import threading
 
 from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.accounts import CliResult
@@ -32,9 +32,17 @@ class WebOutboxRunner:
         self.started: list[dict[str, Any]] = []
         self.closed = False
         self.watching = False
+        self.task: object | None = None
 
     def group(self) -> Any:
-        group = next((g for g in self.actions.view_groups() if g.prefix == self.name or any(c.name == self.name for c in g.containers)), None)
+        group = next(
+            (
+                g
+                for g in self.actions.view_groups()
+                if g.prefix == self.name or any(c.name == self.name for c in g.containers)
+            ),
+            None,
+        )
         if group is None or group.repo_root is None:
             raise ValueError("Outbox unavailable or outside repository scope")
         if self.actions.ctx.deps.action_policy.commands.mode == "disabled":
@@ -44,19 +52,31 @@ class WebOutboxRunner:
     def permitted(self, argv: Sequence[str]) -> bool:
         try:
             self.group()
-            check_dashboard_command(argv, self.actions.ctx.deps.action_policy.policy, transport="web", excluded_prefixes=self.actions.ctx.scope.excluded)
+            check_dashboard_command(
+                argv,
+                self.actions.ctx.deps.action_policy.policy,
+                transport="web",
+                excluded_prefixes=self.actions.ctx.scope.excluded,
+            )
         except (ValueError, RouteError):
             return False
         return True
 
     def run_quiet(self, argv: Sequence[str]) -> CliResult:
         self.group()
-        reply = self.actions.ctx.hub.source.action_view("outbox", self.name, sorted(self.actions.ctx.scope.excluded), timeout=65, argv=list(argv))
+        reply = self.actions.ctx.hub.source.action_view(
+            "outbox",
+            self.name,
+            sorted(self.actions.ctx.scope.excluded),
+            timeout=65,
+            argv=list(argv),
+        )
         if reply.error:
             return CliResult(False, reply.error)
         payload = reply.rows[0] if reply.rows else {}
         if "listing" in payload:
             from datetime import datetime
+
             from jailbee.outbox.sent import SentRow
 
             items = []
@@ -66,22 +86,44 @@ class WebOutboxRunner:
                 items.append(dob.SentItem(SentRow(**row), item.get("gone")))
             self.sent = tuple(items)
             return CliResult(True, "", json.dumps(payload["listing"]))
-        return CliResult(payload.get("ok", False), payload.get("message", "Outbox unavailable"), payload.get("stdout", ""))
+        return CliResult(
+            payload.get("ok", False),
+            payload.get("message", "Outbox unavailable"),
+            payload.get("stdout", ""),
+        )
 
-    def run_quiet_later(self, key: str, label: str, argv: Sequence[str], on_done: Callable[[CliResult], None]) -> None:
+    def run_quiet_later(
+        self, key: str, label: str, argv: Sequence[str], on_done: Callable[[CliResult], None]
+    ) -> None:
         on_done(self.run_quiet(argv))
 
-    def start(self, key: str, label: str, argv: Sequence[str], on_done: Callable[[JobResult], None], on_progress: Callable[[int, int], None] | None = None) -> None:
+    def start(
+        self,
+        key: str,
+        label: str,
+        argv: Sequence[str],
+        on_done: Callable[[JobResult], None],
+        on_progress: Callable[[int, int], None] | None = None,
+    ) -> None:
         group = self.group()
-        reply = self.actions.start_command(f"outbox-{self.dialog_id}-{key}", list(argv), target=self.name, root=group.repo_root, prefix=group.prefix, originating_surface=f"outbox:{self.dialog_id}")
+        reply = self.actions.start_command(
+            f"outbox-{self.dialog_id}-{key}",
+            list(argv),
+            target=self.name,
+            root=group.repo_root,
+            prefix=group.prefix,
+            originating_surface=f"outbox:{self.dialog_id}",
+        )
         self.pending[reply.entry_id] = on_done
         self.started.append(reply.model_dump())
         from jailbee.web.actions import _on_loop
 
+        _on_loop(self.actions.outbox_started.append, reply)
         _on_loop(self.watch)
 
     def watch(self) -> None:
         import asyncio
+
         from starlette.concurrency import run_in_threadpool
 
         if self.watching:
@@ -96,7 +138,7 @@ class WebOutboxRunner:
             finally:
                 self.watching = False
 
-        asyncio.create_task(follow())
+        self.task = asyncio.create_task(follow())
 
     def poll(self) -> None:
         with self.lock:
@@ -109,7 +151,13 @@ class WebOutboxRunner:
             refusal = source.action_rejection(entry_id)
             if refusal or (entry is not None and entry.finished):
                 self.pending.pop(entry_id)
-                done(JobResult((entry.status or 0) if entry else 1, (refusal or entry.error or "") if entry else refusal or "", entry.output if entry else ""))
+                done(
+                    JobResult(
+                        (entry.status or 0) if entry else 1,
+                        (refusal or entry.error or "") if entry else refusal or "",
+                        entry.output if entry else "",
+                    )
+                )
 
     def hand_off(self, argv: Sequence[str]) -> int | None:
         raise ValueError("Terminal hand-offs are unavailable in the web dashboard")
@@ -137,7 +185,16 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
         runner = WebOutboxRunner(actions, message.name, dialog_id)
         group = runner.group()
         container = message.name if message.name != group.prefix else None
-        controller = OutboxController(runner, title=f"Outbox — {message.name}", container=container, prefix=group.prefix, standalone=False, on_change=lambda state: None, sent_loader=lambda: runner.sent, run_publish=lambda argv, done: runner.start("publish", "Publishing", argv, done))
+        controller = OutboxController(
+            runner,
+            title=f"Outbox — {message.name}",
+            container=container,
+            prefix=group.prefix,
+            standalone=False,
+            on_change=lambda state: None,
+            sent_loader=lambda: runner.sent,
+            run_publish=lambda argv, done: runner.start("publish", "Publishing", argv, done),
+        )
         actions.outboxes[dialog_id] = (runner, controller)
         controller.load()
     else:
@@ -150,7 +207,19 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             if not controller.state.busy and controller.state.question is None:
                 controller.load()
         elif message.intent != "state":
-            if message.intent not in {"expand", "collapse", "toggle", "mark", "delete", "publish", "preview", "raw", "answer", "cancel", "tab"}:
+            if message.intent not in {
+                "expand",
+                "collapse",
+                "toggle",
+                "mark",
+                "delete",
+                "publish",
+                "preview",
+                "raw",
+                "answer",
+                "cancel",
+                "tab",
+            }:
                 raise ValueError("Unknown Outbox intent")
             allowed = {row.key for row in dob.visible_rows(controller.state, 2000)}
             if message.key is not None and message.key not in allowed:
@@ -160,11 +229,31 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
     cursor = dob.active_cursor(state)
     rows = []
     for row in dob.visible_rows(state, 2000):
-        item = {"key": row.key, "depth": row.depth, "text": safe_text(row.text.plain), "role": row.role, "markable": row.markable, "marked": row.key in state.marks, "expanded": row.key in state.expanded}
+        item = {
+            "key": row.key,
+            "depth": row.depth,
+            "text": safe_text(row.text.plain),
+            "role": row.role,
+            "markable": row.markable,
+            "marked": row.key in state.marks,
+            "expanded": row.key in state.expanded,
+        }
         if row.role == "sent":
             sent = next((item for item in state.sent if dob.sent_key(item) == row.key), None)
             if sent and sent.row.url and sent.row.url.startswith("https://"):
                 item["url"] = sent.row.url
         rows.append(item)
     started, runner.started = runner.started, []
-    return {"started": started, "title": state.title, "rows": rows, "cursor": cursor, "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)], "raw": state.raw, "tab": state.tab, "busy": state.busy, "status": [safe_text(s) for s in state.status], "abilities": asdict(state.abilities), "question": asdict(state.question) if state.question else None}
+    return {
+        "started": started,
+        "title": state.title,
+        "rows": rows,
+        "cursor": cursor,
+        "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],
+        "raw": state.raw,
+        "tab": state.tab,
+        "busy": state.busy,
+        "status": [safe_text(s) for s in state.status],
+        "abilities": asdict(state.abilities),
+        "question": asdict(state.question) if state.question else None,
+    }

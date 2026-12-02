@@ -90,7 +90,7 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
     assert {kind for kind, _ in items} == {"container", "repository", "global"}
     # The fixture reaches the optional extras, not only the base menu.
     labels = {i["label"] for leaves in containers.values() for i in flat_items(leaves)}
-    assert {"Mount aws…", "Orchestration…", "List services"} <= labels
+    assert {"Mounts", "Orchestration…", "List services"} <= labels
     for kind, item in items:
         assert item.get("icon") in ICON_KEYS, (kind, item["label"], item.get("icon"))
 
@@ -111,7 +111,7 @@ def test_icon_keys_follow_the_action_not_the_label() -> None:
     assert by_label["Destroy"]["icon"] == "destroy"
     assert by_label["Restart"]["icon"] == "restart"
     assert by_label["Update from base (git push)"]["icon"] == "git-update"
-    assert by_label["Mount aws…"]["icon"] == "mount"
+    assert by_label["Mounts"]["icon"] == "mount"
     assert by_label["Orchestration…"]["icon"] == "orchestration"
     globals_ = {i["label"]: i for i in menus["global_actions"]}
     assert globals_["Stop all…"]["icon"] == "stop-all"
