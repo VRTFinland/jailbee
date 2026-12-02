@@ -1401,10 +1401,12 @@ def wait_for_background_ready(
             row = session.get(BackgroundJob, name)
         if row is None:
             return
-        if row.op_kind == background.JOB_DESTROY and background.worker_alive(row.pid):
+        if row.op_kind == background.JOB_DESTROY and background.worker_alive(
+            row.pid, pid_start=row.pid_start
+        ):
             raise ValueError(f"'{short}' is being destroyed")
         if row.op_kind == background.JOB_STOP:
-            if background.worker_alive(row.pid):
+            if background.worker_alive(row.pid, pid_start=row.pid_start):
                 raise ValueError(f"'{short}' is being stopped")
             return  # a stop that died mid-way gates nothing; the row is bookkeeping
         # A detached autostart supervisor never gates an attach — not when it
@@ -1429,7 +1431,7 @@ def wait_for_background_ready(
             raise ValueError(
                 f"background {verb} of '{short}' failed: {row.error_msg or 'unknown error'}"
             )
-        if not background.worker_alive(row.pid) and not supervising:
+        if not background.worker_alive(row.pid, pid_start=row.pid_start) and not supervising:
             raise ValueError(f"background worker for '{short}' is gone (last phase: {row.phase})")
         if on_phase is not None and row.phase != last_phase:
             on_phase(row.phase)

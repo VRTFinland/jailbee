@@ -59,6 +59,7 @@ from jailbee.web.protocol import (
     ServerHello,
     SetCardSettings,
     Status,
+    StopAction,
     Subscribe,
     Unlocked,
     Unsubscribe,
@@ -398,6 +399,10 @@ async def _receive(
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:
                         await outbox.send(dismiss_refusal)
+                elif isinstance(message, StopAction):
+                    stop_refusal = actions.stop(message)
+                    if stop_refusal is not None:
+                        await outbox.send(stop_refusal)
                 elif isinstance(message, (GetBulkActions, RunBulkAction)):
                     # Menu resolution policy-checks every leaf of every
                     # container: seconds of CPU on a large dashboard, which

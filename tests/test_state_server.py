@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import socket
 import threading
@@ -434,3 +435,26 @@ def test_run_service_hands_the_configured_prompt_cache_ttl_rows_to_the_gatherer(
     assert run_service(mocker.Mock()) == 0
     built.assert_called_once()
     assert built.call_args.kwargs["cache_ttl"] == rows
+
+
+def test_a_gather_that_overruns_is_logged_while_it_runs(sock_path, monkeypatch, caplog):
+    """#210: a hung tick freezes every dashboard on its last snapshot; the log says so."""
+    from jailbee.state_service import server as server_mod
+
+    monkeypatch.setattr(server_mod, "SLOW_GATHER_WARN_SECONDS", 0.05)
+    release = threading.Event()
+
+    class Hung(FakeGatherer):
+        def tick(self, *, active, refresh, roots, fast=False):
+            release.wait(timeout=10)
+            return super().tick(active=active, refresh=refresh, roots=roots, fast=fast)
+
+    caplog.set_level(logging.WARNING, logger="jailbee.state_service.server")
+    Running(Hung(), sock_path)
+    try:
+        wait_until(
+            lambda: any("gather still running" in r.getMessage() for r in caplog.records),
+            "the overrun warning",
+        )
+    finally:
+        release.set()

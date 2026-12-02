@@ -11,7 +11,9 @@ from typer.testing import CliRunner
 from jailbee.cli import app
 from tests.conftest import make_cfg
 
-NOW = datetime(2026, 7, 28, 12, 0, tzinfo=UTC)
+# Now, not a fixed date: some rows name this test process's own pid, and a
+# row written before the process began reads as a recycled pid (`worker_alive`).
+NOW = datetime.now(UTC)
 
 
 def _cfg(tmp_path: Path, mocker, prefix: str = "myrepo"):
@@ -233,7 +235,7 @@ def test_job_clear_all_clears_dead_and_skips_live(tmp_path, mocker) -> None:
     _cfg(tmp_path, mocker)
     _seed("myrepo-dead", phase=background.PHASE_FAILED)
     _seed("myrepo-live", phase=background.PHASE_CLONING, pid=1234)
-    mocker.patch.object(background, "worker_alive", side_effect=lambda pid: pid == 1234)
+    mocker.patch.object(background, "worker_alive", side_effect=lambda pid, **_kw: pid == 1234)
 
     result = CliRunner().invoke(app, ["job", "clear", "--all"])
 

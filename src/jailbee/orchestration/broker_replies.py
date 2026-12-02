@@ -189,7 +189,7 @@ def _settle_agent_watch(
         job is not None
         and job.op_kind == JOB_REFRESH
         and job.pid > 0
-        and not background.clearable(job.phase, job.pid)
+        and not background.row_clearable(job)
     ):
         return
     child = ctx.nodes.get(entry.child_full)

@@ -897,6 +897,37 @@ def test_row_carries_the_shared_row_phase(
     assert row["phase"] == phase
 
 
+@pytest.mark.parametrize(
+    ("fields", "job"),
+    [
+        (
+            {"job_kind": "autostart", "job_phase": "services#2", "job_pid": 1, "job_live": True},
+            {"label": "autostart:services#2", "failed": False},
+        ),
+        (
+            {"job_kind": "create", "job_phase": "creating", "job_pid": 1, "job_live": False},
+            {"label": "creating (dead)", "failed": True},
+        ),
+        (
+            {"job_kind": "boot", "job_phase": "failed", "job_pid": 1},
+            {"label": "failed", "failed": True},
+        ),
+        ({"job_kind": "snapshot", "job_phase": "x", "job_pid": 1, "job_live": True}, None),
+        ({}, None),
+    ],
+)
+def test_row_carries_its_lifecycle_job(
+    started: tuple[TestClient, str],
+    factory: FakeSourceFactory,
+    fields: dict[str, Any],
+    job: dict[str, Any] | None,
+) -> None:
+    client, token = started
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", **fields)))
+    row = json.loads(first_page(client, token, factory, snap))["view"]["repos"][0]["containers"][0]
+    assert row.get("job") == job
+
+
 def test_excluded_repo_appears_nowhere_in_the_message(factory: FakeSourceFactory) -> None:
     snap = snapshot_of(
         repo_group("alpha", container("alpha-1")),

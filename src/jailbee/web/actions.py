@@ -48,6 +48,7 @@ from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
     GROUP_ICONS,
+    JOB_ACTIONS,
     ORCHESTRATION_VERB,
     SESSIONS_VERB,
     global_section,
@@ -74,7 +75,7 @@ from jailbee.web.protocol import (
 if TYPE_CHECKING:
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import DismissActions, RunMenuItem
+    from jailbee.web.protocol import DismissActions, RunMenuItem, StopAction
 
 
 def host_environment() -> dict[str, str]:
@@ -261,6 +262,8 @@ class BrowserActions:
                 icon = icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
+                if kind == "container" and verb in JOB_ACTIONS:
+                    item["job_action"] = JOB_ACTIONS[verb]
                 if kind == "repository" and verb in dact.SHOW_OUTPUT_VERBS:
                     item["show_output"] = True
                 view = {
@@ -921,6 +924,24 @@ class BrowserActions:
             reason = "Entry unavailable or commands disabled"
             self.audit("action_refused", reason)
             return ActionRejected(request_id=message.request_id, reason=reason)
+        return None
+
+    def stop(self, message: StopAction) -> ActionRejected | None:
+        """Stop a running entry's command, under the checks a dismissal makes."""
+        source = self.ctx.hub.source
+        entry_id = self.source_id(message.entry_id)
+        entry = source.action_entries().get(entry_id)
+        try:
+            if self.ctx.deps.action_policy.commands.mode == "disabled":
+                raise ValueError("Commands disabled")
+            if entry is None or entry.finished or not self.ctx.scope.allows(entry.prefix):
+                raise ValueError("Entry unavailable or already finished")
+            self._check_dismissable(entry)
+            source.cancel_action(entry.entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", f"stop {entry_id}: {exc}")
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+        self.audit("action_stop", f"entry {entry_id}")
         return None
 
     def set_attention(self, message: QuestionAttention) -> None:

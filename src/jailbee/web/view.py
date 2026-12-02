@@ -22,6 +22,7 @@ from rich.text import Text
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
+from jailbee.dashboard.notifications import job_row
 from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system import pool_names
@@ -50,6 +51,7 @@ from jailbee.web.protocol import (
     ColumnHead,
     ContainerCard,
     ContainerFilterRows,
+    ContainerJob,
     ContainerRow,
     FrontPageView,
     HistorySample,
@@ -415,6 +417,12 @@ def _card_git(gs: GitStatus | None) -> CardGit:
     )
 
 
+def _job(info: ContainerInfo) -> ContainerJob | None:
+    """The lifecycle job of ``info``, the row the terminal queue lists for it."""
+    row = job_row(info)
+    return None if row is None else ContainerJob(label=row.phase, failed=row.failed)
+
+
 def _rows(
     containers: list[ContainerInfo],
     specs: list[FieldSpec[ContainerInfo]],
@@ -450,6 +458,7 @@ def _rows(
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],
             child=_child_relation(info, prefixes, parent_repos, scope),
+            job=_job(info),
         )
         for info in containers
     ]

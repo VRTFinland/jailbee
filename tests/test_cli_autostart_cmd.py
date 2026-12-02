@@ -15,7 +15,9 @@ from tests.conftest import make_cfg
 
 runner = CliRunner()
 
-NOW = datetime(2026, 9, 14, 10, 0, tzinfo=UTC)
+# Now, not a fixed date: the rows name this test process's own pid, and a row
+# written before the process began reads as a recycled pid (`worker_alive`).
+NOW = datetime.now(UTC)
 DEAD_PID = 999999
 
 

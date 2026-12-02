@@ -199,3 +199,60 @@ def test_needs_terminal_matches_the_questions_jb_new_asks() -> None:
     assert needs_terminal(JobResult(1, "confirmation needed"))
     assert not needs_terminal(JobResult(1, "git fetch failed"))
     assert not needs_terminal(JobResult(0, "confirmation needed"))
+
+
+# A helper daemon the command leaves behind — an ssh ControlPersist master, a
+# git credential cache, a gpg-agent — inherits its stdout/stderr and keeps
+# the pipes open long after the command itself has exited (#210). The
+# command's last stderr line has no newline, and a progress line is mixed in.
+_LEAVES_A_DAEMON = (
+    "import pathlib, subprocess, sys\n"
+    "daemon = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],"
+    " stdin=subprocess.DEVNULL, start_new_session=True)\n"
+    "pathlib.Path(sys.argv[1]).write_text(str(daemon.pid))\n"
+    "print('out', flush=True)\n"
+    "print('creating', file=sys.stderr, flush=True)\n"
+    "print('{progress}', file=sys.stderr, flush=True)\n"
+    "sys.stderr.write('created in the background'); sys.stderr.flush()\n"
+)
+
+
+@pytest.mark.parametrize("progress", [False, True])
+def test_a_finished_command_is_delivered_although_a_daemon_holds_its_pipes(
+    tmp_path: Path, progress: bool
+) -> None:
+    """The job ends when the command exits, not when the last pipe writer does.
+
+    Waiting for EOF kept a `jailbee new --background` that had already handed
+    over to its worker showing as running for as long as the daemon lived.
+    """
+    import os
+    import signal
+
+    from jailbee.publish_progress import progress_line
+
+    line = progress_line(1, 2)
+    results: list[JobResult] = []
+    seen: list[tuple[int, int]] = []
+    pid_file = tmp_path / "daemon.pid"
+    runner = JobRunner()
+    started = time.monotonic()
+    try:
+        runner.start(
+            "k",
+            "creating",
+            [sys.executable, "-c", _LEAVES_A_DAEMON.replace("{progress}", line), str(pid_file)],
+            tmp_path,
+            results.append,
+            capture_stdout=True,
+            on_progress=(lambda n, t: seen.append((n, t))) if progress else None,
+        )
+        _drain(runner, timeout=15.0)
+        assert runner.active() == []
+        assert time.monotonic() - started < 10.0
+        expected = "creating\n" + ("" if progress else line + "\n") + "created in the background"
+        assert results == [JobResult(0, expected, "out\n")]
+        assert seen == ([(1, 2)] if progress else [])
+    finally:
+        if pid_file.exists():
+            os.kill(int(pid_file.read_text()), signal.SIGKILL)

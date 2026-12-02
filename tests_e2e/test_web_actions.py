@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -12,7 +13,7 @@ from playwright.sync_api import Page, expect
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
-from tests.web_fakes import snapshot, wait_until
+from tests.web_fakes import container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
@@ -511,3 +512,89 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     last.scroll_into_view_if_needed()
     expect(last).to_be_in_viewport()
     assert menu.evaluate("el => el.scrollTop > 0")
+
+
+def test_notification_sheet_lists_background_jobs_with_the_container_menu_actions(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-live",
+                    job_kind="autostart",
+                    job_phase="services#2",
+                    job_pid=1,
+                    job_live=True,
+                ),
+                container("alpha-dead", job_kind="create", job_phase="failed", job_pid=1),
+                container("alpha-idle"),
+            )
+        )
+    )
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    sheet = open_notifications(page)
+    rows = sheet.locator(".notification-row")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("alpha-live")
+    expect(rows.nth(0)).to_contain_text("autostart:services#2")
+    expect(rows.nth(1)).to_contain_text("alpha-dead")
+    expect(rows.nth(1)).to_contain_text("failed")
+    expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
+    expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
+    sheet.get_by_role("button", name="Actions for alpha-live", exact=True).click()
+    expect(page.get_by_role("menuitem")).to_have_text(["Job log", "Cancel…"])
+    page.keyboard.press("Escape")
+    sheet.get_by_role("button", name="Actions for alpha-dead", exact=True).click()
+    expect(page.get_by_role("menuitem")).to_have_text(["Clear failed job", "Job log"])
+    page.get_by_role("menuitem", name="Job log", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert server.snapshots.only.runs[0].argv == ["job", "log", "alpha-dead"]
+
+
+def test_stop_a_running_entry_from_its_row_menu(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    source = server.snapshots.only
+    running = ActionEntry(
+        1,
+        ["restart", "alpha-one"],
+        "/repos/alpha",
+        "alpha-one",
+        "terminal-id",
+        "none",
+        "/repos/alpha",
+        "alpha",
+        output="first\n",
+    )
+    source.entries[1] = running
+    source.entries[2] = replace(
+        running, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done", output="x\n"
+    )
+    server.push(snapshot("alpha-one"))
+    queue = open_notifications(page)
+    # A finished entry's menu offers only its log; a running one also offers Stop.
+    queue.get_by_role("button", name="Actions for stop alpha-one", exact=True).click()
+    expect(page.get_by_role("menuitem", name="Stop", exact=True)).to_have_count(0)
+    page.keyboard.press("Escape")
+    choose_row_action(queue, "restart alpha-one", "Stop")
+    # Stop asks first: cancelling sends nothing, confirming interrupts the entry.
+    confirm = page.locator('[aria-label="Confirm stop"]')
+    confirm.locator('[data-action="cancel-stop"]').click()
+    time.sleep(0.3)
+    assert source.cancelled == []
+    choose_row_action(queue, "restart alpha-one", "Stop")
+    confirm.locator('[data-action="confirm-stop"]').click()
+    deadline = time.monotonic() + 5
+    while not source.cancelled and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert source.cancelled == [1]
+    # The row stays until the server finishes the entry.
+    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()

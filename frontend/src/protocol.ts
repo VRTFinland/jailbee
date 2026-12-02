@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 34
+export const PROTOCOL_VERSION = 35
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -87,7 +87,7 @@ export interface OpenAgentSession {type: "open_agent_session"; v: number; reques
 /** Close a live agent session: `jailbee agent close` built and policy-checked by the server; answered `action_started` or `action_rejected`. */
 export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */
@@ -108,6 +108,7 @@ export interface ActionEntry {entry_id: number; argv: string[]; target: string; 
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
+export interface StopAction {type: 'stop_action'; v: number; request_id: string; entry_id: number}
 export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'choose_many' | 'text' | 'secret'; question: string; options: {id: string; title: string; label: string; description?: string}[]; default?: boolean | string | string[] | null; destructive?: boolean; /** A text prompt's suggestions; with `must_match` only one of them is accepted. */ completions?: string[] | null; must_match?: boolean; detail?: string | null; error?: string | null; context?: {repo?: string | null; container?: string | null} | null}
 export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
 export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
@@ -174,7 +175,7 @@ export interface GrantEdit {
 }
 /** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string
@@ -251,6 +252,8 @@ export interface ContainerRow {
     depth: number
     orchestrator: boolean
     child_count: number
+    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
+    job?: {label: string; failed: boolean} | null
     child: {
         orchestrator: string | null
         orchestrator_short_name: string

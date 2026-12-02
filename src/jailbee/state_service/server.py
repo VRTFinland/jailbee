@@ -41,6 +41,7 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
+    CancelAction,
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import (
         Draft,
         DraftKey,
+        GatherError,
         ResourceSample,
         UserNotification,
     )
@@ -81,6 +83,10 @@ log = logging.getLogger(__name__)
 
 IDLE_TIMEOUT_SECONDS = 30.0
 TICK_SECONDS = 0.1
+# A gather still running this long is logged, and again each time as long
+# again passes: the tick has no deadline, and while it runs every dashboard
+# keeps showing the previous snapshot (#210).
+SLOW_GATHER_WARN_SECONDS = 60.0
 ACTION_PRUNE_INTERVAL_SECONDS = 60.0
 ACTION_SCOPE_CACHE_SECONDS = 5.0
 # A client that cannot take a snapshot within this long is dropped, so one
@@ -246,8 +252,7 @@ class StateServer:
             # Cleared before the tick, not after: a Refresh or Shutdown that
             # arrives mid-tick must cut the next wait short, not be erased.
             self._wake.clear()
-            result = await asyncio.to_thread(
-                self._gatherer.tick,
+            result = await self._watched_tick(
                 active=any(c.active for c in self._clients),
                 refresh=refresh,
                 fast=self._clock() < self._fast_until,
@@ -283,6 +288,30 @@ class StateServer:
                 await self.publish_notifications()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+    async def _watched_tick(
+        self, *, active: bool, refresh: bool, fast: bool, roots: list[Path]
+    ) -> Snapshot | GatherError | None:
+        """`Gatherer.tick` on a worker thread, logged while it overruns.
+
+        Nothing bounds a tick as a whole, and until it returns no client gets a
+        new snapshot. The warning makes such a freeze visible in the log.
+        """
+        task = asyncio.ensure_future(
+            asyncio.to_thread(
+                self._gatherer.tick, active=active, refresh=refresh, fast=fast, roots=roots
+            )
+        )
+        started = time.monotonic()
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=SLOW_GATHER_WARN_SECONDS)
+            if done:
+                break
+            log.warning(
+                "gather still running after %.0fs; dashboards show the previous snapshot",
+                time.monotonic() - started,
+            )
+        return task.result()
 
     async def publish_notifications(self) -> None:
         """Persist and fan out producer changes; shared by every notification source."""
@@ -552,6 +581,8 @@ class StateServer:
                     self._start_action(client, message)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
+                elif isinstance(message, CancelAction):
+                    self._cancel_action(client, message.entry_id)
                 elif isinstance(message, AnswerActionQuestion):
                     self._answer_question(client, message)
                 elif isinstance(message, Active):
@@ -1041,6 +1072,28 @@ class StateServer:
             if self._in_scope(entry, recipient):
                 self._send_action(recipient, message)
             recipient.action_scope.pop(entry_id, None)
+
+    def _cancel_action(self, client: _Client, entry_id: int) -> None:
+        """Stop a running entry's command, under the same checks as a dismissal.
+
+        Only a launched run can be stopped: its runner then returns and
+        finishes the entry as interrupted, the one path every finish takes.
+        A sequential batch's queued entry has no run yet and is left alone.
+        """
+        entry = self._actions.get(entry_id)
+        cancellation = self._action_cancellations.get(entry_id)
+        if entry is None or entry.finished or not self._in_scope(entry, client):
+            return
+        try:
+            if not self._resolve_action_scope(entry, client):
+                raise ValueError("action is outside the dashboard scope")
+            self._check_policy(client, entry.argv)
+            if cancellation is None:
+                raise ValueError("the action has not started yet")
+        except (ValueError, OSError) as exc:
+            self._send_action(client, ActionRejected(entry_id, str(exc)))
+            return
+        cancellation.cancel()
 
     def _action_output(self, entry_id: int, chunk: str) -> None:
         from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS

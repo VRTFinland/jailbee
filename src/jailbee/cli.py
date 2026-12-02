@@ -3501,7 +3501,7 @@ def _post_create_gui_launches(cfg: "Config", incus: "IncusType", container: str)
     no autostart apps configured must not see a "no graphical session"
     warning on every `jailbee new`), otherwise warn-and-skip or launch.
     """
-    from jailbee.apps import launch_autostart_apps, resolve_apps
+    from jailbee.apps import launch_autostart_apps_bounded, resolve_apps
     from jailbee.autostart import has_graphical_session, maybe_warn_no_gui
     from jailbee.gui import display_target
 
@@ -3513,7 +3513,7 @@ def _post_create_gui_launches(cfg: "Config", incus: "IncusType", container: str)
     if display_target() == "host" and not has_graphical_session():
         maybe_warn_no_gui()
         return
-    launch_autostart_apps(cfg, incus, container)
+    launch_autostart_apps_bounded(cfg, incus, container)
 
 
 def _finalize_new(
@@ -3591,7 +3591,6 @@ def _new_worker(
                 override=opts.autostart_override,
             ),
         )
-        _finalize_new(cfg, incus, created, launch_gui=opts.autostart)
     except Exception as e:
         traceback.print_exc()
         # `msg`, not `str(e)` inside the lambda: `e` is unbound once the
@@ -3605,11 +3604,16 @@ def _new_worker(
         )
         raise typer.Exit(1) from e
 
+    # Released before the GUI autostart, not after it: the container is
+    # ready, and an app launch waiting on a display must not hold the job
+    # "running" in every view (#210).
     _track_job(
         engine,
         lambda s: background.delete_job(s, container_name),
         "clear the finished job row",
     )
+    success(f"Container '{created}' is ready")
+    _finalize_new(cfg, incus, created, launch_gui=opts.autostart)
 
 
 @app.command("_state-service", hidden=True)
@@ -4052,7 +4056,7 @@ def _spawn_autostart_worker(
 
     short = short_name(cfg, full_name)
     row = lookup_background_job(cfg, full_name)
-    if row is not None and not bg.clearable(row.phase, row.pid):
+    if row is not None and not bg.row_clearable(row):
         warn(
             f"'{short}' already has a background job in flight "
             f"({bg.job_label(row.phase, row.pid, kind=row.op_kind)}, pid {row.pid}) — "
@@ -4673,7 +4677,7 @@ def _resolve_attachable(
         # destroy job is not — nor is a create that never got as far as a
         # container.
         row = lookup_background_job(cfg, resolved)
-        dead_job = row is not None and background.clearable(row.phase, row.pid)
+        dead_job = row is not None and background.row_clearable(row)
         if not (dead_job and incus.exists(resolved)):
             error(str(e))
             if dead_job:
@@ -5101,7 +5105,7 @@ def _spawn_boot_worker(
 
     short = short_name(cfg, full_name)
     row = lookup_background_job(cfg, full_name)
-    if row is not None and not bg.clearable(row.phase, row.pid):
+    if row is not None and not bg.row_clearable(row):
         error(
             f"'{short}' already has a background job in flight "
             f"({bg.job_label(row.phase, row.pid, kind=row.op_kind)}, pid {row.pid})."
@@ -10876,7 +10880,7 @@ def job_clear(
             _pick_job(
                 cfg,
                 noun="background job",
-                keep=lambda r: background.clearable(r.phase, r.pid),
+                keep=background.row_clearable,
                 destructive=True,
                 empty_reason="no clearable background jobs in this repo",
                 alternative="--all",
@@ -11165,7 +11169,7 @@ def autostart_cancel_cmd(
             cfg,
             noun="autostart job",
             keep=lambda r: (
-                r.op_kind == background.JOB_AUTOSTART and not background.clearable(r.phase, r.pid)
+                r.op_kind == background.JOB_AUTOSTART and not background.row_clearable(r)
             ),
             destructive=True,
             empty_reason="no running autostart jobs in this repo",
@@ -11176,7 +11180,7 @@ def autostart_cancel_cmd(
         raise typer.Exit(1)
 
     short = short_name(cfg, row.container_name)
-    if background.clearable(row.phase, row.pid):
+    if background.row_clearable(row):
         error(
             f"the autostart worker for '{short}' is already gone "
             f"(phase '{row.phase}', pid {row.pid}) — nothing to cancel."

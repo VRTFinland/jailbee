@@ -108,7 +108,7 @@ def test_successful_exit_during_job_collection_does_not_publish_a_dead_row(
             op_kind=kind,
         )
 
-    def finish_before_probe(pid):
+    def finish_before_probe(pid, **_kw):
         with Session(get_engine()) as session:
             background.delete_job(session, name)
         return False
@@ -135,7 +135,7 @@ def test_replacement_job_finishing_during_collection_is_not_dead(tmp_path, monke
 
     start(4242)
 
-    def probe(pid):
+    def probe(pid, **_kw):
         if pid == 4242:
             start(4243)
         else:

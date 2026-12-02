@@ -834,7 +834,7 @@ def _job(pid: int, phase: str = "cloning") -> MagicMock:
 
 def test_live_jobs_counts_alive_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     _jobs(monkeypatch, {"proj-x": _job(4242)})
-    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p: True)
+    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p, **_kw: True)
     assert actions.live_create_jobs("proj") == {"proj-x"}
 
 
@@ -843,13 +843,13 @@ def test_live_jobs_skips_terminal_phase(monkeypatch: pytest.MonkeyPatch) -> None
 
     phase = sorted(TERMINAL_PHASES)[0]
     _jobs(monkeypatch, {"proj-x": _job(4242, phase)})
-    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p: True)
+    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p, **_kw: True)
     assert actions.live_create_jobs("proj") == set()
 
 
 def test_live_jobs_skips_pid_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     _jobs(monkeypatch, {"proj-x": _job(0)})
-    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p: True)
+    monkeypatch.setattr("jailbee.background.worker_alive", lambda _p, **_kw: True)
     assert actions.live_create_jobs("proj") == set()
 
 

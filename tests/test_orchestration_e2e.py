@@ -468,7 +468,7 @@ def test_spawn_reports_ready_after_worker_finishes(
         "proj-k1": watch.JobSnapshot("clone", 4242, JOB_CREATE, None, T0 + timedelta(seconds=1))
     }
     monkeypatch.setattr(watch, "read_jobs", lambda: jobs)
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     _manifest(
         incus,
         "proj-orch",

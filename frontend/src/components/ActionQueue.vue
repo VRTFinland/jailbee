@@ -7,6 +7,7 @@ import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import NotificationRowControls from './NotificationRowControls.vue'
 import type {MenuItem} from './ui/Menu.vue'
+import {actionMenuEntries} from './ui/menuTree'
 import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
@@ -74,13 +75,29 @@ function dismiss(entry_id: number | undefined, notice?: UserNotification) {
 }
 const ACTION_ITEMS: Record<Exclude<RowAction, 'dismiss'>, Pick<MenuItem, 'label' | 'icon'>> = {
     answer: {label: 'Answer', icon: 'chat'}, log: {label: 'Show log', icon: 'article'}, open: {label: 'Open', icon: 'open-in-new'},
+    stop: {label: 'Stop', icon: 'stopped'},
 }
-const menuItems = (row: NotificationRow): MenuItem[] => menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action]}))
-function runAction(row: NotificationRow, action: RowAction) {
+const menuItems = (row: NotificationRow): MenuItem[] => row.job ? actionMenuEntries(row.job.items) as MenuItem[]
+    : menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action], ...(action === 'stop' ? {variant: 'danger' as const} : {})}))
+function runAction(row: NotificationRow, action: string) {
     if (!dashboard) return
+    // A job row's items are its container menu's own: run through the same request, so its
+    // confirmation and the remote policy are the menu's.
+    if (row.job) {
+        dashboard.runMenuItem(action)
+        return
+    }
     if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
     else if (action === 'log' && row.entry) showLog(row.entry.entry_id)
     else if (action === 'open' && row.notice) openNotice(row.notice)
+    else if (action === 'stop' && row.entry) stopping.value = {entry_id: row.entry.entry_id, title: row.title}
+}
+// Stop interrupts a running command (SIGINT), so it asks first; nothing is sent until confirmed.
+const stopping = ref<{entry_id: number; title: string} | null>(null)
+function confirmStop() {
+    const target = stopping.value
+    stopping.value = null
+    if (target) dashboard?.stopAction(target.entry_id)
 }
 function clearFinished() {
     if (!dashboard) return
@@ -122,11 +139,19 @@ watch([entries, () => settings.displayProfile], () => {
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
                     <NotificationRowControls :title="row.title" :items="menuItems(row)" :dismissable="dismissable(row)"
-                        @select="value => runAction(row, value as RowAction)" @dismiss="dismiss(row.entry?.entry_id, row.notice)" />
+                        @select="value => runAction(row, value)" @dismiss="dismiss(row.entry?.entry_id, row.notice)" />
                 </template>
             </ListRow>
         </ul>
         <p v-else class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
+    </Dialog>
+    <Dialog v-if="dashboard" :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation"
+        @update:open="open => { if (!open) stopping = null }">
+        <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>
+        <template #actions>
+            <Button variant="text" data-action="cancel-stop" @click="stopping = null">Keep running</Button>
+            <Button variant="danger" data-action="confirm-stop" @click="confirmStop">Stop</Button>
+        </template>
     </Dialog>
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">

@@ -22,6 +22,7 @@ from jailbee import background
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
     from jailbee.prompt_channel import Prompt
 
 from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
@@ -105,23 +106,22 @@ class JobRow:
         return not self.failed
 
 
+def job_row(c: ContainerInfo) -> JobRow | None:
+    """``c``'s lifecycle job as both dashboards list it, or None without one."""
+    if c.job_phase is None or c.job_kind not in LIFECYCLE_JOB_KINDS:
+        return None
+    # Dead = a terminal phase, or a worker that vanished mid-phase.
+    if c.job_pid is None:
+        failed = c.job_phase in background.TERMINAL_PHASES
+    else:
+        failed = background.clearable(c.job_phase, c.job_pid, live=c.job_live)
+    label = background.job_label_or_empty(c.job_phase, c.job_pid, kind=c.job_kind, live=c.job_live)
+    return JobRow(c.name, label or c.job_phase, failed)
+
+
 def job_rows(groups: Iterable[RepoGroup]) -> tuple[JobRow, ...]:
     """The lifecycle jobs ``groups`` show, in listing order."""
-    rows: list[JobRow] = []
-    for group in groups:
-        for c in group.containers:
-            if c.job_phase is None or c.job_kind not in LIFECYCLE_JOB_KINDS:
-                continue
-            # Dead = a terminal phase, or a worker that vanished mid-phase.
-            if c.job_pid is None:
-                failed = c.job_phase in background.TERMINAL_PHASES
-            else:
-                failed = background.clearable(c.job_phase, c.job_pid, live=c.job_live)
-            label = background.job_label_or_empty(
-                c.job_phase, c.job_pid, kind=c.job_kind, live=c.job_live
-            )
-            rows.append(JobRow(c.name, label or c.job_phase, failed))
-    return tuple(rows)
+    return tuple(row for g in groups for c in g.containers if (row := job_row(c)) is not None)
 
 
 @dataclass(frozen=True)

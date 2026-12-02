@@ -32,7 +32,7 @@ from jailbee.config import AutostartChain, AutostartStage, AutostartStep, Config
 from jailbee.incus import Incus
 from jailbee.mounts import add_optional_mount, is_attached, remove_optional_mount
 from jailbee.tmux import TmuxStepError
-from jailbee.tui import info, success, warn
+from jailbee.tui import error_plain, info, success, warn
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -615,7 +615,32 @@ def run_detached(
     process outright, so the stage's mounts come off, its network mode is put
     back, the flag is cleared and the caller can mark the run cancelled. See
     :func:`_cancel_on_sigterm`.
+
+    It ends with one line saying how the run ended — done, failed or
+    cancelled, with its duration — so a finished run and a hung one read
+    differently in the worker log.
     """
+    began = time.monotonic()
+    try:
+        _run_detached(cfg, incus, spec, on_phase=on_phase, on_progress=on_progress)
+    except AutostartCancelledError:
+        warn(f"Autostart: cancelled after {time.monotonic() - began:.1f}s")
+        raise
+    except Exception as e:
+        error_plain(f"Autostart: failed after {time.monotonic() - began:.1f}s: {e}")
+        raise
+    success(f"Autostart: done in {time.monotonic() - began:.1f}s")
+
+
+def _run_detached(
+    cfg: Config,
+    incus: Incus,
+    spec: AutostartJob,
+    *,
+    on_phase: Callable[[str], None] | None,
+    on_progress: Callable[[str, str, str], None] | None,
+) -> None:
+    """:func:`run_detached` without its closing line."""
     from jailbee.autostart_plan import TRIGGER_ORDER
     from jailbee.boot_state import current_start, record
     from jailbee.services.autostart import services_stage_wanted

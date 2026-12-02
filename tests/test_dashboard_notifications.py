@@ -837,8 +837,74 @@ def test_a_job_row_cannot_be_dismissed(mocker, tmp_path):
 
     picker = session.overlay
     assert isinstance(picker, Picker) and picker.purpose == "queue-job"
-    assert [e.value for e in picker.entries] == ["log"]
+    assert [e.value for e in picker.entries] == ["log", "clear"]
     assert session.view().queue == QueueCounts(running=0, failed=1)
+
+
+def _job_actions(mocker, tmp_path, container):  # type: ignore[no-untyped-def]
+    _children(mocker)
+    session, _ = _job_session(mocker, tmp_path, [container])
+    _open_queue(session)
+    _choose(session, container.name)
+    picker = session.overlay
+    assert isinstance(picker, Picker) and picker.purpose == "queue-job"
+    return session, [e.value for e in picker.entries]
+
+
+def test_a_live_autostart_job_row_offers_cancel(mocker, tmp_path):
+    """#210: the escape hatch from a job that keeps running."""
+    _, values = _job_actions(
+        mocker, tmp_path, _job_container("alpha-a", "services#2", kind="autostart")
+    )
+    assert values == ["log", "cancel"]
+
+
+@pytest.mark.parametrize(
+    "container",
+    [
+        _job_container("alpha-a", "failed"),
+        # A worker gone mid-phase (#210: also a zombie or a recycled pid).
+        _job_container("alpha-a", "services#2", kind="autostart", pid=2**22),
+    ],
+    ids=["failed", "dead"],
+)
+def test_a_finished_job_row_offers_clear_not_cancel(mocker, tmp_path, container):
+    _, values = _job_actions(mocker, tmp_path, container)
+    assert values == ["log", "clear"]
+
+
+def test_a_live_create_job_row_offers_only_its_log(mocker, tmp_path):
+    """Nothing to cancel (no autostart run yet) and nothing to clear (alive)."""
+    _, values = _job_actions(mocker, tmp_path, _job_container("alpha-a", "creating"))
+    assert values == ["log"]
+
+
+def test_clear_job_from_the_row_runs_job_clear(mocker, tmp_path):
+    run = _children(mocker)
+    session, _ = _job_session(mocker, tmp_path, [_job_container("alpha-a", "failed")])
+    _open_queue(session)
+    _choose(session, "alpha-a")
+    _choose(session, "Clear job")
+
+    argvs = [call.args[0] for call in run.call_args_list]
+    assert any(a[:3] == ["jailbee", "job", "clear"] and "alpha-a" in a for a in argvs)
+
+
+def test_cancel_from_the_row_asks_like_the_container_menu(mocker, tmp_path):
+    from jailbee.dashboard import actions as dact
+
+    _children(mocker)
+    session, _ = _job_session(
+        mocker, tmp_path, [_job_container("alpha-a", "deps", kind="autostart")]
+    )
+    _open_queue(session)
+    _choose(session, "alpha-a")
+    _choose(session, "Cancel autostart…")
+
+    expected = dact.autostart_cancel_picker("alpha-a")
+    picker = session.overlay
+    assert isinstance(picker, Picker)
+    assert (picker.purpose, picker.target) == (expected.purpose, expected.target)
 
 
 def test_a_job_row_opens_the_job_log(mocker, tmp_path):
@@ -1343,3 +1409,67 @@ def test_pilot_replays_interrupted_action_in_failure_colour(mocker, tmp_path):
             assert app.session.queue.counts().failed == 1
 
     asyncio.run(main())
+
+
+def _shared_entry(tmp_path, entry_id, *, finished):  # type: ignore[no-untyped-def]
+    from jailbee.state_service.protocol import ActionEntry
+
+    return ActionEntry(
+        entry_id,
+        ["new", "--background", "--", "feat-x", "dev"],
+        str(tmp_path),
+        "alpha",
+        "origin",
+        "none",
+        str(tmp_path),
+        "alpha",
+        finished=finished,
+        status=0 if finished else None,
+        state="done" if finished else "running",
+    )
+
+
+def _shared_session(mocker, tmp_path, entry):  # type: ignore[no-untyped-def]
+    session, _ = _one_repo(mocker, tmp_path)
+    stopped: list[int] = []
+    session.client.action_entries = lambda: {entry.entry_id: entry}
+    session.client.cancel_action = stopped.append
+    session._sync_shared_actions()
+    return session, stopped
+
+
+def test_a_running_shared_action_can_be_stopped(mocker, tmp_path):
+    """#210: a run every dashboard shows as running, with no end in sight."""
+    session, stopped = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 5, finished=False))
+
+    picker = session.queue_entry_picker(5)
+    assert [e.value for e in picker.entries] == ["output", "stop"]
+    session.overlay = picker
+    _choose(session, "Stop")
+
+    assert stopped == [5]
+
+
+def test_a_finished_shared_action_offers_dismiss_not_stop(mocker, tmp_path):
+    session, _ = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 6, finished=True))
+
+    assert [e.value for e in session.queue_entry_picker(6).entries] == ["output", "dismiss"]
+
+
+def test_a_local_running_action_has_no_stop(mocker, tmp_path):
+    """Only the state service can stop a run; a local entry is not one of its."""
+    _children(mocker)
+    session, _ = _one_repo(mocker, tmp_path, defer=True)
+    _start(session)
+    (entry,) = _entries(session)
+
+    assert [e.value for e in session.queue_entry_picker(entry.id).entries] == ["output"]
+
+
+def test_an_action_that_finished_since_the_last_sync_is_not_offered_stop(mocker, tmp_path):
+    session, _ = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 7, finished=False))
+    done = _shared_entry(tmp_path, 7, finished=True)
+    session.client.action_entries = lambda: {7: done}  # the service already finished it
+
+    picker = session.queue_entry_picker(7)
+    assert "stop" not in [e.value for e in picker.entries]

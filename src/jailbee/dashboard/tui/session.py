@@ -1176,6 +1176,8 @@ class DashboardSession:
         entries = [PickerEntry("Show output", "output", "o")]
         if entry.finished:
             entries.append(PickerEntry("Dismiss", "dismiss", "d"))
+        elif self._stoppable(entry_id):
+            entries.append(PickerEntry("Stop", "stop", "s"))
         return Picker(
             "queue-entry",
             entry.command,
@@ -1185,15 +1187,41 @@ class DashboardSession:
             back=self.queue_picker(),
         )
 
+    def _stoppable(self, entry_id: int) -> bool:
+        """A running entry the state service runs, which it can therefore stop."""
+        if getattr(self.client, "cancel_action", None) is None:
+            return False
+        shared = self.client.action_entries().get(entry_id)
+        return shared is not None and not shared.finished
+
     def queue_job_picker(self, target: str) -> Picker:
-        """A snapshot job's own action (its log), or the list again once it is gone."""
+        """A snapshot job's own actions, or the list again once it is gone.
+
+        Its log always; "Cancel autostart…" for a live autostart run and
+        "Clear job" for a failed or dead one, as the container menu offers them.
+        """
         job = self.queue.job(target)
         if job is None:
             return self.queue_picker()
+        # The way out of a stuck job (#210), offered exactly when the
+        # container's own menu offers it: same liveness, same SSH policy.
+        menu = open_menu(
+            self.groups,
+            job.target,
+            remote=self.remote,
+            ssh_policy=self.ssh_policy,
+            transport=self.transport,
+        )
+        verbs = {verb for _label, verb in menu.actions} if menu is not None else set()
+        entries = [PickerEntry("Show job log", "log", "l")]
+        if dact.AUTOSTART_CANCEL in verbs:
+            entries.append(PickerEntry("Cancel autostart…", "cancel", "c"))
+        if "job clear" in verbs:
+            entries.append(PickerEntry("Clear job", "clear", "x"))
         return Picker(
             "queue-job",
             f"{job.target}: {job.phase}",
-            (PickerEntry("Show job log", "log", "l"),),
+            tuple(entries),
             carry=(job.target,),
             detail=("A background job; it goes when the job does.",),
             back=self.queue_picker(),
@@ -1208,6 +1236,11 @@ class DashboardSession:
             target = picker.carry[0]
             job = self.queue.job(target)
             if job is None:
+                return self.queue_picker()
+            if entry.value == "cancel":
+                return self.open_container_entry(target, dact.AUTOSTART_CANCEL)
+            if entry.value == "clear":
+                self.dispatch(target, "job clear")
                 return self.queue_picker()
             self.dispatch(target, "job log --follow" if job.running else "job log")
             return self.queue_job_picker(target)
@@ -1241,6 +1274,13 @@ class DashboardSession:
                 failed=found.state in ("failed", "interrupted"),
                 live=not found.finished,
             )
+            return self.queue_entry_picker(entry_id)
+        if entry.value == "stop":
+            # The service kills the command and finishes the entry as
+            # interrupted for every dashboard; the next sync shows it.
+            if self._stoppable(entry_id):
+                self.client.cancel_action(entry_id)
+                self.set_notice(f"Stopping '{found.command}'")
             return self.queue_entry_picker(entry_id)
         if entry.value == "dismiss":
             if not self.queue.dismiss(entry_id):

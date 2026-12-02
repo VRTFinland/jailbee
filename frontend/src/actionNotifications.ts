@@ -4,7 +4,8 @@
 // and the tab title show. Pure: no Vue, no socket.
 import type {NotificationSettings} from './browserNotifications'
 import {defaultNotificationSettings} from './browserNotifications'
-import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
+import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
+import {flatMenuItems} from './components/ui/menuTree'
 
 /** `message`: an agent message or child report, news but no finished work. */
 export type NotificationKind = 'question' | 'waiting' | 'running' | 'failed' | 'done' | 'message'
@@ -21,6 +22,8 @@ export interface NotificationRow {
     entry?: ActionEntry
     question?: PendingCommandQuestion
     notice?: UserNotification
+    /** A container's background lifecycle job: the container menu's job entries it offers. */
+    job?: {container: string; items: ActionMenuItem[]}
 }
 
 export interface NotificationSummary {
@@ -37,7 +40,7 @@ export interface NotificationSummary {
     unread: number
 }
 
-export type RowAction = 'answer' | 'log' | 'open' | 'dismiss'
+export type RowAction = 'answer' | 'log' | 'open' | 'stop' | 'dismiss'
 
 /** What the sheet lists: the inputs of {@link notificationRows}. */
 export interface NotificationSources {
@@ -51,6 +54,23 @@ export interface NotificationSources {
     /** This login's notification types (defaults when unknown): a prompt-cache
      *  cooling notice is listed only when its type is enabled. */
     notificationSettings?: NotificationSettings | null
+    /** The containers' lifecycle jobs (`ContainerRow.job`) and the menus that offer their actions. */
+    view?: FrontPageView | null
+    actionMenus?: Record<string, ActionMenuEntry[]>
+}
+
+/** The container menu's entries that act on its job (the server marks them with `job_action`); a menu without any offers none. */
+export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuItem[] {
+    return flatMenuItems(menu).filter(item => item.job_action !== undefined)
+}
+
+/** One row per container with a lifecycle job, as the terminal queue lists them: a live job
+ *  is running, a dead or failed one failed. They go when the job does. */
+export function jobRows(view: FrontPageView | null | undefined, menus: Record<string, ActionMenuEntry[]> = {}): NotificationRow[] {
+    return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap((container): NotificationRow[] => container.job
+        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.name, detail: container.job.label,
+            target: container.name, job: {container: container.name, items: jobMenuItems(menus[container.name])}}]
+        : []))
 }
 
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
@@ -111,6 +131,10 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
             detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
     }
+    return sortRows(rows)
+}
+
+function sortRows(rows: NotificationRow[]): NotificationRow[] {
     return rows.map((row, index) => ({row, index}))
         .sort((a, b) => ORDER.indexOf(a.row.kind) - ORDER.indexOf(b.row.kind) || a.index - b.index)
         .map(({row}) => row)
@@ -126,7 +150,8 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
     const hidden = state.pendingDismiss ?? []
-    return hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
+    const listed = hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
+    return sortRows([...listed, ...jobRows(state.view, state.actionMenus)])
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but
@@ -184,12 +209,20 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
     return {severity, ...summary}
 }
 
+/** Whether an entry's command is running and can be stopped (not queued, not finished). */
+function stoppable(entry: ActionEntry): boolean {
+    return entry.state === 'running' && !entry.finished
+}
+
 /** A row's actions in display order: answer its question, open its log or
  *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
     if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
     if (row.entry) {
+        // Stop ends a running command; the server finishes the entry as interrupted. A terminal-started
+        // entry the web policy may not dismiss may not be stopped either.
+        if (stoppable(row.entry)) return row.entry.dismissable === false ? ['log'] : ['log', 'stop']
         if (row.entry.output || !row.entry.finished || row.kind === 'failed') return ['log']
         return row.entry.dismissable === false ? [] : ['dismiss']
     }

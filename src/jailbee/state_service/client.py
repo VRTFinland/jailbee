@@ -43,6 +43,7 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
+    CancelAction,
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
@@ -409,6 +410,10 @@ class StateClient:
     def dismiss_action(self, entry_id: int) -> None:
         """Dismiss a finished shared entry for every dashboard."""
         self._send(DismissAction(entry_id))
+
+    def cancel_action(self, entry_id: int) -> None:
+        """Stop a running shared entry's command; it then reads interrupted everywhere."""
+        self._send(CancelAction(entry_id))
 
     def close(self) -> None:
         self._closed.set()

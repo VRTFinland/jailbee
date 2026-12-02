@@ -222,6 +222,16 @@ _VERB_ICONS: dict[str, str] = {
     "global-quit": "quit",
 }
 
+# The verbs of a container's background-job items, and the role each plays. The
+# browser's notification drawer lists a job row's actions by this role, not by
+# icon key or label.
+JOB_ACTIONS: dict[str, Literal["log", "clear", "cancel"]] = {
+    "job log": "log",
+    "job log --follow": "log",
+    "job clear": "clear",
+    "extra:autostart-cancel": "cancel",
+}
+
 _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
     ("extra:mount:", "mount"),
     ("extra:unmount:", "unmount"),

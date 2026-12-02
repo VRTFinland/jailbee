@@ -547,7 +547,7 @@ def _job(name, kind, phase, state="Running", pid=None, failed=0):  # type: ignor
 def test_phase_rows_get_distinct_styles(tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     from jailbee import background
 
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     boot = _job("r-boot", background.JOB_BOOT, "starting", "Stopped", pid=1)
     auto = _job("r-auto", background.JOB_AUTOSTART, "autostart:claude", pid=1)
     other = _job("r-job", background.JOB_STOP, "stopping", pid=1)
@@ -570,7 +570,7 @@ def test_a_job_in_the_autostart_phase_is_an_autostart_row(tmp_path, monkeypatch,
     from jailbee import background
     from jailbee.dashboard.format import row_phase
 
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     c = _job("r-x", getattr(background, f"JOB_{kind.upper()}"), background.PHASE_AUTOSTART, pid=1)
     assert row_phase(c) == "autostart"
 

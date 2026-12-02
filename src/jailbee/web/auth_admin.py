@@ -70,6 +70,7 @@ AuthEventKind = Literal[
     "action_run",
     "action_refused",
     "action_dismiss",
+    "action_stop",
     "question_answer",
     "question_cancel",
     "question_later",

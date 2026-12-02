@@ -46,6 +46,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         cells: [short, STATE_GLYPH[state] ?? state],
         child: null,
         child_count: 0,
+        job: null,
         depth: 0,
         name,
         orchestrator: false,
@@ -179,4 +180,9 @@ export function commandQuestion(entry_id: number, question_id: number, question:
 /** An `action_menus` message offering `items` on each named container. */
 export function actionMenus(containers: Record<string, ActionMenuItem[]>, overrides: Partial<ActionMenus> = {}): ActionMenus {
     return {containers, disabled: false, type: "action_menus", v: PROTOCOL_VERSION, ...overrides}
+}
+
+/** One action menu item as the server sends it; `overrides` adds `icon`, `job_action`, … */
+export function menuItem(id: string, label: string, overrides: Partial<ActionMenuItem> = {}): ActionMenuItem {
+    return {id, label, section: "", danger: false, ...overrides}
 }

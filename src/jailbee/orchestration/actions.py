@@ -556,7 +556,7 @@ def live_create_jobs(prefix: str) -> set[str]:
         if job.op_kind == JOB_CREATE
         and job.container_prefix == prefix
         and job.pid > 0  # os.kill(0, 0) would probe our own process group
-        and not background.clearable(job.phase, job.pid)
+        and not background.row_clearable(job)
     }
 
 
@@ -575,7 +575,7 @@ def live_job_kind(name: str) -> str | None:
         job = background.get_job(session, name)
     if job is None or job.pid <= 0:  # os.kill(0, 0) would probe our own process group
         return None
-    if background.clearable(job.phase, job.pid):
+    if background.row_clearable(job):
         return None
     return job.op_kind
 

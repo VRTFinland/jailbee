@@ -275,6 +275,10 @@ class BackgroundJob(SQLModel, table=True):
     branch: str | None = None
     phase: str
     pid: int
+    # The worker's start in clock ticks since boot (/proc/<pid>/stat field 22),
+    # read when the row is written: a later process handed the same pid has a
+    # different value. None where /proc was unreadable, and on older rows.
+    pid_start: int | None = None
     log_path: str
     error_msg: str | None = None
     op_kind: str = Field(default=JOB_CREATE)

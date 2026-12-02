@@ -71,7 +71,7 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
-PROTOCOL_VERSION = 34
+PROTOCOL_VERSION = 35
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -263,6 +263,12 @@ class DismissActions(_Message):
     entry_id: int | None = None
 
 
+class StopAction(_Message):
+    type: Literal["stop_action"] = "stop_action"
+    request_id: str = Field(min_length=1, max_length=128)
+    entry_id: int
+
+
 class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
@@ -382,6 +388,7 @@ ClientMessage = Annotated[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
@@ -408,6 +415,7 @@ _CLIENT: TypeAdapter[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
@@ -435,6 +443,7 @@ def decode_client(
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
@@ -639,6 +648,19 @@ class ContainerDetailsError(_Message):
     message: str
 
 
+class ContainerJob(BaseModel):
+    """A container's background lifecycle job, as the notification list shows it.
+
+    ``label`` is the JOB column text (``autostart:services#2``, ``create
+    (dead)``, ``failed``); ``failed`` is a dead worker or a failed run, so the
+    job can be cleared rather than followed.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    label: str
+    failed: bool
+
+
 class ContainerRow(BaseModel):
     """One container: its name, family relationship, agent state and cells.
 
@@ -663,6 +685,8 @@ class ContainerRow(BaseModel):
     orchestrator: bool = False
     child_count: int = 0
     child: ChildRelation | None = None
+    job: ContainerJob | None = None
+    """The create, boot, autostart or destroy job in flight or failed, else None."""
 
 
 class RepoRow(BaseModel):

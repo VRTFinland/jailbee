@@ -4,7 +4,9 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {PROTOCOL_VERSION} from '../protocol'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionQueue from "./ActionQueue.vue"
-import type {ActionEntry, PendingCommandQuestion, UserNotification} from "../protocol"
+import {jobMenuItems} from '../actionNotifications'
+import {menuItem} from '../test-builders'
+import type {ActionEntry, ActionMenuEntry, ActionMenuItem, ContainerRow, PendingCommandQuestion, UserNotification} from "../protocol"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import {clearToken, setToken} from "../api"
@@ -113,8 +115,98 @@ describe("Notification sheet", () => {
         const actions = panel().findAll('.notification-row').map(controls)
         expect(actions).toEqual([['Actions for Merge child-3?'], ['Actions for destroy feat-x'], ['Actions for fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
-        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log'])
+        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log', 'Stop'])
+        // Finished entries keep Show log and Dismiss: no Stop.
+        expect(await rowMenu(panel, 'fork review-2')).toEqual(['Show log'])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
+    })
+
+    describe("background jobs", () => {
+        const item = (id: string, label: string, icon: string, danger = false, job_action?: 'log' | 'clear' | 'cancel'): ActionMenuItem => menuItem(id, label, {danger, icon, ...(job_action ? {job_action} : {})})
+        const container = (name: string, job: ContainerRow['job']): ContainerRow => ({name, agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job})
+        // Container menus as the server sends them: a live autostart offers cancel and the followed log, a dead one clear and the plain log.
+        const menus: Record<string, ActionMenuEntry[]> = {
+            'alpha-live': [item('open', 'Open shell', 'terminal'), item('log-f', 'Job log', 'job-log', false, 'log'), item('cancel', 'Cancel…', 'cancel', true, 'cancel'), {label: 'Git', items: [item('pull', 'Pull', 'git-pull')]}],
+            'alpha-dead': [item('clear', 'Clear failed job', 'job-clear', false, 'clear'), item('log', 'Job log', 'job-log', false, 'log'), item('restart', 'Restart', 'restart')],
+            'alpha-idle': [item('open', 'Open shell', 'terminal')],
+        }
+        const withJobs = (dashboard: Dashboard) => {
+            dashboard.state.actionEntries = []
+            dashboard.state.commandQuestions = []
+            dashboard.state.actionMenus = menus
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [
+                container('alpha-live', {label: 'autostart:services#2', failed: false}),
+                container('alpha-dead', {label: 'creating (dead)', failed: true}),
+                container('alpha-idle', null),
+            ]}]}
+        }
+
+        it("lists a row per job with its label, running or failed, and none for a container without one", async () => {
+            const {panel, titles, chip} = sheet(withJobs)
+            await flushPromises()
+            expect(titles()).toEqual(['alpha-live', 'alpha-dead'])
+            expect(panel().findAll('.notification-row').map(row => [row.attributes('data-kind'), row.text()])).toEqual([
+                ['running', expect.stringContaining('autostart:services#2')], ['failed', expect.stringContaining('creating (dead)')],
+            ])
+            expect(chip('Running').text()).toContain('1')
+            expect(chip('Failed').text()).toContain('1')
+        })
+
+        it("offers a live job its cancel and log, a dead one its clear and log, and no other menu entry", async () => {
+            const {panel} = sheet(withJobs)
+            await flushPromises()
+            expect(await rowMenu(panel, 'alpha-live')).toEqual(['Job log', 'Cancel…'])
+            expect(await rowMenu(panel, 'alpha-dead')).toEqual(['Clear failed job', 'Job log'])
+            // A job row is derived from the snapshot: it has no dismissal.
+            expect(panel().findAll('.notification-row').map(controls)).toEqual([['Actions for alpha-live'], ['Actions for alpha-dead']])
+        })
+
+        it("matches job entries by the server's job_action, not by icon", async () => {
+            const lookalike = [item('log', 'Job log', 'job-log', false, 'log'), item('fake-log', 'Look-alike log', 'job-log'), item('fake-cancel', 'Look-alike cancel', 'cancel'), item('clear', 'Clear', 'job-clear', false, 'clear')]
+            expect(jobMenuItems(lookalike).map(entry => entry.id)).toEqual(['log', 'clear'])
+        })
+
+        it("runs a picked entry as the container menu does, and drops the row with the job", async () => {
+            const {panel, titles, sent, dashboard} = sheet(withJobs)
+            await flushPromises()
+            await rowMenu(panel, 'alpha-live', 'Cancel…')
+            expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'cancel'})
+            await rowMenu(panel, 'alpha-dead', 'Clear failed job')
+            expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'clear'})
+            dashboard.state.view = {...dashboard.state.view!, repos: [{prefix: 'alpha', containers: [container('alpha-live', null)]}]}
+            await flushPromises()
+            expect(titles()).toEqual([])
+        })
+    })
+
+    it("asks before stopping a running entry and sends nothing until confirmed", async () => {
+        const {panel, sent, dashboard} = sheet()
+        await flushPromises()
+        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        const stops = () => sent.filter(message => (message as {type: string}).type === 'stop_action')
+        expect(stops()).toEqual([])
+        const confirm = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm stop"]')!
+        expect(confirm.textContent).toContain('destroy feat-x')
+        confirm.querySelector<HTMLElement>('[data-action="confirm-stop"]')!.click()
+        await flushPromises()
+        expect(document.querySelector('[aria-label="Confirm stop"]')).toBeNull()
+        const message = sent.at(-1) as {type: string; entry_id: number; request_id: string}
+        expect(stops()).toHaveLength(1)
+        expect(message).toMatchObject({type: 'stop_action', entry_id: 1, v: PROTOCOL_VERSION})
+        // The row stays: only the server's interrupted state ends it.
+        expect(panel().text().includes('destroy feat-x')).toBe(true)
+        ;(dashboard as unknown as {handle(message: unknown): void}).handle({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: message.request_id, reason: 'Entry unavailable or already finished'})
+        expect(dashboard.state.actionNotice).toBe('Entry unavailable or already finished')
+    })
+
+    it("sends nothing when the stop confirmation is cancelled", async () => {
+        const {panel, sent} = sheet()
+        await flushPromises()
+        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        document.querySelector<HTMLElement>('[aria-label="Confirm stop"] [data-action="cancel-stop"]')!.click()
+        await flushPromises()
+        expect(document.querySelector('[aria-label="Confirm stop"]')).toBeNull()
+        expect(sent.filter(message => (message as {type: string}).type === 'stop_action')).toEqual([])
     })
 
     it("dismisses a finished entry without output from its row", async () => {

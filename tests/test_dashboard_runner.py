@@ -569,3 +569,51 @@ def test_run_actions_progress_sees_a_question_close_when_the_handler_raises(tmp_
     )
 
     assert heard.events == [("ask", 0, True), ("ask", 0, False), ("out", 0, "\nui gone\n")]
+
+
+def test_a_hosted_run_ends_when_its_command_exits_despite_a_daemon_it_left(tmp_path: Path) -> None:
+    """#210 rule-out: the state service's runner does not wait on descendants.
+
+    The command adopts the prompt channel as the CLI entry does, starts a
+    detached helper that inherits its stdout (a daemon, or the `_new-worker`
+    shape) and exits. The run is over then: the channel fd never reaches the
+    helper, and the output pipe is drained for a bounded time only.
+    """
+    import signal
+    import time
+
+    from jailbee.dashboard import runner
+
+    pid_file = tmp_path / "daemon.pid"
+    code = (
+        "import pathlib, subprocess, sys\n"
+        "from jailbee import prompting\n"
+        "prompting.adopt_channel()\n"
+        "daemon = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],"
+        " stdin=subprocess.DEVNULL, start_new_session=True)\n"
+        "pathlib.Path(sys.argv[1]).write_text(str(daemon.pid))\n"
+        "print('handed over', flush=True)\n"
+    )
+
+    def spawn(_argv: Any, *, cwd: Path, env: Any, prompt_sock: socket.socket) -> Any:
+        argv = [sys.executable, "-c", code, str(pid_file)]
+        return runner.popen_spawn(argv, cwd=cwd, env=env, prompt_sock=prompt_sock)
+
+    output: list[str] = []
+    started = time.monotonic()
+    try:
+        result = runner.run_action(
+            ["new", "--background", "--", "feat-x", "dev"],
+            transport="none",
+            policy=None,
+            cwd=tmp_path,
+            on_prompt=lambda _p: None,
+            on_output=output.append,
+            spawn=spawn,
+        )
+        assert result.status == 0
+        assert time.monotonic() - started < 10.0
+        assert "handed over" in "".join(output)
+    finally:
+        if pid_file.exists():
+            os.kill(int(pid_file.read_text()), signal.SIGKILL)

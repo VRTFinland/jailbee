@@ -19,7 +19,8 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from sqlmodel import Session, select
 
@@ -100,15 +101,41 @@ class ClearOutcome:
     pid: int | None = None
 
 
-def clearable(phase: str, pid: int, *, live: bool | None = None) -> bool:
+def clearable(
+    phase: str,
+    pid: int,
+    *,
+    live: bool | None = None,
+    pid_start: int | None = None,
+) -> bool:
     """True when a job row is safe to delete: it reached a terminal phase, or
     its worker process is gone. Single source of truth for "this job is dead"
     — used by the attach guards, `jailbee job clear` and the dashboard action.
 
     Snapshot readers pass ``live`` from the same observation as the phase;
-    commands acting on a current row omit it to probe the worker now.
+    commands acting on a current row omit it to probe the worker now, and
+    pass the row's ``pid_start`` so a recycled pid is not mistaken for the
+    worker (:func:`worker_alive`).
     """
-    return phase in TERMINAL_PHASES or not (worker_alive(pid) if live is None else live)
+    if phase in TERMINAL_PHASES:
+        return True
+    return not (worker_alive(pid, pid_start=pid_start) if live is None else live)
+
+
+class JobRecord(Protocol):
+    """What :func:`row_clearable` reads: a job row or a detached copy of one."""
+
+    @property
+    def phase(self) -> str: ...
+    @property
+    def pid(self) -> int: ...
+    @property
+    def pid_start(self) -> int | None: ...
+
+
+def row_clearable(row: JobRecord) -> bool:
+    """:func:`clearable` for a current row, probing its worker now."""
+    return clearable(row.phase, row.pid, pid_start=row.pid_start)
 
 
 def job_label(phase: str, pid: int, *, kind: str | None = None, live: bool | None = None) -> str:
@@ -184,7 +211,12 @@ def start_job(
     op_kind: str = JOB_CREATE,
     spawned_by: str | None = None,
 ) -> None:
-    """Insert (or replace) the tracking row for a freshly-spawned worker."""
+    """Insert (or replace) the tracking row for a freshly-spawned worker.
+
+    The worker's kernel start time is read now, while it runs, so a later
+    reader can tell it from a process that inherits its pid.
+    """
+    pid_start = process_start_ticks(pid)
     row = session.get(BackgroundJob, container_name)
     if row is None:
         row = BackgroundJob(
@@ -193,6 +225,7 @@ def start_job(
             branch=branch,
             phase=PHASE_STARTING,
             pid=pid,
+            pid_start=pid_start,
             log_path=log_path,
             error_msg=None,
             op_kind=op_kind,
@@ -205,6 +238,7 @@ def start_job(
         row.branch = branch
         row.phase = PHASE_STARTING
         row.pid = pid
+        row.pid_start = pid_start
         row.log_path = log_path
         row.error_msg = None
         row.op_kind = op_kind
@@ -239,7 +273,7 @@ def claim_job(
 
     session.execute(text("BEGIN IMMEDIATE"))
     row = session.get(BackgroundJob, container_name)
-    if row is not None and not (row.op_kind == op_kind and clearable(row.phase, row.pid)):
+    if row is not None and not (row.op_kind == op_kind and row_clearable(row)):
         session.rollback()
         return False
     start_job(
@@ -355,7 +389,7 @@ def clear_job(session: Session, container_name: str) -> ClearOutcome:
     row = session.get(BackgroundJob, container_name)
     if row is None:
         return ClearOutcome(cleared=False, reason="missing")
-    if not clearable(row.phase, row.pid):
+    if not row_clearable(row):
         return ClearOutcome(
             cleared=False,
             reason="running",
@@ -395,7 +429,7 @@ def _observe_jobs(session: Session, rows: Sequence[BackgroundJob]) -> dict[str, 
     result: dict[str, BackgroundJob] = {}
     for row in rows:
         current: BackgroundJob | None = row
-        live = not clearable(row.phase, row.pid)
+        live = not row_clearable(row)
         while not live:
             # Bypass the identity map: it still holds the pre-completion row.
             identity = (row.pid, row.started_at)
@@ -409,7 +443,7 @@ def _observe_jobs(session: Session, rows: Sequence[BackgroundJob]) -> dict[str, 
             row = current
             if (row.pid, row.started_at) == identity:
                 break
-            live = not clearable(row.phase, row.pid)
+            live = not row_clearable(row)
         if current is None:
             continue
         row.observe_live(live)
@@ -417,8 +451,41 @@ def _observe_jobs(session: Session, rows: Sequence[BackgroundJob]) -> dict[str, 
     return result
 
 
-def worker_alive(pid: int) -> bool:
-    """True if a process with ``pid`` exists (signal-0 probe)."""
+_PROC_ROOT = Path("/proc")
+
+
+def process_start_ticks(pid: int, *, proc_root: Path = _PROC_ROOT) -> int | None:
+    """``pid``'s start in clock ticks since boot, or None without ``/proc``.
+
+    Fixed for the life of the process and unaffected by wall-clock steps
+    (NTP, suspend/resume), so it identifies a process together with its pid.
+    """
+    stat = _proc_stat(proc_root, pid)
+    return None if stat is None else stat[1]
+
+
+def worker_alive(
+    pid: int,
+    *,
+    pid_start: int | None = None,
+    proc_root: Path = _PROC_ROOT,
+) -> bool:
+    """True if ``pid`` names a live process that can be the recorded worker.
+
+    The signal-0 probe answers "a process with this number exists". Where
+    ``/proc`` is available it is refined twice, because both cases otherwise
+    hold a dead job's row "running" forever (#210):
+
+    * a zombie (exited, never reaped by its parent) still answers signal 0 —
+      it is dead;
+    * with ``pid_start`` (the worker's start ticks, recorded in its row), a
+      process that started at another tick is a later process that was
+      handed the recycled pid — the worker is dead.
+
+    Without a recorded ``pid_start`` reuse is never assumed: only positive
+    evidence reads a live pid as dead. Without ``/proc`` (macOS, an
+    unreadable entry) the signal answer stands.
+    """
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -432,8 +499,35 @@ def worker_alive(pid: int) -> bool:
         return False
     except PermissionError:
         # Exists but owned by another user — still "alive" for our purposes.
+        pass
+    stat = _proc_stat(proc_root, pid)
+    if stat is None:
         return True
-    return True
+    state, start_ticks = stat
+    if state in ("Z", "X"):
+        return False
+    return pid_start is None or start_ticks == pid_start
+
+
+def _proc_stat(proc_root: Path, pid: int) -> tuple[str, int] | None:
+    """``(state, starttime ticks)`` from ``/proc/<pid>/stat``, or None.
+
+    The command name (field 2) is unescaped and may hold spaces and
+    parentheses, so the remaining fields are split after its *last* ``)``.
+    """
+    try:
+        raw = (proc_root / str(pid) / "stat").read_text()
+    except OSError:
+        return None
+    _, sep, rest = raw.rpartition(")")
+    fields = rest.split()
+    # After the name: state is field 3, starttime field 22 (1-based, man proc).
+    if not sep or len(fields) < 20:
+        return None
+    try:
+        return fields[0], int(fields[19])
+    except ValueError:
+        return None
 
 
 def op_to_job(

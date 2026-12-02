@@ -1531,3 +1531,35 @@ def test_v39_database_gains_the_session_lock_columns_and_keeps_its_sessions() ->
         assert row.lock_forced_at == datetime(2026, 11, 24, tzinfo=UTC)
         meta = session.get(SchemaMeta, 1)
         assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
+
+
+def test_v40_database_gains_pid_start_and_keeps_its_jobs() -> None:
+    """#210: existing job rows survive with no recorded start (never read as reused)."""
+    from jailbee.db import _ensure_schema, _migrate_to_v41
+    from jailbee.db.models import BackgroundJob, SchemaMeta
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE background_op DROP COLUMN pid_start")
+        conn.exec_driver_sql(
+            "INSERT INTO background_op (container_name, container_prefix, phase, pid, "
+            "log_path, op_kind, started_at, updated_at) VALUES ('app-a', 'app', 'starting', "
+            "4242, '/tmp/a.log', 'create', '2026-11-24 00:00:00', '2026-11-24 00:00:00')"
+        )
+    with Session(engine) as session:
+        session.add(SchemaMeta(id=1, version=40))
+        session.commit()
+
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        _migrate_to_v41(conn)  # idempotent
+
+    with Session(engine) as session:
+        row = session.exec(select(BackgroundJob)).one()
+        assert row.pid == 4242 and row.pid_start is None
+        row.pid_start = 123
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        assert row.pid_start == 123

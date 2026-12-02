@@ -119,6 +119,42 @@ def test_icon_keys_follow_the_action_not_the_label() -> None:
     assert repo["New container…"]["icon"] == "new"
 
 
+def test_job_items_carry_their_role_and_no_other_item_does() -> None:
+    from jailbee import background
+
+    running = container(
+        "alpha-live",
+        repo_dir="/home/dev/alpha",
+        job_phase="services",
+        job_pid=4242,
+        job_live=True,
+        job_kind=background.JOB_AUTOSTART,
+    )
+    dead = container(
+        "alpha-dead",
+        repo_dir="/home/dev/alpha",
+        job_phase="creating",
+        job_pid=4243,
+        job_live=False,
+        job_kind=background.JOB_AUTOSTART,
+    )
+    menus = menus_for(repo_group("alpha", running, dead))["containers"]
+    roles = {
+        name: {i["label"]: i.get("job_action") for i in flat_items(leaves) if "job_action" in i}
+        for name, leaves in menus.items()
+    }
+    assert roles["alpha-live"] == {"Job log": "log", "Cancel…": "cancel"}
+    assert roles["alpha-dead"] == {"Clear failed job": "clear", "Job log": "log"}
+    # The role is a job item's alone: the look-alike icon keys carry nothing else.
+    labelled = {
+        i["label"]: i
+        for leaves in menus.values()
+        for i in flat_items(leaves)
+        if "job_action" not in i
+    }
+    assert not {"Job log", "Cancel…", "Clear failed job"} & labelled.keys()
+
+
 def test_sections_describe_every_used_path_and_its_ancestors() -> None:
     menus = _rich_menus()
     sections = {s["path"]: s for s in menus["sections"]}

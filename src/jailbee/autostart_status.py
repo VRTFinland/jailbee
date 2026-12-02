@@ -117,7 +117,7 @@ def is_live(row: BackgroundJob) -> bool:
     """
     from jailbee import background
 
-    return not background.clearable(row.phase, row.pid)
+    return not background.row_clearable(row)
 
 
 def live_run(cfg: Config, name: str) -> BackgroundJob | None:
