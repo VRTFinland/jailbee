@@ -9,7 +9,7 @@ from jailbee.db import get_engine
 from jailbee.state_service.protocol import ActionEntry
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from tests.test_dashboard_outbox_flow import _action, _listing, _proposal, _plan
+from tests.test_dashboard_outbox_flow import _action, _listing, _proposal
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSourceFactory, snapshot
 
@@ -138,17 +138,38 @@ def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_clo
     from tests.web_fakes import wait_until
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
         source = factory.only
-        source.view_rows["outbox"] = [{"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}]
+        source.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}
+        ]
+
         def intent(value, key=None, answer=None):
-            send(ws, "get_action_view", request_id=value, view="outbox", name="alpha-one", dialog_id="one", intent=value, key=key, value=answer)
+            send(
+                ws,
+                "get_action_view",
+                request_id=value,
+                view="outbox",
+                name="alpha-one",
+                dialog_id="one",
+                intent=value,
+                key=key,
+                value=answer,
+            )
             result = receive(ws, "action_view")
             assert result["error"] is None
             return result["editor"]
+
         key = intent("refresh")["rows"][0]["key"]
         intent("mark", key)
         intent("publish")
@@ -159,12 +180,25 @@ def test_outbox_marked_foreign_plan_warns_before_pinned_apply_and_runs_after_clo
         assert "--foreign" not in apply.argv and "--force" not in apply.argv
         assert len(source.runs) == 1
         intent("close")
-        source.entries[apply.entry_id] = ActionEntry(apply.entry_id, apply.argv, apply.cwd, apply.target, apply.origin, apply.transport, apply.repo_root, apply.prefix, state="awaiting")
-        source.questions[apply.entry_id] = ActionQuestion(apply.entry_id, 9, Prompt(9, "confirm", "Confirm foreign plan?"), True)
+        source.entries[apply.entry_id] = ActionEntry(
+            apply.entry_id,
+            apply.argv,
+            apply.cwd,
+            apply.target,
+            apply.origin,
+            apply.transport,
+            apply.repo_root,
+            apply.prefix,
+            state="awaiting",
+        )
+        source.questions[apply.entry_id] = ActionQuestion(
+            apply.entry_id, 9, Prompt(9, "confirm", "Confirm foreign plan?"), True
+        )
         source.push(snapshot("alpha-one", seq=2))
         send(ws, "get_action_state")
         receive(ws, "action_state")
         source.questions.clear()
-        source.entries[apply.entry_id] = __import__("dataclasses").replace(source.entries[apply.entry_id], state="done", finished=True, status=0)
+        source.entries[apply.entry_id] = __import__("dataclasses").replace(
+            source.entries[apply.entry_id], state="done", finished=True, status=0
+        )
         wait_until(lambda: source.entries[apply.entry_id].finished)
-
