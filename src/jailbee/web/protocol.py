@@ -639,6 +639,19 @@ class ContainerDetailsError(_Message):
     message: str
 
 
+class ContainerJob(BaseModel):
+    """A container's background lifecycle job, as the notification list shows it.
+
+    ``label`` is the JOB column text (``autostart:services#2``, ``create
+    (dead)``, ``failed``); ``failed`` is a dead worker or a failed run, so the
+    job can be cleared rather than followed.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    label: str
+    failed: bool
+
+
 class ContainerRow(BaseModel):
     """One container: its name, family relationship, agent state and cells.
 
@@ -663,6 +676,8 @@ class ContainerRow(BaseModel):
     orchestrator: bool = False
     child_count: int = 0
     child: ChildRelation | None = None
+    job: ContainerJob | None = None
+    """The create, boot, autostart or destroy job in flight or failed, else None."""
 
 
 class RepoRow(BaseModel):

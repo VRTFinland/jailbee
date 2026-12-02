@@ -251,6 +251,8 @@ export interface ContainerRow {
     depth: number
     orchestrator: boolean
     child_count: number
+    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
+    job?: {label: string; failed: boolean} | null
     child: {
         orchestrator: string | null
         orchestrator_short_name: string

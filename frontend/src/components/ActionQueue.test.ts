@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {PROTOCOL_VERSION} from '../protocol'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionQueue from "./ActionQueue.vue"
-import type {ActionEntry, PendingCommandQuestion, UserNotification} from "../protocol"
+import type {ActionEntry, ActionMenuEntry, ContainerRow, PendingCommandQuestion, UserNotification} from "../protocol"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import {clearToken, setToken} from "../api"
@@ -115,6 +115,59 @@ describe("Notification sheet", () => {
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
         expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log'])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
+    })
+
+    describe("background jobs", () => {
+        const item = (id: string, label: string, icon: string, danger = false) => ({id, label, section: '', danger, icon})
+        const container = (name: string, job: ContainerRow['job']): ContainerRow => ({name, agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job})
+        // Container menus as the server sends them: a live autostart offers cancel and the followed log, a dead one clear and the plain log.
+        const menus: Record<string, ActionMenuEntry[]> = {
+            'alpha-live': [item('open', 'Open shell', 'terminal'), item('log-f', 'Job log', 'job-log'), item('cancel', 'Cancel…', 'cancel', true), {label: 'Git', items: [item('pull', 'Pull', 'git-pull')]}],
+            'alpha-dead': [item('clear', 'Clear failed job', 'job-clear'), item('log', 'Job log', 'job-log'), item('restart', 'Restart', 'restart')],
+            'alpha-idle': [item('open', 'Open shell', 'terminal')],
+        }
+        const withJobs = (dashboard: Dashboard) => {
+            dashboard.state.actionEntries = []
+            dashboard.state.commandQuestions = []
+            dashboard.state.actionMenus = menus
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [
+                container('alpha-live', {label: 'autostart:services#2', failed: false}),
+                container('alpha-dead', {label: 'creating (dead)', failed: true}),
+                container('alpha-idle', null),
+            ]}]}
+        }
+
+        it("lists a row per job with its label, running or failed, and none for a container without one", async () => {
+            const {panel, titles, chip} = sheet(withJobs)
+            await flushPromises()
+            expect(titles()).toEqual(['alpha-live', 'alpha-dead'])
+            expect(panel().findAll('.notification-row').map(row => [row.attributes('data-kind'), row.text()])).toEqual([
+                ['running', expect.stringContaining('autostart:services#2')], ['failed', expect.stringContaining('creating (dead)')],
+            ])
+            expect(chip('Running').text()).toContain('1')
+            expect(chip('Failed').text()).toContain('1')
+        })
+
+        it("offers a live job its cancel and log, a dead one its clear and log, and no other menu entry", async () => {
+            const {panel} = sheet(withJobs)
+            await flushPromises()
+            expect(await rowMenu(panel, 'alpha-live')).toEqual(['Job log', 'Cancel…'])
+            expect(await rowMenu(panel, 'alpha-dead')).toEqual(['Clear failed job', 'Job log'])
+            // A job row is derived from the snapshot: it has no dismissal.
+            expect(panel().findAll('.notification-row').map(controls)).toEqual([['Actions for alpha-live'], ['Actions for alpha-dead']])
+        })
+
+        it("runs a picked entry as the container menu does, and drops the row with the job", async () => {
+            const {panel, titles, sent, dashboard} = sheet(withJobs)
+            await flushPromises()
+            await rowMenu(panel, 'alpha-live', 'Cancel…')
+            expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'cancel'})
+            await rowMenu(panel, 'alpha-dead', 'Clear failed job')
+            expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'clear'})
+            dashboard.state.view = {...dashboard.state.view!, repos: [{prefix: 'alpha', containers: [container('alpha-live', null)]}]}
+            await flushPromises()
+            expect(titles()).toEqual([])
+        })
     })
 
     it("dismisses a finished entry without output from its row", async () => {

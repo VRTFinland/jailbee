@@ -4,7 +4,8 @@
 // and the tab title show. Pure: no Vue, no socket.
 import type {NotificationSettings} from './browserNotifications'
 import {defaultNotificationSettings} from './browserNotifications'
-import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
+import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
+import {flatMenuItems} from './components/ui/menuTree'
 
 /** `message`: an agent message or child report, news but no finished work. */
 export type NotificationKind = 'question' | 'waiting' | 'running' | 'failed' | 'done' | 'message'
@@ -21,6 +22,8 @@ export interface NotificationRow {
     entry?: ActionEntry
     question?: PendingCommandQuestion
     notice?: UserNotification
+    /** A container's background lifecycle job: the container menu's job entries it offers. */
+    job?: {container: string; items: ActionMenuItem[]}
 }
 
 export interface NotificationSummary {
@@ -51,6 +54,27 @@ export interface NotificationSources {
     /** This login's notification types (defaults when unknown): a prompt-cache
      *  cooling notice is listed only when its type is enabled. */
     notificationSettings?: NotificationSettings | null
+    /** The containers' lifecycle jobs (`ContainerRow.job`) and the menus that offer their actions. */
+    view?: FrontPageView | null
+    actionMenus?: Record<string, ActionMenuEntry[]>
+}
+
+/** Icon keys of the container menu's job entries: Job log (both forms), Clear failed
+ *  job and Cancel autostart. The server's verb is not on the wire, its icon key is. */
+const JOB_ICONS = new Set(['job-log', 'job-clear', 'cancel'])
+
+/** The container menu's entries that act on its job; a menu without any offers none. */
+export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuItem[] {
+    return flatMenuItems(menu).filter(item => item.icon !== undefined && JOB_ICONS.has(item.icon))
+}
+
+/** One row per container with a lifecycle job, as the terminal queue lists them: a live job
+ *  is running, a dead or failed one failed. They go when the job does. */
+export function jobRows(view: FrontPageView | null | undefined, menus: Record<string, ActionMenuEntry[]> = {}): NotificationRow[] {
+    return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap((container): NotificationRow[] => container.job
+        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.name, detail: container.job.label,
+            target: container.name, job: {container: container.name, items: jobMenuItems(menus[container.name])}}]
+        : []))
 }
 
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
@@ -111,6 +135,10 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
             detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
     }
+    return sortRows(rows)
+}
+
+function sortRows(rows: NotificationRow[]): NotificationRow[] {
     return rows.map((row, index) => ({row, index}))
         .sort((a, b) => ORDER.indexOf(a.row.kind) - ORDER.indexOf(b.row.kind) || a.index - b.index)
         .map(({row}) => row)
@@ -126,7 +154,8 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
     const hidden = state.pendingDismiss ?? []
-    return hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
+    const listed = hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
+    return sortRows([...listed, ...jobRows(state.view, state.actionMenus)])
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but
