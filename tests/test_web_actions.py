@@ -92,13 +92,26 @@ def test_credential_group_menu_runs_only_when_policy_permits(
 def test_picker_refusals_and_agent_operations_keep_their_shared_slots():
     from tests.test_web_menu_layout import menus_for
     from tests.web_fakes import container, repo_group
+
     group = repo_group("alpha", container("alpha-one"))
     menus = menus_for(group)
     leaves = flat_items(menus["containers"]["alpha-one"])
-    assert next(item for item in leaves if item["label"] == "Open a new agent window now")["hotkey"] == "Y"
-    assert next(item for item in leaves if item["label"] == "Close an agent session…")["hotkey"] == "K"
+    assert (
+        next(item for item in leaves if item["label"] == "Open a new agent window now")["hotkey"]
+        == "Y"
+    )
+    assert (
+        next(item for item in leaves if item["label"] == "Close an agent session…")["hotkey"] == "K"
+    )
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
@@ -165,16 +178,28 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
     assert [item["hotkey"] for item in root[-2:]] == [",", "."]
     assert not any(item["label"] in {"Container", "Actions"} for item in root)
     repository = root[-2]["items"]
-    assert [item["label"] for item in repository] == [item["label"] for item in menus["repositories"]["alpha"][:-1]]
+    assert [item["label"] for item in repository] == [
+        item["label"] for item in menus["repositories"]["alpha"][:-1]
+    ]
     egress = next(item for item in flat_items(repository) if item["label"] == "Egress…")
     assert egress["target"] == "repo:alpha" and egress["hotkey"] == "e"
     global_items = flat_items(root[-1]["items"])
     assert sum(item["view"] == "notifications" for item in global_items if "view" in item) == 1
-    assert {item["label"] for item in global_items} >= {"Stop all…", "Accounts", "Settings", "Keyboard shortcuts"}
+    assert {item["label"] for item in global_items} >= {
+        "Stop all…",
+        "Accounts",
+        "Settings",
+        "Keyboard shortcuts",
+    }
     session = menus["sessions"]["alpha-one"]
     assert [item["label"] for item in session[-3:]] == ["Session", "Repository", "Global"]
     assert session[-3]["hotkey"] == "S"
-    assert [item["label"] for item in session[-3]["items"]] == ["More sessions", "Jump to…", "Jump to end", "Close session…"]
+    assert [item["label"] for item in session[-3]["items"]] == [
+        "More sessions",
+        "Jump to…",
+        "Jump to end",
+        "Close session…",
+    ]
 
 
 def test_repository_egress_opens_read_only_scoped_view():
@@ -636,7 +661,13 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             receive(ws, "hello")
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
-            items = enabled_items([i for i in menu["containers"]["alpha-one"] if i["label"] not in {"Repository", "Global"}])
+            items = enabled_items(
+                [
+                    i
+                    for i in menu["containers"]["alpha-one"]
+                    if i["label"] not in {"Repository", "Global"}
+                ]
+            )
             # Sessions is a browser view, offered whatever the command policy (Files
             # arrives disabled: no repository directory); everything else the
             # allowlist does not name arrives disabled too.
@@ -1179,7 +1210,11 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         assert menus["disabled"] is False
         assert set(menus["repositories"]) == {"alpha"}
         # What the allowlist does not name arrives disabled, not hidden.
-        repository = [i for i in enabled_items(menus["repositories"]["alpha"]) if not i.get("view") and i.get("context") == "repository"]
+        repository = [
+            i
+            for i in enabled_items(menus["repositories"]["alpha"])
+            if not i.get("view") and i.get("context") == "repository"
+        ]
         assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
         assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
             "Stop all…",

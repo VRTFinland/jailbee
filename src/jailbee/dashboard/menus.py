@@ -913,7 +913,9 @@ def container_actions_and_refusals(
                         ("Refresh PR head", "pr fetch"),
                     )
                 )
-        commands = dact.container_prompt_commands(container, group, ssh_policy, transport=transport, include_refused=True)
+        commands = dact.container_prompt_commands(
+            container, group, ssh_policy, transport=transport, include_refused=True
+        )
         actions.extend((label, verb) for verb, (label, _) in commands.items())
         # Explicit merge mode is useful on the web: its progress and conflict
         # questions stay in the expanded action, with no terminal hand-off.

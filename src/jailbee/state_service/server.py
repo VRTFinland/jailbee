@@ -649,10 +649,16 @@ class StateServer:
             else:
                 repository = (query.name or "").startswith("repo:")
                 group = next(
-                    (g for g in groups if (
-                        g.prefix == (query.name or "").removeprefix("repo:")
-                        if repository else any(c.name == query.name for c in g.containers)
-                    )), None
+                    (
+                        g
+                        for g in groups
+                        if (
+                            g.prefix == (query.name or "").removeprefix("repo:")
+                            if repository
+                            else any(c.name == query.name for c in g.containers)
+                        )
+                    ),
+                    None,
                 )
                 if group is None or query.name is None:
                     raise ValueError("Target unavailable or outside repository scope")

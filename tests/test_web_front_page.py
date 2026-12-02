@@ -1045,7 +1045,12 @@ def test_the_page_updates_on_each_snapshot(
 def test_session_state_duration_does_not_reset_with_interleaved_activity() -> None:
     from jailbee.web.view import front_page_view
 
-    mark = SessionMark("busy", session_id="s1", since=START - timedelta(minutes=3), last_event_at=START - timedelta(seconds=2))
+    mark = SessionMark(
+        "busy",
+        session_id="s1",
+        since=START - timedelta(minutes=3),
+        last_event_at=START - timedelta(seconds=2),
+    )
     summary = AgentSummary("claude", "busy", None, None, 1, sessions=(mark,))
     group = repo_group("alpha", container("alpha-one", agent_status=(summary,)))
     view = front_page_view(snapshot_of(group), RemoteRepoScope(frozenset()), START)

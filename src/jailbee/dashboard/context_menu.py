@@ -185,12 +185,15 @@ def _repository(
     return tuple(result)
 
 
-def _session_nodes(session_items: Sequence[MenuNode], container: str | None, policy: RemotePolicy | None, transport: Transport) -> tuple[MenuNode, ...]:
+def _session_nodes(
+    session_items: Sequence[MenuNode],
+    container: str | None,
+    policy: RemotePolicy | None,
+    transport: Transport,
+) -> tuple[MenuNode, ...]:
     session = (
         *session_items,
-        MenuNode(
-            "More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"
-        ),
+        MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
         MenuNode(
@@ -199,7 +202,9 @@ def _session_nodes(session_items: Sequence[MenuNode], container: str | None, pol
             "K",
             web_only=True,
             view="close-session",
-            reason=refusal_reason(dact.agent_close_argv(container), policy, transport=transport) if container else "Session is not live",
+            reason=refusal_reason(dact.agent_close_argv(container), policy, transport=transport)
+            if container
+            else "Session is not live",
         ),
     )
     return _scoped(session, "session")
@@ -323,8 +328,17 @@ def context_menu_tree(
     row = next((row for row in group.containers if row.name == container), None)
     if row is None and kind == "session" and frontend == "web":
         return (
-            MenuNode("Session ▸", "context:session", "S", web_only=True, children=_session_nodes(session_items, None, policy, transport), context="session"),
-            MenuNode("Repository ▸", "context:repository", ",", children=repository, context="repository"),
+            MenuNode(
+                "Session ▸",
+                "context:session",
+                "S",
+                web_only=True,
+                children=_session_nodes(session_items, None, policy, transport),
+                context="session",
+            ),
+            MenuNode(
+                "Repository ▸", "context:repository", ",", children=repository, context="repository"
+            ),
             global_parent,
         )
     if row is None:

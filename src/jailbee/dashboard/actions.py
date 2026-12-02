@@ -877,7 +877,11 @@ def container_extras(
 
 
 def container_prompt_commands(
-    container: ContainerInfo, group: RepoGroup, policy: RemotePolicy | None, *, transport: Transport,
+    container: ContainerInfo,
+    group: RepoGroup,
+    policy: RemotePolicy | None,
+    *,
+    transport: Transport,
     include_refused: bool = False,
 ) -> dict[str, tuple[str, list[str]]]:
     """Extra menu leaves whose missing values are supplied by the CLI prompt channel.

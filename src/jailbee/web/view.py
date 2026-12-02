@@ -244,7 +244,9 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                     CardSession(
                         agent=summary.agent,
                         state=source.state,
-                        state_age_seconds=max(0.0, (now - source.since).total_seconds()) if source.since else None,
+                        state_age_seconds=max(0.0, (now - source.since).total_seconds())
+                        if source.since
+                        else None,
                         session_id=source.session_id,
                         latest_task=source.latest_task,
                         context_tokens=source.context_tokens,

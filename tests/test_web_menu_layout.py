@@ -101,7 +101,10 @@ def test_report_style_repository_actions_are_marked_show_output() -> None:
     marked = {i["label"] for i in items if i.get("show_output")}
     assert marked == {"Doctor", "Disk usage"}
     assert not any(
-        i.get("show_output") for leaves in menus["containers"].values() for i in flat_items(leaves) if i.get("context") == "container"
+        i.get("show_output")
+        for leaves in menus["containers"].values()
+        for i in flat_items(leaves)
+        if i.get("context") == "container"
     )
 
 
@@ -190,7 +193,15 @@ def test_container_menus_name_no_section_and_none_is_described() -> None:
         assert {i.get("section", "") for i in items} == {""}
         assert {i["section"] for i in flat_items(items) if i.get("context") == "container"} == {""}
     paths = {s["path"].split("/")[0] for s in menus["sections"]}
-    assert paths == {"Create", "Configure", "Maintenance", "Base image", "System", "Views", "Settings"}
+    assert paths == {
+        "Create",
+        "Configure",
+        "Maintenance",
+        "Base image",
+        "System",
+        "Views",
+        "Settings",
+    }
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
@@ -226,7 +237,11 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     # group in its leaves' section (see test_web_menu_groups).
     assert by_section["Configure"][:3] == ["Credential group…", "Agent…", "Network"]
     assert repository_section("apply") == "Repository/Configure"
-    assert by_section["Maintenance"] == ["Diagnostics", "Prune stale containers…", "Session history"]
+    assert by_section["Maintenance"] == [
+        "Diagnostics",
+        "Prune stale containers…",
+        "Session history",
+    ]
     sections = {s["path"]: s for s in menus["sections"]}
     for path in ("Create", "Configure", "Maintenance"):
         assert sections[path]["kind"] == "group"
