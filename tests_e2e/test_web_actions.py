@@ -98,7 +98,13 @@ def test_phone_restarts_from_card_and_observes_completion(
         request.prefix,
     )
     server.snapshots.only.entries[entry.entry_id] = entry
+    card = page.get_by_role("button", name="Actions for alpha-one", exact=True)
+    before = card.bounding_box()
     server.push(snapshot("alpha-one"))
+    toast = page.get_by_label("Action feedback")
+    expect(toast).to_contain_text("Restart")
+    expect(toast).to_contain_text("Running")
+    assert card.bounding_box() == before
     trigger = page.locator("button.quick-trigger")
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()
@@ -109,8 +115,9 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
-    # No transient toast: completion is on the menu button and in the sheet.
-    expect(page.get_by_text("restart alpha-one completed")).to_have_count(0)
+    expect(toast).to_contain_text("Done")
+    toast.get_by_role("button", name="Open", exact=True).click()
+    expect(page.get_by_role("dialog", name="Action output")).to_be_visible()
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

@@ -29,6 +29,7 @@ import MenuButton from "../components/ui/MenuButton.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
+import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
@@ -549,6 +550,13 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group">
+                        <h3 class="group-title">Toasts</h3>
+                        <Toast label="Refresh from PR head" kind="running" />
+                        <Toast label="Refresh from PR head" kind="done" />
+                        <Toast label="Publish" kind="question" />
+                        <Toast label="Refresh failed" kind="failed" />
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Overlays</h3>
                         <div class="samples">

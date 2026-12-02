@@ -315,6 +315,52 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
+    it("shows a menu action toast through completion and hides successful results", () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh from PR head', section: '', danger: false}]}} as never)
+        dashboard.runMenuItem('refresh')
+        const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}]})
+        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, label: 'Refresh from PR head', kind: 'running'}])
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'done', finished: true, status: 0}]})
+        expect(dashboard.state.toasts[0]?.kind).toBe('done')
+        vi.advanceTimersByTime(5000)
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+
+    it("limits toasts and retains failures until dismissed", () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
+        const entries: ActionEntry[] = []
+        for (let id = 1; id <= 4; id++) {
+            dashboard.runMenuItem('refresh')
+            const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: id})
+            entries.push({entry_id: id, argv: ['refresh'], target: 'alpha', origin: 'web', state: id === 1 ? 'failed' : 'running', finished: id === 1, status: id === 1 ? 1 : null})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [...entries]})
+        }
+        expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([1, 3, 4])
+        vi.advanceTimersByTime(6000)
+        expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([1, 3, 4])
+        dashboard.dismissToast(1)
+        expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([3, 4])
+        dashboard.openToast(3)
+        expect(dashboard.state.activeAction).toBe(3)
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+
     it("opens the log dialog of a report-style menu action as soon as it starts", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -330,6 +376,7 @@ describe("Dashboard", () => {
             sockets[0].deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [entry(entryId, [...argv])]})
             expect(dashboard.state.activeAction).toBe(opens ? entryId : null)
             expect(dashboard.state.expandedActions[entryId]).toBe(opens ? true : undefined)
+            expect(dashboard.state.toasts.some(toast => toast.entryId === entryId)).toBe(!opens)
         }
         dashboard.stop()
     })
