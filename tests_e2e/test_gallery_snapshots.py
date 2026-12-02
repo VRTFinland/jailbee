@@ -214,9 +214,21 @@ def test_gallery_snapshot(
     stem = f"{width}-{palette.lower()}-{theme.lower()}-{profile}"
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))
     failures: list[str] = []
+    raw_groups = pytestconfig.getoption("--gallery-groups")
+    selected = (
+        None
+        if raw_groups is None
+        else {
+            re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            for name in raw_groups.split(",")
+            if name.strip()
+        }
+    )
     expected: set[Path] = set()
     for index, title in enumerate(titles):
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+        if selected is not None and slug not in selected:
+            continue
         reference = references / f"{stem}-{slug}.png"
         expected.add(reference)
         if title == "Answer discard confirmation":
@@ -231,105 +243,45 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-    page.set_viewport_size({"width": width, "height": 844})
-    # Open real portalled primitives rather than imitating them in gallery markup.
-    overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
-        ("dialog", "Open centred dialog", "dialog"),
-        ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
-        ("drawer", "Open drawer", "dialog"),
-        ("preferences", "Open preferences", "dialog"),
-        ("menu", "Container actions", "menu"),
-        ("select", "Theme", "listbox"),
-    ]
-    for name, trigger, role in overlays:
-        control = panel.get_by_role(
-            "combobox" if name == "select" else "button", name=trigger, exact=True
-        )
-        trigger_box = None
-        if name == "preferences":
-            control.evaluate("el => el.scrollIntoView({block: 'start'})")
-            trigger_box = control.bounding_box()
-        control.click()
-        overlay = page.get_by_role(role)
-        expect(overlay).to_be_visible()
-        if name == "preferences":
-            box = overlay.bounding_box()
-            assert box is not None and trigger_box is not None
-            assert 0 <= box["y"] - (trigger_box["y"] + trigger_box["height"]) <= 8
-            assert 0 <= box["x"] and box["x"] + box["width"] <= width
-        elif role == "dialog":
-            box = overlay.bounding_box()
-            assert box is not None
-            if width == 390:
-                assert abs(box["y"] + box["height"] - 844) < 2
-                assert abs(box["width"] - width) < 2
-            elif name == "drawer":
-                assert abs(box["x"] + box["width"] - width) < 2
-                assert abs(box["height"] - 844) < 2
-            else:
-                assert abs(box["x"] + box["width"] / 2 - width / 2) < 2
-                assert abs(box["y"] + box["height"] / 2 - 844 / 2) < 2
-        reference = references / f"{stem}-open-{name}.png"
-        expected.add(reference)
-        try:
-            assert_image_matches(
-                capture_overlay(page, overlay),
-                reference=reference,
-                output=Path(output_path) / f"open-{name}",
-                update=update,
+    if selected is None or "overlays" in selected:
+        page.set_viewport_size({"width": width, "height": 844})
+        # Open real portalled primitives rather than imitating them in gallery markup.
+        overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
+            ("dialog", "Open centred dialog", "dialog"),
+            ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
+            ("drawer", "Open drawer", "dialog"),
+            ("preferences", "Open preferences", "dialog"),
+            ("menu", "Container actions", "menu"),
+            ("select", "Theme", "listbox"),
+        ]
+        for name, trigger, role in overlays:
+            control = panel.get_by_role(
+                "combobox" if name == "select" else "button", name=trigger, exact=True
             )
-        except AssertionError as error:
-            failures.append(str(error))
-        if name == "menu":
-            # The menu primitive's nested submenu (More, then Snapshots) with a danger row.
-            page.get_by_role("menuitem", name="More", exact=True).click()
-            page.get_by_role("menuitem", name="Snapshots", exact=True).click()
-            submenu = page.get_by_role("menu").filter(
-                has=page.get_by_role("menuitem", name="Restore snapshot…", exact=True)
-            )
-            expect(submenu).to_be_visible()
-            reference = references / f"{stem}-open-submenu.png"
-            expected.add(reference)
-            try:
-                assert_image_matches(
-                    capture_overlay(page, submenu),
-                    reference=reference,
-                    output=Path(output_path) / "open-submenu",
-                    update=update,
-                )
-            except AssertionError as error:
-                failures.append(str(error))
-        for _ in range(3):
-            if not page.get_by_role(role).count():
-                break
-            page.keyboard.press("Escape")
-        expect(overlay).not_to_be_visible()
-    # The metric popover opens on keyboard focus of its figure.
-    figure = panel.locator("[data-metric-trigger]").last
-    figure.evaluate("el => el.scrollIntoView({block: 'center'})")
-    figure.focus()
-    popover = page.locator("[data-metric-popover]")
-    expect(popover).to_be_visible()
-    reference = references / f"{stem}-open-metric-popover.png"
-    expected.add(reference)
-    try:
-        assert_image_matches(
-            capture_overlay(page, popover),
-            reference=reference,
-            output=Path(output_path) / "open-metric-popover",
-            update=update,
-        )
-    except AssertionError as error:
-        failures.append(str(error))
-    page.keyboard.press("Escape")
-    expect(popover).to_have_count(0)
-    for placement in ("drawer", "sheet"):
-        panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
-        for size in ("normal", "maximized", "minimized"):
-            overlay = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+            trigger_box = None
+            if name == "preferences":
+                control.evaluate("el => el.scrollIntoView({block: 'start'})")
+                trigger_box = control.bounding_box()
+            control.click()
+            overlay = page.get_by_role(role)
             expect(overlay).to_be_visible()
-            expect(overlay).to_have_attribute("data-size", size)
-            name = f"{placement}-{size}"
+            if name == "preferences":
+                box = overlay.bounding_box()
+                assert box is not None and trigger_box is not None
+                assert 0 <= box["y"] - (trigger_box["y"] + trigger_box["height"]) <= 8
+                assert 0 <= box["x"] and box["x"] + box["width"] <= width
+            elif role == "dialog":
+                box = overlay.bounding_box()
+                assert box is not None
+                if width == 390:
+                    assert abs(box["y"] + box["height"] - 844) < 2
+                    assert abs(box["width"] - width) < 2
+                elif name == "drawer":
+                    assert abs(box["x"] + box["width"] - width) < 2
+                    assert abs(box["height"] - 844) < 2
+                else:
+                    assert abs(box["x"] + box["width"] / 2 - width / 2) < 2
+                    assert abs(box["y"] + box["height"] / 2 - 844 / 2) < 2
             reference = references / f"{stem}-open-{name}.png"
             expected.add(reference)
             try:
@@ -341,20 +293,83 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            if size != "minimized":
-                overlay.get_by_role(
-                    "button",
-                    name="Maximize dialog" if size == "normal" else "Minimize dialog",
-                    exact=True,
-                ).click()
-        overlay.get_by_role("button", name="Close dialog", exact=True).click()
-        expect(overlay).not_to_be_visible()
+            if name == "menu":
+                # The menu primitive's nested submenu (More, then Snapshots) with a danger row.
+                page.get_by_role("menuitem", name="More", exact=True).click()
+                page.get_by_role("menuitem", name="Snapshots", exact=True).click()
+                submenu = page.get_by_role("menu").filter(
+                    has=page.get_by_role("menuitem", name="Restore snapshot…", exact=True)
+                )
+                expect(submenu).to_be_visible()
+                reference = references / f"{stem}-open-submenu.png"
+                expected.add(reference)
+                try:
+                    assert_image_matches(
+                        capture_overlay(page, submenu),
+                        reference=reference,
+                        output=Path(output_path) / "open-submenu",
+                        update=update,
+                    )
+                except AssertionError as error:
+                    failures.append(str(error))
+            for _ in range(3):
+                if not page.get_by_role(role).count():
+                    break
+                page.keyboard.press("Escape")
+            expect(overlay).not_to_be_visible()
+        # The metric popover opens on keyboard focus of its figure.
+        figure = panel.locator("[data-metric-trigger]").last
+        figure.evaluate("el => el.scrollIntoView({block: 'center'})")
+        figure.focus()
+        popover = page.locator("[data-metric-popover]")
+        expect(popover).to_be_visible()
+        reference = references / f"{stem}-open-metric-popover.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, popover),
+                reference=reference,
+                output=Path(output_path) / "open-metric-popover",
+                update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        page.keyboard.press("Escape")
+        expect(popover).to_have_count(0)
+        for placement in ("drawer", "sheet"):
+            panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
+            for size in ("normal", "maximized", "minimized"):
+                overlay = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+                expect(overlay).to_be_visible()
+                expect(overlay).to_have_attribute("data-size", size)
+                name = f"{placement}-{size}"
+                reference = references / f"{stem}-open-{name}.png"
+                expected.add(reference)
+                try:
+                    assert_image_matches(
+                        capture_overlay(page, overlay),
+                        reference=reference,
+                        output=Path(output_path) / f"open-{name}",
+                        update=update,
+                    )
+                except AssertionError as error:
+                    failures.append(str(error))
+                if size != "minimized":
+                    overlay.get_by_role(
+                        "button",
+                        name="Maximize dialog" if size == "normal" else "Minimize dialog",
+                        exact=True,
+                    ).click()
+            overlay.get_by_role("button", name="Close dialog", exact=True).click()
+            expect(overlay).not_to_be_visible()
     # Palette-qualified references replace the old single-palette filenames.
     legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
     # The Blue palette is gone: its references are dead weight.
     legacy |= set(references.glob(f"{width}-blue-{theme.lower()}-{profile}-*.png"))
     # A reference of a removed or renamed group is dead weight in the repo.
-    for orphan in sorted((set(references.glob(f"{stem}-*.png")) - expected) | legacy):
+    for orphan in sorted(
+        ((set(references.glob(f"{stem}-*.png")) - expected) | legacy) if selected is None else set()
+    ):
         if update:
             orphan.unlink()
         else:
