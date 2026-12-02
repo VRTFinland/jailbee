@@ -2322,7 +2322,7 @@ def test_refresh_job_suppresses_dead_agent_only_while_live(rig, monkeypatch, pha
         "read_jobs",
         lambda: {"proj-kid": watch.JobSnapshot(phase, pid, "refresh", None, NOW)},
     )
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     monkeypatch.setattr(
         agent_watch, "probe", lambda *a, **k: agent_watch.AgentStatus(False, "claude", 0)
     )
@@ -2343,7 +2343,7 @@ def test_refresh_claim_after_initial_snapshot_is_rechecked(rig, monkeypatch):
     rig.incus.list_containers.return_value = [_orch(), _child()]
     snapshots = iter([{}, {"proj-kid": watch.JobSnapshot("refresh", 123, "refresh", None, NOW)}])
     monkeypatch.setattr(watch, "read_jobs", lambda: next(snapshots))
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     monkeypatch.setattr(
         agent_watch, "probe", lambda *a, **k: agent_watch.AgentStatus(False, "claude", 0)
     )
@@ -2386,7 +2386,7 @@ def test_supervised_exit_reports_and_survives_delivery_failure(
 
 def test_started_spawn_is_watched(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(watch, "read_jobs", lambda: {"proj-fix-1": _job("clone")})
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     _spawn_round(rig)
     assert _watches(rig) == [
         watch.WatchEntry("s1", "proj-fix-1", "spawn", NOW.isoformat(), supervise=True)
@@ -2492,7 +2492,7 @@ def _worker_finishing_on_probe(
     """
     jobs = {name: watch.JobSnapshot(phase, 7, JOB_CREATE, None, NOW)}
 
-    def alive(pid: int) -> bool:
+    def alive(pid: int, **_kw: object) -> bool:
         jobs.pop(name, None)
         return False
 
@@ -2542,7 +2542,7 @@ def test_create_worker_gone_with_its_row_left_is_still_reported(
     rig.incus.list_containers.return_value = [_orch(), _child()]
     row = watch.JobSnapshot("autostart", 7, JOB_CREATE, None, NOW)
     monkeypatch.setattr(watch, "read_jobs", lambda: {"proj-kid": row})
-    monkeypatch.setattr(background, "worker_alive", lambda pid: False)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: False)
     rig.tick()
     [(_, s)] = rig.statuses()
     assert s.state == "failed"
@@ -2563,7 +2563,7 @@ def test_vanished_worker_log_path_goes_to_the_broker_log(
     rig.incus.list_containers.return_value = [_orch(), _child()]
     row = watch.JobSnapshot("autostart", 7, JOB_CREATE, None, NOW, "/state/logs/proj-kid-1.log")
     monkeypatch.setattr(watch, "read_jobs", lambda: {"proj-kid": row})
-    monkeypatch.setattr(background, "worker_alive", lambda pid: False)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: False)
     with caplog.at_level(logging.WARNING):
         rig.tick()
     [(_, s)] = rig.statuses()

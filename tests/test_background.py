@@ -1023,3 +1023,134 @@ def test_job_without_runner_key_reads_none():
     del job["opts"]["runner"]
     back, _, _ = job_to_opts(job)
     assert back.runner is None
+
+
+# --- liveness: zombies and reused pids (#210) ---------------------------------
+
+_CLK_TCK = 100
+_BTIME = 1_794_215_551
+
+
+def _fake_proc(root, pid: int, *, state: str, start_ticks: int, comm: str = "python3") -> None:
+    """A /proc tree with one process, in the kernel's own `stat` layout.
+
+    ``comm`` may hold spaces and parentheses (the kernel does not escape it),
+    which is why the state is read after the *last* ``)``.
+    """
+    import os
+
+    (root / str(pid)).mkdir(parents=True)
+    fields = [state, "1", str(pid), str(pid), "0", "-1", "4194304", *["0"] * 12]
+    fields += [str(start_ticks), "18210816", "1853", *["0"] * 30]
+    (root / str(pid) / "stat").write_text(f"{pid} ({comm}) {' '.join(fields)}\n")
+    (root / "stat").write_text(
+        "cpu  1 2 3 4 5 6 7 0 0 0\nintr 0\nctxt 1\n"
+        f"btime {_BTIME}\nprocesses 4\nprocs_running 1\nprocs_blocked 0\n"
+    )
+    assert os.sysconf("SC_CLK_TCK") == _CLK_TCK  # the fixture's tick unit
+
+
+def _at(epoch: float) -> datetime:
+    return datetime.fromtimestamp(epoch, UTC)
+
+
+def test_worker_alive_reads_a_zombie_as_dead(tmp_path) -> None:
+    """A worker that exited but was never reaped still answers signal 0."""
+    import os
+
+    from jailbee import background
+
+    pid = os.getpid()
+    _fake_proc(tmp_path, pid, state="Z", start_ticks=500, comm="jailbee (worker) x")
+    assert background.worker_alive(pid, proc_root=tmp_path) is False
+
+
+def test_worker_alive_keeps_a_running_or_sleeping_worker_alive(tmp_path) -> None:
+    import os
+
+    from jailbee import background
+
+    pid = os.getpid()
+    _fake_proc(tmp_path, pid, state="S", start_ticks=500, comm="jailbee (worker) x")
+    started = _at(_BTIME + 5 + 1)  # the row is written just after the spawn
+    assert background.worker_alive(pid, started_at=started, proc_root=tmp_path) is True
+
+
+def test_worker_alive_reads_a_reused_pid_as_dead(tmp_path) -> None:
+    """The pid now names a process that began long after the row was written."""
+    import os
+
+    from jailbee import background
+
+    pid = os.getpid()
+    _fake_proc(tmp_path, pid, state="S", start_ticks=3600 * _CLK_TCK)
+    started = _at(_BTIME + 60)  # the worker the row recorded: an hour earlier
+    assert background.worker_alive(pid, started_at=started, proc_root=tmp_path) is False
+
+
+def test_worker_alive_tolerates_clock_slack_around_the_spawn(tmp_path) -> None:
+    """The row's time and the kernel's start time are separate clocks: a few
+    seconds' disagreement is not a reused pid."""
+    import os
+
+    from jailbee import background
+
+    pid = os.getpid()
+    _fake_proc(tmp_path, pid, state="R", start_ticks=100 * _CLK_TCK)
+    started = _at(_BTIME + 100 - 10)  # row stamped "before" the process began
+    assert background.worker_alive(pid, started_at=started, proc_root=tmp_path) is True
+
+
+def test_worker_alive_falls_back_to_the_signal_probe_without_proc(tmp_path) -> None:
+    """No /proc (macOS, a restricted mount): the signal answer stands."""
+    import os
+
+    from jailbee import background
+
+    assert background.worker_alive(os.getpid(), started_at=_at(0), proc_root=tmp_path) is True
+
+
+def test_clear_job_clears_a_row_whose_pid_was_reused() -> None:
+    """End to end on the real /proc: a row recorded long before this test
+    process began names a pid that now belongs to someone else."""
+    import os
+
+    from jailbee import background
+
+    engine = _engine()
+    with Session(engine) as s:
+        background.start_job(
+            s,
+            container_name="sampleapp-a",
+            container_prefix="sampleapp",
+            branch=None,
+            pid=os.getpid(),
+            log_path="/tmp/x.log",
+            now=datetime(2020, 1, 1, tzinfo=UTC),
+        )
+        rows = background.list_jobs(s, "sampleapp")
+        assert rows["sampleapp-a"].observed_live is False
+        outcome = background.clear_job(s, "sampleapp-a")
+    assert outcome.cleared is True
+    assert outcome.reason == "stale"
+
+
+def test_a_fresh_row_for_this_process_reads_alive() -> None:
+    import os
+
+    from jailbee import background
+
+    engine = _engine()
+    with Session(engine) as s:
+        background.start_job(
+            s,
+            container_name="sampleapp-a",
+            container_prefix="sampleapp",
+            branch=None,
+            pid=os.getpid(),
+            log_path="/tmp/x.log",
+            now=datetime.now(UTC),
+        )
+        rows = background.list_jobs(s, "sampleapp")
+        assert rows["sampleapp-a"].observed_live is True
+        assert background.clear_job(s, "sampleapp-a").reason == "running"

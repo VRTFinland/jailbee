@@ -242,7 +242,7 @@ def _live_job(
     monkeypatch.setattr("jailbee.db.get_engine", MagicMock())
     row = MagicMock(op_kind=kind, pid=pid, phase="cloning")
     monkeypatch.setattr("jailbee.background.get_job", lambda _s, _n: row)
-    monkeypatch.setattr("jailbee.background.clearable", lambda _phase, _pid: clearable)
+    monkeypatch.setattr("jailbee.background.clearable", lambda _phase, _pid, **_kw: clearable)
 
 
 def test_live_job_kind_returns_kind_for_live_row(monkeypatch: pytest.MonkeyPatch) -> None:

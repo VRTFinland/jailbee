@@ -86,7 +86,7 @@ def test_reservation_live_child() -> None:
 
 def test_reservation_foreign_pid_alive(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(os, "waitpid", MagicMock(side_effect=ChildProcessError))
-    monkeypatch.setattr(background, "worker_alive", lambda pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: True)
     assert state.reservation_alive(4242) is True
 
 

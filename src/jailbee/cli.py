@@ -4052,7 +4052,7 @@ def _spawn_autostart_worker(
 
     short = short_name(cfg, full_name)
     row = lookup_background_job(cfg, full_name)
-    if row is not None and not bg.clearable(row.phase, row.pid):
+    if row is not None and not bg.row_clearable(row):
         warn(
             f"'{short}' already has a background job in flight "
             f"({bg.job_label(row.phase, row.pid, kind=row.op_kind)}, pid {row.pid}) — "
@@ -4673,7 +4673,7 @@ def _resolve_attachable(
         # destroy job is not — nor is a create that never got as far as a
         # container.
         row = lookup_background_job(cfg, resolved)
-        dead_job = row is not None and background.clearable(row.phase, row.pid)
+        dead_job = row is not None and background.row_clearable(row)
         if not (dead_job and incus.exists(resolved)):
             error(str(e))
             if dead_job:
@@ -5101,7 +5101,7 @@ def _spawn_boot_worker(
 
     short = short_name(cfg, full_name)
     row = lookup_background_job(cfg, full_name)
-    if row is not None and not bg.clearable(row.phase, row.pid):
+    if row is not None and not bg.row_clearable(row):
         error(
             f"'{short}' already has a background job in flight "
             f"({bg.job_label(row.phase, row.pid, kind=row.op_kind)}, pid {row.pid})."
@@ -10876,7 +10876,7 @@ def job_clear(
             _pick_job(
                 cfg,
                 noun="background job",
-                keep=lambda r: background.clearable(r.phase, r.pid),
+                keep=background.row_clearable,
                 destructive=True,
                 empty_reason="no clearable background jobs in this repo",
                 alternative="--all",
@@ -11165,7 +11165,7 @@ def autostart_cancel_cmd(
             cfg,
             noun="autostart job",
             keep=lambda r: (
-                r.op_kind == background.JOB_AUTOSTART and not background.clearable(r.phase, r.pid)
+                r.op_kind == background.JOB_AUTOSTART and not background.row_clearable(r)
             ),
             destructive=True,
             empty_reason="no running autostart jobs in this repo",
@@ -11176,7 +11176,7 @@ def autostart_cancel_cmd(
         raise typer.Exit(1)
 
     short = short_name(cfg, row.container_name)
-    if background.clearable(row.phase, row.pid):
+    if background.row_clearable(row):
         error(
             f"the autostart worker for '{short}' is already gone "
             f"(phase '{row.phase}', pid {row.pid}) — nothing to cancel."

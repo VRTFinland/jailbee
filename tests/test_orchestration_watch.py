@@ -55,7 +55,7 @@ def run(
 
 @pytest.fixture
 def alive(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(background, "worker_alive", lambda pid: pid == 4242)
+    monkeypatch.setattr(background, "worker_alive", lambda pid, **_kw: pid == 4242)
 
 
 def test_register_and_cancel_wait_for_watch_lock(tmp_path, monkeypatch: pytest.MonkeyPatch):

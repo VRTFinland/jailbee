@@ -224,7 +224,7 @@ def verdict(
         stale_ok = job.started_at >= since  # a failed/dead row older than the watch is not ours
         if job.pid <= 0 and job.phase not in background.TERMINAL_PHASES:
             return None  # no real worker to judge (os.kill(0, 0) would probe our own group)
-        if not background.clearable(job.phase, job.pid):
+        if not background.row_clearable(job):
             return None  # live worker, any phase
         if stale_ok:
             if job.phase in background.TERMINAL_PHASES:

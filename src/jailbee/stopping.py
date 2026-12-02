@@ -150,7 +150,7 @@ def refuse_while_stopping(cfg: Config, name: str) -> None:
     if (
         row is not None
         and row.op_kind == background.JOB_STOP
-        and not background.clearable(row.phase, row.pid)
+        and not background.row_clearable(row)
     ):
         raise ValueError(
             f"Container '{short_name(cfg, name)}' stop operation is still running. "

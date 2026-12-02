@@ -2532,7 +2532,7 @@ def retarget_container(
     # — that was the branch's central scenario: autostart failed, the user
     # fixed it by hand, and kept working, so a stale `failed` row must not
     # refuse retarget forever. Only a genuinely live job blocks.
-    if op is not None and not background.clearable(op.phase, op.pid):
+    if op is not None and not background.row_clearable(op):
         label = background.job_label(op.phase, op.pid, kind=op.op_kind)
         raise SyncError(
             f"Container '{short}' has a live background job ({label}); wait for it to finish."

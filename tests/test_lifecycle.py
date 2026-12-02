@@ -8258,7 +8258,7 @@ def test_wait_for_background_ready_returns_when_row_cleared(make_cfg, tmp_path, 
         )
         background.set_phase(s, full, background.PHASE_CLONING, now=datetime.now(UTC))
 
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: True)
 
     # The one fake sleep deletes the row, simulating the worker finishing.
     def fake_sleep(_interval):
@@ -8300,7 +8300,7 @@ def test_wait_for_background_ready_returns_early_at_autostart(make_cfg, tmp_path
         )
         background.set_phase(s, full, background.PHASE_CLONING, now=datetime.now(UTC))
 
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: True)
 
     # Only one transition (cloning -> autostart) is queued. The worker never
     # deletes the row here, so if the wait did NOT return at autostart the next
@@ -8353,7 +8353,7 @@ def test_wait_for_background_ready_returns_early_at_autostart_for_a_boot(
             op_kind=JOB_BOOT,
         )
 
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: True)
 
     transitions = iter([background.PHASE_AUTOSTART])
 
@@ -8459,7 +8459,7 @@ def test_wait_for_background_ready_raises_when_worker_dead(make_cfg, tmp_path, m
             now=datetime.now(UTC),
         )
 
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: False)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: False)
 
     sleep = MagicMock()
     with pytest.raises(ValueError, match="worker"):
@@ -8528,7 +8528,7 @@ def test_wait_for_background_ready_attaches_over_a_dead_supervisor(make_cfg, tmp
     from jailbee.lifecycle import wait_for_background_ready
 
     _autostart_row(cfg, full, pid=4242)
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: False)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: False)
 
     wait_for_background_ready(cfg, full, sleep=_never_sleep)
 
@@ -8544,7 +8544,7 @@ def test_wait_for_background_ready_attaches_over_a_live_supervisor(make_cfg, tmp
     from jailbee.lifecycle import wait_for_background_ready
 
     _autostart_row(cfg, full, pid=4242)
-    monkeypatch.setattr(background, "worker_alive", lambda _pid: True)
+    monkeypatch.setattr(background, "worker_alive", lambda _pid, **_kw: True)
 
     wait_for_background_ready(cfg, full, sleep=_never_sleep)
 
