@@ -61,6 +61,12 @@ def test_short_notice_is_plain_yellow_ellipsized_subtitle(notice):
     assert not subtitle.spans
 
 
+def test_awaiting_answer_notice_is_prominent():
+    subtitle, inline = notice_parts("Awaiting answer: 'jailbee outbox apply' · Q: queue")
+    assert inline is None and subtitle is not None
+    assert subtitle.style == "bold yellow"
+
+
 def test_long_notice_is_plain_yellow_inline_text():
     notice = "bad [/x] " + "x" * INLINE_NOTICE_MAX
     subtitle, inline = notice_parts(notice)

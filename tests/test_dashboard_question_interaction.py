@@ -228,6 +228,18 @@ def test_question_arriving_during_blocking_handoff_opens_queue_not_modal(
         ({"on_top": False}, False),
         ({"suspended": True}, False),
         ({"interaction": 0, "dispatch_interaction": 0}, True),
+        (
+            {
+                "origin_surface": "outbox:1",
+                "top_surface": "outbox:1",
+                "overlay": "other",
+                "interaction": 9,
+            },
+            True,
+        ),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:2", "overlay": "other"}, False),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "suspended": True}, False),
+        ({"origin_surface": None, "top_surface": "outbox:1", "dispatch_interaction": None}, False),
     ],
 )
 def test_routing_uses_visibility_suspension_and_interaction_epochs(changes, expected):

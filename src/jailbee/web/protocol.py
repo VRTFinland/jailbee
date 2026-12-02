@@ -319,6 +319,7 @@ class QuestionAttention(_Message):
     suspended: bool = False
     on_top: bool = True
     overlay: Literal["none", "queue", "other"] = "none"
+    top_surface: str = "dashboard"
 
 
 class ActionQuestions(_Message):

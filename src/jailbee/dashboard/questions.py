@@ -20,13 +20,18 @@ class QuestionRouter:
         self._interaction = 0
         self._dispatch: dict[int, int] = {}
         self._answer: dict[int, int] = {}
+        self._surface: dict[int, str] = {}
 
-    def dispatched(self, ids: Iterable[int]) -> None:
+    def dispatched(self, ids: Iterable[int], surface: str | None = None) -> None:
+        ids = tuple(ids)
         self._dispatch.update(dict.fromkeys(ids, self._interaction))
+        if surface is not None:
+            self._surface.update(dict.fromkeys(ids, surface))
 
     def finished(self, entry_id: int) -> None:
         self._dispatch.pop(entry_id, None)
         self._answer.pop(entry_id, None)
+        self._surface.pop(entry_id, None)
 
     def interacted(self) -> None:
         self._interaction += 1
@@ -43,6 +48,7 @@ class QuestionRouter:
         on_top: bool,
         overlay: Literal["none", "queue", "other"],
         suspended: bool,
+        top_surface: str | None = None,
     ) -> bool:
         entry = self.queue.get(entry_id)
         if entry is None:
@@ -55,6 +61,8 @@ class QuestionRouter:
             answer_interaction=self._answer.get(entry_id),
             interaction=self._interaction,
             suspended=suspended,
+            origin_surface=self._surface.get(entry_id),
+            top_surface=top_surface,
         )
 
 

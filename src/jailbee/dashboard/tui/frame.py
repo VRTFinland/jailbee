@@ -72,10 +72,11 @@ def notice_parts(notice: str | None, *, wraps: bool = True) -> tuple[Text | None
     # Long refusals keep their remedy intact below the table. Never parse CLI markup.
     if not notice:
         return None, None
+    style = "bold yellow" if notice.startswith("Awaiting answer:") else "yellow"
     if wraps and len(notice) > INLINE_NOTICE_MAX:
-        return None, Text(notice, style="yellow")
+        return None, Text(notice, style=style)
     # Keep the verdict at the start when the border is narrower than the notice.
-    return Text(notice, style="yellow", no_wrap=True, overflow="ellipsis"), None
+    return Text(notice, style=style, no_wrap=True, overflow="ellipsis"), None
 
 
 def update_line(notice: UpdateNotice, *, hover: dhit.Hit | None = None) -> Text:
