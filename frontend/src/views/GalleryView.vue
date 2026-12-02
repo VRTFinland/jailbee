@@ -363,12 +363,18 @@ function typeStyle(token: string): Record<string, string> {
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
                         <QueueEntry :entry="{entry_id: 6, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
                     </div>
+                    <div class="group" data-group="syntax-highlighting">
+                        <h3 class="group-title">Syntax highlighting</h3>
+                        <pre class="highlight"><code><span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="c1"># Render the selected source</span>
+    <span class="k">return</span> <span class="s">"Hello"</span> <span class="o">+</span> <span class="n">name</span></code></pre>
+                    </div>
                     <div class="group" data-group="command-output">
                         <h3 class="group-title">Command output</h3>
                         <CommandOutput :text="'\u001b[1mPreparing workspace\u001b[0m\n\u001b[31mConflict\u001b[0m\n\u001b[32mReady\u001b[0m\n\u001b[33mWarning\u001b[0m\n\u001b[34mFetching\u001b[0m \u001b[35mPR\u001b[0m \u001b[36mNetwork\u001b[0m'" />
                         <CommandOutput :text="'\u001b[44;97;1mHighlighted output\u001b[0m\nPlain output'" />
                         <CommandOutput diff :text="'diff --git a/example.py b/example.py\n--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@\n-old value\n+new value\n unchanged'" />
-                        <CommandOutput outbox :text="JSON.stringify({schema: 1, containers: [{name: 'sample', available: true, proposals: [{id: 'issue/001.json', state: 'pending', actions: [{title: 'Fix sync handling'}]}, {id: 'pr/002.json', state: 'invalid', error: 'Missing review body', actions: []}]}]})" />
+                        <CommandOutput text="Publication complete" />
                         <QueueEntry :entry="{entry_id: 99, argv: ['merge', 'sample'], target: 'sample', origin: 'Phone', state: 'awaiting', finished: false, output: 'Merging sample into dev\nCONFLICT: example.py'}" origin-label="this browser" expanded>
                             <CommandQuestion :prompt="{id: 3, kind: 'choose_one', question: 'The merge stopped on a conflict. What now?', options: [{id: 'agent', title: 'Hand the conflict to the container agent', label: 'agent'}, {id: 'abort', title: 'Abort the merge', label: 'abort'}], default: 'agent'}" />
                         </QueueEntry>
@@ -458,7 +464,7 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" />
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
