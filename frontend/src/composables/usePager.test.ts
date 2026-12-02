@@ -400,6 +400,44 @@ describe("page turns", () => {
         panel.remove()
     })
 
+    it("tracks a composer loaded after mount and releases it when removed", async () => {
+        fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 75})
+        const observers: {targets: Set<Element>, notify: ResizeObserverCallback}[] = []
+        vi.stubGlobal("ResizeObserver", class {
+            targets = new Set<Element>()
+            constructor(notify: ResizeObserverCallback) { observers.push({targets: this.targets, notify}) }
+            observe(target: Element) { this.targets.add(target) }
+            unobserve(target: Element) { this.targets.delete(target) }
+            disconnect() { this.targets.clear() }
+        })
+        const loaded = ref(false)
+        let panelHeight = 100
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            if (this.classList.contains("agent-composer")) return {top: 588 - panelHeight, height: panelHeight} as DOMRect
+            return {top: this.classList.contains("bottom-guard") ? 500 : 0} as DOMRect
+        })
+        const AsyncComposer = defineComponent({
+            setup(_, {expose}) {
+                const pager = usePager()
+                expose({pager})
+                return () => h("div", [h(TestNav, {pager}), loaded.value ? h("div", {class: "agent-composer"}) : null])
+            },
+        })
+        const wrapper = mount(AsyncComposer, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        expect(pager.guideTops.value).toEqual([125, 375])
+        loaded.value = true
+        await wrapper.vm.$nextTick()
+        const panel = wrapper.get(".agent-composer").element
+        panelHeight = 300
+        observers.filter(observer => observer.targets.has(panel)).forEach(observer => observer.notify([], {} as ResizeObserver))
+        expect(pager.guideTops.value).toEqual([72, 216])
+        loaded.value = false
+        await wrapper.vm.$nextTick()
+        expect(observers.every(observer => !observer.targets.has(panel))).toBe(true)
+    })
+
     it.each([
         [499, 75, 374, [186, 435]], [499, 66, 329, [231, 390]],
         [333, 75, 249, [145, 310]], [333, 66, 219, [175, 280]],
