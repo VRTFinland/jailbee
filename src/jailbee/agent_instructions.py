@@ -35,9 +35,9 @@ PREAMBLE = "\n".join(
         "",
         "## File references",
         "Refer to local files as Markdown links so the user can open them. The target is the "
-        "path from the repository root (absolute outside the repo), with #L<line> for a line; "
-        "the link text is the short name, e.g. "
-        "[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20). "
+        "path from the repository root, which is the session's working directory (absolute outside "
+        "the repo), with #L<line> for a line; the link text is the short name, e.g. "
+        "[app.py:20](src/pkg/app.py#L20). "
         "A bare file name does not resolve, so every mention carries its full path.",
     ]
 )

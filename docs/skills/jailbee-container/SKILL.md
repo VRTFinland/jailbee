@@ -15,9 +15,9 @@ The file is a creation-time snapshot, not live state: a later rename or retarget
 
 ## Cite container files
 
-Cite every local file in replies as a Markdown link, so the web dashboard opens it
+Cite local files in replies as a Markdown link, so the web dashboard opens it
 in its file reader. Text shaped like `[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20)`
-is the target: the short name as link text, the full path as link target.
+is the target (the example path stands for any repo): the short name as link text, the full path as link target.
 
 The target resolves in one of three ways:
 
@@ -28,9 +28,8 @@ The target resolves in one of three ways:
 - **Home path**: `~/` is the container user's home.
 
 Select lines with `#L42` or `#L42-L50` on the target; `:42` and `:42:7` suffixes
-work as well (the column is ignored). Path-like inline code that contains a `/`
-or ends in a known extension is linked too, but a Markdown link keeps the line
-and the text you chose.
+work as well (the column is ignored). Inline code holding a path with a directory is linked too, but a Markdown
+link keeps the line and the text you chose.
 
 ```markdown
 [HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20)
@@ -38,8 +37,8 @@ and the text you chose.
 [settings](~/.config/app/settings.json)
 ```
 
-Write the full path on every mention: a bare name such as `HostBar.vue` has no
-directory and does not resolve. Targets with a URL scheme or a `?query` are not
+Write the full path on each mention: a bare name such as `HostBar.vue` has no
+directory and does not resolve, in a link or in inline code. Targets with a URL scheme or a `?query` are not
 file links.
 
 ## Services

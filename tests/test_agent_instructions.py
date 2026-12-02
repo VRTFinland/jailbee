@@ -136,7 +136,7 @@ def test_file_reference_guidance_staged_for_every_agent(homes, claude_cfg, unatt
         assert "Markdown link" in section
         assert "path from the repository root" in section
         assert "#L<line>" in section
-        assert "[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20)" in section
+        assert "[app.py:20](src/pkg/app.py#L20)" in section
         assert "bare file name" in section
 
 
