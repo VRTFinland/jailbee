@@ -99,7 +99,8 @@ from jailbee.update_check import UpdateNotice
 #    these 64-65 before it met 64-65 above.)
 # 67 adds AgentActivity.cache_write_ttl_seconds and SessionMark.cache_write_ttl_seconds
 #    (the prompt-cache TTL the transcript recorded).
-PROTOCOL = 67
+# 68 adds CancelAction (stop a running shared action, #210)
+PROTOCOL = 68
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
