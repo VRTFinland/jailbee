@@ -837,7 +837,7 @@ def test_a_job_row_cannot_be_dismissed(mocker, tmp_path):
 
     picker = session.overlay
     assert isinstance(picker, Picker) and picker.purpose == "queue-job"
-    assert "dismiss" not in [e.value for e in picker.entries]
+    assert [e.value for e in picker.entries] == ["log", "clear"]
     assert session.view().queue == QueueCounts(running=0, failed=1)
 
 

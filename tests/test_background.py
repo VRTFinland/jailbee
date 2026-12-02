@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
 import pytest
@@ -1027,7 +1028,7 @@ def test_job_without_runner_key_reads_none():
 
 # --- liveness: zombies and reused pids (#210) ---------------------------------
 
-_CLK_TCK = 100
+_CLK_TCK = os.sysconf("SC_CLK_TCK")  # the unit /proc/<pid>/stat counts starttime in
 _BTIME = 1_794_215_551
 
 
@@ -1047,7 +1048,6 @@ def _fake_proc(root, pid: int, *, state: str, start_ticks: int, comm: str = "pyt
         "cpu  1 2 3 4 5 6 7 0 0 0\nintr 0\nctxt 1\n"
         f"btime {_BTIME}\nprocesses 4\nprocs_running 1\nprocs_blocked 0\n"
     )
-    assert os.sysconf("SC_CLK_TCK") == _CLK_TCK  # the fixture's tick unit
 
 
 def _at(epoch: float) -> datetime:
