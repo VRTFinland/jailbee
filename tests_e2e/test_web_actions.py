@@ -120,6 +120,48 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(page.get_by_role("dialog", name="restart alpha-one")).to_be_visible()
 
 
+def test_action_log_maximize_is_remembered(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 1000, "height": 800})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[0]
+    server.snapshots.only.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+    )
+    server.push(snapshot("alpha-one"))
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog).to_have_attribute("data-size", "normal")
+    dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    dialog.get_by_role("button", name="Continue in background", exact=True).click()
+    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    page.reload()
+    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    dialog.get_by_role("button", name="Restore dialog size", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "normal")
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_show_diff_opens_expanded_safe_output(
     make_server: Callable[..., E2EServer],
