@@ -867,6 +867,29 @@ describe("SessionView", () => {
         expect(older).toBeLessThanOrEqual(5)
     })
 
+    it.each([
+        ['normal', 1200, 600, 5000, false], ['eink', 1200, 600, 5000, false],
+        ['normal', 2000, 1000, 5000, false], ['eink', 2000, 1000, 5000, false],
+        ['normal', 1200, 600, 1250, true], ['eink', 1200, 600, 1250, true],
+    ] as const)("places a %s question ending at %ipx at the same readable destination", async (displayProfile, bottom, destination, documentHeight, needsSpace) => {
+        updateSettings({displayProfile})
+        vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() =>
+            document.querySelector('.answer-jump-space') ? 5000 : documentHeight)
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.closest('.prose')) return {top: 1000, bottom, height: bottom - 1000} as DOMRect
+            if (this.classList.contains('agent-composer')) return {top: 600, bottom: 800, height: 200} as DOMRect
+            if (this.classList.contains('transcript')) return {top: 0, bottom: 4000} as DOMRect
+            return {top: 0, bottom: 0, height: 0} as DOMRect
+        })
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get('[aria-label="Show Q1 in conversation"]').trigger('click')
+        await flushPromises()
+        expect(scroll).toHaveBeenLastCalledWith(0, destination)
+        expect(wrapper.find('.answer-jump-space').exists()).toBe(needsSpace)
+    })
+
     it("pauses follow when an on-screen question is placed, until jump to end", async () => {
         vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"

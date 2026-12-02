@@ -11,14 +11,16 @@ export interface Pager {
     /** Zero-based current page. */
     page: Ref<number>
     pageCount: ComputedRef<number>
-    /** Viewport position of the previous page's bottom, or no guide. */
-    guideTop: Ref<number | null>
+    /** Fixed viewport positions matching the backward and forward page steps. */
+    guideTops: ComputedRef<number[]>
     next(): void
     prev(): void
     /** Jump to the last page that contains transcript content. */
     end(): void
     /** Start a page at `el`, continuing page turns from that anchor. */
     goToElement(el: Element): void
+    /** Start a new page grid at a document scroll destination. */
+    goToPosition(y: number): void
     /** Re-measure after the content changed. */
     measure(): void
 }
@@ -45,9 +47,15 @@ export function usePager(
     }
 
     const page = ref(0)
-    const guideTop = ref<number | null>(null)
-    // The turn's own scroll event must not erase its newly drawn guide.
-    let turnScroll: number | null = null
+    const readableTop = ref(0)
+    const readableHeight = ref(1)
+    const guideTops = computed(() => {
+        if (step() >= 1) return []
+        // Use the rounded turn distance so guides and text movement agree exactly.
+        const upper = readableTop.value + readableHeight.value - pageHeight()
+        const lower = readableTop.value + pageHeight()
+        return step() === 0.5 ? [readableTop.value + readableHeight.value / 2] : [upper, lower]
+    })
     // A jump can start a new grid at a reply rather than the document origin.
     // Page zero still starts at zero; its shortened turn never skips content.
     const gridShift = ref(0)
@@ -74,14 +82,14 @@ export function usePager(
     function measure() {
         // Integer steps survive browser scroll-offset rounding without advancing
         // past the readable area or falling back onto the previous page.
-        const height = Math.max(1, Math.floor((readableBottom() - topInset()) * step()))
+        readableTop.value = topInset()
+        readableHeight.value = Math.max(1, readableBottom() - readableTop.value)
+        const height = Math.max(1, Math.floor(readableHeight.value * step()))
         const scrollHeight = document.documentElement.scrollHeight
         const reachable = Math.max(0, scrollHeight - window.innerHeight)
         const contentEnd = scrollHeight - Math.max(0, trailingSpace())
         lastStop.value = Math.min(reachable, Math.max(0, Math.ceil(contentEnd - readableBottom())))
         if (height !== availableHeight.value) {
-            guideTop.value = null
-            turnScroll = null
             availableHeight.value = height
             gridShift.value = 0
             anchorStop.value = 0
@@ -90,10 +98,6 @@ export function usePager(
     }
 
     function syncFromScroll() {
-        if (turnScroll === null || Math.abs(window.scrollY - turnScroll) > SUBPIXEL_SLACK) {
-            guideTop.value = null
-        }
-        turnScroll = null
         measure()
         page.value = currentPage()
     }
@@ -112,25 +116,9 @@ export function usePager(
         page.value = currentPage()
     }, {flush: "sync"})
 
-    /**
-     * Jump to `y` and, for a partial-step page turn (`drawGuide`), draw the guide at the edge of the
-     * old view that is still on screen: the old bottom edge after a turn down, the
-     * old top edge after a turn up. The guide is a viewport position, so it stays
-     * where it was drawn until the next turn or scroll.
-     */
-    function scrollToY(y: number, drawGuide: boolean) {
-        guideTop.value = null
-        const previousY = window.scrollY
-        const previousBottom = previousY + readableBottom()
-        const previousTop = previousY + topInset()
-        y = Math.max(0, Math.min(maxScroll.value, y))
-        turnScroll = y
-        window.scrollTo(0, y)
+    function scrollToY(y: number) {
+        window.scrollTo(0, Math.max(0, Math.min(maxScroll.value, y)))
         page.value = currentPage()
-        if (drawGuide && step() < 1 && window.scrollY !== previousY) {
-            const top = (window.scrollY > previousY ? previousBottom : previousTop) - window.scrollY
-            if (top > topInset() && top < readableBottom()) guideTop.value = top
-        }
     }
 
     function goTo(index: number) {
@@ -138,14 +126,23 @@ export function usePager(
         const target = Math.min(Math.max(0, index), pageCount.value - 1)
         // The last page is the reachable (readable) bottom itself, never a grid
         // line that falls a pixel short of it.
-        scrollToY(target === pageCount.value - 1 ? maxScroll.value : target * pageHeight() - gridShift.value, false)
+        scrollToY(target === pageCount.value - 1 ? maxScroll.value : target * pageHeight() - gridShift.value)
         page.value = target
+    }
+
+    function goToPosition(y: number) {
+        measure()
+        const target = Math.max(0, Math.min(Math.round(y), document.documentElement.scrollHeight - window.innerHeight))
+        const index = Math.ceil(target / pageHeight())
+        gridShift.value = index * pageHeight() - target
+        anchorStop.value = target
+        goTo(index)
     }
 
     /** One page-step in either direction from where the view really is. */
     function turn(forward: boolean) {
         measure()
-        scrollToY(window.scrollY + (forward ? 1 : -1) * pageHeight(), true)
+        scrollToY(window.scrollY + (forward ? 1 : -1) * pageHeight())
     }
 
     function turnKey(event: KeyboardEvent) {
@@ -181,7 +178,7 @@ export function usePager(
     return {
         page,
         pageCount,
-        guideTop,
+        guideTops,
         next: () => turn(true),
         prev: () => turn(false),
         end: () => {
@@ -192,12 +189,9 @@ export function usePager(
         goToElement: (el) => {
             measure()
             const top = el.getBoundingClientRect().top + window.scrollY
-            const target = Math.max(0, Math.round(top - topInset()))
-            const index = Math.ceil(target / pageHeight())
-            gridShift.value = index * pageHeight() - target
-            anchorStop.value = Math.min(target, Math.max(0, document.documentElement.scrollHeight - window.innerHeight))
-            goTo(index)
+            goToPosition(top - topInset())
         },
+        goToPosition,
         measure,
     }
 }

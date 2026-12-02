@@ -117,9 +117,9 @@ card is used at every width. Recommendation-only questions offer Yes (recommende
 and Other; every lettered question also ends with Other. Other focuses the note field and uses it as the answer. Optional notes stay
 collapsed behind an active-when-filled icon. Footer icons have accessible names
 and native shortcut tooltips. User-initiated sheet opening and step changes place and
-highlight the question, pausing follow. In normal scrolling its full source block
+highlight the question, pausing follow. In both display profiles its full source block
 ends just above the composer, retaining context above it; a block taller than the
-reading area starts below the title bar instead. E-ink keeps pager placement. The first visible appearance of each answer set per page view also shows its current question and pauses follow, including session open with pending questions; collapsed composers wait until answers open. Updates or new sources merged into an already shown set do not repeat that automatic jump; every merged source is marked shown. A disjoint set can jump again. If an opening question has no rendered destination, the reader falls back to the transcript end. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+reading area starts below the title bar instead. The first visible appearance of each answer set per page view also shows its current question and pauses follow, including session open with pending questions; collapsed composers wait until answers open. Updates or new sources merged into an already shown set do not repeat that automatic jump; every merged source is marked shown. A disjoint set can jump again. If an opening question has no rendered destination, the reader falls back to the transcript end. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. The composer and
 answer panel sit in a full-width footer with content aligned to the transcript
@@ -129,9 +129,9 @@ Below 600px, the footer content uses compact side padding and control gaps. Answ
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
-transcript clearance. In normal scrolling, explicit question jumps temporarily
-reserve alignment space only when needed to reach their destination. E-ink question
-jumps and explicit reply jumps reserve alignment space unconditionally. This space
+transcript clearance. In both display profiles, explicit question jumps temporarily
+reserve alignment space only when needed to reach their destination. Explicit reply
+jumps reserve alignment space unconditionally. This space
 is released on return to the transcript end or session change.
 When uploads are enabled, the message field offers an attach control and a
 removable name-and-size chips above the controls; oversized attachments and
@@ -325,7 +325,16 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   tonal `IconButton`s, a live `Page N of M` counter between, and descriptive
   Previous/Next accessible labels and disabled states. The Pagination gallery
   group is the reference. E-ink `PageNav` uses margin taps and keyboard shortcuts
-  without side or bar controls. The reader's title bar shows a page counter at
+  without side or bar controls. With page-step fraction `s` below 100%, two
+  quiet hairlines stay fixed at `(1 - s)` and `s` of the readable area (below the
+  title and above the composer or bottom guard). At 50% they merge into one line;
+  at 100% neither is drawn. PageDown brings text at the lower line to the readable
+  top; PageUp brings text at the upper line to the readable bottom. Both directions
+  use the same integer-pixel step, and the guides use that rounded distance too.
+  The merged 50% line stays at the exact midpoint, within one device pixel of
+  either rounded turn destination on odd or fractional readable heights.
+  They remain visible through turns, jumps and manual scrolling; the last turn
+  stops at the readable content end. The reader's title bar shows a page counter at
   viewport widths of at least 600px; activating it opens Jump to. The menu keeps
   Jump to available at every width. QuickSettings keeps its own page turner only on the e-ink display profile; normal menus scroll. The page indicator and Jump shortcut open the quick menu directly at its Jump to view, not a separate dialog.
 

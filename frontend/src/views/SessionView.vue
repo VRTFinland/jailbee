@@ -59,7 +59,7 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
-/** The question last placed against the composer (not in e-ink), until the reader scrolls or interacts, or another scroll starts. */
+/** The question last placed against the composer, until the reader scrolls or interacts, or another scroll starts. */
 let placedIndex: number | null = null
 function measureComposer() {
     const previous = composerHeight.value
@@ -383,13 +383,6 @@ async function showQuestion(index: number): Promise<boolean> {
     if (!target) return false
     highlighted.forEach(el => el.classList.add("question-highlight"))
     following.value = false
-    if (eink.value) {
-        answerJumpSpace.value = true
-        await nextTick()
-        if (highlighted !== blocks) return false
-        scrollProgrammatically(() => pager.goToElement(target))
-        return true
-    }
     answerJumpSpace.value = false
     await nextTick()
     measureComposer()
@@ -405,7 +398,7 @@ async function showQuestion(index: number): Promise<boolean> {
     answerJumpSpace.value = destination > document.documentElement.scrollHeight - window.innerHeight + 1
     await nextTick()
     if (highlighted !== blocks) return false
-    scrollProgrammatically(() => window.scrollTo(0, destination))
+    scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination))
     placedIndex = index
     return true
 }

@@ -1,4 +1,4 @@
-"""Overlapping e-ink page turns, readable geometry and the previous-page guide."""
+"""Overlapping e-ink page turns, readable geometry and fixed page guides."""
 
 from __future__ import annotations
 
@@ -153,48 +153,42 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
         assert after + before["top"] <= before["y"] + before["bottom"] + 1
 
 
-def test_guide_marks_the_old_edge_in_both_directions_then_disappears_on_scroll(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+@pytest.mark.parametrize("step", [50, 66, 75, 100])
+def test_fixed_guides_match_turns_in_both_directions(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, step: int
 ) -> None:
-    # Every overlapping step draws the guide the same way (usePager.test.ts
-    # "marks the old edge…"); one step checks its real look and place.
-    step = 75
     page.set_viewport_size({"width": 390, "height": 800})
     open_paged_transcript(page, make_server, tmp_path, step)
+    guides = page.locator(".page-guide")
+    expect(guides).to_have_count(0 if step == 100 else 1 if step == 50 else 2)
     before = reading_area(page)
+    readable = before["bottom"] - before["top"]
+    expected = [] if step == 100 else sorted({1 - step / 100, step / 100})
+    positions = guides.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)")
+    for position, fraction in zip(positions, expected, strict=True):
+        assert position == pytest.approx(before["top"] + readable * fraction, abs=1)
+    if positions:
+        assert guides.first.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(0.9, abs=0.05)
+        expect(guides.first).to_have_css("background-color", "rgb(0, 0, 0)")
+        expect(guides.first).to_have_css("pointer-events", "none")
+
     page.keyboard.press("m")
     wait_for_scroll_settled(page)
-    guide = page.locator(".page-guide")
-    expect(guide).to_be_visible()
     after = reading_area(page)
-    assert guide.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
-        before["y"] + before["bottom"] - after["y"], abs=1
-    )
-    assert guide.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(0.9, abs=0.05)
-    expect(guide).to_have_css("background-color", "rgb(0, 0, 0)")
-    expect(guide).to_have_css("pointer-events", "none")
-    for _ in range(3):
-        before = reading_area(page)
-        page.keyboard.press("m")
-        wait_for_scroll_settled(page)
-        expect(guide).to_be_visible()
-        after = reading_area(page)
-        assert guide.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
-            before["y"] + before["bottom"] - after["y"], abs=1
-        )
-    page.mouse.wheel(0, 10)
-    expect(guide).to_have_count(0)
-    page.keyboard.press("m")
-    wait_for_scroll_settled(page)
-    expect(guide).to_be_visible()
-    # A page up marks where the old top edge now is.
-    before = reading_area(page)
+    moved = after["y"] - before["y"]
+    assert moved == pytest.approx(int(readable * step / 100), abs=1)
+    if positions:
+        # Text at the lower guide lands at the readable top on PageDown.
+        assert positions[-1] - moved == pytest.approx(after["top"], abs=1)
     page.keyboard.press("n")
     wait_for_scroll_settled(page)
-    expect(guide).to_be_visible()
-    after = reading_area(page)
-    assert guide.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
-        before["y"] + before["top"] - after["y"], abs=1
-    )
+    back = reading_area(page)
+    assert after["y"] - back["y"] == pytest.approx(moved, abs=1)
+    if positions:
+        # Text at the upper guide lands at the readable bottom on PageUp.
+        assert positions[0] + moved == pytest.approx(back["bottom"], abs=1)
+    assert guides.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)") == pytest.approx(positions)
     page.mouse.wheel(0, 10)
-    expect(guide).to_have_count(0)
+    page.wait_for_function("y => scrollY > y", arg=back["y"])
+    wait_for_scroll_settled(page)
+    assert guides.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)") == pytest.approx(positions)

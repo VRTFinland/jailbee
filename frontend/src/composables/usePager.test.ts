@@ -307,6 +307,18 @@ describe("page turns", () => {
         wrapper.unmount()
     })
 
+    it("replaces a trailing reply anchor when jumping to a question destination", () => {
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: 'eink', pageStep: 75})
+        const wrapper = mount(SpacerHarness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        pager.goToElement({getBoundingClientRect: () => ({top: 1100}) as DOMRect} as Element)
+        pager.goToPosition(600)
+        expect(scrollTo).toHaveBeenLastCalledWith(0, 600)
+        pager.next()
+        expect(scrollTo).toHaveBeenLastCalledWith(0, 750)
+    })
+
     it("keeps a single page when a one-pixel step has no scroll range", () => {
         fakeLayout(100, 320, 60)
         updateSettings({displayProfile: "eink", pageStep: 50})
@@ -332,54 +344,37 @@ describe("page turns", () => {
         expect(scrollTo).toHaveBeenLastCalledWith(0, 250)
     })
 
-    it("marks the old edge after every overlapping page turn until the next jump or manual scroll", () => {
+    it.each([
+        [75, [125, 375]], [66, [170, 330]], [50, [250]], [100, []],
+    ] as const)("keeps %i%% guides fixed through turns, jumps and manual scrolling", async (pageStep, tops) => {
         const scrollTo = fakeLayout(1750)
         const y = clampScrolls(scrollTo, 1162)
-        updateSettings({displayProfile: "eink", pageStep: 75})
+        updateSettings({displayProfile: "eink", pageStep})
         const wrapper = mount(Harness, {attachTo: document.body})
         const pager = (wrapper.vm as unknown as {pager: Pager}).pager
-        expect(pager.guideTop.value).toBeNull()
-        pager.next()
-        expect(y()).toBe(375)
-        expect(pager.guideTop.value).toBe(125)
-        pager.next()
-        expect(y()).toBe(750)
-        expect(pager.guideTop.value).toBe(125)
-        pager.next()
-        expect(pager.guideTop.value).toBe(125)
-        window.dispatchEvent(new Event("scroll"))
-        expect(pager.guideTop.value).toBeNull()
-        pager.prev()
-        expect(pager.guideTop.value).not.toBeNull()
-        pager.next()
-        expect(pager.guideTop.value).not.toBeNull()
-        pager.end()
-        expect(pager.guideTop.value).toBeNull()
+        const guides = () => wrapper.findAll(".page-guide").map(guide => Number.parseFloat((guide.element as HTMLElement).style.top))
+        await wrapper.vm.$nextTick()
+        expect(guides()).toEqual(tops)
+        for (const move of [() => pager.next(), () => pager.prev(), () => pager.end(),
+            () => pager.goToElement({getBoundingClientRect: () => ({top: 100}) as DOMRect} as Element),
+            () => { scrollTo(0, y() + 10); window.dispatchEvent(new Event("scroll")) }]) {
+            move()
+            await wrapper.vm.$nextTick()
+            expect(guides()).toEqual(tops)
+        }
     })
 
-    it("keeps the guide through its own delayed scroll event and clears it on a jump", () => {
-        const scrollTo = fakeLayout(1750)
-        let y = 0
-        vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
-        scrollTo.mockImplementation((_x, top) => { y = top ?? 0 })
-        updateSettings({displayProfile: "eink", pageStep: 75})
-        const wrapper = mount(Harness, {attachTo: document.body})
-        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
-        pager.next()
-        expect(pager.guideTop.value).toBe(125)
-        window.dispatchEvent(new Event("scroll"))
-        expect(pager.guideTop.value).toBe(125)
-        pager.goToElement({getBoundingClientRect: () => ({top: 100}) as DOMRect} as Element)
-        expect(pager.guideTop.value).toBeNull()
-    })
-
-    it("draws no guide for a full-height turn", () => {
-        clampScrolls(fakeLayout(1750), 1162)
-        updateSettings({displayProfile: "eink"})
-        const wrapper = mount(Harness, {attachTo: document.body})
-        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
-        pager.next()
-        expect(pager.guideTop.value).toBeNull()
+    it("merges half-step guides at the readable midpoint even with an odd height and an inset", async () => {
+        fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 50})
+        const Inset = defineComponent({
+            setup() { const pager = usePager(() => 61); return () => h(TestNav, {pager}) },
+        })
+        const wrapper = mount(Inset, {attachTo: document.body})
+        await wrapper.vm.$nextTick()
+        const guides = wrapper.findAll('.page-guide')
+        expect(guides).toHaveLength(1)
+        expect((guides[0]!.element as HTMLElement).style.top).toBe('280.5px')
     })
 
     it.each(["m", "PageDown"])("turns forward with %s without native scrolling", (key) => {
@@ -622,31 +617,6 @@ describe("e-ink pager: guide, symmetric steps and the readable bottom", () => {
         const pager = (wrapper.vm as unknown as {pager: Pager}).pager
         return {pager, scrollTo, y: () => y, scrollBy: (to: number) => { y = to; window.dispatchEvent(new Event("scroll")) }}
     }
-
-    it("draws the guide where the old top edge now is after a partial page up", () => {
-        const {pager, y} = setup(75)
-        pager.end()
-        expect(y()).toBe(1162)
-        pager.prev()
-        expect(y()).toBe(787)
-        expect(pager.guideTop.value).toBe(375)
-        // The guide stays fixed through the turn's own scroll event, until the next scroll.
-        window.dispatchEvent(new Event("scroll"))
-        expect(pager.guideTop.value).toBe(375)
-    })
-
-    it("draws the guide where the old bottom edge now is after a partial page down", () => {
-        const {pager} = setup(75)
-        pager.next()
-        expect(pager.guideTop.value).toBe(125)
-    })
-
-    it("draws no guide after a full-height page up", () => {
-        const {pager} = setup(100)
-        pager.end()
-        pager.prev()
-        expect(pager.guideTop.value).toBeNull()
-    })
 
     it.each([50, 66, 75, 90, 100] as const)("moves page up and page down by the same amount at a %i%% step", (step) => {
         const {pager, y, scrollBy} = setup(step)
