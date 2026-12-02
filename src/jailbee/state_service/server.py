@@ -73,6 +73,7 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import (
         Draft,
         DraftKey,
+        GatherError,
         ResourceSample,
         UserNotification,
     )
@@ -82,6 +83,10 @@ log = logging.getLogger(__name__)
 
 IDLE_TIMEOUT_SECONDS = 30.0
 TICK_SECONDS = 0.1
+# A gather still running this long is logged, and again each time as long
+# again passes: the tick has no deadline, and while it runs every dashboard
+# keeps showing the previous snapshot (#210).
+SLOW_GATHER_WARN_SECONDS = 60.0
 ACTION_PRUNE_INTERVAL_SECONDS = 60.0
 ACTION_SCOPE_CACHE_SECONDS = 5.0
 # A client that cannot take a snapshot within this long is dropped, so one
@@ -247,8 +252,7 @@ class StateServer:
             # Cleared before the tick, not after: a Refresh or Shutdown that
             # arrives mid-tick must cut the next wait short, not be erased.
             self._wake.clear()
-            result = await asyncio.to_thread(
-                self._gatherer.tick,
+            result = await self._watched_tick(
                 active=any(c.active for c in self._clients),
                 refresh=refresh,
                 fast=self._clock() < self._fast_until,
@@ -284,6 +288,30 @@ class StateServer:
                 await self.publish_notifications()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+    async def _watched_tick(
+        self, *, active: bool, refresh: bool, fast: bool, roots: list[Path]
+    ) -> Snapshot | GatherError | None:
+        """`Gatherer.tick` on a worker thread, logged while it overruns.
+
+        Nothing bounds a tick as a whole, and until it returns no client gets a
+        new snapshot. The warning makes such a freeze visible in the log.
+        """
+        task = asyncio.ensure_future(
+            asyncio.to_thread(
+                self._gatherer.tick, active=active, refresh=refresh, fast=fast, roots=roots
+            )
+        )
+        started = time.monotonic()
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=SLOW_GATHER_WARN_SECONDS)
+            if done:
+                break
+            log.warning(
+                "gather still running after %.0fs; dashboards show the previous snapshot",
+                time.monotonic() - started,
+            )
+        return task.result()
 
     async def publish_notifications(self) -> None:
         """Persist and fan out producer changes; shared by every notification source."""
