@@ -4,31 +4,6 @@ export interface OutputSpan {text: string; classes: string[]}
 export interface OutputLine {spans: OutputSpan[]; kind: string}
 const colors = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
 
-export interface ProposalRow {title: string; state: string; detail: string}
-
-export function proposalRows(text: string): ProposalRow[] | null {
-    try {
-        const value = JSON.parse(text)
-        if (value.schema !== 1 || !Array.isArray(value.containers)) return null
-        const rows: ProposalRow[] = []
-        for (const container of value.containers) {
-            if (typeof container.name !== 'string' || !Array.isArray(container.proposals)) return null
-            if (!container.proposals.length) rows.push({title: container.name, state: container.available ? 'empty' : 'unavailable', detail: container.error || 'No proposals'})
-            for (const proposal of container.proposals) {
-                if (typeof proposal.id !== 'string' || typeof proposal.state !== 'string') return null
-                const titles = Array.isArray(proposal.actions) ? proposal.actions.map((action: {title?: unknown}) => typeof action.title === 'string' ? action.title : '').filter(Boolean) : []
-                rows.push({title: `${container.name} / ${proposal.id}`, state: proposal.state, detail: [proposal.error, ...titles].filter(item => typeof item === 'string').join(' · ')})
-            }
-            for (const store of container.stores ?? []) {
-                for (const warning of [...(store.warnings ?? []), ...(store.rejected ?? [])]) {
-                    if (typeof warning === 'string') rows.push({title: `${container.name} / ${store.kind}`, state: 'warning', detail: warning})
-                }
-            }
-        }
-        return rows
-    } catch {return null}
-}
-
 export function outputLines(text: string, diff: boolean): OutputLine[] {
     const lines: OutputLine[] = [{spans: [], kind: ''}]
     let color = ''
