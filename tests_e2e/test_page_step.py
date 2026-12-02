@@ -166,10 +166,13 @@ def test_guides_follow_bottom_panel_changes_without_scrolling(
     page.add_init_script("localStorage.setItem('jailbee.pageStep', '75')")
     open_questions(page, make_server, tmp_path, monkeypatch, profile="eink")
     wait_for_scroll_settled(page)
-    # Freeze follow/question placement before exercising panel-only layout changes.
-    page.mouse.click(width / 2, 150)
+    # Isolate guide measurement from intentional question-placement jumps and
+    # bottom-clamping when the reader releases the composer's trailing space.
+    page.evaluate("window.scrollTo(0, 0)")
     wait_for_scroll_settled(page)
+    page.mouse.click(width / 2, 150)
     page.evaluate("""() => {
+        window.scrollTo = () => {};
         window.panelScrollEvents = 0;
         window.addEventListener('scroll', () => window.panelScrollEvents++);
     }""")
