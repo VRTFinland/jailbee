@@ -20,8 +20,8 @@ from typer.testing import CliRunner
 from jailbee import prompt_channel as pc
 from jailbee import prompting
 from jailbee.cli import app
-from tests.test_cli_account_groups import group_env as group_env
 from tests.test_branch_pr import source_publisher as source_publisher
+from tests.test_cli_account_groups import group_env as group_env
 from tests.test_cli_outbox import env as env
 from tests.test_cli_outbox import publication_env as publication_env
 from tests.test_prompt_channel import Peer
@@ -602,9 +602,15 @@ def test_credential_group_menu_asks_the_same_group_and_applies_answer(
     mocker.patch("jailbee.cli._invalidate_repo_accounts")
     writer = mocker.patch("jailbee.cli._write_repo_group")
     setter = mocker.patch("jailbee.accounts.groups.set_container_group")
-    argv = ["account", "group", "use", "--container", "myrepo-a"] if container else ["account", "group", "set"]
+    argv = (
+        ["account", "group", "use", "--container", "myrepo-a"]
+        if container
+        else ["account", "group", "set"]
+    )
     terminal, dashboard, term_result, dash_result = _both(
-        at_terminal, at_dashboard, lambda asked: "personal",
+        at_terminal,
+        at_dashboard,
+        lambda asked: "personal",
         lambda: CliRunner().invoke(app, argv),
     )
     assert term_result.exit_code == dash_result.exit_code == 0

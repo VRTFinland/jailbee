@@ -21,9 +21,11 @@ from tests_e2e.server import E2EServer
 def test_repository_credential_group_completes_command_question(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(
-        mode="allowlist", allow=["account group set"]
-    )))
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["account group set"])
+        )
+    )
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
@@ -34,15 +36,30 @@ def test_repository_credential_group_completes_command_question(
     assert request.argv == ["account", "group", "set"]
     assert request.cwd == "/repos/alpha"
     entry = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target,
-        request.origin, "web", request.repo_root, request.prefix, state="awaiting",
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
     )
     source.entries[entry.entry_id] = entry
     source.questions[entry.entry_id] = ActionQuestion(
-        entry.entry_id, 1, Prompt(
-            1, "choose_one", "Select credential group:",
-            options=(WireOption("personal", "personal", "personal"), WireOption("none", "none — no group", "none — no group")),
-        ), True,
+        entry.entry_id,
+        1,
+        Prompt(
+            1,
+            "choose_one",
+            "Select credential group:",
+            options=(
+                WireOption("personal", "personal", "personal"),
+                WireOption("none", "none — no group", "none — no group"),
+            ),
+        ),
+        True,
     )
     server.push(snapshot("alpha-one", seq=2))
     question = page.get_by_role("dialog", name="Command question", exact=True)
@@ -53,7 +70,10 @@ def test_repository_credential_group_completes_command_question(
     assert source.answers[-1] == (entry.entry_id, 1, "personal")
     source.questions.clear()
     source.entries[entry.entry_id] = replace(
-        entry, finished=True, state="done", status=0,
+        entry,
+        finished=True,
+        state="done",
+        status=0,
         output="This repo now uses group `personal`.\n",
     )
     server.push(snapshot("alpha-one", seq=3))

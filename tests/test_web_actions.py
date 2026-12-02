@@ -29,13 +29,18 @@ def send(ws, kind, **fields):
 
 
 @pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
-@pytest.mark.parametrize("mode,allow,excluded,reason", [
-    ("full", [], [], None),
-    ("allowlist", ["account group set", "account group use"], [], None),
-    ("allowlist", ["restart"], [], "not allowed"),
-    ("full", [], ["hidden"], "repositories are hidden"),
-])
-def test_credential_group_menu_runs_only_when_policy_permits(kind, name, mode, allow, excluded, reason):
+@pytest.mark.parametrize(
+    "mode,allow,excluded,reason",
+    [
+        ("full", [], [], None),
+        ("allowlist", ["account group set", "account group use"], [], None),
+        ("allowlist", ["restart"], [], "not allowed"),
+        ("full", [], ["hidden"], "repositories are hidden"),
+    ],
+)
+def test_credential_group_menu_runs_only_when_policy_permits(
+    kind, name, mode, allow, excluded, reason
+):
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -43,7 +48,9 @@ def test_credential_group_menu_runs_only_when_policy_permits(kind, name, mode, a
         pin=PinHolder(),
         auth_enabled=False,
         allow_unauthenticated_remote=True,
-        action_policy=RemoteWebConfig(commands={"mode": mode, "allow": allow}, excluded_repos=excluded),
+        action_policy=RemoteWebConfig(
+            commands={"mode": mode, "allow": allow}, excluded_repos=excluded
+        ),
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
@@ -66,7 +73,8 @@ def test_credential_group_menu_runs_only_when_policy_permits(kind, name, mode, a
             receive(ws, "action_started")
             request = factory.only.runs[-1]
             assert request.argv == (
-                ["account", "group", "set"] if kind == "repositories"
+                ["account", "group", "set"]
+                if kind == "repositories"
                 else ["account", "group", "use", "--container", "alpha-one"]
             )
             assert request.cwd == "/repos/alpha"

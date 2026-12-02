@@ -87,9 +87,9 @@ def test_use_applies_the_override(group_env, mocker):
 
 def test_use_rejects_conflicting_container_selectors_before_any_change(group_env, mocker):
     setter = mocker.patch("jailbee.accounts.groups.set_container_group")
-    result = runner.invoke(app, [
-        "account", "group", "use", "personal", "myrepo-a", "--container", "myrepo-b"
-    ])
+    result = runner.invoke(
+        app, ["account", "group", "use", "personal", "myrepo-a", "--container", "myrepo-b"]
+    )
     assert result.exit_code == 2
     assert "not both" in _flat(result.output)
     setter.assert_not_called()

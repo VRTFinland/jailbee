@@ -688,10 +688,13 @@ def test_agent_say_requires_agent_chat_even_with_full_command_policy(restricted:
     )
 
 
-@pytest.mark.parametrize("argv", [
-    ["account", "group", "set"],
-    ["account", "group", "use", "--container", "project-one"],
-])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["account", "group", "set"],
+        ["account", "group", "use", "--container", "project-one"],
+    ],
+)
 def test_credential_assignment_is_remote_but_requires_whole_repo_visibility(argv):
     assert policy_allows(argv, FULL) == " ".join(argv[:3])
     with pytest.raises(RouteError, match="not allowed"):
@@ -700,11 +703,18 @@ def test_credential_assignment_is_remote_but_requires_whole_repo_visibility(argv
         policy_allows(argv, FULL, scope=RemoteRepoScope(frozenset({"hidden"})))
 
 
-@pytest.mark.parametrize("argv", [
-    ["account", "use"], ["account", "park"], ["account", "rm"],
-    ["account", "group", "create"], ["account", "group", "rm"],
-    ["account", "group", "unset"], ["account", "group", "reset"],
-])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["account", "use"],
+        ["account", "park"],
+        ["account", "rm"],
+        ["account", "group", "create"],
+        ["account", "group", "rm"],
+        ["account", "group", "unset"],
+        ["account", "group", "reset"],
+    ],
+)
 def test_credential_assignment_does_not_unlock_other_account_mutations(argv):
     with pytest.raises(RouteError, match="manages the host"):
         policy_allows(argv, FULL)

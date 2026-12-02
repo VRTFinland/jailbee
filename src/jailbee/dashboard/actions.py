@@ -927,7 +927,8 @@ def container_prompt_commands(
     add("agent", "Agent for this container…", container_agent_argv(name))
     # Keep this candidate even when refused, so the shared menu can show its reason.
     commands["credential-group"] = (
-        "Credential group…", ["account", "group", "use", "--container", name]
+        "Credential group…",
+        ["account", "group", "use", "--container", name],
     )
     extras = container_extras(
         container,
