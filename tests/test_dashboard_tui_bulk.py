@@ -303,9 +303,7 @@ def test_bulk_letters_match_the_container_menu_where_the_verbs_do():
             for node in nodes
             if not node.verb.startswith("context:")
             for verb, key in (
-                container_keys(node.children).items()
-                if node.children
-                else [(node.verb, node.key)]
+                container_keys(node.children).items() if node.children else [(node.verb, node.key)]
             )
         }
 
@@ -316,7 +314,11 @@ def test_bulk_letters_match_the_container_menu_where_the_verbs_do():
         assert menu is not None
         # Bulk network modes have their own root keys; container modes live in Network.
         shared.update(
-            {v: k for v, k in container_keys(menu.tree).items() if v in BULK_KEYS and not v.startswith("net ")}
+            {
+                v: k
+                for v, k in container_keys(menu.tree).items()
+                if v in BULK_KEYS and not v.startswith("net ")
+            }
         )
     assert {"merge", "git push", "git pull", "restart", "stop", "destroy", "start"} <= set(shared)
     assert shared == {v: BULK_KEYS[v] for v in shared}
