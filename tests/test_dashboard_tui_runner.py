@@ -270,9 +270,10 @@ def test_outbox_publish_uses_runner_modal_and_keeps_queue_result(mocker, tmp_pat
                 lambda: any(e.pending_question for e in app.session.queue),
                 "queued publication question",
             )
-            assert not isinstance(app.screen, pm.ConfirmModal)
-            await pilot.press("escape", "Q", "enter")
             await _until(pilot, lambda: isinstance(app.screen, pm.ConfirmModal), "publish modal")
+            from jailbee.dashboard.outbox import OutboxState
+
+            assert isinstance(app.session.overlay, OutboxState)
             assert app.screen.prompt.question == "Publish proposal?"
             await pilot.press("y")
             await _until(pilot, lambda: _finished(app), "publication result")
