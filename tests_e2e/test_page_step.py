@@ -194,9 +194,12 @@ def test_guides_follow_bottom_panel_changes_without_scrolling(
         }""")
         assert page.evaluate("window.scrollY") == initial_y
         assert page.evaluate("window.panelScrollEvents") == 0
-        return cast(list[float], page.locator(".page-guide").evaluate_all(
-            "els => els.map(el => el.getBoundingClientRect().top)"
-        ))
+        return cast(
+            list[float],
+            page.locator(".page-guide").evaluate_all(
+                "els => els.map(el => el.getBoundingClientRect().top)"
+            ),
+        )
 
     answers = assert_guides()
     page.get_by_role("button", name="Hide composer", exact=True).click()
