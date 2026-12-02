@@ -830,6 +830,10 @@ export class Dashboard {
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
                 this.views.delete(message.request_id)
+                if (message.editor && 'started' in message.editor) {
+                    const started = (message.editor as unknown as {started: {entry_id: number}[]}).started
+                    for (const run of started) this.actionRuns.add(run.entry_id)
+                }
                 receive?.(message)
                 break
             }
