@@ -108,6 +108,7 @@ export interface ActionEntry {entry_id: number; argv: string[]; target: string; 
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
+export interface StopAction {type: 'stop_action'; v: number; request_id: string; entry_id: number}
 export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'choose_many' | 'text' | 'secret'; question: string; options: {id: string; title: string; label: string; description?: string}[]; default?: boolean | string | string[] | null; destructive?: boolean; /** A text prompt's suggestions; with `must_match` only one of them is accepted. */ completions?: string[] | null; must_match?: boolean; detail?: string | null; error?: string | null; context?: {repo?: string | null; container?: string | null} | null}
 export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
 export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
@@ -174,7 +175,7 @@ export interface GrantEdit {
 }
 /** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string

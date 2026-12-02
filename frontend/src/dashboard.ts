@@ -619,6 +619,13 @@ export class Dashboard {
         }
     }
 
+    /** Ask the server to stop a running entry's command; it then finishes as interrupted. A refusal shows as the action notice. */
+    stopAction(entry_id: number): void {
+        const request_id = `stop-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.sendUserRequest({type: 'stop_action', v: PROTOCOL_VERSION, request_id, entry_id})
+    }
+
     /** An entry's row and its own notice's row come back together. */
     private restoreEntryRows(entry_id: number): void {
         this.restoreRow(`entry:${entry_id}`)

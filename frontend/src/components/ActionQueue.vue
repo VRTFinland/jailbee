@@ -75,9 +75,10 @@ function dismiss(entry_id: number | undefined, notice?: UserNotification) {
 }
 const ACTION_ITEMS: Record<Exclude<RowAction, 'dismiss'>, Pick<MenuItem, 'label' | 'icon'>> = {
     answer: {label: 'Answer', icon: 'chat'}, log: {label: 'Show log', icon: 'article'}, open: {label: 'Open', icon: 'open-in-new'},
+    stop: {label: 'Stop', icon: 'stopped'},
 }
 const menuItems = (row: NotificationRow): MenuItem[] => row.job ? actionMenuEntries(row.job.items) as MenuItem[]
-    : menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action]}))
+    : menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action], ...(action === 'stop' ? {variant: 'danger' as const} : {})}))
 function runAction(row: NotificationRow, action: string) {
     if (!dashboard) return
     // A job row's items are its container menu's own: run through the same request, so its
@@ -89,6 +90,7 @@ function runAction(row: NotificationRow, action: string) {
     if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
     else if (action === 'log' && row.entry) showLog(row.entry.entry_id)
     else if (action === 'open' && row.notice) openNotice(row.notice)
+    else if (action === 'stop' && row.entry) dashboard.stopAction(row.entry.entry_id)
 }
 function clearFinished() {
     if (!dashboard) return

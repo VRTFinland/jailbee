@@ -40,7 +40,7 @@ export interface NotificationSummary {
     unread: number
 }
 
-export type RowAction = 'answer' | 'log' | 'open' | 'dismiss'
+export type RowAction = 'answer' | 'log' | 'open' | 'stop' | 'dismiss'
 
 /** What the sheet lists: the inputs of {@link notificationRows}. */
 export interface NotificationSources {
@@ -213,12 +213,20 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
     return {severity, ...summary}
 }
 
+/** Whether an entry's command is running and can be stopped (not queued, not finished). */
+function stoppable(entry: ActionEntry): boolean {
+    return entry.state === 'running' && !entry.finished
+}
+
 /** A row's actions in display order: answer its question, open its log or
  *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
     if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
     if (row.entry) {
+        // Stop ends a running command; the server finishes the entry as interrupted. A terminal-started
+        // entry the web policy may not dismiss may not be stopped either.
+        if (stoppable(row.entry)) return row.entry.dismissable === false ? ['log'] : ['log', 'stop']
         if (row.entry.output || !row.entry.finished || row.kind === 'failed') return ['log']
         return row.entry.dismissable === false ? [] : ['dismiss']
     }

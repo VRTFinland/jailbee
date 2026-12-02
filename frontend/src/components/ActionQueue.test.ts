@@ -113,7 +113,9 @@ describe("Notification sheet", () => {
         const actions = panel().findAll('.notification-row').map(controls)
         expect(actions).toEqual([['Actions for Merge child-3?'], ['Actions for destroy feat-x'], ['Actions for fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
-        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log'])
+        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log', 'Stop'])
+        // Finished entries keep Show log and Dismiss: no Stop.
+        expect(await rowMenu(panel, 'fork review-2')).toEqual(['Show log'])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
     })
 
@@ -168,6 +170,18 @@ describe("Notification sheet", () => {
             await flushPromises()
             expect(titles()).toEqual([])
         })
+    })
+
+    it("stops a running entry from its menu and shows a refusal", async () => {
+        const {panel, sent, dashboard} = sheet()
+        await flushPromises()
+        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        const message = sent.at(-1) as {type: string; entry_id: number; request_id: string}
+        expect(message).toMatchObject({type: 'stop_action', entry_id: 1, v: PROTOCOL_VERSION})
+        // The row stays: only the server's interrupted state ends it.
+        expect(panel().text().includes('destroy feat-x')).toBe(true)
+        ;(dashboard as unknown as {handle(message: unknown): void}).handle({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: message.request_id, reason: 'Entry unavailable or already finished'})
+        expect(dashboard.state.actionNotice).toBe('Entry unavailable or already finished')
     })
 
     it("dismisses a finished entry without output from its row", async () => {

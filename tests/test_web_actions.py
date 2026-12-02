@@ -743,6 +743,59 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         assert any(e.event == "action_refused" for e in events)
 
 
+def test_stop_forwards_only_a_running_scoped_policy_checked_entry_and_audits():
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.web.auth_admin import recent_events
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=False,
+            state="running",
+        )
+        factory.only.entries.update(
+            {
+                1: entry,
+                2: replace(entry, entry_id=2, finished=True, state="done"),
+                4: replace(entry, entry_id=4, prefix="hidden"),
+                5: replace(entry, entry_id=5, argv=["destroy", "alpha-one"]),
+            }
+        )
+        factory.only.push(snapshot("alpha-one", seq=2))
+        receive(ws, "action_state")
+        # finished, out of scope, policy-refused and unknown entries are never forwarded
+        for entry_id in (2, 4, 5, 99):
+            send(ws, "stop_action", request_id=f"denied-{entry_id}", entry_id=entry_id)
+            assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
+        assert factory.only.cancelled == []
+        send(ws, "stop_action", request_id="one", entry_id=1)
+        send(ws, "get_action_state")
+        receive(ws, "action_state")
+        assert factory.only.cancelled == [1]
+        events = recent_events(deps.engine)
+        assert sum(e.event == "action_stop" for e in events) == 1
+        assert any(e.event == "action_refused" for e in events)
+
+
 def test_queue_waits_for_atomic_source_replay_before_publishing():
     from jailbee.state_service.protocol import ActionEntry
 

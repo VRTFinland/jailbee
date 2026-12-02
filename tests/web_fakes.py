@@ -182,6 +182,11 @@ class FakeSnapshotSource:
         self.entries.pop(entry_id, None)
         self.on_update()
 
+    cancelled: list[int] = field(default_factory=list)
+
+    def cancel_action(self, entry_id: int) -> None:
+        self.cancelled.append(entry_id)
+
     def __post_init__(self) -> None:
         if self._latest and not self._latest.resource_history:
             self.history.record(self._latest)

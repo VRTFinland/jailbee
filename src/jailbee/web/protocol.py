@@ -263,6 +263,12 @@ class DismissActions(_Message):
     entry_id: int | None = None
 
 
+class StopAction(_Message):
+    type: Literal["stop_action"] = "stop_action"
+    request_id: str = Field(min_length=1, max_length=128)
+    entry_id: int
+
+
 class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
@@ -382,6 +388,7 @@ ClientMessage = Annotated[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
@@ -408,6 +415,7 @@ _CLIENT: TypeAdapter[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
@@ -435,6 +443,7 @@ def decode_client(
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | StopAction
     | GetActionState
     | AnswerQuestion
     | QuestionAttention

@@ -69,7 +69,10 @@ describe('action notifications', () => {
     it('gives each row its actions: Answer, Log while there is output or work, Dismiss when finished without output', () => {
         const actions = (entries: ActionEntry[], questions: PendingCommandQuestion[] = [], refusal: string | null = null) =>
             notificationRows(entries, questions, refusal).map(rowActions)
-        expect(actions([entry(1, 'running')])).toEqual([['log']])
+        expect(actions([entry(1, 'running')])).toEqual([['log', 'stop']])
+        // A terminal-started entry the web policy may not dismiss may not be stopped; queued and finished ones have no Stop.
+        expect(actions([entry(1, 'running', {dismissable: false})])).toEqual([['log']])
+        expect(actions([entry(1, 'queued', {finished: false})])).toEqual([['log']])
         expect(actions([entry(1, 'failed')])).toEqual([['log']])
         expect(actions([entry(1, 'done', {output: 'ok\n'})])).toEqual([['log']])
         expect(actions([entry(1, 'done')])).toEqual([['dismiss']])
@@ -197,7 +200,7 @@ describe('row menu and dismissability', () => {
     it('gives ongoing work and unanswered questions no ×, but keeps their menu', () => {
         const running = first([entry({state: 'running', finished: false, output: 'x'})])
         expect(dismissable(running)).toBe(false)
-        expect(menuActions(running)).toEqual(['log'])
+        expect(menuActions(running)).toEqual(['log', 'stop'])
         const asking = first([entry({state: 'awaiting', finished: false, output: 'x'})], [q])
         expect(dismissable(asking)).toBe(false)
         expect(menuActions(asking)).toEqual(['answer', 'log'])
