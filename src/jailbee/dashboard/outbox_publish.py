@@ -59,6 +59,8 @@ def publish(
     run_questions: QuestionRunner,
     changed: Callable[[], None],
     done: Callable[[JobResult], None],
+    dispatched: Callable[[int], None] | None = None,
+    finished: Callable[[int], None] | None = None,
 ) -> None:
     """Route and run a publication; callbacks run on the frontend thread.
 
@@ -67,6 +69,8 @@ def publish(
     The queue retains URLs and failure reasons even when the Outbox box is closed.
     """
     entry = queue.start("jailbee " + " ".join(argv), target)
+    if dispatched is not None:
+        dispatched(entry)
     changed()
 
     def settled(outcome: ActionOutcome) -> None:
@@ -84,6 +88,8 @@ def publish(
             status = status or 1
             output = "\n".join(part for part in (output.rstrip(), reason) if part)
         queue.finish(entry, status, output)
+        if finished is not None:
+            finished(entry)
         changed()
         summary = reason or _summary(status, output)
         done(
