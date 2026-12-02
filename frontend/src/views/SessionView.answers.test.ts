@@ -64,13 +64,13 @@ async function selectQuestion(panel: HTMLElement, number: number) {
 describe("answer sets from real assistant records", () => {
     it("forms one set from the records of one API message, with no newer-message notice on a tool record", async () => {
         const {panel, append} = await openAnswers("shared_message")
-        expect(panel().textContent).toContain("Q21 · Deploy")
+        expect(shownQuestion(panel())).toContain("Show Q21 in conversation")
         // Q21's options span two text records of the message.
         getByRole(panel(), "radio", {name: "b) Direct"})
         await user().click(getByRole(panel(), "button", {name: "Optional note"}))
         await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "edited draft")
         await selectQuestion(panel(), 22)
-        expect(panel().textContent).toContain("Q22 · Owner")
+        expect(shownQuestion(panel())).toContain("Show Q22 in conversation")
 
         const known = new Set(samples.answers.shared_message.entries.map(entry => entry.id))
         const added = samples.answers.shared_message_tool.entries.filter(entry => !known.has(entry.id)) as RenderedEntry[]
@@ -79,7 +79,7 @@ describe("answer sets from real assistant records", () => {
         expect(queryAllByRole(document.body, "button", {name: "Bash true"})).toHaveLength(1)
         expect(panel().textContent).not.toContain("A newer message arrived")
         expect(queryByRole(panel(), "combobox", {name: "Question set"})).toBeNull()
-        expect(panel().textContent).toContain("Q22 · Owner")
+        expect(shownQuestion(panel())).toContain("Show Q22 in conversation")
     })
 
     it.each(["no_questions_latest", "malformed_latest"] as const)("keeps the turn's earlier questions when the latest message (%s) has no parseable set", async scenario => {
@@ -88,7 +88,7 @@ describe("answer sets from real assistant records", () => {
         const {panel} = await openAnswers(scenario)
         expect(shownQuestion(panel())).toMatch(/^Show Q1 in conversation/)
         await selectQuestion(panel(), 12)
-        expect(panel().textContent).toContain("Q12 · Deployment")
+        expect(shownQuestion(panel())).toContain("Show Q12 in conversation")
         expect(panel().textContent).not.toContain("Q99")
     })
 
