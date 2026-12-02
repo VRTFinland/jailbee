@@ -130,6 +130,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             dialog_id="two",
         )
         assert receive(ws, "action_view")["editor"]["rows"][0]["marked"] is False
+        # Repository scope groups proposals under container headers.
+        listing["containers"].append({**listing["containers"][0], "name": "alpha-two"})
+        send(ws, "get_action_view", request_id="repo", view="outbox", name="alpha", dialog_id="repo")
+        tree = receive(ws, "action_view")["editor"]["rows"]
+        assert [row["text"] for row in tree if row["role"] == "header"] == ["alpha-one", "alpha-two"]
 
 
 def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():

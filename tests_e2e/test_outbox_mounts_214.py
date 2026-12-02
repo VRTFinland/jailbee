@@ -28,6 +28,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(make_se
     page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
     dialog = page.get_by_role("dialog", name="Outbox — alpha-one", exact=True)
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
+    dialog.get_by_role("button", name="Mark", exact=False).click()
     dialog.get_by_role("button", name="Publish", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
