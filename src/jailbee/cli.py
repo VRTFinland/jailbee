@@ -3513,7 +3513,47 @@ def _post_create_gui_launches(cfg: "Config", incus: "IncusType", container: str)
     if display_target() == "host" and not has_graphical_session():
         maybe_warn_no_gui()
         return
-    launch_autostart_apps(cfg, incus, container)
+    _bounded_gui_launch(lambda: launch_autostart_apps(cfg, incus, container))
+
+
+# The GUI autostart is the optional tail of a create or boot, and it can wait
+# on a display: an RDP client to connect, the shared display container to
+# provision. Past this it is abandoned so the command (or detached worker)
+# always ends; the apps that did start keep running.
+GUI_LAUNCH_TIMEOUT_SECONDS = 300.0
+
+
+def _bounded_gui_launch(launch: "Callable[[], None]") -> None:
+    """Run ``launch`` for at most :data:`GUI_LAUNCH_TIMEOUT_SECONDS` and say how it ended.
+
+    On a daemon thread, so a launch still waiting at the limit does not keep
+    the process alive. A failure is reported, never raised: the container is
+    up by now, and its job is already done.
+    """
+    import threading
+
+    outcome: list[Exception | None] = []
+
+    def run() -> None:
+        try:
+            launch()
+        except Exception as e:  # reported below; the container is already up
+            outcome.append(e)
+        else:
+            outcome.append(None)
+
+    thread = threading.Thread(target=run, name="jailbee-gui-autostart", daemon=True)
+    thread.start()
+    thread.join(GUI_LAUNCH_TIMEOUT_SECONDS)
+    if not outcome:
+        warn(
+            f"GUI autostart: gave up after {GUI_LAUNCH_TIMEOUT_SECONDS:g}s "
+            "waiting for the display; start the apps from the dashboard or `jailbee apps run`"
+        )
+    elif outcome[0] is not None:
+        error_plain(f"GUI autostart: failed: {outcome[0]}")
+    else:
+        info("GUI autostart: done")
 
 
 def _finalize_new(
@@ -3591,7 +3631,6 @@ def _new_worker(
                 override=opts.autostart_override,
             ),
         )
-        _finalize_new(cfg, incus, created, launch_gui=opts.autostart)
     except Exception as e:
         traceback.print_exc()
         # `msg`, not `str(e)` inside the lambda: `e` is unbound once the
@@ -3605,11 +3644,16 @@ def _new_worker(
         )
         raise typer.Exit(1) from e
 
+    # Released before the GUI autostart, not after it: the container is
+    # ready, and an app launch waiting on a display must not hold the job
+    # "running" in every view (#210).
     _track_job(
         engine,
         lambda s: background.delete_job(s, container_name),
         "clear the finished job row",
     )
+    success(f"Container '{created}' is ready")
+    _finalize_new(cfg, incus, created, launch_gui=opts.autostart)
 
 
 @app.command("_state-service", hidden=True)

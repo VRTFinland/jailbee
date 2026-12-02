@@ -1745,3 +1745,66 @@ def test_detached_handoff_preserves_restored_agent_steps(tmp_path, mocker, make_
         for step in chain.steps
     ]
     assert {resume_run(entry), resume_run(extra)} <= {step.run for step in steps}
+
+
+# ---- the run's last line (#210): a finished run and a hung one must differ
+
+
+def test_run_detached_ends_with_a_completion_line(tmp_path, mocker, make_cfg, capsys):
+    from jailbee import autostart as autostart_mod
+
+    mocker.patch(
+        "jailbee.autostart.run_stages",
+        side_effect=lambda *a, **kw: print(f"STAGE {a[3][0].stage}"),
+    )
+    mocker.patch("jailbee.autostart.agent_autostart_steps", return_value=[])
+    block = Autostart.model_validate(
+        {"on_start": [_stage("deps", detach=True), _stage("services", detach=True)]}
+    )
+
+    autostart_mod.run_detached(
+        _cfg_with(make_cfg, tmp_path, block), mocker.MagicMock(), _spec(tmp_path, block)
+    )
+
+    out = capsys.readouterr().out
+    assert "Autostart: done in " in out
+    assert out.index("STAGE services") < out.index("Autostart: done in ")
+
+
+def test_run_detached_failure_ends_with_a_failure_line(tmp_path, mocker, make_cfg, capsys):
+    from jailbee import autostart as autostart_mod
+
+    mocker.patch("jailbee.autostart.run_stages", side_effect=RuntimeError("boom"))
+    mocker.patch("jailbee.autostart.agent_autostart_steps", return_value=[])
+    block = Autostart.model_validate({"on_start": [_stage("deps", detach=True)]})
+
+    with pytest.raises(RuntimeError, match="boom"):
+        autostart_mod.run_detached(
+            _cfg_with(make_cfg, tmp_path, block), mocker.MagicMock(), _spec(tmp_path, block)
+        )
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "Autostart: failed after " in text and "boom" in text
+    assert "Autostart: done" not in text
+
+
+def test_run_detached_cancellation_ends_with_a_cancel_line(tmp_path, mocker, make_cfg, capsys):
+    from jailbee import autostart as autostart_mod
+
+    mocker.patch(
+        "jailbee.autostart.run_stages",
+        side_effect=autostart_mod.AutostartCancelledError(container="c1", signum=15),
+    )
+    mocker.patch("jailbee.autostart.agent_autostart_steps", return_value=[])
+    block = Autostart.model_validate({"on_start": [_stage("deps", detach=True)]})
+
+    with pytest.raises(autostart_mod.AutostartCancelledError):
+        autostart_mod.run_detached(
+            _cfg_with(make_cfg, tmp_path, block), mocker.MagicMock(), _spec(tmp_path, block)
+        )
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "Autostart: cancelled after " in text
+    assert "Autostart: failed" not in text

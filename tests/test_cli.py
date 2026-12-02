@@ -8534,6 +8534,82 @@ def test_new_worker_success_deletes_op_and_finalizes(make_cfg, tmp_path, monkeyp
         assert background.list_jobs(s, cfg.container_prefix) == {}
 
 
+def test_new_worker_releases_the_job_before_a_gui_launch_that_never_returns(
+    make_cfg, tmp_path, monkeypatch, mocker
+):
+    """#210: the GUI autostart is optional and may wait on a display. The job
+    row goes before it starts, and the launch is given up after its limit,
+    so the worker neither shows as running nor lingers."""
+    import json
+    import threading
+    import time
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+    from typer.testing import CliRunner
+
+    from jailbee import background
+    from jailbee.cli import app
+    from jailbee.db import get_engine
+    from jailbee.lifecycle import NewContainerOptions
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    repo = tmp_path / "myrepo"
+    repo.mkdir()
+    cfg = make_cfg(repo)
+    name = f"{cfg.container_prefix}-feat-foo"
+    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
+    mocker.patch("jailbee.incus.Incus", return_value=mocker.MagicMock())
+    mocker.patch("jailbee.lifecycle.new_container", return_value=name)
+    mocker.patch("jailbee.apps.resolve_apps", return_value=[mocker.MagicMock(autostart=True)])
+    mocker.patch("jailbee.gui.display_target", return_value="host")
+    mocker.patch("jailbee.autostart.has_graphical_session", return_value=True)
+    monkeypatch.setattr("jailbee.cli.GUI_LAUNCH_TIMEOUT_SECONDS", 0.3)
+
+    rows_at_launch: list[dict[str, object]] = []
+    never = threading.Event()
+
+    def blocked_launch(*_a: object) -> None:
+        with Session(get_engine()) as s:
+            rows_at_launch.append(background.list_jobs(s, cfg.container_prefix))
+        never.wait(10)
+
+    mocker.patch("jailbee.apps.launch_autostart_apps", side_effect=blocked_launch)
+    with Session(get_engine()) as s:
+        background.start_job(
+            s,
+            container_name=name,
+            container_prefix=cfg.container_prefix,
+            branch="feat/foo",
+            pid=1,
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
+    opts = NewContainerOptions(
+        container_branch="feat/foo",
+        name=None,
+        network="strict",
+        memory="4GB",
+        cpu=4,
+        from_base="gie-golden",
+        clone=True,
+        autostart=True,
+    )
+    job_file = tmp_path / "job.json"
+    job_file.write_text(
+        json.dumps(background.op_to_job(opts, container_name=name, log_path="/l"))
+    )
+
+    began = time.monotonic()
+    result = CliRunner().invoke(app, ["_new-worker", "--job", str(job_file)])
+    never.set()
+
+    assert result.exit_code == 0, result.output
+    assert rows_at_launch == [{}]
+    assert time.monotonic() - began < 5
+    assert "GUI autostart: gave up after" in result.output
+
+
 def test_new_worker_failure_marks_op_failed(make_cfg, tmp_path, monkeypatch, mocker):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     repo = tmp_path / "myrepo"
