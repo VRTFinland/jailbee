@@ -473,7 +473,10 @@ The bottom bar offers only verbs permitted for every selected container.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows open the shared notification sheet with
-All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A **Container actions** submenu in a conversation's ⋮ menu
+All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A single
+action is shown directly; multiple actions use the card's right-edge menu.
+Question cards open the answer dialog and session cards open the transcript.
+Panels fill the viewport height except for a visible reader composer. A **Container actions** submenu in a conversation's ⋮ menu
 uses the same policy-filtered server actions, confirmation prompts and execution
 path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
@@ -629,8 +632,10 @@ on narrower screens. Reading positions are not remembered. Show title bar hides
 the bar while leaving a floating ⋮ available. That trigger then carries the follow
 highlight and unseen-count badge; only with the bar hidden does the menu offer
 Jump to end, including its count. No separate floating jump control is shown.
-Front-page and repository container cards show a title row (agent-state ring with
-words, orchestrator icon or child icon for an unlisted orchestrator's child, name,
+Both dashboards order running containers before stopped ones within repositories
+and orchestrator families; a family follows its orchestrator's state. Front-page
+and repository container cards show a title row (icon-only phase with tooltip and
+accessible name, horizontally scrollable state strip, orchestrator icon or child icon for an unlisted orchestrator's child, name,
 activity age when known, menu) over fixed slots in a fixed order and column width:
 agent (one state icon per live session, also in e-ink, and context %), tokens,
 CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
