@@ -100,15 +100,15 @@ function onMouseleave(index: number) {
 .host-segment[data-level="warn"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--host-fill-alert-mix), transparent); }
 .host-segment[data-level="crit"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--host-fill-alert-mix), transparent); }
 .host-full, .host-short { position: relative; }
-.host-icon.host-icon { position: absolute; left: var(--host-icon-start); top: 50%; width: var(--host-icon-size); height: var(--host-icon-size); transform: translateY(-50%); opacity: 0.85; }
+.host-icon.host-icon { position: absolute; left: var(--host-icon-start); top: 0; bottom: 0; width: var(--host-icon-size); height: var(--host-icon-size); margin-block: auto; opacity: 0.85; }
 .host-short { display: none; }
-.host-tooltip { position: absolute; top: calc(100% + var(--md-space-4)); z-index: var(--md-layer-popover); padding: var(--host-tooltip-pad-block) var(--md-space-8); border-radius: var(--host-tooltip-radius); background: var(--md-on-surface); color: var(--md-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); line-height: 1.35; white-space: nowrap; pointer-events: none; }
+.host-tooltip { position: absolute; top: calc(var(--host-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); padding: var(--host-tooltip-pad-block) var(--md-space-8); border-radius: var(--host-tooltip-radius); background: var(--md-on-surface); color: var(--md-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); line-height: 1.35; white-space: nowrap; pointer-events: none; }
 /* E-ink: white chips outlined in black, a hatched fill, the figure on a white
    backing, a critical figure underlined; the tooltip a white outlined chip. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
     .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 1px, transparent 1px 4px); }
-    .host-full, .host-short { background: var(--md-surface); padding: 0 1px; }
+    .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
     .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
     .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
@@ -116,7 +116,7 @@ function onMouseleave(index: number) {
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .host-segment { background: var(--md-surface); outline: 1px solid var(--md-on-surface); outline-offset: -1px; }
     .host-fill, .host-segment[data-level] .host-fill { background: repeating-linear-gradient(135deg, var(--md-on-surface) 0 1px, transparent 1px 4px); }
-    .host-full, .host-short { background: var(--md-surface); padding: 0 1px; }
+    .host-full, .host-short { background: var(--md-surface); padding: 0 var(--host-figure-backing-pad); }
     .host-icon.host-icon { background: var(--md-surface); opacity: 1; }
     .host-segment[data-level="crit"] .host-full, .host-segment[data-level="crit"] .host-short { text-decoration: underline; }
     .host-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
