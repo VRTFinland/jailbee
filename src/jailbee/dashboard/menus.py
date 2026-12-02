@@ -119,7 +119,7 @@ def repository_menu_actions(
 
 
 def repository_actions_and_refusals(
-    group: RepoGroup, policy: RemotePolicy, *, transport: Transport
+    group: RepoGroup, policy: RemotePolicy | None, *, transport: Transport
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
     """The permitted repository leaves and the refused ``(label, verb, reason)`` ones."""
     if RepoTarget.of(group) is None:
@@ -1274,6 +1274,8 @@ _MENU_KEYS: dict[str, str] = {
     "destroy": "D",
     # Network → (modes take their own initial, see `_preferred_menu_key`)
     "net egress ls": "e",
+    "Repository ▸": ",",
+    "Global ▸": ".",
     # repo menu
     "new": "n",
     "new-pr": "p",
@@ -1299,8 +1301,9 @@ _MENU_RESERVED_KEYS = frozenset({"j", "k", "q", "h", "S"})
 
 def _preferred_menu_key(item: MenuItem) -> str | None:
     if isinstance(item, MenuGroup):
-        return _MENU_KEYS.get(item.label)
-    verb = item[1]
+        slot = _PICKER_GROUP_SLOTS.get(item.label)
+        return _MENU_KEYS.get(slot or item.label)
+    verb = terminal_slot(item[1])
     if verb.startswith("net ") and verb.removeprefix("net ") in _NETWORK_MODES:
         return verb.removeprefix("net ")[0]
     return _MENU_KEYS.get(verb)

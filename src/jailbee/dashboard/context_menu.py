@@ -1,0 +1,312 @@
+"""One frontend-independent context menu, including ancestors and refusals.
+
+Sections are inline groups (dividers), children are drill-in submenus. A view
+verb is presentation-only; command authorization remains at dispatch time.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from jailbee.config.models_remote import RemotePolicy
+from jailbee.dashboard import actions as dact
+from jailbee.dashboard.advisories import owing_repos
+from jailbee.dashboard.commands import Transport, refusal_reason
+from jailbee.dashboard.menus import (
+    ATTACH_VERBS,
+    CREDENTIAL_GROUP,
+    RESTART_WITH,
+    MenuGroup,
+    MenuItem,
+    arrange_container_actions,
+    container_actions_and_refusals,
+    global_actions_and_refusals,
+    group_menu_actions,
+    group_repository_actions,
+    menu_hotkeys,
+    repository_actions_and_refusals,
+)
+from jailbee.dashboard.model import RepoGroup, RepoTarget
+
+ContextKind = Literal["session", "container", "repository", "global"]
+Frontend = Literal["terminal", "web"]
+Leaf = tuple[str, str]
+RefusedLeaf = tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class MenuNode:
+    """An action/view or a submenu. ``reason`` means visible but disabled.
+
+    ``section`` names an inline group, not another navigation level. Keys are
+    scoped to siblings. ``view`` identifies a browser-local action; ``web_only``
+    prevents terminal adapters from displaying it. Ancestors use ``context:*``
+    verbs, leaving their children's executable verbs unchanged.
+    """
+
+    label: str
+    verb: str
+    key: str | None
+    section: str = ""
+    reason: str | None = None
+    web_only: bool = False
+    view: str | None = None
+    children: tuple[MenuNode, ...] = ()
+    context: ContextKind | None = None
+
+    @property
+    def hotkey(self) -> str | None:
+        return self.key
+
+    @property
+    def kind(self) -> Literal["action", "view", "submenu"]:
+        return "submenu" if self.children else "view" if self.view else "action"
+
+
+# Kept for the initial consumer of the context-menu seam.
+ContextMenuNode = MenuNode
+
+
+def _nodes(
+    items: Sequence[MenuItem], reasons: dict[str, str] | None = None
+) -> tuple[MenuNode, ...]:
+    reasons = reasons or {}
+    result = []
+    for item, key in zip(items, menu_hotkeys(items), strict=True):
+        if isinstance(item, MenuGroup):
+            children = _nodes(item.actions, reasons)
+            result.append(
+                MenuNode(
+                    item.label,
+                    "group:" + item.label.removesuffix(" →").lower(),
+                    key,
+                    children=children,
+                    reason="All actions are unavailable" if all(c.reason for c in children) else None,
+                )
+            )
+        else:
+            label, verb = item
+            view = verb.removeprefix("view:") if verb.startswith("view:") else None
+            result.append(MenuNode(label, verb, key, reason=reasons.get(verb), view=view, web_only=view is not None))
+    return tuple(result)
+
+
+def _scoped(nodes: Sequence[MenuNode], context: ContextKind) -> tuple[MenuNode, ...]:
+    return tuple(replace(node, context=context, children=_scoped(node.children, context)) for node in nodes)
+
+
+def _repository(
+    group: RepoGroup,
+    policy: RemotePolicy | None,
+    transport: Transport,
+    frontend: Frontend,
+    folded: frozenset[str],
+    all_groups: Sequence[RepoGroup],
+    actions: Sequence[Leaf] | None = None,
+    refusals: Sequence[RefusedLeaf] = (),
+) -> tuple[MenuNode, ...]:
+    allowed, refused = repository_actions_and_refusals(group, policy, transport=transport) if actions is None else (list(actions), list(refusals))
+    leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
+    reasons = {verb: reason for _, verb, reason in refused}
+
+    def add(label: str, verb: str, argv: list[str] | None = None) -> None:
+        leaves.append((label, verb))
+        reason = refusal_reason(argv, policy, transport=transport) if argv is not None else None
+        if reason:
+            reasons[verb] = reason
+
+    if RepoTarget.of(group) is not None and frontend == "terminal" and actions is None:
+        add(*CREDENTIAL_GROUP, ["account", "group", "set", "x"])
+        if group.advisories and transport == "none":
+            add("Dismiss notice…", dact.REPO_DISMISS_ADVISORIES)
+        if owing_repos(list(all_groups)) >= 2:
+            add("Upgrade all repos…", dact.REPO_UPGRADE_ALL, dact.upgrade_all_argv())
+    if frontend == "terminal" and actions is None:
+        add("Remove repo…", dact.REPO_REMOVE, dact.repo_remove_argv(group.prefix))
+        add("Unfold" if group.prefix in folded else "Fold", "fold")
+    elif frontend == "web" and RepoTarget.of(group) is not None:
+        add("Session history", "view:session-history")
+    # The Outbox slot is reserved for spec C+D, not an inert action here.
+    order = (
+        "new", "new-pr", "credential-group", "agent", "net egress ls", "apply",
+        "doctor", "disk-usage", "prune", "repo-remove", "fold", "view:session-history",
+        "base-build", "dismiss-advisories", "upgrade-all",
+    )
+    leaves.sort(key=lambda item: order.index(item[1]) if item[1] in order else len(order))
+    sections = {
+        "new": "Create", "new-pr": "Create", "credential-group": "Configure",
+        "agent": "Configure", "net egress ls": "Configure", "apply": "Configure",
+        "base-build": "Base image", "dismiss-advisories": "Base image", "upgrade-all": "Base image",
+    }
+    tree = _nodes(group_repository_actions(leaves), reasons)
+    result = []
+    for node in tree:
+        section = "Configure" if node.children and node.label == "Network →" else sections.get(node.verb, "Maintenance")
+        if node.verb == "view:session-history":
+            node = replace(node, key="v")
+        result.append(replace(node, section=section))
+    return tuple(result)
+
+
+def context_menu_tree(
+    kind: ContextKind,
+    *,
+    group: RepoGroup | None = None,
+    container: str | None = None,
+    policy: RemotePolicy | None = None,
+    transport: Transport = "none",
+    frontend: Frontend = "terminal",
+    remote: bool = False,
+    resumable_repos: Sequence[str | None] = (),
+    folded: frozenset[str] = frozenset(),
+    all_groups: Sequence[RepoGroup] = (),
+    files_enabled: bool = False,
+    lock_available: bool = False,
+    session_items: Sequence[MenuNode] = (),
+    container_actions: Sequence[Leaf] | None = None,
+    container_refused: Sequence[RefusedLeaf] = (),
+    repository_actions: Sequence[Leaf] | None = None,
+    repository_refused: Sequence[RefusedLeaf] = (),
+    global_actions: Sequence[Leaf] | None = None,
+    global_refused: Sequence[RefusedLeaf] = (),
+) -> tuple[MenuNode, ...]:
+    """Build a complete context from a snapshot, without gathering or I/O.
+
+    Container/session contexts require ``group`` and the container's name;
+    repository requires ``group``. ``session_items`` supplies recent-session
+    view rows (and More sessions) from the reader's existing session model.
+    Files and Lock are feature-gated. Resume candidates must already respect
+    the caller's repository scope, as with the existing global builder.
+    """
+    allowed, refused = global_actions_and_refusals(
+        policy, transport=transport, frontend=frontend, remote=remote,
+        resumable_repos=resumable_repos,
+    ) if global_actions is None else (list(global_actions), list(global_refused))
+    reasons = {verb: reason for _, verb, reason in refused}
+    order = (
+        "global-stop-all", "global-resume", "global-accounts", "global-queue",
+        "global-config-edit-global", "global-settings", "global-help", "global-quit",
+    )
+    leaves = sorted([*allowed, *((label, verb) for label, verb, _ in refused)], key=lambda item: order.index(item[1]))
+    global_nodes = tuple(
+        replace(node, section="System" if node.verb in order[:2] else "Views" if node.verb in order[2:4] else "Settings")
+        for node in _nodes(leaves, reasons)
+    )
+    if frontend == "web":
+        local = [MenuNode("Settings", "view:settings", "F2", "Settings", web_only=True, view="settings")]
+        if lock_available:
+            local.append(MenuNode("Lock now", "view:lock", None, "Settings", web_only=True, view="lock"))
+        local.append(MenuNode("Keyboard shortcuts", "view:shortcuts", "?", "Settings", web_only=True, view="shortcuts"))
+        at = next((i for i, node in enumerate(global_nodes) if node.section == "Settings"), len(global_nodes))
+        global_nodes = (*global_nodes[:at], *local, *global_nodes[at:])
+    if kind == "global":
+        return _scoped(global_nodes, "global")
+    global_nodes = _scoped(global_nodes, "global")
+    if group is None:
+        raise ValueError(f"{kind} context requires a repository group")
+    repository = _scoped(_repository(group, policy, transport, frontend, folded, all_groups or (group,), repository_actions, repository_refused), "repository")
+    global_parent = MenuNode("Global ▸", "context:global", ".", children=global_nodes, context="global")
+    if kind == "repository":
+        return (*repository, global_parent)
+    if kind not in ("container", "session"):
+        raise ValueError(f"Unsupported context: {kind}")
+    row = next((row for row in group.containers if row.name == container), None)
+    if row is None:
+        raise ValueError("Container context requires a container in its repository group")
+    is_web = frontend == "web"
+    allowed, refused = container_actions_and_refusals(
+        [group], container, remote=remote or is_web, ssh_policy=policy,
+        transport=transport, orphans=not is_web,
+    ) if container_actions is None else (list(container_actions), list(container_refused))
+    reasons = {verb: reason for _, verb, reason in refused}
+    leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
+    if RepoTarget.of(group) is None:
+        return _nodes(leaves, reasons)
+    # Build policy-independent eligible extras, then retain refusals instead of
+    # letting their builder hide them. Eligibility still belongs to the builders.
+    if is_web and container_actions is None:
+        leaves = [(label, verb) for label, verb in leaves
+                  if verb not in ATTACH_VERBS and not verb.startswith("apps ")
+                  and verb not in {"config edit", "pr open", "agent open"}]
+        commands = dact.container_prompt_commands(row, group, None, transport="none")
+        existing = {verb for _, verb in leaves}
+        for verb, (label, argv) in commands.items():
+            if verb not in existing:
+                leaves.append((label, verb))
+            reason = refusal_reason(argv, policy, transport=transport)
+            if reason:
+                reasons[verb] = reason
+        if dact.orchestration_offered(row, policy, transport=transport, rows=group.containers):
+            leaves.append(("Orchestration…", dact.ORCHESTRATION))
+        if files_enabled:
+            leaves.append(("Files", "view:files"))
+            if row.state != "Running" or not row.repo_dir:
+                reasons["view:files"] = "Files require a running container with a repository directory"
+        leaves.append(("Sessions", "view:sessions"))
+    elif not is_web and container_actions is None:
+        extras = dact.container_extras(
+            row, group.optional_mounts, None, transport="none",
+            remote_mountable=group.remote_mountable, rows=group.containers,
+            services=group.autostart_services,
+        )
+        extra_leaves = [*extras.after_job, *extras.before_network]
+        if row.state in ("Running", "Stopped"):
+            extra_leaves.append(RESTART_WITH)
+        if group.autostart_profiles:
+            extra_leaves.append(("Profile…", dact.AUTOSTART_PROFILE))
+        extra_leaves.append(CREDENTIAL_GROUP)
+        argv_for = {
+            dact.SNAPSHOTS: dact.snapshot_ls_argv(row.name),
+            dact.MOUNTS: ["mount", "x", row.name],
+            dact.SERVICES: dact.service_ls_argv(row.name),
+            dact.ORCHESTRATION: dact.orchestrate_grant_argv(row.name),
+            dact.CONTAINER_AGENT: dact.container_agent_argv(row.name),
+            dact.AGENT_WINDOW: dact.agent_window_argv(row.name),
+            dact.AGENT_CLOSE: dact.agent_close_argv(row.name),
+            dact.AUTOSTART_RERUN: dact.autostart_rerun_argv(row.name),
+            dact.AUTOSTART_STATUS: dact.autostart_status_argv(row.name),
+            dact.AUTOSTART_CANCEL: dact.autostart_cancel_argv(row.name),
+            "restart-with": ["restart", "--choose-options", row.name],
+            dact.AUTOSTART_PROFILE: ["autostart", "profile", row.name, "x"],
+            "credential-group": ["account", "group", "use", "x", "y"],
+        }
+        permitted_extras = dact.container_extras(
+            row, group.optional_mounts, policy, transport=transport,
+            remote_mountable=group.remote_mountable, rows=group.containers,
+            services=group.autostart_services,
+        )
+        usable = {verb for _, verb in (*permitted_extras.after_job, *permitted_extras.before_network)}
+        for label, verb in extra_leaves:
+            leaves.append((label, verb))
+            reason = refusal_reason(argv_for[verb], policy, transport=transport)
+            if verb in {dact.MOUNTS, dact.ORCHESTRATION} and verb in usable:
+                reason = None  # The picker may allow revocation but not widening.
+            if reason:
+                reasons[verb] = reason
+    items = group_menu_actions(
+        arrange_container_actions(leaves), include_network=True,
+        terminal_order=True, clear_name=is_web,
+    )
+    nodes = _scoped(_nodes(items, reasons), "container")
+    if is_web:
+        views = {"view:files": ("F", "files"), "view:sessions": (None, "sessions")}
+        nodes = tuple(
+            replace(n, key=views[n.verb][0]) if n.verb in views else
+            replace(n, verb="view:orchestration", view="orchestration", web_only=True)
+            if n.verb == dact.ORCHESTRATION else n for n in nodes
+        )
+    ancestors = []
+    if kind == "session":
+        session = (
+            *session_items,
+            MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
+            MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
+            MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
+            MenuNode("Close session…", "view:close-session", "K", web_only=True, view="close-session",
+                     reason=refusal_reason(dact.agent_close_argv(row.name), policy, transport=transport)),
+        )
+        ancestors.append(MenuNode("Session ▸", "context:session", "S", web_only=True, children=_scoped(session, "session"), context="session"))
+    ancestors.extend((MenuNode("Repository ▸", "context:repository", ",", children=repository, context="repository"), global_parent))
+    return (*nodes, *ancestors)

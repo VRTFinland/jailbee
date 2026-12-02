@@ -1235,7 +1235,7 @@ def test_repo_menu_offers_egress_only_for_actionable_repo():
     assert dmenus.MenuGroup("Network →", (("Egress…", "net egress ls"),)) in actionable.actions
     orphan = tmenu.open_repo_menu(groups, "orphan", frozenset())
     assert orphan is not None
-    assert all(not isinstance(item, dmenus.MenuGroup) for item in orphan.actions)
+    assert all(n.label != "Network →" for n in orphan.tree)
 
 
 def test_repo_menu_egress_respects_ssh_read_permission():
@@ -1256,9 +1256,8 @@ def test_repo_menu_egress_respects_ssh_read_permission():
         isinstance(item, dmenus.MenuGroup) and item.label == "Network →"
         for item in allowed_menu.actions
     )
-    assert denied_menu is not None and all(
-        not isinstance(item, dmenus.MenuGroup) for item in denied_menu.actions
-    )
+    assert denied_menu is not None
+    assert next(n for n in denied_menu.tree if n.label == "Network →").reason
 
 
 def test_repo_network_menu_is_a_submenu_of_its_own_level():
@@ -1266,8 +1265,8 @@ def test_repo_network_menu_is_a_submenu_of_its_own_level():
     menu = tmenu.open_repo_menu([group], "alpha", frozenset())
     assert menu is not None
     network = dmenus.MenuGroup("Network →", (("Egress…", "net egress ls"),))
-    assert menu.actions[5] == network
-    assert tmenu.menu_entries(menu)[5] == network
+    assert menu.actions[4] == network
+    assert tmenu.menu_entries(menu)[4] == network
     assert tmenu.menu_entries(menu, "Network →") == network.actions
     assert tmenu.menu_entries(menu, "No such group →") == ()
     assert tmenu.menu_title(menu, None) == "alpha →"
@@ -1282,7 +1281,7 @@ def test_repo_network_submenu_remains_gated_by_ssh_read_permission():
     denied = RemoteSSHConfig(commands=RemoteCommandPolicy(mode="disabled"))
     menu = tmenu.open_repo_menu([group], "alpha", frozenset(), ssh_policy=denied, transport="ssh")
     assert menu is not None
-    assert all(not isinstance(item, dmenus.MenuGroup) for item in menu.actions)
+    assert next(n for n in menu.tree if n.label == "Network →").reason
 
 
 @pytest.mark.parametrize("network", [False, True])
@@ -1693,13 +1692,13 @@ def test_pending_label_keeps_priority_over_sent_records():
     assert actions[0] == ("Outbox (3 pending)", "outbox browse")
 
 
-def test_repo_menu_offers_sent_only_when_the_repo_has_records():
+def test_repo_menu_no_longer_offers_separate_sent_entry():
     def labels(count):
         group = tmenu_group(count)
         menu = tmenu.open_repo_menu([group], "alpha", frozenset())
         return [i[0] if isinstance(i, tuple) else i.label for i in menu.actions]
 
-    assert "Sent…" in labels(3)
+    assert "Sent…" not in labels(3)
     assert "Sent…" not in labels(0)
 
 
@@ -4949,7 +4948,8 @@ def test_repo_menu_credential_group_follows_the_ssh_policy(over_ssh, policy_kwar
     )
     assert menu is not None
     verbs = [item[1] for item in menu.actions if not isinstance(item, dmenus.MenuGroup)]
-    assert ("credential-group" in verbs) is offered
+    node = next(n for n in menu.tree if n.verb == "credential-group")
+    assert (node.reason is None) is offered
 
 
 # --- Credential group… in the container menu --------------------------------
@@ -5385,11 +5385,12 @@ def test_terminal_menu_mount_mode_pr_group_contains_bind_action():
 # --- The Accounts panel (A) --------------------------------------------------
 
 
-def test_repo_menu_offers_accounts_after_the_credential_group():
+def test_repo_menu_places_accounts_in_global_ancestor():
     group = dmodel.RepoGroup("alpha", "/alpha", None, [])
     menu = tmenu.open_repo_menu([group], "alpha", frozenset())
     assert menu is not None
-    assert menu.actions[3] == ("Accounts…", "accounts")
+    assert any(n.verb == "global-accounts" for n in menu.tree[-1].children)
+    assert all(n.verb != "accounts" for n in menu.tree)
 
 
 @pytest.mark.parametrize(
@@ -5411,7 +5412,9 @@ def test_repo_menu_accounts_follows_the_ssh_policy(over_ssh, policy_kwargs, offe
     )
     assert menu is not None
     verbs = [item[1] for item in menu.actions if not isinstance(item, dmenus.MenuGroup)]
-    assert ("accounts" in verbs) is offered
+    node = next(n for n in menu.tree[-1].children if n.verb == "global-accounts")
+    assert (node.reason is None) is offered
+    assert "accounts" not in verbs
 
 
 def test_accounts_key_is_documented_in_help():
@@ -5587,8 +5590,9 @@ def test_repo_menu_diagnostics_and_prune_follow_the_ssh_policy(
     assert _repo_menu_verbs(menu) & {"doctor", "disk-usage", "prune"} == expected
     assert menu is not None
     labels = [i.label for i in menu.actions if isinstance(i, dmenus.MenuGroup)]
-    # the submenu is dropped, not left empty, when both leaves are refused
-    assert ("Diagnostics →" in labels) is bool(expected & {"doctor", "disk-usage"})
+    assert "Diagnostics →" in labels
+    node = next(n for n in menu.tree if n.label == "Diagnostics →")
+    assert (node.reason is None) is bool(expected & {"doctor", "disk-usage"})
 
 
 # --- Terminal-only container entries (autostart, snapshots, mounts) ---------
@@ -5749,7 +5753,8 @@ def test_container_menu_survives_an_empty_shared_action_list(
     menu = tmenu.open_menu([group], "alpha-x", **kwargs)
 
     if expected is None:
-        assert menu is None
+        assert menu is not None and not menu.actions
+        assert any(n.reason for n in menu.tree)
     else:
         assert menu is not None
         assert [label for label, _verb in menu.actions] == expected

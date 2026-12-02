@@ -81,6 +81,8 @@ def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
     out: list[Any] = []
     for entry in entries:
         if isinstance(entry, MenuGroup):
+            if entry.label in {"Repository ▸", "Global ▸"}:
+                continue
             label = entry.label.removesuffix(" →")
             if label != "Launch":
                 out.append((label, [a[0] for a in entry.actions if a[0] not in TERMINAL_ONLY]))

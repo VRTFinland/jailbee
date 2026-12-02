@@ -65,7 +65,7 @@ def _terminal_groups(entries) -> dict[str, set[str]]:
     groups = {
         item.label.removesuffix(" →"): {label for label, _ in item.actions}
         for item in entries
-        if isinstance(item, MenuGroup)
+        if isinstance(item, MenuGroup) and item.label not in {"Repository ▸", "Global ▸"}
     }
     return {
         label: leaves - TERMINAL_ONLY.get(label, set()) | WEB_ONLY.get(label, set())
@@ -159,7 +159,7 @@ def test_clear_name_stays_right_after_rename() -> None:
 
 def test_lifecycle_leaves_nest_under_the_terminals_group() -> None:
     result = grouped(LEAVES)
-    group = next(i for i in result if isinstance(i, MenuGroup) and i.label == "Lifecycle →")
+    group = next(i for i in result if isinstance(i, MenuGroup) and i.label not in {"Repository ▸", "Global ▸"} and i.label == "Lifecycle →")
     assert group.actions == (("Restart", "restart"), ("Destroy", "destroy"))
     assert ("Restart", "restart") not in result and ("Destroy", "destroy") not in result
 

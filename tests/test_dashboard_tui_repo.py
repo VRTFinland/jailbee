@@ -34,7 +34,6 @@ def test_repo_header_enter_opens_menu_without_folding(mocker, tmp_path):
         "New container…",
         "New from PR…",
         "Credential group…",
-        "Accounts…",
         "Agent…",
         "Network →",
         "Apply config…",
@@ -42,6 +41,7 @@ def test_repo_header_enter_opens_menu_without_folding(mocker, tmp_path):
         "Prune stale containers…",
         "Remove repo…",
         "Fold",
+        "Global ▸",
     ]
     save.assert_not_called()
 
@@ -63,13 +63,12 @@ def test_remove_repo_menu_runs_the_cli_for_every_group(mocker, tmp_path, root):
 
 
 @pytest.mark.parametrize("allowed", [True, False])
-def test_remove_repo_menu_respects_ssh_policy(mocker, tmp_path, allowed):
+def test_remove_repo_menu_respects_ssh_policy(tmp_path, allowed):
     group = cfg_group(tmp_path)
-    policy = RemoteSSHConfig(restrict_host=False)
-    permitted = mocker.patch.object(tmenu, "permitted", return_value=allowed)
+    policy = RemoteSSHConfig(restrict_host=not allowed)
     menu = tmenu.open_repo_menu([group], "alpha", frozenset(), ssh_policy=policy, transport="ssh")
-    assert ("repo-remove" in repo_menu_verbs(menu)) is allowed
-    permitted.assert_any_call(["repo", "rm", "alpha"], policy, transport="ssh")
+    node = next(n for n in tmenu.menu_nodes(menu) if n.verb == "repo-remove")
+    assert (node.reason is None) is allowed
 
 
 def test_remove_repo_menu_uses_actual_ssh_permission(tmp_path):
@@ -391,7 +390,8 @@ def test_repo_menu_offers_advisory_entries(tmp_path):
     assert {"base-build", "dismiss-advisories", "upgrade-all"} <= verbs
     menu = tmenu.open_repo_menu(groups, "alpha", frozenset())
     order = [i[1] for i in menu.actions if not isinstance(i, dmenus.MenuGroup)]
-    assert order.index("apply") + 1 == order.index("base-build")
+    assert order.index("base-build") > order.index("prune")
+    assert next(n for n in menu.tree if n.verb == "base-build").section == "Base image"
     assert order.count("apply") == 1
 
 
