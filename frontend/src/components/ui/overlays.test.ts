@@ -188,7 +188,7 @@ describe("Menu", () => {
 })
 
 describe("Dialog", () => {
-    it.each(["drawer", "sheet"])("round-trips %s size through named controls and v-model without remounting content", async (placement) => {
+    it.each(["drawer", "sheet", "dialog"])("round-trips %s size through named controls and v-model without remounting content", async (placement) => {
         const user = userEvent.setup()
         const wrapper = render(defineComponent({components: {Dialog, Button, Field}, data: () => ({size: "normal", placement}), template: `
             <Dialog title="File reader" :placement="placement" maximizable v-model:size="size">
@@ -263,7 +263,7 @@ describe("Dialog", () => {
         outside.focus()
         expect(dialog.contains(document.activeElement)).toBe(true)
     })
-    it.each(["dialog", "popover"])("ignores size controls and model for %s placement", async (placement) => {
+    it.each(["popover"])("ignores size controls and model for %s placement", async (placement) => {
         const user = userEvent.setup()
         const wrapper = render(defineComponent({components: {Dialog, Button}, data: () => ({placement, size: "minimized"}), template: `
             <Dialog title="Settings" :placement="placement" maximizable minimizable v-model:size="size">
