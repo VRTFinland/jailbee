@@ -19,13 +19,66 @@ from tests.web_fakes import FakeSourceFactory, enabled_items, flat_items, snapsh
 def receive(ws, kind):
     for _ in range(20):
         message = ws.receive_json()
-        if message["type"] == kind:
+        if message["type"] in ((kind,) if isinstance(kind, str) else kind):
             return message
     raise AssertionError(f"No {kind}")
 
 
 def send(ws, kind, **fields):
     ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
+
+
+@pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
+@pytest.mark.parametrize("mode,allow,excluded,reason", [
+    ("full", [], [], None),
+    ("allowlist", ["account group set", "account group use"], [], None),
+    ("allowlist", ["restart"], [], "not allowed"),
+    ("full", [], ["hidden"], "repositories are hidden"),
+])
+def test_credential_group_menu_runs_only_when_policy_permits(kind, name, mode, allow, excluded, reason):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": mode, "allow": allow}, excluded_repos=excluded),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menu = receive(ws, "action_menus")
+        item = next(i for i in flat_items(menu[kind][name]) if i["label"] == "Credential group…")
+        assert "argv" not in item
+        if reason:
+            assert item["disabled"] is True
+            assert reason in item["reason"]
+            send(ws, "run_menu_item", request_id="refused", item_id=item["id"])
+            reply = receive(ws, ("action_rejected", "action_started"))
+            assert reply["type"] == "action_rejected"
+            assert reason in reply["reason"]
+            assert factory.only.runs == []
+        else:
+            assert not item.get("disabled")
+            send(ws, "run_menu_item", request_id="change", item_id=item["id"])
+            receive(ws, "action_started")
+            request = factory.only.runs[-1]
+            assert request.argv == (
+                ["account", "group", "set"] if kind == "repositories"
+                else ["account", "group", "use", "--container", "alpha-one"]
+            )
+            assert request.cwd == "/repos/alpha"
+            assert request.target == name
+            # A handle already sent to a browser never bypasses a policy change.
+            deps.action_policy.commands.mode = "allowlist"
+            deps.action_policy.commands.allow = ["restart"]
+            send(ws, "run_menu_item", request_id="revoked", item_id=item["id"])
+            reply = receive(ws, ("action_rejected", "action_started"))
+            assert reply["type"] == "action_rejected"
+            assert "not allowed" in reply["reason"]
+            assert len(factory.only.runs) == 1
 
 
 def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
@@ -248,7 +301,8 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert editor["view"] == "orchestration" and editor["icon"] == "orchestration"
             send(ws, "run_menu_item", request_id="editor", item_id=editor["id"])
             assert receive(ws, "action_rejected")["request_id"] == "editor"
-        assert "Credential group…" not in labels  # Host-only under today's policy.
+        credential_group = next(i for i in items if i["label"] == "Credential group…")
+        assert not credential_group.get("disabled")
         assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)

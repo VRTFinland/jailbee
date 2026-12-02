@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 from jailbee import prompt_channel as pc
 from jailbee import prompting
 from jailbee.cli import app
+from tests.test_cli_account_groups import group_env as group_env
 from tests.test_branch_pr import source_publisher as source_publisher
 from tests.test_cli_outbox import env as env
 from tests.test_cli_outbox import publication_env as publication_env
@@ -586,6 +587,39 @@ def test_account_picker_asks_the_same_choice(at_terminal, at_dashboard):
     assert len(terminal[0].options) == 2
     assert dashboard == terminal
     assert t_result == d_result == choices[1]
+
+
+@pytest.mark.parametrize("container", [False, True])
+def test_credential_group_menu_asks_the_same_group_and_applies_answer(
+    group_env, mocker, at_terminal, at_dashboard, container
+):
+    from jailbee.accounts import groups
+
+    cfg, incus = group_env
+    groups.ensure_group_dir("claude", "personal")
+    mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
+    mocker.patch("jailbee.cli._drop_redundant_overrides")
+    mocker.patch("jailbee.cli._invalidate_repo_accounts")
+    writer = mocker.patch("jailbee.cli._write_repo_group")
+    setter = mocker.patch("jailbee.accounts.groups.set_container_group")
+    argv = ["account", "group", "use", "--container", "myrepo-a"] if container else ["account", "group", "set"]
+    terminal, dashboard, term_result, dash_result = _both(
+        at_terminal, at_dashboard, lambda asked: "personal",
+        lambda: CliRunner().invoke(app, argv),
+    )
+    assert term_result.exit_code == dash_result.exit_code == 0
+    assert terminal == dashboard
+    assert len(terminal) == 1
+    assert terminal[0].kind == "choose_one"
+    assert "personal" in terminal[0].options
+    assert terminal[0].question == "Select credential group:"
+    assert "none — no group" in terminal[0].options
+    if container:
+        assert setter.call_count == 2
+        assert setter.call_args.args == (cfg, incus, "myrepo-a", "personal")
+    else:
+        assert writer.call_count == 2
+        assert writer.call_args.args == (None, "personal")
 
 
 def test_group_container_picker_asks_the_same_choice(mocker, at_terminal, at_dashboard):

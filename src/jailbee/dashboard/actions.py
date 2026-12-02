@@ -925,8 +925,10 @@ def container_prompt_commands(
     # Orchestration is one browser leaf opening the grant editor
     # (`web.orchestration`), not prompt commands.
     add("agent", "Agent for this container…", container_agent_argv(name))
-    # Credential group mutations are host-only under the current web policy;
-    # do not turn the terminal's picker into a restricted-host exception.
+    # Keep this candidate even when refused, so the shared menu can show its reason.
+    commands["credential-group"] = (
+        "Credential group…", ["account", "group", "use", "--container", name]
+    )
     extras = container_extras(
         container,
         group.optional_mounts,
