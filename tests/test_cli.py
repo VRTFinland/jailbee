@@ -8596,9 +8596,7 @@ def test_new_worker_releases_the_job_before_a_gui_launch_that_never_returns(
         autostart=True,
     )
     job_file = tmp_path / "job.json"
-    job_file.write_text(
-        json.dumps(background.op_to_job(opts, container_name=name, log_path="/l"))
-    )
+    job_file.write_text(json.dumps(background.op_to_job(opts, container_name=name, log_path="/l")))
 
     began = time.monotonic()
     result = CliRunner().invoke(app, ["_new-worker", "--job", str(job_file)])

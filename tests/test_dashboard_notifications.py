@@ -1467,7 +1467,7 @@ def test_a_local_running_action_has_no_stop(mocker, tmp_path):
 
 
 def test_an_action_that_finished_since_the_last_sync_is_not_offered_stop(mocker, tmp_path):
-    session, stopped = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 7, finished=False))
+    session, _ = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 7, finished=False))
     done = _shared_entry(tmp_path, 7, finished=True)
     session.client.action_entries = lambda: {7: done}  # the service already finished it
 

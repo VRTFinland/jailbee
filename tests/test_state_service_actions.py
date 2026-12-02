@@ -2888,9 +2888,7 @@ def test_a_remote_dashboard_cannot_stop_an_action_outside_its_scope(
     )
     connect, children = _stuck_server(tmp_path)
     local = connect("one")
-    web = StateClient(
-        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
-    )
+    web = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
     web.start()
     try:
         web.wait_first_snapshot(3)
