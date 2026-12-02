@@ -21,13 +21,12 @@ from jailbee.orchestration.view import GrantView
 from tests.test_web_menu_layout import menus_for
 from tests.web_fakes import container, flat_items, repo_group
 
-# Entries a browser never offers: terminal attaches, the host's own browser
-# and app windows, and the host-only credential group picker.
+# Entries a browser never offers: terminal attaches and the host's own browser
+# and app windows.
 TERMINAL_ONLY = {
     "Attach tmux",
     "Open shell",
     "Open PR",
-    "Credential group…",
     "Open a new agent window now",
     "Close an agent session…",
 }

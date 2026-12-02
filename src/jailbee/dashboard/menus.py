@@ -106,6 +106,7 @@ def repository_action_argv(verb: str) -> list[str]:
     return {
         "new-pr": ["new", "--pr", "0"],
         "agent": dact.agent_use_argv(),
+        "credential-group": ["account", "group", "set"],
         "base-build": dact.base_build_argv(),
         "net egress ls": ["net", "egress", "ls", "--repo"],
     }.get(verb, verb.split())
@@ -128,6 +129,7 @@ def repository_actions_and_refusals(
     leaves = [
         ("New container…", "new"),
         ("New from PR…", "new-pr"),
+        ("Credential group…", "credential-group"),
         ("Egress…", "net egress ls"),
         ("Agent…", dact.REPO_AGENT),
     ]

@@ -4916,8 +4916,8 @@ _CREDENTIAL_GROUP_POLICY_CASES = pytest.mark.parametrize(
         # a local dashboard never consults the SSH policy, however strict
         (False, {"commands": {"mode": "disabled"}}, True),
         (True, {"commands": {"mode": "allowlist", "allow": ["new", "tmux"]}}, False),
-        # full, but `account` writes are host commands under restrict_host
-        (True, {}, False),
+        # Assigning a group is permitted without unlocking pool management.
+        (True, {}, True),
         (True, {"restrict_host": False}, True),
     ],
     ids=[

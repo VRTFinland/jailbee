@@ -16242,6 +16242,14 @@ def account_group_use_cmd(
             autocompletion=completion.complete_container,
         ),
     ] = None,
+    container_option: Annotated[
+        str | None,
+        typer.Option(
+            "--container",
+            help="Container to change while leaving the group to its picker.",
+            autocompletion=completion.complete_container,
+        ),
+    ] = None,
     force: Annotated[
         bool, typer.Option("--force", help="Change the group even if an agent is running.")
     ] = False,
@@ -16262,9 +16270,13 @@ def account_group_use_cmd(
     """
     from jailbee.accounts import groups
 
+    if container is not None and container_option is not None:
+        error("Name the container either positionally or with --container, not both.")
+        raise typer.Exit(2)
     cfg = _load_or_exit(config)
     if group is None:
         group = _pick_group(cfg, with_none=True, destructive=False)
+    container = container_option if container_option is not None else container
     target: str | None
     try:
         target = None if group == "none" else groups.validate_group_name(group)
