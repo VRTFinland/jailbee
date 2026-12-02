@@ -43,7 +43,9 @@ import os
 import socket
 import stat
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Generic, Protocol, TypeVar
 
@@ -54,6 +56,19 @@ from typer._click.exceptions import ClickException
 from jailbee import prompt_channel as pc
 
 T = TypeVar("T")
+
+_prompt_detail: ContextVar[str | None] = ContextVar("prompt_detail", default=None)
+
+
+@contextmanager
+def publication_detail(detail: str) -> Iterator[None]:
+    """Attach an already-printed publication plan to channel questions only."""
+    token = _prompt_detail.set(detail)
+    try:
+        yield
+    finally:
+        _prompt_detail.reset(token)
+
 
 # questionary answers a Choice whose value is None with its *title*; a unique
 # object can never be mistaken for a real answer.
@@ -476,7 +491,7 @@ class ChannelBackend:
                 default=False if destructive else default,
                 destructive=destructive,
                 context=_wire_context(context),
-                detail=detail,
+                detail=detail if detail is not None else _prompt_detail.get(),
             )
         )
         if reply is None:
@@ -516,6 +531,7 @@ class ChannelBackend:
                 default=default_id,
                 destructive=destructive,
                 context=_wire_context(context),
+                detail=_prompt_detail.get(),
             )
         )
         if reply is None:

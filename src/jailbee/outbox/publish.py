@@ -457,7 +457,8 @@ def publish_selected(
             if plan_sink is not None:
                 plan_sink(issue_plan_json(batch, proposal=str(proposal), revision=revision))
                 return 0
-            print_lines(issue_outbox.plan_lines(batch))
+            plan_lines = issue_outbox.plan_lines(batch)
+            print_lines(plan_lines)
             if options.dry_run:
                 info_plain("Dry run: nothing was published.")
                 return 0
@@ -469,22 +470,23 @@ def publish_selected(
                 if total and not options.foreign and confirm_foreign is not None
                 else None
             )
-            if combined is not None and confirm_foreign is not None:
-                if not confirm_foreign(combined):
-                    info_plain("Nothing published.")
-                    return 0
-            else:
-                if total and not confirm(total):
-                    info_plain("Nothing published.")
-                    return 0
-                try:
-                    if not issue_outbox.foreign_consent(
-                        batch, allowed=options.foreign, ask=confirm_foreign
-                    ):
+            with prompting.publication_detail("\n".join(safe_text(line) for line in plan_lines)):
+                if combined is not None and confirm_foreign is not None:
+                    if not confirm_foreign(combined):
                         info_plain("Nothing published.")
                         return 0
-                except issue_outbox.ForeignRepoRefused as exc:
-                    raise OutboxError(str(exc)) from exc
+                else:
+                    if total and not confirm(total):
+                        info_plain("Nothing published.")
+                        return 0
+                    try:
+                        if not issue_outbox.foreign_consent(
+                            batch, allowed=options.foreign, ask=confirm_foreign
+                        ):
+                            info_plain("Nothing published.")
+                            return 0
+                    except issue_outbox.ForeignRepoRefused as exc:
+                        raise OutboxError(str(exc)) from exc
             _checked(
                 cfg,
                 incus,
