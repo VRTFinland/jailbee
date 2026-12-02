@@ -785,7 +785,14 @@ def test_stop_forwards_only_a_running_scoped_policy_checked_entry_and_audits():
         # finished, out of scope, policy-refused and unknown entries are never forwarded
         for entry_id in (2, 4, 5, 99):
             send(ws, "stop_action", request_id=f"denied-{entry_id}", entry_id=entry_id)
-            assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
+            # A marker after it: a stop that was not refused fails here by
+            # assertion instead of waiting for a rejection that never comes.
+            send(ws, "get_action_state")
+            seen = []
+            while not seen or seen[-1]["type"] != "action_state":
+                seen.append(ws.receive_json())
+            rejected = [m for m in seen if m["type"] == "action_rejected"]
+            assert [m["request_id"] for m in rejected] == [f"denied-{entry_id}"]
         assert factory.only.cancelled == []
         send(ws, "stop_action", request_id="one", entry_id=1)
         send(ws, "get_action_state")

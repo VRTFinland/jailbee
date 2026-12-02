@@ -46,6 +46,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         cells: [short, STATE_GLYPH[state] ?? state],
         child: null,
         child_count: 0,
+        job: null,
         depth: 0,
         name,
         orchestrator: false,
