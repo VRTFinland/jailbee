@@ -1003,7 +1003,8 @@ class DashboardSession:
             )
             for i, run in enumerate(runs)
         ]
-        self.questions.dispatched(ids)
+        surface = f"outbox:{id(self.outbox)}" if isinstance(self.overlay, OutboxState) else None
+        self.questions.dispatched(ids, surface=surface)
         self.queue_changed()
 
         def finished(outcome: ActionOutcome) -> None:
@@ -1080,6 +1081,9 @@ class DashboardSession:
             if isinstance(self.overlay, Picker) and self.overlay.purpose == "queue"
             else "other",
             suspended=self._handed_off,
+            top_surface=(
+                f"outbox:{id(self.outbox)}" if isinstance(self.overlay, OutboxState) else None
+            ),
         )
         self.queue_changed()
 
