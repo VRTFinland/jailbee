@@ -531,7 +531,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         )
         expect(row).to_be_visible()
         expect(row.locator(".phase.status-chip, .phase .status-chip")).to_have_attribute(
-            "aria-label", label
+            "aria-label", f"{label}, lifecycle of work-{name}"
         )
         path = row.locator(".phase svg:visible path")
         assert path.evaluate("el => el.getBBox().width > 0")

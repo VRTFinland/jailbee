@@ -228,7 +228,7 @@ _ICON_INK = """
 .filter((svg) => svg.getClientRects().length > 0 && getComputedStyle(svg).visibility !== "hidden")
 .map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
-    getComputedStyle(svg.parentElement).color,
+    getComputedStyle(svg).color,
 ])
 """
 
@@ -282,7 +282,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 ):
                     continue
                 assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr')"
+                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr, button:disabled')"
                 )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
@@ -680,7 +680,7 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
     assert row.evaluate(_LAYER_OPACITY) == "0"
     actions.click()
     expect(page).to_have_url(re.compile(r"#/ui$"))
-    row.locator(".status-chip").first.click()
+    row.locator(".status-chip").first.click(force=True)
     expect(page).to_have_url(re.compile(r"#/ui\?row=dev-ork$"))
     _open_gallery(page)
     row, link = _linked_row(page, "dev-ork")

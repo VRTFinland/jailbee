@@ -278,7 +278,7 @@ function bytes(value: number | null): string {
 .pills[data-scroll-right] { mask-image: linear-gradient(to right, var(--md-on-surface) calc(100% - var(--md-space-12)), transparent); }
 .pills[data-scroll-left] { mask-image: linear-gradient(to right, transparent, var(--md-on-surface) var(--md-space-12)); }
 .pills[data-scroll-left][data-scroll-right] { mask-image: linear-gradient(to right, transparent, var(--md-on-surface) var(--md-space-12), var(--md-on-surface) calc(100% - var(--md-space-12)), transparent); }
-.card-actions { display: inline-flex; flex: none; margin-right: calc(-1 * var(--md-space-16)); }
+.card-actions { display: inline-flex; flex: none; margin-right: calc(var(--md-space-16) - var(--md-space-32)); }
 .phase { flex: none; }
 /* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
 .pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }
