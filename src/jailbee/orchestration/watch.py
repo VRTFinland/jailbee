@@ -69,6 +69,7 @@ class JobSnapshot:
     error_msg: str | None
     started_at: datetime
     log_path: str | None = None
+    pid_start: int | None = None
 
 
 def load_watch(root: Path) -> dict[str, list[WatchEntry]]:
@@ -197,7 +198,13 @@ def read_jobs() -> dict[str, JobSnapshot] | None:
         with Session(get_engine()) as session:
             return {
                 name: JobSnapshot(
-                    r.phase, r.pid, r.op_kind, r.error_msg, r.started_at, r.log_path or None
+                    r.phase,
+                    r.pid,
+                    r.op_kind,
+                    r.error_msg,
+                    r.started_at,
+                    r.log_path or None,
+                    r.pid_start,
                 )
                 for name, r in background.list_all_jobs(session).items()
             }

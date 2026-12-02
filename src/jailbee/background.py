@@ -106,7 +106,7 @@ def clearable(
     pid: int,
     *,
     live: bool | None = None,
-    started_at: datetime | None = None,
+    pid_start: int | None = None,
 ) -> bool:
     """True when a job row is safe to delete: it reached a terminal phase, or
     its worker process is gone. Single source of truth for "this job is dead"
@@ -114,12 +114,12 @@ def clearable(
 
     Snapshot readers pass ``live`` from the same observation as the phase;
     commands acting on a current row omit it to probe the worker now, and
-    pass the row's ``started_at`` so a recycled pid is not mistaken for the
+    pass the row's ``pid_start`` so a recycled pid is not mistaken for the
     worker (:func:`worker_alive`).
     """
     if phase in TERMINAL_PHASES:
         return True
-    return not (worker_alive(pid, started_at=started_at) if live is None else live)
+    return not (worker_alive(pid, pid_start=pid_start) if live is None else live)
 
 
 class JobRecord(Protocol):
@@ -130,12 +130,12 @@ class JobRecord(Protocol):
     @property
     def pid(self) -> int: ...
     @property
-    def started_at(self) -> datetime: ...
+    def pid_start(self) -> int | None: ...
 
 
 def row_clearable(row: JobRecord) -> bool:
     """:func:`clearable` for a current row, probing its worker now."""
-    return clearable(row.phase, row.pid, started_at=row.started_at)
+    return clearable(row.phase, row.pid, pid_start=row.pid_start)
 
 
 def job_label(phase: str, pid: int, *, kind: str | None = None, live: bool | None = None) -> str:
@@ -211,7 +211,12 @@ def start_job(
     op_kind: str = JOB_CREATE,
     spawned_by: str | None = None,
 ) -> None:
-    """Insert (or replace) the tracking row for a freshly-spawned worker."""
+    """Insert (or replace) the tracking row for a freshly-spawned worker.
+
+    The worker's kernel start time is read now, while it runs, so a later
+    reader can tell it from a process that inherits its pid.
+    """
+    pid_start = process_start_ticks(pid)
     row = session.get(BackgroundJob, container_name)
     if row is None:
         row = BackgroundJob(
@@ -220,6 +225,7 @@ def start_job(
             branch=branch,
             phase=PHASE_STARTING,
             pid=pid,
+            pid_start=pid_start,
             log_path=log_path,
             error_msg=None,
             op_kind=op_kind,
@@ -232,6 +238,7 @@ def start_job(
         row.branch = branch
         row.phase = PHASE_STARTING
         row.pid = pid
+        row.pid_start = pid_start
         row.log_path = log_path
         row.error_msg = None
         row.op_kind = op_kind
@@ -444,21 +451,23 @@ def _observe_jobs(session: Session, rows: Sequence[BackgroundJob]) -> dict[str, 
     return result
 
 
-# How far the kernel's start time of a job's pid may run past the row's
-# `started_at` before the pid is read as reused. The row is written just after
-# the spawn, so a genuine worker began *before* it; the slack only absorbs the
-# two clocks disagreeing (btime is whole seconds and moves with wallclock
-# adjustments). A pid recycled within a minute of its row is not a realistic
-# case on Linux's pid space.
-PID_REUSE_SLACK_SECONDS = 60.0
-
 _PROC_ROOT = Path("/proc")
+
+
+def process_start_ticks(pid: int, *, proc_root: Path = _PROC_ROOT) -> int | None:
+    """``pid``'s start in clock ticks since boot, or None without ``/proc``.
+
+    Fixed for the life of the process and unaffected by wall-clock steps
+    (NTP, suspend/resume), so it identifies a process together with its pid.
+    """
+    stat = _proc_stat(proc_root, pid)
+    return None if stat is None else stat[1]
 
 
 def worker_alive(
     pid: int,
     *,
-    started_at: datetime | None = None,
+    pid_start: int | None = None,
     proc_root: Path = _PROC_ROOT,
 ) -> bool:
     """True if ``pid`` names a live process that can be the recorded worker.
@@ -469,11 +478,13 @@ def worker_alive(
 
     * a zombie (exited, never reaped by its parent) still answers signal 0 —
       it is dead;
-    * with ``started_at`` (the row's own time), a process that began well
-      after the row was written is a later process that was handed the
-      recycled pid — the worker is dead.
+    * with ``pid_start`` (the worker's start ticks, recorded in its row), a
+      process that started at another tick is a later process that was
+      handed the recycled pid — the worker is dead.
 
-    Without ``/proc`` (macOS, an unreadable entry) the signal answer stands.
+    Without a recorded ``pid_start`` reuse is never assumed: only positive
+    evidence reads a live pid as dead. Without ``/proc`` (macOS, an
+    unreadable entry) the signal answer stands.
     """
     try:
         os.kill(pid, 0)
@@ -495,11 +506,7 @@ def worker_alive(
     state, start_ticks = stat
     if state in ("Z", "X"):
         return False
-    if started_at is not None:
-        began = _proc_start_epoch(proc_root, start_ticks)
-        if began is not None and began > started_at.timestamp() + PID_REUSE_SLACK_SECONDS:
-            return False
-    return True
+    return pid_start is None or start_ticks == pid_start
 
 
 def _proc_stat(proc_root: Path, pid: int) -> tuple[str, int] | None:
@@ -521,23 +528,6 @@ def _proc_stat(proc_root: Path, pid: int) -> tuple[str, int] | None:
         return fields[0], int(fields[19])
     except ValueError:
         return None
-
-
-def _proc_start_epoch(proc_root: Path, start_ticks: int) -> float | None:
-    """A process's start as a Unix time: boot time plus its starttime ticks."""
-    try:
-        text = (proc_root / "stat").read_text()
-        hz = os.sysconf("SC_CLK_TCK")
-    except (OSError, ValueError):
-        return None
-    for line in text.splitlines():
-        key, _, value = line.partition(" ")
-        if key == "btime":
-            try:
-                return int(value) + start_ticks / hz
-            except ValueError:
-                return None
-    return None
 
 
 def op_to_job(

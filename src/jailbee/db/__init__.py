@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 40
+CURRENT_SCHEMA_VERSION = 41
 
 
 def state_dir() -> Path:
@@ -456,6 +456,16 @@ def _migrate_to_v40(conn: Connection) -> None:
             conn.exec_driver_sql(f"ALTER TABLE web_session ADD COLUMN {name} {sql_type}")
 
 
+def _migrate_to_v41(conn: Connection) -> None:
+    """v40 -> v41 adds ``background_op.pid_start`` (#210): the worker's kernel
+    start time, so a recycled pid is told from the worker without a wall
+    clock. Nullable: an existing row has none and is never read as reused.
+    Idempotent."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(background_op)")}
+    if cols and "pid_start" not in cols:
+        conn.exec_driver_sql("ALTER TABLE background_op ADD COLUMN pid_start INTEGER")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -497,6 +507,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     38: _migrate_to_v38,
     39: _migrate_to_v39,
     40: _migrate_to_v40,
+    41: _migrate_to_v41,
 }
 
 
