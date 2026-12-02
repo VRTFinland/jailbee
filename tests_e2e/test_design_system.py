@@ -101,6 +101,11 @@ def test_eink_disabled_icon_button_remains_visible(logged_in: Page) -> None:
     expect(button).to_be_visible()
     expect(button).to_have_css("border-top-style", "dashed")
     expect(button).to_have_css("color", "rgb(0, 0, 0)")
+    switch = panel.get_by_role("switch", name="On, disabled")
+    expect(switch).to_have_css("opacity", "1")
+    expect(switch).to_have_css("border-top-style", "dashed")
+    select = panel.get_by_role("combobox", name="Disabled select")
+    expect(select).to_have_css("border-top-style", "dashed")
 
 
 def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
