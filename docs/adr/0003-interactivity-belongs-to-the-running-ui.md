@@ -23,6 +23,10 @@ A dashboard runs an action by starting JailBee's own CLI as a child process. Unt
   running a command. The originating tab applies the shared show-now rule;
   observers leave questions in the queue. Secret answers stay transient and are
   never copied into audit rows or notification output.
+- Being with an action means remaining on its originating surface, including an
+  Outbox overlay. Interaction within that surface preserves attention; another
+  surface on top or suspension defers its questions. Observers still leave them
+  in the queue.
 - A test forbids prompt libraries outside `prompting`. The exceptions are named.
 - The terminal dashboard stops releasing the terminal for non-attach actions. Their output is shown by the dashboard instead.
 - Owning a question includes deciding when to show it. A question from a background action waits in the notification queue as a pending question, while the command's prompt handler stays blocked; answering the entry resolves only that command's question. It opens at once only when the user is with that action. The show-now decision is a pure function in the frontend-agnostic dashboard core, so every dashboard applies it the same way. The session owns question arrival and queue mutation; entry ownership travels with the question, not through frontend state. The frontend reports user interaction, overlay visibility and suspension explicitly. Dispatch or an answer grants immediate follow-up questions only until the next interaction; suspension always defers them. Later leaves the answer future unresolved, explicit abort resolves it with cancellation, and channel EOF removes a dead command's pending question. The originating dashboard applies this routing decision; other dashboards keep the question pending. Any dashboard can answer or abort, and the first answer wins. Later is local to the dashboard that chose it.

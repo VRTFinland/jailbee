@@ -1088,7 +1088,7 @@ class DashboardSession:
         self.queue_changed()
 
         if not show:
-            self.set_notice(f"'{entry.command}' awaiting answer · {queue_key}: queue")
+            self.set_notice(f"Awaiting answer: '{entry.command}' · {queue_key}: queue")
         return show
 
     def _entry_output(self, entry_id: int, chunk: str) -> None:

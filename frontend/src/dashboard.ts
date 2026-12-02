@@ -744,6 +744,13 @@ export class Dashboard {
     }
 
     openToast(entryId: number): void {
+        const question = this.state.toasts.find(toast => toast.entryId === entryId)?.kind === 'question'
+            ? this.state.commandQuestions.find(item => item.entry_id === entryId) : undefined
+        if (question) {
+            this.openQuestion(question)
+            this.dismissToast(entryId)
+            return
+        }
         this.state.expandedActions[entryId] = true
         this.state.activeAction = entryId
         this.state.questionQueueOpen = false
@@ -752,13 +759,18 @@ export class Dashboard {
 
     private updateToasts(): void {
         for (const entry of this.state.actionEntries) {
-            const label = this.toastEntries.get(entry.entry_id)
-            if (!label) continue
-            if (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) {
+            const waiting = this.actionRuns.has(entry.entry_id) && this.state.commandQuestions.some(q => q.entry_id === entry.entry_id && !q.show_now && this.state.activeQuestion?.entry_id !== entry.entry_id)
+            if (!waiting && this.state.toasts.some(toast => toast.entryId === entry.entry_id && toast.kind === 'question') && !this.toastEntries.has(entry.entry_id)) {
                 this.dismissToast(entry.entry_id)
                 continue
             }
-            const kind = entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
+            const label = this.toastEntries.get(entry.entry_id) ?? (waiting ? entry.argv.join(' ') : undefined)
+            if (!label) continue
+            if (!waiting && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id))) {
+                this.dismissToast(entry.entry_id)
+                continue
+            }
+            const kind = waiting ? 'question' : entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             if (!toast) {
                 if (this.state.toasts.length >= 3) {
@@ -830,6 +842,7 @@ export class Dashboard {
                 }
                 const question = message.questions.find(q => q.show_now)
                 if (question && !this.state.activeQuestion) this.openQuestion(question)
+                this.updateToasts()
                 break
             }
             case 'question_resolved':
@@ -838,6 +851,7 @@ export class Dashboard {
                     this.state.activeQuestion = null
                     this.state.questionSending = false
                 }
+                this.updateToasts()
                 break
             case 'question_refused':
                 this.state.questionSending = false

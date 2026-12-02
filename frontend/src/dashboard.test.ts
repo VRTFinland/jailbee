@@ -335,6 +335,30 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
+    it("offers a sticky answer toast only for this tab's deferred question", () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
+        dashboard.runMenuItem('refresh')
+        const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}]})
+        const question = {entry_id: 7, question_id: 1, prompt: {kind: 'confirm', question: 'Continue?'}, can_answer: true, reason: null, show_now: false} as never
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
+        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, kind: 'question'}])
+        vi.advanceTimersByTime(6000)
+        expect(dashboard.state.toasts).toHaveLength(1)
+        dashboard.openToast(7)
+        expect(dashboard.state.activeQuestion).toEqual(question)
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{...question as object, entry_id: 8} as never]})
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+
     it("limits toasts and retains failures until dismissed", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
