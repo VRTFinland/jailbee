@@ -3,12 +3,12 @@ import {computed} from "vue"
 import {useDashboard} from "../dashboard"
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
-import {useContextActions} from '../composables/contextActions'
+import {presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 const props = defineProps<{name: string}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
-const items = computed(() => dashboard?.state.actionMenus[props.name] ?? [])
+const items = computed(() => presentContextActions(dashboard?.state.actionMenus[props.name] ?? []))
 const actions = useContextActions()
 function select(id: string) {
     const item = flatMenuItems(items.value).find(entry => entry.id === id)

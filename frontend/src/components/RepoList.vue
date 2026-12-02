@@ -12,7 +12,7 @@ import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
 import {actionMenuEntries, flatMenuItems, type MenuEntry} from "./ui/menuTree"
-import {useContextActions} from '../composables/contextActions'
+import {presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import IconButton from "./ui/IconButton.vue"
 
@@ -22,7 +22,7 @@ const router = useRouter()
 const SESSION_HISTORY = "client:session-history"
 /** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
 function repoItems(prefix: string): MenuEntry[] {
-    const actions = actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
+    const actions = actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[prefix] ?? []), dashboard?.state.menuSections)
     return actions
 }
 const contextActions = useContextActions()
