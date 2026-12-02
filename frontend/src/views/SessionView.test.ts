@@ -117,6 +117,26 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("uses only the current session's matching live state age in the status trigger", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 181}
+        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [
+            {prefix: "other", containers: [{name: "other-box", card: {sessions: [{...session, activity_age_seconds: 900}]}} as never]},
+            {prefix: "alpha", containers: [{name: "alpha-box", card: {sessions: [
+                {...session, agent: "codex", activity_age_seconds: 700},
+                {...session, session_id: "s-2", activity_age_seconds: 600}, session,
+            ]}} as never]},
+        ]}
+        await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
+        const trigger = getByRole(document.body, "button", {name: "● working · 3m"})
+        expect(trigger.title).toBe("● working · 3m")
+        dashboard.state.view.repos[1]!.containers[0]!.card!.sessions[2]!.state = "waiting"
+        await flushPromises()
+        // Front-page and transcript updates can arrive separately: never attach
+        // the previous state's age to the newly received state.
+        expect(getByRole(document.body, "button", {name: "● working"}).title).toBe("● working")
+    })
+
     it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
         let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
         const view = {repos: [{containers: [{name: "c", card: {sessions: [{session_id: "s-1", cache_state: "cooling", cache_age_seconds: 250}]}}]}]}
