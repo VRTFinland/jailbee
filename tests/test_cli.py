@@ -8564,7 +8564,7 @@ def test_new_worker_releases_the_job_before_a_gui_launch_that_never_returns(
     mocker.patch("jailbee.apps.resolve_apps", return_value=[mocker.MagicMock(autostart=True)])
     mocker.patch("jailbee.gui.display_target", return_value="host")
     mocker.patch("jailbee.autostart.has_graphical_session", return_value=True)
-    monkeypatch.setattr("jailbee.cli.GUI_LAUNCH_TIMEOUT_SECONDS", 0.3)
+    monkeypatch.setattr("jailbee.apps.GUI_LAUNCH_TIMEOUT_SECONDS", 0.3)
 
     rows_at_launch: list[dict[str, object]] = []
     never = threading.Event()

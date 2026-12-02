@@ -3501,7 +3501,7 @@ def _post_create_gui_launches(cfg: "Config", incus: "IncusType", container: str)
     no autostart apps configured must not see a "no graphical session"
     warning on every `jailbee new`), otherwise warn-and-skip or launch.
     """
-    from jailbee.apps import launch_autostart_apps, resolve_apps
+    from jailbee.apps import launch_autostart_apps_bounded, resolve_apps
     from jailbee.autostart import has_graphical_session, maybe_warn_no_gui
     from jailbee.gui import display_target
 
@@ -3513,47 +3513,7 @@ def _post_create_gui_launches(cfg: "Config", incus: "IncusType", container: str)
     if display_target() == "host" and not has_graphical_session():
         maybe_warn_no_gui()
         return
-    _bounded_gui_launch(lambda: launch_autostart_apps(cfg, incus, container))
-
-
-# The GUI autostart is the optional tail of a create or boot, and it can wait
-# on a display: an RDP client to connect, the shared display container to
-# provision. Past this it is abandoned so the command (or detached worker)
-# always ends; the apps that did start keep running.
-GUI_LAUNCH_TIMEOUT_SECONDS = 300.0
-
-
-def _bounded_gui_launch(launch: "Callable[[], None]") -> None:
-    """Run ``launch`` for at most :data:`GUI_LAUNCH_TIMEOUT_SECONDS` and say how it ended.
-
-    On a daemon thread, so a launch still waiting at the limit does not keep
-    the process alive. A failure is reported, never raised: the container is
-    up by now, and its job is already done.
-    """
-    import threading
-
-    outcome: list[Exception | None] = []
-
-    def run() -> None:
-        try:
-            launch()
-        except Exception as e:  # reported below; the container is already up
-            outcome.append(e)
-        else:
-            outcome.append(None)
-
-    thread = threading.Thread(target=run, name="jailbee-gui-autostart", daemon=True)
-    thread.start()
-    thread.join(GUI_LAUNCH_TIMEOUT_SECONDS)
-    if not outcome:
-        warn(
-            f"GUI autostart: gave up after {GUI_LAUNCH_TIMEOUT_SECONDS:g}s "
-            "waiting for the display; start the apps from the dashboard or `jailbee apps run`"
-        )
-    elif outcome[0] is not None:
-        error_plain(f"GUI autostart: failed: {outcome[0]}")
-    else:
-        info("GUI autostart: done")
+    launch_autostart_apps_bounded(cfg, incus, container)
 
 
 def _finalize_new(
