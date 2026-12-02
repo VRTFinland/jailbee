@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from playwright.sync_api import BrowserContext, Page, expect
 
 from tests.web_fakes import FakeClock, snapshot_of
@@ -97,6 +98,30 @@ def test_a_reload_while_locked_shows_the_lock_screen_again(server: E2EServer, pa
     expect(
         page.get_by_role("banner").get_by_role("heading", name="JailBee", exact=True)
     ).to_be_visible()
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_lock_text_buttons_follow_the_display_profile(
+    server: E2EServer, page: Page, profile: str
+) -> None:
+    page.add_init_script(f"""
+        localStorage.setItem('jailbee.theme', 'light');
+        localStorage.setItem('jailbee.displayProfile', '{profile}');
+    """)
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    section = page.get_by_role("group", name="Screen lock")
+    decoration = "underline" if profile == "eink" else "none"
+    expect(section.get_by_role("button", name="Change…", exact=True)).to_have_css("text-decoration-line", decoration)
+    expect(section.get_by_role("button", name="Remove lock…", exact=True)).to_have_css("text-decoration-line", decoration)
+    section.get_by_role("button", name="Change…", exact=True).click()
+    expect(section.get_by_role("button", name="Cancel", exact=True)).to_have_css("text-decoration-line", decoration)
+    section.get_by_role("button", name="Cancel", exact=True).click()
+    section.get_by_role("button", name="Lock now", exact=True).click()
+    _expect_lock_screen(page)
+    expect(page.get_by_role("button", name="Log out", exact=True)).to_have_css("text-decoration-line", decoration)
 
 
 def test_log_out_from_the_lock_screen(server: E2EServer, page: Page) -> None:

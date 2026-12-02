@@ -166,7 +166,8 @@ async function signOut() {
     align-self: flex-start;
 }
 /* The text button is underlined in e-ink, as links are. */
-[data-theme="eink"] .logout {
+[data-theme="eink"] .logout,
+[data-profile="eink"] .logout {
     text-decoration: underline;
 }
 </style>

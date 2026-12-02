@@ -250,7 +250,8 @@ async function lockNow() {
 
 <style scoped>
 /* Text buttons are underlined in e-ink, as links are. */
-[data-theme="eink"] .button[data-variant="text"] {
+[data-theme="eink"] .button[data-variant="text"],
+[data-profile="eink"] .button[data-variant="text"] {
     text-decoration: underline;
 }
 /* The Settings fieldset look, also when shown alone (the /ui gallery). */
