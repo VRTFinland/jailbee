@@ -585,6 +585,13 @@ def test_stop_a_running_entry_from_its_row_menu(
     expect(page.get_by_role("menuitem", name="Stop", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
     choose_row_action(queue, "restart alpha-one", "Stop")
+    # Stop asks first: cancelling sends nothing, confirming interrupts the entry.
+    confirm = page.locator('[aria-label="Confirm stop"]')
+    confirm.locator('[data-action="cancel-stop"]').click()
+    time.sleep(0.3)
+    assert source.cancelled == []
+    choose_row_action(queue, "restart alpha-one", "Stop")
+    confirm.locator('[data-action="confirm-stop"]').click()
     deadline = time.monotonic() + 5
     while not source.cancelled and time.monotonic() < deadline:
         time.sleep(0.05)

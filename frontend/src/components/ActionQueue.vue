@@ -145,7 +145,7 @@ watch([entries, () => settings.displayProfile], () => {
         </ul>
         <p v-else class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
     </Dialog>
-    <Dialog v-if="dashboard" :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Keep running"
+    <Dialog v-if="dashboard" :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation"
         @update:open="open => { if (!open) stopping = null }">
         <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>
         <template #actions>
