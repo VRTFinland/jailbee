@@ -443,6 +443,8 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
+                        <h4>Compact card</h4>
+                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
                     </div>
 
                     <div class="group">

@@ -82,6 +82,27 @@ describe("ContainerView files", () => {
     })
 })
 
+it('shows the container card and live details inline', async () => {
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    dashboard.state.view = orchestrationView()
+    const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch')
+    const request = sent.find(m => m.type === 'container_details')!
+    expect(request).toBeTruthy()
+    handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
+        details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}, pr: {number: 42, state: 'open'}}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+    await flushPromises()
+    expect(wrapper.find('[data-container="alpha-orch"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('PR #42')
+    expect(wrapper.text()).toContain('CPU')
+    expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
+    wrapper.unmount()
+    dashboard.stop()
+})
+
 describe("ContainerView", () => {
     it("includes the known repository between the root and container", async () => {
         const {wrapper} = await mountContainer(serve())

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import TitleBar from "../components/TitleBar.vue"
-import {computed, nextTick, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import ContainerCard from "../components/ui/ContainerCard.vue"
+import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -27,6 +29,23 @@ const name = computed(() => String(route.params.name))
 const dashboard = useDashboard()
 const rows = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers) ?? [])
 const info = computed(() => rows.value.find(row => row.name === name.value))
+const details = ref<import('../protocol').ContainerDetailsView | null>(null)
+const detailsError = ref<string | null>(null)
+const fields = computed(() => {
+    const prefs = dashboard?.state.cardSettings
+    return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
+})
+let cancelDetails: (() => void) | undefined
+watch([name, () => dashboard?.state.view, () => dashboard?.state.connected], ([selected], previous) => {
+    cancelDetails?.()
+    if (!previous || previous[0] !== selected) details.value = null
+    detailsError.value = null
+    cancelDetails = dashboard?.containerDetails(selected, (value, message) => {
+        details.value = value
+        detailsError.value = message ?? null
+    })
+}, {immediate: true})
+onBeforeUnmount(() => cancelDetails?.())
 const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === name.value))
 function openFiles() {
     if (!fileRoot.value?.path || fileRoot.value.state !== "Running") return
@@ -168,6 +187,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     <div>
         <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
+            <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
+            <ContainerDetails v-if="details" :details="details" :fields="fields" />
+            <p v-else-if="dashboard" role="status">{{ detailsError ?? 'Loading details…' }}</p>
             <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">
                 Child of <router-link v-if="info.child.orchestrator" :to="{name: 'container', params: {name: info.child.orchestrator}}">{{ info.child.orchestrator_short_name }}</router-link><span v-else>{{ info.child.orchestrator_short_name }}</span>
@@ -248,6 +270,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     margin: 0 auto;
     padding: var(--md-space-16);
 }
+.container-card { list-style: none; padding: 0; margin: 0 0 var(--md-space-16); }
 .parent,
 .children {
     overflow-wrap: anywhere;

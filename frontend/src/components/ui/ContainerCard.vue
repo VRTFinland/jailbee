@@ -13,6 +13,7 @@ import Icon from "./Icon.vue"
 import MetricPopover from "./MetricPopover.vue"
 import StatusMenu from "../StatusMenu.vue"
 import SessionPill from "./SessionPill.vue"
+import StatusChip from "./StatusChip.vue"
 import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
 import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
@@ -52,7 +53,7 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** The repository prefix, which session links need. */
     prefix?: string; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
-    childMarker?: boolean}>()
+    childMarker?: boolean; compact?: boolean}>()
 const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: {x: number; y: number} | undefined
@@ -111,6 +112,7 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
 }
 const actionOpen = ref(false)
 function contextMenu(event: MouseEvent) {
+    if (props.compact) return
     if (props.selecting || suppressClick || pressTimer && pointerType === 'touch') { event.preventDefault(); return }
     if (!dashboard?.state.actionMenus[props.row.name]?.length) return
     event.preventDefault()
@@ -184,6 +186,7 @@ const statusesEl = ref<HTMLElement | null>(null)
 const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
 const moreTooltip = computed(() => sessionsTooltip(sessions.value))
 function fitSessions() {
+    if (props.compact) { shownPills.value = null; return }
     const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
     if (!row || !pills || !statuses) return
     const style = getComputedStyle(row)
@@ -217,12 +220,12 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="compact ? {name: 'container', params: {name: row.name}} : panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusMenu v-if="phase" class="phase" :name="row.name" :status="phase" /><StatusMenu v-else-if="running" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="!compact && sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions v-if="!compact" :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
             <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -233,8 +236,8 @@ function bytes(value: number | null): string {
                     </template>
                     <span v-else-if="slot.name === 'tokens'" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</span>
                     <template v-else-if="slot.name === 'resources'">
-                        <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><MetricPopover metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
-                        <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><MetricPopover metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
+                        <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><span v-if="compact"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><MetricPopover v-else metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
+                        <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><span v-if="compact"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><MetricPopover v-else metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
                     <template v-else-if="slot.name === 'attention'">
@@ -243,16 +246,16 @@ function bytes(value: number | null): string {
                     </template>
                 </span>
             </div></div>
-            <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
+            <span class="pr-cell"><component :is="prUrl && !compact ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
             </div>
         </div>
         <div v-if="exceptions" class="exceptions" data-exceptions>
-            <router-link v-if="exceptions.loose" :to="sectionRoute('exceptions')" class="exception loose ui-focus-ring" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</router-link>
-            <router-link v-if="attachedMounts" :to="sectionRoute('mounts')" class="exception mounts ui-focus-ring" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></router-link>
-            <router-link v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</router-link>
+            <component :is="compact ? 'span' : 'router-link'" v-if="exceptions.loose" :to="sectionRoute('exceptions')" class="exception loose ui-focus-ring" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</component>
+            <component :is="compact ? 'span' : 'router-link'" v-if="attachedMounts" :to="sectionRoute('mounts')" class="exception mounts ui-focus-ring" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></component>
+            <component :is="compact ? 'span' : 'router-link'" v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</component>
         </div>
-        <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <ContainerPanel v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" :section="panelSection" @close-auto-focus="restoreFocus" />
+        <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
+        <ContainerPanel v-if="!compact" v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" :section="panelSection" @close-auto-focus="restoreFocus" />
         <slot />
     </ListRow>
 </template>
@@ -288,6 +291,8 @@ function bytes(value: number | null): string {
 }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
+.compact .metrics { margin-top: 0; }
+.compact .slots { gap: var(--md-space-4); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
 /* The PR column is reserved on every card, so the slots keep the same width (and columns) with or without a PR. */
 /* The slots are the size container, so the narrow layouts judge the width left beside the PR column. */

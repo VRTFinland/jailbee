@@ -340,6 +340,16 @@ describe("ContainerCard session links", () => {
     })
 })
 
+it("compact card is one container link without independent controls", () => {
+    const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
+    expect(card.findAll('a')).toHaveLength(1)
+    expect(card.get('a').attributes('href')).toBe('/containers/alpha')
+    expect(card.findAll('button')).toHaveLength(0)
+    expect(card.findAll('.session-pill')).toHaveLength(2)
+    expect(card.find('[data-status="stopped"]').exists()).toBe(true)
+    card.unmount()
+})
+
 describe("ContainerCard", () => {
     it.each([undefined, []])('shows current values without sparkline controls for missing history', history => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 42}, history}})

@@ -120,6 +120,10 @@ under each theme and display profile; the visual reference the dashboard is
 checked against.
 _Avoid_: style guide, storybook
 
+**Compact card**:
+A container card variant whose entire surface links to the container view, with
+no separate action menu or other interactive controls.
+
 **Sync target**:
 The reference a container's committed changes and commit counts are compared
 against; chosen automatically from its orchestrator (for an orchestrated
