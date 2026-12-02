@@ -364,6 +364,66 @@ describe("page turns", () => {
         }
     })
 
+    it("updates guides and page count when a fixed bottom panel resizes without scrolling or resizing the body", async () => {
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 75})
+        const observers: {targets: Set<Element>, notify: ResizeObserverCallback}[] = []
+        vi.stubGlobal("ResizeObserver", class {
+            targets = new Set<Element>()
+            constructor(notify: ResizeObserverCallback) { observers.push({targets: this.targets, notify}) }
+            observe(target: Element) { this.targets.add(target) }
+            unobserve(target: Element) { this.targets.delete(target) }
+            disconnect() { this.targets.clear() }
+        })
+        const panel = document.createElement("div")
+        panel.className = "agent-composer"
+        document.body.append(panel)
+        let panelHeight = 100
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            if (this === panel) return {top: 588 - panelHeight, height: panelHeight} as DOMRect
+            return {top: this.classList.contains("bottom-guard") ? 500 : 0} as DOMRect
+        })
+        const wrapper = mount(Harness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        expect(pager.guideTops.value).toEqual([122, 366])
+        // Only the fixed panel changes size, not the document body.
+        for (const [height, tops, pages] of [[0, [125, 375], 5], [300, [72, 216], 7], [100, [122, 366], 5]] as const) {
+            panelHeight = height
+            observers.filter(observer => observer.targets.has(panel)).forEach(observer => observer.notify([], {} as ResizeObserver))
+            await wrapper.vm.$nextTick()
+            expect(pager.guideTops.value).toEqual(tops)
+            expect(pager.pageCount.value).toBe(pages)
+        }
+        expect(scrollTo).not.toHaveBeenCalled()
+        wrapper.unmount()
+        expect(observers.every(observer => observer.targets.size === 0)).toBe(true)
+        panel.remove()
+    })
+
+    it.each([
+        [499, 75, 374, [186, 435]], [499, 66, 329, [231, 390]],
+        [333, 75, 249, [145, 310]], [333, 66, 219, [175, 280]],
+    ] as const)("places %ipx readable-area guides one integer %i%% step from the edges", async (height, pageStep, distance, tops) => {
+        const scrollTo = fakeLayout(1750, height + 61 + 88)
+        updateSettings({displayProfile: "eink", pageStep})
+        const Inset = defineComponent({
+            setup(_, {expose}) {
+                const pager = usePager(() => 61)
+                expose({pager})
+                return () => h(TestNav, {pager})
+            },
+        })
+        const wrapper = mount(Inset, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        expect(pager.guideTops.value).toEqual(tops)
+        pager.next()
+        expect(scrollTo).toHaveBeenLastCalledWith(0, distance)
+        pager.prev()
+        expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+        await wrapper.vm.$nextTick()
+        expect(pager.guideTops.value).toEqual(tops)
+    })
+
     it("merges half-step guides at the readable midpoint even with an odd height and an inset", async () => {
         fakeLayout(1750)
         updateSettings({displayProfile: "eink", pageStep: 50})
