@@ -295,11 +295,31 @@ def test_the_bulk_picker_gives_every_entry_its_own_letter(mocker, tmp_path):
 
 def test_bulk_letters_match_the_container_menu_where_the_verbs_do():
     from jailbee.dashboard.bulk import BULK_KEYS, MOUNTS_KEY
-    from jailbee.dashboard.tui.menu_state import _MENU_KEYS
+    from jailbee.dashboard.tui.menu_state import open_menu
 
-    shared = {v: k for v, k in BULK_KEYS.items() if v in _MENU_KEYS}
-    assert shared == {v: _MENU_KEYS[v] for v in shared}
+    def container_keys(nodes):
+        return {
+            verb: key
+            for node in nodes
+            if not node.verb.startswith("context:")
+            for verb, key in (
+                container_keys(node.children).items()
+                if node.children
+                else [(node.verb, node.key)]
+            )
+        }
+
+    shared = {}
+    for state in ("Running", "Stopped"):
+        group = dmodel.RepoGroup("alpha", "/repos/alpha", None, [ci("alpha-x", "alpha", state)])
+        menu = open_menu([group], "alpha-x")
+        assert menu is not None
+        # Bulk network modes have their own root keys; container modes live in Network.
+        shared.update(
+            {v: k for v, k in container_keys(menu.tree).items() if v in BULK_KEYS and not v.startswith("net ")}
+        )
     assert {"merge", "git push", "git pull", "restart", "stop", "destroy", "start"} <= set(shared)
+    assert shared == {v: BULK_KEYS[v] for v in shared}
     assert len(set(BULK_KEYS.values())) == len(BULK_KEYS)  # a bulk can offer any of them at once
     assert MOUNTS_KEY not in BULK_KEYS.values()
 

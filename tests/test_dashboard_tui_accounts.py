@@ -25,6 +25,7 @@ from tests.dashboard_pilot import (
     drive,
     keys,
     open_container_group_picker,
+    repo_menu_keys,
 )
 
 # --- Credential group… in the repo menu --------------------------------------
@@ -453,11 +454,12 @@ def test_key_a_opens_the_accounts_panel_with_rows_and_keeps_the_table(mocker, tm
     assert "n new group" in out  # the panel's own hint line
 
 
-def test_repo_menu_accounts_opens_the_panel_in_that_repo(mocker, tmp_path):
+def test_repo_global_ancestor_accounts_opens_the_panel_in_that_repo(mocker, tmp_path):
     cli = fake_accounts_cli(mocker)
-    steps = ["enter", *["j"] * 3, "enter"]  # repo header → Accounts…
+    group = alpha_group(tmp_path)
+    steps = repo_menu_keys(group, "global-accounts")
 
-    run = drive(mocker, steps, [alpha_group(tmp_path)])
+    run = drive(mocker, steps, [group])
     assert run.rc == 0
 
     assert cli.call_args_list == [mocker.call(ACCOUNT_LS, cwd=tmp_path)]

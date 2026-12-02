@@ -644,7 +644,8 @@ def test_repo_menu_toggles_fold_and_persists_it(mocker, tmp_path, initially_fold
     assert run.rc == 0
 
     menus = [overlay for overlay in run.overlays() if overlay]
-    assert menus[0].actions[-1] == (("Unfold" if initially_folded else "Fold"), "fold")
+    assert (("Unfold" if initially_folded else "Fold"), "fold") in menus[0].actions
+    assert menus[0].tree[-1].verb == "context:global"
     assert save.call_count == 1
     assert save.call_args.args[1] == FRONTEND_TUI
     assert save.call_args.args[2].folded == (
@@ -661,7 +662,8 @@ def test_orphan_repo_menu_offers_removal_and_folding(mocker):
 
     run = drive(mocker, ["enter", "f"], groups=[group])
     menus = [overlay for overlay in run.overlays() if overlay]
-    assert menus[0].actions == [("Remove repo…", "repo-remove"), ("Fold", "fold")]
+    assert menus[0].actions[:-1] == [("Remove repo…", "repo-remove"), ("Fold", "fold")]
+    assert menus[0].tree[-1].verb == "context:global"
     assert save.call_args.args[2].folded == frozenset({"orphan"})
     child.assert_not_called()
 
