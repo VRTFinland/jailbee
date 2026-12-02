@@ -36,9 +36,7 @@ def session_list_preferences(page: Page) -> None:
 
     Default live filtering is a Vitest case (RepoView, ContainerView).
     """
-    page.add_init_script(
-        "localStorage.setItem('jailbee.liveSessionsOnly', '0')"
-    )
+    page.add_init_script("localStorage.setItem('jailbee.liveSessionsOnly', '0')")
 
 
 @pytest.fixture
