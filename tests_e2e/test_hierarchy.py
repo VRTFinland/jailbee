@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -131,9 +129,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page = logged_in
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_label(
-        re.compile("E-ink")
-    ).check()
+    page.get_by_role("switch", name="E-ink mode").click()
     page.get_by_role("link", name="JailBee", exact=False).last.click()
     parent = container("work-orch", repo="work")
     children = [

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -31,9 +30,7 @@ def session_list_preferences(page: Page) -> None:
 
     Default live filtering is a Vitest case (RepoView, ContainerView).
     """
-    page.add_init_script(
-        "localStorage.setItem('jailbee.liveSessionsOnly', '0')"
-    )
+    page.add_init_script("localStorage.setItem('jailbee.liveSessionsOnly', '0')")
 
 
 @pytest.fixture
@@ -74,7 +71,6 @@ def test_themes_and_font_sizes_apply_and_survive_reload(logged_in: Page) -> None
     for label, background, text in [
         ("Light", "rgb(247, 243, 234)", "rgb(35, 32, 26)"),
         ("Dark", "rgb(11, 12, 14)", "rgb(232, 230, 227)"),
-        ("E-ink", "rgb(255, 255, 255)", "rgb(0, 0, 0)"),
     ]:
         theme.get_by_role("radio", name=label, exact=True).check()
         expect(page.locator("body")).to_have_css("background-color", background)
@@ -89,15 +85,30 @@ def test_themes_and_font_sizes_apply_and_survive_reload(logged_in: Page) -> None
         expect(code_size).to_have_value("27")
 
 
+def test_eink_mode_restores_theme_after_reload(logged_in: Page) -> None:
+    page = logged_in
+    open_settings(page)
+    page.get_by_role("radio", name="Dark", exact=True).check()
+    toggle = page.get_by_role("switch", name="E-ink mode")
+    toggle.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "eink")
+    expect(page.locator("html")).to_have_attribute("data-profile", "eink")
+    expect(page.get_by_role("group", name="Theme", exact=True)).to_have_count(0)
+    page.reload()
+    expect(toggle).to_have_attribute("aria-checked", "true")
+    expect(page.locator("html")).to_have_attribute("data-profile", "eink")
+    toggle.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(page.locator("html")).to_have_attribute("data-profile", "normal")
+
+
 def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     logged_in: Page, server: E2EServer, agent_home: Path
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_role(
-        "radio", name=re.compile("E-ink")
-    ).check()
+    page.get_by_role("switch", name="E-ink mode").click()
     page.get_by_role("link", name="JailBee", exact=False).last.click()
 
     # A real websocket frame is the delivery barrier; no timer or store access.
@@ -190,9 +201,8 @@ def test_phone_pages_have_no_horizontal_scroll(
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_role(
-        "radio", name=re.compile(profile)
-    ).check()
+    if profile == "E-ink":
+        page.get_by_role("switch", name="E-ink mode").click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_role("link", name="JailBee", exact=False).last.click()
