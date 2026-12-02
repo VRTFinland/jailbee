@@ -76,6 +76,12 @@ watch(() => props.view.repos, repos => {
             group.push(name)
             siblings.set(parent, group)
         }
+        // Preserve reading order within each state, but accept the server's
+        // running-first partition when a root or sibling changes state.
+        const states = new Map(repo.containers.map(row => [row.name, row.state]))
+        for (const group of siblings.values()) {
+            group.sort((a, b) => Number(states.get(a) !== 'Running') - Number(states.get(b) !== 'Running'))
+        }
         const flattened: string[] = []
         const pending = [...(siblings.get(undefined) ?? [])].reverse()
         while (pending.length) {

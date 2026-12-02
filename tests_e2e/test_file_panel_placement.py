@@ -120,6 +120,9 @@ def test_normal_panel_spans_title_bar_to_composer_and_leaves_the_composer_usable
     grown = page.locator(".agent-composer").evaluate(BOX)
     assert grown["top"] < composer["top"]
     near(panel.evaluate(BOX)["bottom"], grown["top"], "panel bottom vs grown composer top")
+    page.get_by_role("button", name="Hide composer", exact=True).click()
+    page.wait_for_function("() => getComputedStyle(document.documentElement).getPropertyValue('--dock-bottom').trim() === '0px'")
+    near(panel.evaluate(BOX)["bottom"], 800, "hidden composer releases panel inset")
 
 
 def test_maximized_panel_fills_the_area_under_the_title_bar_without_top_padding(
