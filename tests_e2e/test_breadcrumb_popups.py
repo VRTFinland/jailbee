@@ -16,7 +16,9 @@ from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
 
 
-@pytest.mark.parametrize("theme,profile", [("Light", "normal"), ("Dark", "normal"), ("E-ink", "e-ink")])
+@pytest.mark.parametrize(
+    "theme,profile", [("Light", "normal"), ("Dark", "normal"), ("E-ink", "e-ink")]
+)
 def test_gallery_breadcrumb_popups_keep_their_panel_theme(
     logged_in: Page, theme: str, profile: str
 ) -> None:
@@ -38,10 +40,13 @@ def test_gallery_breadcrumb_popups_keep_their_panel_theme(
         expect(popup.locator("[data-container]")).to_have_count(cards)
         expect(popup.get_by_role("link")).to_have_count(links)
         scope = popup.locator("..")
-        expect(scope).to_have_attribute("data-theme", {"Light": "light", "Dark": "dark", "E-ink": "eink"}[theme])
+        expect(scope).to_have_attribute(
+            "data-theme", {"Light": "light", "Dark": "dark", "E-ink": "eink"}[theme]
+        )
         expect(scope).to_have_attribute("data-profile", "eink" if profile == "e-ink" else "normal")
         page.keyboard.press("Escape")
         expect(popup).not_to_be_visible()
+
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "transcripts" / "claude"
 OTHER_ID = "22222222-2222-4222-8222-222222222222"
