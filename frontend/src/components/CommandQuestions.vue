@@ -12,8 +12,11 @@ function attention(event?: Event) {
     const target = event?.target instanceof Element ? event.target : null
     // Input within this action's own surface keeps follow-up attention.
     if (target?.closest('[data-command-surface]')) return
+    const surfaces = document.querySelectorAll<HTMLElement>('[role="dialog"]:not([data-command-surface]), [role="menu"]')
+    const top = surfaces.item(surfaces.length - 1)
     const state = {interacted: !!event && event.type !== 'visibilitychange', suspended: document.hidden,
-        on_top: true, overlay: document.querySelector('[role="dialog"]:not([data-command-surface]), [role="menu"]') ? 'other' as const : dashboard?.state.questionQueueOpen ? 'queue' as const : 'none' as const}
+        on_top: true, top_surface: top?.closest<HTMLElement>('[data-action-surface]')?.dataset.actionSurface ?? (top ? 'other' : 'dashboard'),
+        overlay: top ? 'other' as const : dashboard?.state.questionQueueOpen ? 'queue' as const : 'none' as const}
     const key = JSON.stringify(state)
     if (state.interacted || key !== lastAttention) dashboard?.questionAttention(state)
     lastAttention = key

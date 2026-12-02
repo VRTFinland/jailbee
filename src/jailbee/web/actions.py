@@ -601,16 +601,22 @@ class BrowserActions:
         browser's overlay-removal observation."""
         self.attention = self.attention.model_copy(update={"overlay": "none"})
 
-    def _track(self, ids: list[int], request_id: str) -> None:
+    def _track(self, ids: list[int], request_id: str, surface: str | None = None) -> None:
         self.runs.update(dict.fromkeys(ids, request_id))
-        self.router.dispatched(ids)
+        self.router.dispatched(ids, surface=surface)
 
     def _untrack(self, ids: list[int]) -> None:
         for entry_id in ids:
             self.runs.pop(entry_id, None)
             self.router.finished(entry_id)
 
-    def _start(self, request_id: str, ids: list[int], send: Callable[[], None]) -> None:
+    def _start(
+        self,
+        request_id: str,
+        ids: list[int],
+        send: Callable[[], None],
+        originating_surface: str | None = None,
+    ) -> None:
         """Track the runs, then dispatch them.
 
         `run`, `run_egress` and `run_bulk` resolve in a worker thread, but the
@@ -618,7 +624,7 @@ class BrowserActions:
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
         """
-        _on_loop(self._track, ids, request_id)
+        _on_loop(self._track, ids, request_id, originating_surface)
         try:
             send()
         except BaseException:
@@ -727,7 +733,14 @@ class BrowserActions:
             return self.refused(message.request_id, exc)
 
     def start_command(
-        self, request_id: str, argv: list[str], *, target: str, root: str, prefix: str
+        self,
+        request_id: str,
+        argv: list[str],
+        *,
+        target: str,
+        root: str,
+        prefix: str,
+        originating_surface: str | None = None,
     ) -> ActionStarted:
         """Check ``argv`` against the web policy, then run it on the action runner.
 
@@ -756,7 +769,12 @@ class BrowserActions:
             environment=host_environment(),
             owner_id=self.ctx.hub.source.dashboard_id,
         )
-        self._start(request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request))
+        self._start(
+            request_id,
+            [entry_id],
+            lambda: self.ctx.hub.source.run_action(request),
+            originating_surface,
+        )
         self.audit("action_run", " ".join(argv))
         return ActionStarted(request_id=request_id, entry_id=entry_id)
 
@@ -1041,6 +1059,7 @@ class BrowserActions:
                 on_top=self.attention.on_top,
                 overlay=self.attention.overlay,
                 suspended=self.attention.suspended,
+                top_surface=self.attention.top_surface,
             )
             questions.append(
                 {
