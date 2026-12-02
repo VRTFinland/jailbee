@@ -4947,7 +4947,6 @@ def test_repo_menu_credential_group_follows_the_ssh_policy(over_ssh, policy_kwar
         transport=("ssh" if over_ssh else "none"),
     )
     assert menu is not None
-    verbs = [item[1] for item in menu.actions if not isinstance(item, dmenus.MenuGroup)]
     node = next(n for n in menu.tree if n.verb == "credential-group")
     assert (node.reason is None) is offered
 

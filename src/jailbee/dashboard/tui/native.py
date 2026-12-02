@@ -42,9 +42,9 @@ from textual.widgets.selection_list import Selection
 
 from jailbee.dashboard.accounts import AccountRow, AccountsState, account_lines
 from jailbee.dashboard.commands import apply_completion
+from jailbee.dashboard.context_menu import MenuNode
 from jailbee.dashboard.egress import EgressState, egress_label
 from jailbee.dashboard.hit import HOVER_STYLE
-from jailbee.dashboard.context_menu import MenuNode
 from jailbee.dashboard.outbox import OutboxState
 from jailbee.dashboard.overlays import (
     SUGGESTION_ROWS,
@@ -1036,7 +1036,14 @@ class MenuBox(OverlayBox):
                 return self.Cancelled(self.key)
             parent, _, label = self.group.rpartition(" / ")
             label = label if parent else self.group
-            cursor = next((i for i, n in enumerate(menu_nodes(self.menu, parent or None)) if n.label == label), 0)
+            cursor = next(
+                (
+                    i
+                    for i, n in enumerate(menu_nodes(self.menu, parent or None))
+                    if n.label == label
+                ),
+                0,
+            )
             self._load(parent or None, cursor)
             return True
         if event.key == "enter":
