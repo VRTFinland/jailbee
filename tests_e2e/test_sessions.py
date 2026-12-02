@@ -22,6 +22,7 @@ from tests_e2e.sessions import (
     SESSION_TITLE,
     SUBAGENT_ID,
     append_entry,
+    open_container_view,
     open_session,
     session_path,
 )
@@ -135,20 +136,15 @@ def test_container_rows_search_and_paging_match_the_gallery(
     panel.screenshot(path=tmp_path / f"gallery-{theme}.png")
 
 
-def test_repo_and_container_list_sessions_and_open_their_transcript(session_page: Page) -> None:
+def test_container_lists_its_sessions_and_the_repository_view_none(session_page: Page) -> None:
     page = session_page
     page.get_by_role("link", name="work", exact=True).click()
-    expect(page.get_by_role("link", name=SESSION_TITLE)).to_be_visible()
-    expect(page.get_by_role("link", name=OTHER_TITLE)).to_be_visible()
-    assert_no_horizontal_scroll(page)
-    open_session(page)
-    expect(page.get_by_text("I'll read the file.", exact=True)).to_be_visible()
-    expect(page.get_by_text("Done.", exact=True)).to_be_visible()
+    # Sessions belong to the container view; the repository view shows cards only.
+    expect(page.locator('[data-container="work-main"]')).to_be_visible()
+    expect(page.locator("li.session")).to_have_count(0)
+    expect(page.get_by_role("link", name=SESSION_TITLE)).to_have_count(0)
     assert_no_horizontal_scroll(page)
 
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="work", exact=True
-    ).click()
     page.get_by_role("link", name="main", exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
@@ -158,6 +154,7 @@ def test_repo_and_container_list_sessions_and_open_their_transcript(session_page
     ).to_contain_text("live")
     assert_no_horizontal_scroll(page)
     open_session(page)
+    expect(page.get_by_text("I'll read the file.", exact=True)).to_be_visible()
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()
     assert_no_horizontal_scroll(page)
 
@@ -171,7 +168,7 @@ def test_markdown_code_folded_tools_and_subagent_transcript(
         session_path(agent_home),
         "## Result\n\nA **working** fix.\n\n```python\ndef verified():\n    return True\n```",
     )
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     expect(page.get_by_role("heading", name="Result", exact=True)).to_be_visible()
     expect(page.locator("strong", has_text="working")).to_be_visible()
@@ -214,7 +211,7 @@ def test_live_append_and_latest_answer_jump(
     append_entry(
         server, path, "\n\n".join(f"Context paragraph {n}." for n in range(50)), role="user"
     )
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     # The reader opens at the end; explicitly scroll up to exercise held updates.
     page.mouse.wheel(0, -1500)
@@ -242,7 +239,7 @@ def test_manual_scroll_to_end_rearms_follow(
     page = session_page
     path = session_path(agent_home)
     append_entry(server, path, "\n\n".join(f"Old paragraph {n}." for n in range(50)))
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     pause_reader_follow(page)
     page.mouse.wheel(0, 100000)
@@ -257,7 +254,7 @@ def test_manual_scroll_to_end_rearms_follow(
 
 def test_thinking_is_hidden_until_enabled_in_settings(session_page: Page) -> None:
     page = session_page
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     expect(page.get_by_text("Read auth.py first.", exact=True)).to_have_count(0)
     open_settings(page)
@@ -276,7 +273,7 @@ def test_follow_resumes_after_restart_without_losing_or_duplicating_entries(
 ) -> None:
     page = session_page
     path = session_path(agent_home)
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     append_entry(server, path, "Reply before restart.")
     expect(page.get_by_text("Reply before restart.", exact=True)).to_have_count(1)
@@ -485,7 +482,7 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     page.keyboard.press("Escape")
     expect(sheet).not_to_be_visible()
 
-    page.get_by_role("link", name="work", exact=True).click()
+    open_container_view(page)
     open_session(page)
     composer = page.locator(".agent-composer")
     expect(composer).to_be_visible()

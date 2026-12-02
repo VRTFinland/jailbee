@@ -25,8 +25,16 @@ def session_path(home: Path) -> Path:
     return home / "projects" / "-work-repo" / f"{SESSION_ID}.jsonl"
 
 
+def open_container_view(page: Page, repo: str = "work", card: str = "main") -> None:
+    """From the front page, open a container's view: the repository view lists no sessions."""
+    page.get_by_role("link", name=repo, exact=True).click()
+    page.get_by_role("link", name=card, exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
+    expect(page.get_by_role("heading", name=f"{repo}-{card}", exact=True)).to_be_visible()
+
+
 def open_session(page: Page, title: str = SESSION_TITLE) -> None:
-    """Open a session from a repository or container's session list."""
+    """Open a session from a container's session list."""
     page.get_by_role("link", name=title).click()
     expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
     expect(page.get_by_text("Loading…", exact=True)).to_have_count(0)
