@@ -38,6 +38,12 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
     assert max(widths) - min(widths) < 1
     if width == 390:
         assert len({round(box["x"]) for box in boxes if box}) == 1
+    else:
+        # The family's cards take the repository grid's columns: the orchestrator
+        # starts the same column as the first card after the family.
+        parent, first_after = boxes[0], boxes[3]
+        assert parent and first_after
+        assert abs(parent["x"] - first_after["x"]) < 1
     name = logged_in.locator(f'[data-container="{long_name}"] .name')
     expect(name).to_have_count(1)
     assert name.evaluate(
