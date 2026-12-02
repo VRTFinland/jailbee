@@ -20,7 +20,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from jailbee.agent_status import AgentSummary
+from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.db import get_engine
 from jailbee.db.models import ContainerSession
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -64,7 +64,9 @@ def home(tmp_path: Path) -> Path:
     return target
 
 
-def open_client(home: Path, *recorded: ContainerSession) -> Iterator[TestClient]:
+def open_client(
+    home: Path, *recorded: ContainerSession, profile: str | None = None
+) -> Iterator[TestClient]:
     engine = get_engine()
     with Session(engine) as db:
         db.add_all(recorded)
@@ -72,7 +74,21 @@ def open_client(home: Path, *recorded: ContainerSession) -> Iterator[TestClient]
     snap = snapshot_of(
         repo_group(
             "alpha",
-            container("alpha-1", uuid="u-1", agent_status=live(SESSION_A)),
+            container(
+                "alpha-1",
+                uuid="u-1",
+                agent_status=(
+                    AgentSummary(
+                        "claude",
+                        "busy",
+                        None,
+                        None,
+                        1,
+                        session_ids=(SESSION_A,),
+                        sessions=(SessionMark("busy", session_id=SESSION_A, profile=profile),),
+                    ),
+                ),
+            ),
             container("alpha-2", uuid="u-2"),
         ),
         repo_group("secret", container("secret-1", repo="secret", uuid="u-s")),
@@ -114,6 +130,14 @@ def client(home: Path) -> Iterator[TestClient]:
         seen("alpha-1", "u-1", SESSION_B),
         seen("alpha-1", "u-old", "ffffffff-ffff-4fff-8fff-ffffffffffff"),
     )
+
+
+@pytest.mark.parametrize("profile", ["claude", "codex", None])
+def test_transcript_view_includes_live_session_profile(home: Path, profile: str | None) -> None:
+    for client in open_client(home, profile=profile):
+        response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}")
+        assert response.status_code == 200
+        assert response.json()["profile"] == profile
 
 
 def test_a_containers_live_sessions_come_from_the_snapshot_alone(client: TestClient) -> None:
