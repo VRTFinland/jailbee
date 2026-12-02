@@ -537,7 +537,10 @@ describe("App", () => {
         }
         push({type: 'action_menus', v: 17, disabled: true})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Actions for repository alpha"]').exists()).toBe(false)
+        // Session history needs no command permission: the menu stays, with that entry alone.
+        await wrapper.get('[aria-label="Actions for repository alpha"]').trigger('click')
+        await flushPromises()
+        expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map(item => item.textContent?.trim())).toEqual(['Session history'])
     })
 
     it('offers server global actions, Notifications queue, scoped Accounts data and Help with docs', async () => {

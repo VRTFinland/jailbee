@@ -18,9 +18,9 @@ const dashboard = useDashboard()
 const route = useRoute()
 const router = useRouter()
 const SESSION_HISTORY = "client:session-history"
-/** The repository menu: the server's actions, then the client-side Session history page link. */
+/** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
 function repoItems(prefix: string): MenuEntry[] {
-    const actions = actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
+    const actions = dashboard?.state.actionsDisabled ? [] : actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
     const history: MenuEntry = {value: SESSION_HISTORY, label: "Session history", icon: "history"}
     return [...actions, actions.length ? {kind: "group", items: [history]} : history]
 }
@@ -33,6 +33,8 @@ const props = withDefaults(defineProps<{
     view: FrontPageView
     showHeadings?: boolean
     showFilterNotice?: boolean
+    /** Keep a repository with no matching container (its heading carries the actions menu). */
+    keepEmpty?: boolean
     listedContainers?: string[]
 }>(), {showHeadings: true, showFilterNotice: true})
 const listed = computed(() => new Set(props.listedContainers ?? props.view.repos.flatMap(
@@ -98,7 +100,7 @@ const repos = computed(() => {
     if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
-    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
+    })).filter(repo => props.keepEmpty || repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
 })
 function families(rows: ContainerRow[]) {
     const names = new Set(rows.map(row => row.name))
@@ -171,11 +173,11 @@ function counts(rows: ContainerRow[]) {
                 <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
                 <RepoCounts v-bind="counts(repo.containers)" />
             </span>
-            <Menu v-if="dashboard && !dashboard.state.actionsDisabled" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="selectRepoItem(repo.prefix, $event)">
+            <Menu v-if="dashboard" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="selectRepoItem(repo.prefix, $event)">
                 <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
             </Menu>
         </h2>
-        <p v-if="repo.containers.length === 0 && !quiet[repo.prefix]?.count" class="muted empty">No containers.</p>
+        <p v-if="repo.containers.length === 0 && (showHeadings || !quiet[repo.prefix]?.count)" class="muted empty">{{ settings.containerFilter === 'all' ? 'No containers.' : 'No matching containers.' }}</p>
         <ul v-else class="rows">
             <template v-for="group in families(repo.containers)" :key="group.row.name">
                 <li v-if="group.children.length" class="family" :data-family="group.row.name">

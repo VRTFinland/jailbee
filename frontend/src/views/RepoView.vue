@@ -46,7 +46,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
                 <p v-else-if="view.repos.length === 0" class="notice ui-notice">Repository not found.</p>
                 <template v-else>
-                    <RepoList :key="prefix" :view="view" :show-filter-notice="false" :listed-containers="listedContainers" />
+                    <RepoList :key="prefix" :view="view" keep-empty :show-filter-notice="false" :listed-containers="listedContainers" />
                 </template>
             </main>
             <PageNav :pager="pager" />

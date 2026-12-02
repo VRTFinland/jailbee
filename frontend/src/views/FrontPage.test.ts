@@ -39,6 +39,7 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
         {path: "/", component: FrontPage},
         {path: "/containers/:name", name: "container", component: {template: "<div />"}},
         {path: "/repos/:prefix", name: "repo", component: {template: "<div />"}},
+        {path: "/repos/:prefix/sessions", name: "repo-sessions", component: {template: "<div />"}},
     ]})
     void router.push("/")
     const wrapper = mount(FrontPage, {
@@ -48,10 +49,22 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
             provide: {[DASHBOARD]: dashboard, "open-settings": openSettings},
         },
     })
-    return {wrapper, push, send, message: (message: any) => handlers!.onMessage(message)}
+    return {wrapper, router, push, send, message: (message: any) => handlers!.onMessage(message)}
 }
 
 describe("FrontPage", () => {
+    it("opens a repository's Session history from its heading menu while commands are disabled", async () => {
+        const {wrapper, router} = setup()
+        await wrapper.get('[aria-label="Actions for repository alpha"]').trigger("click")
+        await flushPromises()
+        const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"))
+        expect(items.map(item => item.textContent?.trim())).toEqual(["Session history"])
+        items[0].click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("repo-sessions")
+        wrapper.unmount()
+    })
+
     it("shows the host bar in the title bar only when the server sends host status", async () => {
         const {wrapper, push} = setup()
         expect(wrapper.find(".host-bar").exists()).toBe(false)

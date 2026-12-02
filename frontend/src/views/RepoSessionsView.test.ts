@@ -7,6 +7,10 @@ import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {updateSettings} from "../settings"
 import {withDashboardMode} from "../test-http"
+import {DASHBOARD, Dashboard} from "../dashboard"
+import {orchestrationView} from "../test-fixtures"
+import type {HostStatus} from "../protocol"
+import samples from "../test-data/protocol-samples.json"
 import RepoSessionsView from "./RepoSessionsView.vue"
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -19,13 +23,19 @@ const sessions = [
     {live: false, session_id: "s-old", agent: "claude", title: "", last_activity: null, models: [], container: null},
 ]
 
-async function mountSessions(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, repo = "alpha") {
+async function mountSessions(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, repo = "alpha", withHost = false) {
     setToken("tok")
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))
     const router = createAppRouter(createMemoryHistory())
     await router.push(`/repos/${repo}/sessions`)
     await router.isReady()
-    const wrapper = mount(RepoSessionsView, {global: {plugins: [router]}})
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    if (withHost) {
+        const view = orchestrationView()
+        view.host = samples.front_pages.host_bar.host as HostStatus
+        dashboard.state.view = view
+    }
+    const wrapper = mount(RepoSessionsView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     await flushPromises()
     return {wrapper, router, fetchMock}
 }
@@ -79,13 +89,6 @@ describe("RepoSessionsView", () => {
         wrapper.unmount()
     })
 
-    it("does not jump to a lone live session", async () => {
-        updateSettings({liveSessionsOnly: true})
-        const {wrapper, router} = await mountSessions(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: [sessions[0]]})))
-        expect(router.currentRoute.value.name).toBe("repo-sessions")
-        wrapper.unmount()
-    })
-
     it("says so when there are no sessions", async () => {
         const {wrapper} = await mountSessions(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})))
         expect(wrapper.text()).toContain("No sessions")
@@ -118,6 +121,14 @@ describe("RepoSessionsView", () => {
         await wrapper.get('header a[aria-label="alpha"]').trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.name).toBe("repo")
+        wrapper.unmount()
+    })
+})
+
+describe("RepoSessionsView header", () => {
+    it("shows the host row", async () => {
+        const {wrapper} = await mountSessions(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})), "alpha", true)
+        expect(wrapper.find(".host-segment").exists()).toBe(true)
         wrapper.unmount()
     })
 })

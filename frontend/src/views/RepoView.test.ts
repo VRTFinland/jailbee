@@ -245,3 +245,18 @@ describe("RepoView Session history entry", () => {
         wrapper.unmount()
     })
 })
+
+describe("RepoView reachability of Session history", () => {
+    it("keeps the heading menu for a repository whose containers the filter hides", async () => {
+        updateSettings({containerFilter: "running"})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        view.filters = {active: {visible: [], context: []}, running: {visible: [], context: []}} as typeof view.filters
+        dashboard.state.view = view
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        expect(wrapper.find('button[aria-label="Actions for repository alpha"]').exists()).toBe(true)
+        expect(wrapper.text()).toContain("No matching containers.")
+        wrapper.unmount()
+        updateSettings({containerFilter: "all"})
+    })
+})

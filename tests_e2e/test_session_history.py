@@ -39,11 +39,11 @@ def test_session_history_opens_a_transcript_of_a_destroyed_container(
     expect(page.get_by_role("heading", name="Session history", exact=True)).to_be_visible()
     # Live-only is the saved default; the session's container is gone, so it is not live.
     page.get_by_role("button", name="Show all sessions").click()
-    # The list has no horizontal scroll, also on a phone.
+    expect(page.locator("li.session .container")).to_have_text("unattributed")
+    # The rows are drawn; the list has no horizontal scroll, also on a phone.
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     )
-    expect(page.locator("li.session .container")).to_have_text("unattributed")
 
     page.get_by_role("link", name=TITLE).click()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
