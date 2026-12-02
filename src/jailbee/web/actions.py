@@ -333,6 +333,7 @@ class BrowserActions:
         for group in groups:
             repo_args: dict[str, Any] = dict(repository_actions=repo_leaves.get(group.prefix, []), repository_refused=repo_refused.get(group.prefix, []))
             repositories[group.prefix] = context_wire(context_menu_tree("repository", group=group, **repo_args, **shared), group)
+            sessions[f"repo:{group.prefix}"] = context_wire(context_menu_tree("session", group=group, container=None, **repo_args, **shared), group)
             for container in group.containers:
                 views, disabled = self.view_leaves().get(container.name, ([], frozenset()))
                 allowed = [*views, *available.get(container.name, []), *([("Orchestration…", ORCHESTRATION_VERB)] if container.name in editors else [])]

@@ -88,7 +88,13 @@ function openNotifications(filter: NotificationFilter) {
     dashboard.state.questionQueueOpen = true
 }
 const notificationsItem = computed(() => globalItems.value.find(item => item.view === "notifications")?.id)
-const itemBadges = computed<Record<string, string>>(() => notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {})
+const itemBadges = computed<Record<string, string>>(() => {
+    const badges: Record<string, string> = notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {}
+    const sessions = flatMenuItems(contextItems.value).find(item => item.view === 'more-sessions')
+    const waiting = live.value.filter(session => session.state === 'waiting').length
+    if (sessions && waiting) badges[sessions.id] = `${waiting} waiting`
+    return badges
+})
 const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
 const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabel.value}, ${notificationLabel.value}` : baseTriggerLabel.value)
 const route = useRoute()
@@ -113,8 +119,8 @@ function containerAction(id: string) {
 // The System group (Stop all, Resume) belongs to the front page only.
 const globalItems = computed(() => flatMenuItems(dashboard?.state.globalActions ?? []))
 const repositoryPrefix = computed(() => String(route.params.prefix ?? dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.container))?.prefix ?? ''))
-const contextItems = computed(() => props.context === 'session' && props.container
-    ? dashboard?.state.sessionMenus?.[props.container] ?? containerItems.value
+const contextItems = computed(() => props.context === 'session'
+    ? dashboard?.state.sessionMenus?.[props.container || `repo:${repositoryPrefix.value}`] ?? []
     : props.context === 'container' ? containerItems.value
     : route.name === 'repo' ? dashboard?.state.repositoryMenus[repositoryPrefix.value] ?? []
     : dashboard?.state.globalActions ?? [])
@@ -149,6 +155,10 @@ const contextEntries = computed(() => {
             const item = flatMenuItems(contextItems.value).find(item => item.id === entry.value)
             if (item?.view === 'lock' && !hasLock.value) return []
             if (item?.view === 'close-session' && !closable.value) return []
+            if (item?.view === 'jump-end') {
+                if (settings.showTitleBar || !props.canJumpToEnd) return []
+                return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
+            }
             return [entry]
         })
     }
@@ -269,13 +279,15 @@ const RETURN_TO: Record<View, string> = {
 }
 async function setView(next: View) {
     const returning = view.value
+    const sessionReturn = next === 'main' && ['jump', 'sessions', 'close'].includes(returning) && props.context === 'session'
+    if (sessionReturn) { next = 'submenu'; submenu.value.path = ['Session'] }
     view.value = next
     page.value = 0
     await nextTick()
     paginate()
     const origin = returning === "submenu" ? `[data-action="${submenu.value.root === "container" ? "container-actions" : "global-actions"}"]` : RETURN_TO[returning]
-    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : origin)
-    if (next === "main" && target) {
+    const target = panel()?.querySelector<HTMLElement>(sessionReturn ? RETURN_TO[returning] : next !== "main" ? '[data-action="back"]' : origin)
+    if ((next === "main" || sessionReturn) && target) {
         const originPage = pages.findIndex(rows => rows.includes(target))
         if (originPage >= 0) { page.value = originPage; showPage() }
     }

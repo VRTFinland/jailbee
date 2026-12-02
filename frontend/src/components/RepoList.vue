@@ -22,7 +22,7 @@ const router = useRouter()
 const SESSION_HISTORY = "client:session-history"
 /** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
 function repoItems(prefix: string): MenuEntry[] {
-    const actions = dashboard?.state.actionsDisabled ? [] : actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
+    const actions = actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
     return actions
 }
 const contextActions = useContextActions()

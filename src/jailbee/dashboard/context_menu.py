@@ -130,7 +130,8 @@ def _repository(
             reasons[verb] = reason
 
     if RepoTarget.of(group) is not None and frontend == "terminal" and actions is None:
-        add(*CREDENTIAL_GROUP, ["account", "group", "set", "x"])
+        if not any(verb == CREDENTIAL_GROUP[1] for _, verb in leaves):
+            add(*CREDENTIAL_GROUP, ["account", "group", "set", "x"])
         if group.advisories and transport == "none":
             add("Dismiss notice…", dact.REPO_DISMISS_ADVISORIES)
         if owing_repos(list(all_groups)) >= 2:
@@ -182,6 +183,26 @@ def _repository(
             node = replace(node, key="v")
         result.append(replace(node, section=section))
     return tuple(result)
+
+
+def _session_nodes(session_items: Sequence[MenuNode], container: str | None, policy: RemotePolicy | None, transport: Transport) -> tuple[MenuNode, ...]:
+    session = (
+        *session_items,
+        MenuNode(
+            "More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"
+        ),
+        MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
+        MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
+        MenuNode(
+            "Close session…",
+            "view:close-session",
+            "K",
+            web_only=True,
+            view="close-session",
+            reason=refusal_reason(dact.agent_close_argv(container), policy, transport=transport) if container else "Session is not live",
+        ),
+    )
+    return _scoped(session, "session")
 
 
 def context_menu_tree(
@@ -300,6 +321,12 @@ def context_menu_tree(
     if kind not in ("container", "session"):
         raise ValueError(f"Unsupported context: {kind}")
     row = next((row for row in group.containers if row.name == container), None)
+    if row is None and kind == "session" and frontend == "web":
+        return (
+            MenuNode("Session ▸", "context:session", "S", web_only=True, children=_session_nodes(session_items, None, policy, transport), context="session"),
+            MenuNode("Repository ▸", "context:repository", ",", children=repository, context="repository"),
+            global_parent,
+        )
     if row is None:
         raise ValueError("Container context requires a container in its repository group")
     is_web = frontend == "web"
@@ -415,22 +442,7 @@ def context_menu_tree(
         )
     ancestors = []
     if kind == "session":
-        session = (
-            *session_items,
-            MenuNode(
-                "More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"
-            ),
-            MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
-            MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
-            MenuNode(
-                "Close session…",
-                "view:close-session",
-                "K",
-                web_only=True,
-                view="close-session",
-                reason=refusal_reason(dact.agent_close_argv(row.name), policy, transport=transport),
-            ),
-        )
+        session = _session_nodes(session_items, row.name, policy, transport)
         ancestors.append(
             MenuNode(
                 "Session ▸",

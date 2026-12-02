@@ -10,6 +10,15 @@ from jailbee.dashboard.model import RepoGroup
 from tests.dashboard_fixtures import ci
 
 
+def test_historical_reader_keeps_session_and_repository_navigation_without_container() -> None:
+    group = RepoGroup("alpha", "/repo", None, [])
+    tree = context_menu_tree("session", group=group, frontend="web", container=None)
+    assert [node.label for node in tree] == ["Session ▸", "Repository ▸", "Global ▸"]
+    session = tree[0].children
+    assert {node.view for node in session} >= {"jump", "jump-end", "more-sessions"}
+    assert next(node for node in session if node.view == "close-session").reason
+
+
 def test_global_menu_exposes_sections_and_hotkeys() -> None:
     tree = context_menu_tree("global", resumable_repos=("alpha",))
     assert [(node.label, node.key, node.section) for node in tree] == [
