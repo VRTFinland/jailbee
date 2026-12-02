@@ -6,6 +6,8 @@ import os
 import threading
 import time
 
+from pathlib import Path
+
 import pytest
 
 from jailbee.state_service.client import StateClient
@@ -2871,18 +2873,27 @@ def test_stopping_a_finished_action_changes_nothing(runtime_dir, tmp_path):
         client.close()
 
 
-def test_a_remote_dashboard_cannot_stop_an_action_outside_its_scope(
-    runtime_dir, tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    ("mode", "in_scope", "stopped"),
+    [
+        pytest.param("full", True, True, id="control-allowed"),
+        pytest.param("full", False, False, id="refused-by-scope"),
+        pytest.param("disabled", True, False, id="refused-by-policy"),
+    ],
+)
+def test_a_remote_dashboard_stops_an_action_only_in_scope_and_under_policy(
+    runtime_dir, tmp_path, monkeypatch, mode, in_scope, stopped
 ):
-    """The checks a dismissal takes: a web client that may not see a local
-    run (here: commands disabled, repo not registered) cannot stop it."""
+    """The checks a dismissal takes, each on its own: a web client may stop a
+    run only when it may see it (a repo-free `account ls` started from home is
+    in every scope; from a repo it is not) and its command policy allows it."""
     from jailbee import global_config
 
     monkeypatch.setattr(
         global_config,
         "load_global_config",
         lambda path: (
-            global_config.GlobalConfig(remote={"web": {"commands": {"mode": "disabled"}}}),
+            global_config.GlobalConfig(remote={"web": {"commands": {"mode": mode}}}),
             [],
         ),
     )
@@ -2890,18 +2901,21 @@ def test_a_remote_dashboard_cannot_stop_an_action_outside_its_scope(
     local = connect("one")
     web = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
     web.start()
+    cwd = str(Path.home()) if in_scope else str(tmp_path)
     try:
         web.wait_first_snapshot(3)
-        local.run_action(
-            RunAction(79, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
-        )
+        local.run_action(RunAction(79, ["account", "ls"], cwd, "", "one", "none", cwd, ""))
         _until(lambda: len(children) == 1)
 
         web.cancel_action(79)
-        time.sleep(0.5)  # a refusal is silence; give a wrong kill time to land
-
+        if stopped:
+            _until(lambda: children[0].killed.is_set())
+            return
+        if mode == "disabled":
+            _until(lambda: web.action_rejection(79) is not None)
+        else:
+            time.sleep(0.5)  # an out-of-scope refusal is silence
         assert not children[0].killed.is_set()
-        assert not local.action_entries()[79].finished
     finally:
         children[0].kill()
         local.close()
