@@ -2041,7 +2041,10 @@ no extra confirmation and leaves actions and pending questions running.
 Background actions run in the per-user
 state service: entries and live output are shared across dashboards in the same
 repo scope, including output so far on reconnect. Dismissing a finished entry
-clears it everywhere. Entries persist in the state database; entries left live
+clears it everywhere. A running entry offers **Stop** instead (kills the
+command; the entry turns interrupted everywhere). Background job rows in
+Notifications offer the job log, **Cancel autostart…** for a live autostart
+run and **Clear job** for a failed or dead one. Entries persist in the state database; entries left live
 at a service restart become interrupted and count as failures needing attention.
 Only the originating dashboard opens questions automatically under that rule;
 other dashboards can answer them from the queue. Running actions do not block

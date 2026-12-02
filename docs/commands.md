@@ -857,7 +857,11 @@ and keeps drawing while it runs; the status line names the running command.
   entry offers `Show output` (`o`: the full output on a scrollable screen;
   Enter, Esc or `q` closes it) and, once it has finished, `Dismiss` (`d`);
   `Dismiss finished` (`D`) clears every finished entry. A running entry
-  cannot be dismissed. The cursor stays on its entry while output streams in,
+  cannot be dismissed; one the state service runs offers `Stop` (`s`)
+  instead, which kills the command and leaves the entry interrupted, for
+  every dashboard, so it can then be dismissed. A detached create counts as
+  finished once the command has exited, even when a helper it started (an
+  ssh connection master, a credential cache) still holds its output open. The cursor stays on its entry while output streams in,
   and a running action keeps going while a tmux hand-off has the terminal.
   The queue lives as long as the dashboard.
   Background jobs (create, start/restart, autostart, destroy) the snapshot
@@ -868,7 +872,10 @@ and keeps drawing while it runs; the status line names the running command.
   worker does not turn its older row into a dead-job warning between refreshes.
   A worker killed mid-job is reported as dead on the next snapshot while its
   tracking row remains. `jailbee ls` and `jailbee job ls` use the same observation
-  rule. Choosing one offers `Show job log` (`l`).
+  rule. A zombie worker, or a pid that now belongs to a later process, is a
+  dead worker too. Choosing one offers `Show job log` (`l`), and, as the
+  container menu does, `Cancel autostart…` (`c`) for a live autostart run and
+  `Clear job` (`x`, `jailbee job clear`) for a failed or dead one.
 - **Merge, pull and PR push run in the background.** Their output stays in
   the queue, failures show a notice with the last output line and a failed
   entry, and running actions do not block terminal hand-offs.

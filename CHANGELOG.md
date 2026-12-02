@@ -1039,6 +1039,18 @@ before editing `## Unreleased`.
   children untouched and holds queued work until the count falls below the
   new limit; raising it makes the additional slots available
   ([#142](https://github.com/VRTFinland/jailbee/issues/142)).
+- A container created in the background no longer keeps showing as running
+  after its autostart finished
+  ([#210](https://github.com/VRTFinland/jailbee/issues/210)). The worker log
+  now ends with `Autostart: done in …` (or how it failed or was cancelled),
+  the job is released before the optional GUI autostart, and that launch is
+  given up after five minutes with a log line of its own. A zombie worker or
+  a worker pid since reused by another process now reads as a dead job. The
+  terminal dashboard no longer shows a detached create as running while a
+  helper it started (an ssh connection master, a credential cache) holds its
+  output open. Both dashboards' Notifications list the background jobs with a
+  way out: **Cancel autostart…** for a live autostart run, **Clear job** for a
+  failed or dead one, and **Stop** for a running action entry.
 
 ## 1.8.9 - 2026-11-17
 

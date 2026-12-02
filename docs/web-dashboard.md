@@ -404,6 +404,13 @@ list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Each row has one three-dot actions menu:
 **Answer** opens a question, **Show log** opens an action's live output with its
 origin device and Dismiss, and **Open** goes to a notice's session or container.
+A running action's menu also has **Stop** (danger-styled), which kills its
+command; the entry then reads interrupted in every dashboard and can be
+dismissed. Background jobs (create, start/restart, autostart, destroy) are
+rows too, running while their worker lives and failed once it failed or died;
+their menu holds the container menu's job entries, under the same policy:
+the job log, **Cancel…** for a live autostart run and **Clear failed job**
+for a failed or dead one. A job row goes when the job does.
 Beside the menu a separate **×** dismisses the row. Only a dismissable row has
 one: a finished action entry (also a failed one), the refusal and a one-shot
 notice, but not running work, an unanswered question, an agent that is still
