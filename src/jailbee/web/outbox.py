@@ -78,6 +78,7 @@ class WebOutboxRunner:
         self.started.append(reply.model_dump())
         from jailbee.web.actions import _on_loop
 
+        _on_loop(self.actions.outbox_started.append, reply)
         _on_loop(self.watch)
 
     def watch(self) -> None:

@@ -18,19 +18,27 @@ let id = ''
 let cancel = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
 let pending = false
+const queued: {intent: string; key: OutboxKey | null; value?: string}[] = []
 function intent(intent = 'state', key: OutboxKey | null = null, value?: string) {
-    if (!dashboard || pending) return
+    if (!dashboard) return
+    if (pending) {
+        if (intent !== 'state' && intent !== 'refresh') queued.push({intent, key, value})
+        return
+    }
     pending = true
     cancel = dashboard.actionView('outbox', props.name, reply => {
         pending = false
         error.value = reply.error
         if (!reply.error) view.value = reply.editor as unknown as OutboxView
+        const next = queued.shift()
+        if (next) dispatchQueued(next)
     }, {dialog_id: id, intent, key, value})
 }
+function dispatchQueued(next: {intent: string; key: OutboxKey | null; value?: string}) { intent(next.intent, next.key, next.value) }
 function show(key: OutboxKey) { preview.value = true; intent('preview', key, 'on') }
 watch(open, value => {
     if (timer) clearInterval(timer)
-    cancel(); pending = false
+    cancel(); pending = false; queued.length = 0
     if (value) {
         id = crypto.randomUUID(); view.value = null; preview.value = false
         intent('refresh')

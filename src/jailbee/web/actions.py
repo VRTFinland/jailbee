@@ -135,6 +135,7 @@ class BrowserActions:
         self.dismissals: dict[int, tuple[str, str | None]] = {}
         self.entry_aliases: dict[int, int] = {}
         self.outboxes: dict[str, Any] = {}
+        self.outbox_started: list[ActionStarted] = []
 
     def wire_id(self, entry_id: int) -> int:
         """An entry's browser handle: its own id, exact in JavaScript.
@@ -264,7 +265,7 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
-                icon = icon_key(verb)
+                icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
                 if kind == "container" and verb in JOB_ACTIONS:
@@ -1127,9 +1128,10 @@ class BrowserActions:
         self.last_questions = comparable
         return [state]
 
-    def updates(self) -> list[ActionRejected | ActionState | ActionOutput | QuestionRefused]:
+    def updates(self) -> list[ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused]:
         source = self.ctx.hub.source
-        updates: list[ActionRejected | ActionState | ActionOutput | QuestionRefused] = []
+        updates: list[ActionStarted | ActionRejected | ActionState | ActionOutput | QuestionRefused] = list(self.outbox_started)
+        self.outbox_started.clear()
         generation = source.action_connection()
         if generation is None:
             return updates

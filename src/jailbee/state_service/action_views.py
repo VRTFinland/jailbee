@@ -47,13 +47,38 @@ def outbox_rows(
             raise ValueError("Invalid Outbox deletion scope")
     else:
         raise ValueError("Only Outbox listing and revision-pinned deletion may run quietly")
-    check(argv)
-    result = run_cli_quiet(argv, cwd=Path(group.repo_root))
-    if argv[:2] != ["outbox", "ls"] or not result.stdout:
+    if argv[:2] == ["outbox", "drop"]:
+        from jailbee.dashboard.outbox import outbox_drop_argv
+        import argparse
+
+        parser = argparse.ArgumentParser(exit_on_error=False, add_help=False)
+        parser.add_argument("--revision", required=True)
+        parser.add_argument("--yes", action="store_true", required=True)
+        parser.add_argument("--action", type=int)
+        parser.add_argument("--comment", type=int)
+        parser.add_argument("--with-dependents", action="store_true")
+        parser.add_argument("--archive-journal", action="store_true")
+        try:
+            options = parser.parse_args(argv[4:])
+        except (argparse.ArgumentError, SystemExit) as exc:
+            raise ValueError("Invalid revision-pinned deletion") from exc
+        if not options.revision or options.revision.startswith("-") or argv != outbox_drop_argv(argv[2], argv[3], options.revision, action=options.action, comment=options.comment, with_dependents=options.with_dependents, archive_journal=options.archive_journal):
+            raise ValueError("Invalid revision-pinned deletion")
+        check(argv)
+        result = run_cli_quiet(argv, cwd=Path(group.repo_root))
         return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
-    listing = json.loads(result.stdout)
-    allowed = {c.name for c in group.containers if container is None or c.name == container}
-    listing["containers"] = [c for c in listing.get("containers", []) if c.get("name") in allowed]
+    # Bound each read before starting a child: no unscoped inventory query.
+    listing: dict[str, Any] = {"schema": 1, "containers": []}
+    for info in group.containers:
+        if container is not None and info.name != container:
+            continue
+        command = ["outbox", "ls", info.name, "-o", "json"]
+        check(command)
+        result = run_cli_quiet(command, cwd=Path(group.repo_root))
+        if not result.stdout:
+            raise ValueError(result.message)
+        payload = json.loads(result.stdout)
+        listing["containers"].extend(c for c in payload.get("containers", []) if c.get("name") == info.name)
     live = {c.name: c.uuid for c in group.containers}
     info = next((c for c in group.containers if c.name == container), None)
     sent = read_sent(group.prefix, instance=container, uuid=info.uuid if info else None, live=live)
