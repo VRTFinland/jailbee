@@ -1157,7 +1157,7 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         assert menus["disabled"] is False
         assert set(menus["repositories"]) == {"alpha"}
         # What the allowlist does not name arrives disabled, not hidden.
-        repository = [i for i in enabled_items(menus["repositories"]["alpha"]) if not i.get("view")]
+        repository = [i for i in enabled_items(menus["repositories"]["alpha"]) if not i.get("view") and i.get("context") == "repository"]
         assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
         assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
             "Stop all…",

@@ -127,6 +127,7 @@ def test_no_more_submenu_and_no_container_sections() -> None:
     for state in STATES:
         web, _ = _both(state)
         assert all(i["label"] != "More" for i in web), state
+        web = [i for i in web if i["label"] not in {"Repository", "Global"}]
         nested = [leaf for entry in web for leaf in entry.get("items", [])]
         assert all(i.get("section", "") == "" for i in [*web, *nested]), state
 

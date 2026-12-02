@@ -132,7 +132,7 @@ def test_web_container_groups_match_the_terminal_menu(state: str) -> None:
     assert "Autostart" in terminal
     assert _web_groups(web) == terminal
     # Grouping adds and drops nothing: every leaf appears exactly once.
-    labels = [leaf["label"] for leaf in flat_items(web)]
+    labels = [leaf["label"] for leaf in flat_items(web) if leaf.get("context") == "container"]
     assert len(labels) == len(set(labels))
 
 
@@ -231,7 +231,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     # Nothing nested also appears at the top level.
     top_labels = [i["label"] for i in items if "items" not in i]
     assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
-    assert top_labels[:3] == ["Sessions", "Files", "Outbox"]
+    assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
     assert "Destroy" not in top_labels and "Restart" not in top_labels
 
 

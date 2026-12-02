@@ -504,6 +504,7 @@ class CardSession(BaseModel):
     agent: str
     state: str
     activity_age_seconds: float | None
+    state_age_seconds: float | None = None
     session_id: str | None = None
     latest_task: str | None = None
     context_tokens: int | None = None

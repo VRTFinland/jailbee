@@ -224,7 +224,7 @@ export interface CardExceptions {
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null

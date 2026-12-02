@@ -129,8 +129,6 @@ const sections = computed(() => {
 })
 // Panel rows that are not server items: their values cannot collide with the
 // server's opaque ids (URL-safe tokens never contain ":").
-const LOCAL_FILTER = "local:filter"
-const LOCAL_SETTINGS = "local:settings"
 const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
 // The dashboard's global menu: System (the filter, then the server's
 // all-container actions), the views, then the settings group with Settings and
@@ -157,7 +155,17 @@ const contextEntries = computed(() => {
     return decorate(actionMenuEntries(contextItems.value, sections.value))
 })
 const dashboardRows = computed(() => menuRows(contextEntries.value))
-const localAttrs = {[LOCAL_FILTER]: {"data-action": "filter"}, [LOCAL_SETTINGS]: {class: "settings-action"}}
+const localAttrs = computed<Record<string, Record<string, string>>>(() => {
+    const result: Record<string, Record<string, string>> = {}
+    for (const item of flatMenuItems(contextItems.value)) {
+        const attrs: Record<string, string> = {}
+        if (item.view === 'settings') attrs.class = 'settings-action'
+        const action = ({'more-sessions': 'sessions', 'close-session': 'close-session', jump: 'jump', lock: 'lock-now'} as Record<string, string>)[item.view ?? '']
+        if (action) attrs['data-action'] = action
+        result[item.id] = attrs
+    }
+    return result
+})
 function selectFilter(value: typeof filters[number]["value"]) {
     updateSettings({containerFilter: value})
     void setView("main")
@@ -205,8 +213,12 @@ async function enterSubmenu(label: string) {
 }
 async function leaveSubmenu() {
     const label = submenu.value.path.pop()
-    if (label === undefined) return setView("main")
-    await refreshView(`[data-submenu="${CSS.escape(label)}"]`)
+    if (!submenu.value.path.length) {
+        await setView('main')
+        panel()?.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(label ?? '')}"]`)?.focus()
+        return
+    }
+    await refreshView(`[data-submenu="${CSS.escape(label ?? '')}"]`)
 }
 async function refreshView(selector: string) {
     page.value = 0
@@ -476,7 +488,7 @@ onBeforeUnmount(() => {
             <template v-else-if="view === 'submenu'">
                 <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
                 <MenuRow v-else class="menu-row" heading>{{ statusHeader }}</MenuRow>
-                <MenuRowList :rows="submenuLevel.rows" @select="selectSubmenu" @open="enterSubmenu" />
+                <MenuRowList :rows="submenuLevel.rows" :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectSubmenu" @open="enterSubmenu" />
             </template>
             <template v-else-if="view === 'filter'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Show</MenuRow>

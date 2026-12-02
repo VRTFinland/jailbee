@@ -177,7 +177,7 @@ const agentStateAge = computed(() => {
         .find(session => session.agent === agent.value && session.session_id === sessionId.value)
     // Transcript and front-page updates arrive independently; never display
     // another session's age, or an age from before this state changed.
-    return session?.state === transcript.value?.agent_state ? session?.activity_age_seconds ?? null : null
+    return session?.state === transcript.value?.agent_state ? session?.state_age_seconds ?? null : null
 })
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,

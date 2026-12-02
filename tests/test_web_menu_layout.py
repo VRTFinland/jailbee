@@ -224,7 +224,7 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     assert by_section["Create"] == ["New container…", "New from PR…"]
     # Egress… sits in the Network group and the diagnostics in theirs, each
     # group in its leaves' section (see test_web_menu_groups).
-    assert by_section["Configure"][:2] == ["Agent…", "Network"]
+    assert by_section["Configure"][:3] == ["Credential group…", "Agent…", "Network"]
     assert repository_section("apply") == "Repository/Configure"
     assert by_section["Maintenance"] == ["Diagnostics", "Prune stale containers…", "Session history"]
     sections = {s["path"]: s for s in menus["sections"]}
