@@ -82,6 +82,16 @@ describe("session status policy", () => {
     })
 })
 
+describe("icon-only statuses", () => {
+    it("keeps unknown states accessible without visible words", () => {
+        const chip = mount(StatusChip, {props: {status: "unknown", label: "mystery", iconOnly: true}})
+        expect(chip.attributes("aria-label")).toBe("mystery")
+        expect(chip.attributes("title")).toBe("mystery")
+        expect(chip.text()).toBe("")
+        expect(chip.find("svg").exists()).toBe(true)
+    })
+})
+
 describe("StatusChip fallback", () => {
     it("renders an unknown status as a neutral chip with the raw text instead of throwing", () => {
         const chip = mount(StatusChip, {props: {status: "unknown", label: "Error"}})
