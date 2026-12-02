@@ -115,7 +115,7 @@ def test_eink_overlay_has_no_tint_or_motion(logged_in: Page) -> None:
     open_settings_overlay(page)
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     expect(dialog).to_have_css("border-top-color", "rgb(216, 207, 189)")
-    page.get_by_role("radio", name="E-ink (page turns, no animation, slow refresh)").check()
+    page.get_by_role("switch", name="E-ink mode", exact=True).check()
     expect(dialog).to_have_css("border-top-width", "1px")
     expect(dialog).to_have_css("border-top-style", "solid")
     expect(page.locator(".ui-dialog-scrim")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
