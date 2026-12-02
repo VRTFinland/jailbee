@@ -27,19 +27,91 @@ describe('HostBar', () => {
         const paths = wrapper.findAll('.host-segment').map(s => s.get('svg path').attributes('d'))
         expect(paths).toEqual(['memory', 'swap-horiz', 'speed', 'layers', 'hard-drive'].map(name => ICON_PATHS[name as IconName]))
     })
-    it('names the metric, the full figure and the level in the tooltip', () => {
+    it('words the metric, share, full figure and level in a tooltip chip, not a native title', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const segments = wrapper.findAll('.host-segment')
+        expect(segments.every(s => s.attributes('title') === undefined)).toBe(true)
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        const texts: string[] = []
+        for (const seg of segments) {
+            await seg.trigger('mouseenter')
+            texts.push(wrapper.get('[role="tooltip"]').text())
+            await seg.trigger('mouseleave')
+        }
+        expect(texts).toEqual([
+            'Memory 88 % · 14.0 / 16.0 GiB · low free memory',
+            'Swap 0 % · 0 B / 4.0 GiB · ok',
+            'Load over CPU cores 5.00 / 8 · ok',
+            'Pool 97 % · 97.0 / 100.0 GiB · very low free space',
+            'Disk / 25 % · 50.0 / 200.0 GiB · ok',
+        ])
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('opens the tooltip on keyboard focus and closes it on blur or Escape', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const mem = wrapper.get('[data-kind="mem"]')
+        expect(mem.attributes('tabindex')).toBe('0')
+        await mem.trigger('focus')
+        // The segment's name carries the whole detail; the visual chip is not announced twice.
+        expect(mem.attributes('aria-label')).toBe('Memory 88 % · 14.0 / 16.0 GiB · low free memory')
+        expect(wrapper.get('[role="tooltip"]').attributes('aria-hidden')).toBe('true')
+        await mem.trigger('keydown', {key: 'Escape'})
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        await mem.trigger('blur')
+        await wrapper.get('[data-kind="pool"]').trigger('focus')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        await wrapper.get('[data-kind="pool"]').trigger('blur')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('toggles the tooltip with a tap, as on touch', async () => {
         const wrapper = mount(HostBar, {props: {host}})
-        expect(wrapper.findAll('.host-segment').map(s => s.attributes('title'))).toEqual([
-            'Memory: 14.0G/16.0G (warn)',
-            'Swap: 0B/4.0G (ok)',
-            'Load over CPU cores: 5.00 / 8 (ok)',
-            expect.stringMatching(/^Pool: .+ \(crit\)$/),
-            expect.stringMatching(/^Disk \/: .+ \(ok\)$/),
+        const swap = wrapper.get('[data-kind="swap"]')
+        await swap.trigger('click')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
+        await swap.trigger('click')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    })
+    it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const mem = wrapper.get('[data-kind="mem"]')
+        await mem.trigger('mouseenter')
+        await mem.trigger('pointerdown', {pointerType: 'mouse'})
+        await mem.trigger('focus')
+        await mem.trigger('click')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        wrapper.unmount()
+    })
+    it('closes a tapped tooltip when a tap lands outside the row', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const mem = wrapper.get('[data-kind="mem"]')
+        await mem.trigger('pointerdown', {pointerType: 'touch'})
+        await mem.trigger('click')
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('words each kind\'s warn and crit level', async () => {
+        const segments: HostStatus['segments'] = [
+            {kind: 'swap', label: 'Swap', text: '3.0G/4.0G', short: '75%', fraction: 0.75, level: 'warn'},
+            {kind: 'load', label: 'Load', text: '12.00 / 8', short: '12.00', fraction: null, level: 'crit'},
+            {kind: 'load', label: 'Load2', text: '7.00 / 8', short: '7.00', fraction: null, level: 'warn'},
+            {kind: 'root', label: '/', text: '512.0M/1.0T', short: '50%', fraction: 0.5, level: 'crit'},
+        ]
+        const wrapper = mount(HostBar, {props: {host: {segments}}})
+        expect(wrapper.findAll('.host-segment').map(s => s.attributes('aria-label'))).toEqual([
+            'Swap 75 % · 3.0 / 4.0 GiB · low free swap',
+            'Load over CPU cores 12.00 / 8 · very high load',
+            'Load over CPU cores 7.00 / 8 · high load',
+            'Disk / 50 % · 512.0 MiB / 1.0 TiB · very low free space',
         ])
     })
     it('draws no bar for the load, which has no used share', () => {
         const wrapper = mount(HostBar, {props: {host}})
-        expect(wrapper.get('[data-kind="load"]').find('.host-track').exists()).toBe(false)
+        expect(wrapper.get('[data-kind="load"]').find('.host-fill').exists()).toBe(false)
     })
     it('omits the swap segment when the server sends none', () => {
         const segments = host.segments.filter(s => s.kind !== 'swap')

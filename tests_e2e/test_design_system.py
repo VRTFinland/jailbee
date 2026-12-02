@@ -138,7 +138,9 @@ def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: P
             level: bar.locator(f'[data-level="{level}"] .host-full').first.evaluate_all(look)[0]
             for level in ("ok", "warn", "crit")
         }
-        assert len(set(levels.values())) == 3, levels
+        # The host row's figure keeps one weight at every level (the fill length
+        # carries the share); e-ink underlines a critical figure.
+        assert levels["crit"] != levels["ok"] and levels["crit"] != levels["warn"], levels
         letters = panel.locator('[data-exception="mounts"]').first.locator(".mount-letter")
         assert letters.count() == 6
         assert len(set(letters.evaluate_all(look))) == 6

@@ -1128,9 +1128,9 @@ watch(
     font-size: var(--md-type-body-small-size);
 }
 
-/* Rendered Markdown: comfortable line length and spacing. */
+/* Rendered Markdown: comfortable spacing. The page's content width (the
+   Quick settings preset) is the only cap on its line length. */
 .prose {
-    max-width: 72ch;
     line-height: 1.65;
     overflow-wrap: anywhere;
 }
