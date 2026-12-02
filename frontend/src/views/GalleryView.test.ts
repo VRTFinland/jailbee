@@ -182,7 +182,8 @@ describe("GalleryView", {timeout: 30_000}, () => {
             const statusGroups = primitives.filter(group => ["Status chips", "List rows"].includes(group.get('.group-title').text()))
             expect(statusGroups.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
-                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", undefined, "waiting",
+                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", undefined,
+                "running", "frozen", "stopped", "booting", "autostart", "job", "failed", "waiting", "busy", "idle", "shell", "error",
                 "stopped", "running", // the action variant, as a button
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows

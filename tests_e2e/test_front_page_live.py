@@ -518,7 +518,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         0
     )
     icons: set[str] = set()
-    # The phase's distinct vector and visible state word remain legible without colour.
+    # The phase's distinct vector and accessible name identify it without colour.
     for name, label in (
         ("boot", "booting"),
         ("auto", "autostart"),
@@ -530,8 +530,10 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
         expect(row).to_be_visible()
-        expect(row.locator(".phase")).to_have_text(label)
-        path = row.locator(".phase svg path")
+        expect(row.locator(".phase.status-chip, .phase .status-chip")).to_have_attribute(
+            "aria-label", label
+        )
+        path = row.locator(".phase svg:visible path")
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")
         expect(row).to_have_css("opacity", "1")

@@ -225,7 +225,7 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
 # icons with a colour role (`tone`) are checked apart (_TONED_INK).
 _ICON_INK = """
 (panel) => [...panel.querySelectorAll("svg.icon:not([data-tone])")]
-.filter((svg) => getComputedStyle(svg).visibility !== "hidden")
+.filter((svg) => svg.getClientRects().length > 0 && getComputedStyle(svg).visibility !== "hidden")
 .map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
@@ -369,7 +369,7 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
         assert page.evaluate(_PANEL_LOOK) == expected, (root_theme, root_profile)
 
 
-def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
+def test_disabled_icon_remains_visible_in_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
@@ -377,11 +377,11 @@ def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
             "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
         )
         button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
-        expect(button).to_have_css("visibility", "hidden")
-        expect(button).to_have_css("outline-style", "none")
+        expect(button).to_have_css("visibility", "visible")
+        expect(button).to_have_css("border-top-style", "dashed")
         assert button.evaluate("el => el.getBoundingClientRect().width") == 44
         assert button.evaluate("el => el.getBoundingClientRect().height") == 44
-        expect(button.locator("svg")).to_be_hidden()
+        expect(button.locator("svg")).to_be_visible()
 
 
 def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page) -> None:
@@ -680,7 +680,7 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
     assert row.evaluate(_LAYER_OPACITY) == "0"
     actions.click()
     expect(page).to_have_url(re.compile(r"#/ui$"))
-    row.locator(".status-chip").first.click(force=True)
+    row.locator(".status-chip").first.click()
     expect(page).to_have_url(re.compile(r"#/ui\?row=dev-ork$"))
     _open_gallery(page)
     row, link = _linked_row(page, "dev-ork")

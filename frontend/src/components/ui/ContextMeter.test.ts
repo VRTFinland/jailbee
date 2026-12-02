@@ -10,6 +10,11 @@ describe('Context meter', () => {
         expect(meter.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 72 percent, warn')
         expect(meter.get('.fill').attributes('style')).toContain('72%')
     })
+    it('provides matching labels on both sides of the e-ink fill edge', () => {
+        const meter = mount(ContextMeter, {props: {context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
+        expect(meter.findAll('.track-label').map(label => label.text())).toEqual(['143k / 200k', '143k / 200k'])
+        expect(meter.get('.fill').attributes('style')).toContain('72%')
+    })
     it('shows an unknown window without a fabricated bar', () => {
         const meter = mount(ContextMeter, {props: {context: {context_tokens: 300000, context_window: null, context_level: 'high'}}})
         expect(meter.text()).toBe('300kHigh')

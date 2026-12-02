@@ -5,9 +5,9 @@ defineProps<{context: CardContext}>()
 </script>
 <template>
     <div class="context-meter" :data-level="context.context_level" role="img" :aria-label="contextLabel(context)">
-        <span>{{ compactNumber(context.context_tokens) }}<template v-if="context.context_window"> / {{ compactNumber(context.context_window) }}</template></span>
+        <span class="context-label" :data-has-track="!!context.context_window">{{ compactNumber(context.context_tokens) }}<template v-if="context.context_window"> / {{ compactNumber(context.context_window) }}</template></span>
         <span v-if="context.context_level !== 'ok'" class="severity">{{ context.context_level === 'warn' ? 'Warn' : 'High' }}</span>
-        <div v-if="context.context_window" class="track" aria-hidden="true"><div class="fill" :style="{width: `${Math.min(100, contextPercent(context) ?? 0)}%`}" /></div>
+        <div v-if="context.context_window" class="track" aria-hidden="true" :style="{'--progress': `${Math.min(100, contextPercent(context) ?? 0)}%`}"><div class="fill" :style="{width: `${Math.min(100, contextPercent(context) ?? 0)}%`}" /><span class="track-label">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span><span class="track-label inverted">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span></div>
     </div>
 </template>
 <style scoped>
@@ -19,6 +19,11 @@ defineProps<{context: CardContext}>()
 .fill { height: 100%; background: var(--md-indicator-load-ok); border-radius: var(--md-shape-extra-small); }
 .context-meter[data-level="warn"] .fill { background: var(--md-indicator-load-mid); }
 .context-meter[data-level="high"] .fill { background: var(--md-indicator-load-hi); }
-[data-profile="eink"] .track, [data-theme="eink"] .track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
+.track-label { display: none; }
+[data-profile="eink"] .context-label[data-has-track="true"], [data-theme="eink"] .context-label[data-has-track="true"] { display: none; }
+[data-profile="eink"] .track, [data-theme="eink"] .track { position: relative; height: auto; min-height: 1.4em; background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
+[data-profile="eink"] .track .fill, [data-theme="eink"] .track .fill { position: absolute; inset: 0 auto 0 0; }
+[data-profile="eink"] .track-label, [data-theme="eink"] .track-label { display: block; position: relative; padding-inline: var(--md-space-4); color: var(--md-indicator-load-ok); }
+[data-profile="eink"] .inverted, [data-theme="eink"] .inverted { position: absolute; inset: 0; color: var(--md-indicator-surface); clip-path: inset(0 calc(100% - var(--progress)) 0 0); }
 [data-profile="eink"] .fill, [data-theme="eink"] .fill { background: var(--md-indicator-load-ok); }
 </style>

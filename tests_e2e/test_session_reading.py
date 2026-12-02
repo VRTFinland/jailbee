@@ -161,7 +161,7 @@ def test_end_follow_and_new_messages_restore_follow(
     server, transcript = open_transcript(page, make_server, tmp_path)
     if profile == "eink":
         open_settings(page)
-        page.get_by_role("radio", name="E-ink (page turns").check()
+        page.get_by_role("switch", name="E-ink mode").check()
         page.get_by_role("switch", name="Follow new messages on e-ink").check()
         page.go_back()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()

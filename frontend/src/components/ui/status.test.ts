@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest"
+import {describe, expect, it, vi} from "vitest"
 import {mount} from "@vue/test-utils"
 import StatusChip, {STATUS_NAMES} from "./StatusChip.vue"
 import {agentStatus, containerStatus, rowStatuses, sessionStatus} from "./status"
@@ -83,6 +83,21 @@ describe("session status policy", () => {
 })
 
 describe("icon-only statuses", () => {
+    it("shows a tooltip on touch long-press without activating the lifecycle action", async () => {
+        vi.useFakeTimers()
+        const click = vi.fn()
+        const chip = mount(StatusChip, {props: {status: "stopped", action: true, iconOnly: true, onClick: click}})
+        await chip.trigger("pointerdown", {pointerType: "touch"})
+        await vi.advanceTimersByTimeAsync(500)
+        expect(chip.find('[role="tooltip"]').text()).toBe("stopped")
+        await chip.trigger("pointerup", {pointerType: "touch"})
+        await chip.trigger("click")
+        expect(click).not.toHaveBeenCalled()
+        await chip.trigger("click")
+        expect(click).toHaveBeenCalledOnce()
+        chip.unmount()
+        vi.useRealTimers()
+    })
     it("distinguishes every state by its e-ink symbol", () => {
         const paths = STATUS_NAMES.map(status => mount(StatusChip, {props: {status, iconOnly: true}})
             .get('.status-icon-eink path').attributes('d'))

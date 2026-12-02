@@ -213,7 +213,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [stopped]}]}})
         const row = wrapper.get('[data-container="alpha-1"]')
         const phase = row.get('[data-status="booting"]')
-        expect(phase.text()).toBe("booting")
+        expect(phase.attributes("aria-label")).toBe("booting")
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
         expect(row.find('[data-status="waiting"]').exists()).toBe(false)
@@ -228,7 +228,7 @@ describe("RepoList", () => {
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
         }
-        expect(wrapper.get('.status-chip[data-status="frozen"]').text()).toBe("frozen")
+        expect(wrapper.get('.status-chip[data-status="frozen"]').attributes('aria-label')).toBe("frozen")
     })
 
     it("switches persisted filters, retains context, hides empty repos and follows live membership", async () => {
@@ -422,8 +422,8 @@ describe("RepoList", () => {
 
     it("names the phase and stopped state in text so neither relies on colour (e-ink)", () => {
         const rows = mountList().findAll("li.row")
-        expect(rows[0].get('[data-status="booting"]').text()).toBe("booting")
-        expect(rows[1].get('[data-status="stopped"]').text()).toBe("stopped")
+        expect(rows[0].get('[data-status="booting"]').attributes('aria-label')).toBe("booting")
+        expect(rows[1].get('[data-status="stopped"]').attributes('aria-label')).toBe("stopped")
     })
 
 })
