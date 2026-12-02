@@ -1186,14 +1186,33 @@ class DashboardSession:
         )
 
     def queue_job_picker(self, target: str) -> Picker:
-        """A snapshot job's own action (its log), or the list again once it is gone."""
+        """A snapshot job's own actions, or the list again once it is gone.
+
+        Its log always; "Cancel autostart…" for a live autostart run and
+        "Clear job" for a failed or dead one, as the container menu offers them.
+        """
         job = self.queue.job(target)
         if job is None:
             return self.queue_picker()
+        # The way out of a stuck job (#210), offered exactly when the
+        # container's own menu offers it: same liveness, same SSH policy.
+        menu = open_menu(
+            self.groups,
+            job.target,
+            remote=self.remote,
+            ssh_policy=self.ssh_policy,
+            transport=self.transport,
+        )
+        verbs = {verb for _label, verb in menu.actions} if menu is not None else set()
+        entries = [PickerEntry("Show job log", "log", "l")]
+        if dact.AUTOSTART_CANCEL in verbs:
+            entries.append(PickerEntry("Cancel autostart…", "cancel", "c"))
+        if "job clear" in verbs:
+            entries.append(PickerEntry("Clear job", "clear", "x"))
         return Picker(
             "queue-job",
             f"{job.target}: {job.phase}",
-            (PickerEntry("Show job log", "log", "l"),),
+            tuple(entries),
             carry=(job.target,),
             detail=("A background job; it goes when the job does.",),
             back=self.queue_picker(),
@@ -1208,6 +1227,11 @@ class DashboardSession:
             target = picker.carry[0]
             job = self.queue.job(target)
             if job is None:
+                return self.queue_picker()
+            if entry.value == "cancel":
+                return self.open_container_entry(target, dact.AUTOSTART_CANCEL)
+            if entry.value == "clear":
+                self.dispatch(target, "job clear")
                 return self.queue_picker()
             self.dispatch(target, "job log --follow" if job.running else "job log")
             return self.queue_job_picker(target)
