@@ -151,7 +151,12 @@ def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
         receive(ws, "hello")
         source = factory.only
         source.view_rows["outbox"] = [
-            {"listing": json.loads(_listing(_proposal(), _proposal("issue/b.json"), name="alpha-one")), "sent": []}
+            {
+                "listing": json.loads(
+                    _listing(_proposal(), _proposal("issue/b.json"), name="alpha-one")
+                ),
+                "sent": [],
+            }
         ]
 
         def intent(value, key=None, answer=None):
@@ -210,4 +215,16 @@ def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
         while started["entry_id"] != followup.entry_id:
             started = receive(ws, "action_started")
         assert started["request_id"].startswith("outbox-one-")
-        source.entries[followup.entry_id] = ActionEntry(followup.entry_id, followup.argv, followup.cwd, followup.target, followup.origin, followup.transport, followup.repo_root, followup.prefix, finished=True, state="done", status=0)
+        source.entries[followup.entry_id] = ActionEntry(
+            followup.entry_id,
+            followup.argv,
+            followup.cwd,
+            followup.target,
+            followup.origin,
+            followup.transport,
+            followup.repo_root,
+            followup.prefix,
+            finished=True,
+            state="done",
+            status=0,
+        )
