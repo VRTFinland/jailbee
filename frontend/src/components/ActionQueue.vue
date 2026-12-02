@@ -90,7 +90,14 @@ function runAction(row: NotificationRow, action: string) {
     if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
     else if (action === 'log' && row.entry) showLog(row.entry.entry_id)
     else if (action === 'open' && row.notice) openNotice(row.notice)
-    else if (action === 'stop' && row.entry) dashboard.stopAction(row.entry.entry_id)
+    else if (action === 'stop' && row.entry) stopping.value = {entry_id: row.entry.entry_id, title: row.title}
+}
+// Stop interrupts a running command (SIGINT), so it asks first; nothing is sent until confirmed.
+const stopping = ref<{entry_id: number; title: string} | null>(null)
+function confirmStop() {
+    const target = stopping.value
+    stopping.value = null
+    if (target) dashboard?.stopAction(target.entry_id)
 }
 function clearFinished() {
     if (!dashboard) return
@@ -137,6 +144,14 @@ watch([entries, () => settings.displayProfile], () => {
             </ListRow>
         </ul>
         <p v-else class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
+    </Dialog>
+    <Dialog v-if="dashboard" :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Keep running"
+        @update:open="open => { if (!open) stopping = null }">
+        <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>
+        <template #actions>
+            <Button variant="text" data-action="cancel-stop" @click="stopping = null">Keep running</Button>
+            <Button variant="danger" data-action="confirm-stop" @click="confirmStop">Stop</Button>
+        </template>
     </Dialog>
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">

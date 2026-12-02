@@ -172,16 +172,34 @@ describe("Notification sheet", () => {
         })
     })
 
-    it("stops a running entry from its menu and shows a refusal", async () => {
+    it("asks before stopping a running entry and sends nothing until confirmed", async () => {
         const {panel, sent, dashboard} = sheet()
         await flushPromises()
         await rowMenu(panel, 'destroy feat-x', 'Stop')
+        const stops = () => sent.filter(message => (message as {type: string}).type === 'stop_action')
+        expect(stops()).toEqual([])
+        const confirm = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm stop"]')!
+        expect(confirm.textContent).toContain('destroy feat-x')
+        confirm.querySelector<HTMLElement>('[data-action="confirm-stop"]')!.click()
+        await flushPromises()
+        expect(document.querySelector('[aria-label="Confirm stop"]')).toBeNull()
         const message = sent.at(-1) as {type: string; entry_id: number; request_id: string}
+        expect(stops()).toHaveLength(1)
         expect(message).toMatchObject({type: 'stop_action', entry_id: 1, v: PROTOCOL_VERSION})
         // The row stays: only the server's interrupted state ends it.
         expect(panel().text().includes('destroy feat-x')).toBe(true)
         ;(dashboard as unknown as {handle(message: unknown): void}).handle({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: message.request_id, reason: 'Entry unavailable or already finished'})
         expect(dashboard.state.actionNotice).toBe('Entry unavailable or already finished')
+    })
+
+    it("sends nothing when the stop confirmation is cancelled", async () => {
+        const {panel, sent} = sheet()
+        await flushPromises()
+        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        document.querySelector<HTMLElement>('[aria-label="Confirm stop"] [data-action="cancel-stop"]')!.click()
+        await flushPromises()
+        expect(document.querySelector('[aria-label="Confirm stop"]')).toBeNull()
+        expect(sent.filter(message => (message as {type: string}).type === 'stop_action')).toEqual([])
     })
 
     it("dismisses a finished entry without output from its row", async () => {
