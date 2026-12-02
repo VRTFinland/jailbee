@@ -1176,6 +1176,8 @@ class DashboardSession:
         entries = [PickerEntry("Show output", "output", "o")]
         if entry.finished:
             entries.append(PickerEntry("Dismiss", "dismiss", "d"))
+        elif self._stoppable(entry_id):
+            entries.append(PickerEntry("Stop", "stop", "s"))
         return Picker(
             "queue-entry",
             entry.command,
@@ -1184,6 +1186,13 @@ class DashboardSession:
             detail=(f"{entry.target}: {_queue_state(entry)}", *_tail(entry.output)),
             back=self.queue_picker(),
         )
+
+    def _stoppable(self, entry_id: int) -> bool:
+        """A running entry the state service runs, which it can therefore stop."""
+        if getattr(self.client, "cancel_action", None) is None:
+            return False
+        shared = self.client.action_entries().get(entry_id)
+        return shared is not None and not shared.finished
 
     def queue_job_picker(self, target: str) -> Picker:
         """A snapshot job's own actions, or the list again once it is gone.
@@ -1265,6 +1274,13 @@ class DashboardSession:
                 failed=found.state in ("failed", "interrupted"),
                 live=not found.finished,
             )
+            return self.queue_entry_picker(entry_id)
+        if entry.value == "stop":
+            # The service kills the command and finishes the entry as
+            # interrupted for every dashboard; the next sync shows it.
+            if self._stoppable(entry_id):
+                self.client.cancel_action(entry_id)
+                self.set_notice(f"Stopping '{found.command}'")
             return self.queue_entry_picker(entry_id)
         if entry.value == "dismiss":
             if not self.queue.dismiss(entry_id):

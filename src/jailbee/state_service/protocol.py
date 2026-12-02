@@ -417,6 +417,13 @@ class DismissAction:
 
 
 @dataclass(frozen=True)
+class CancelAction:
+    """Stop a running entry's command: the way out of a run that never ends."""
+
+    entry_id: int
+
+
+@dataclass(frozen=True)
 class ActionDismissed:
     entry_id: int
 
@@ -468,6 +475,7 @@ Message = (
     | ActionFinish
     | ActionRejected
     | DismissAction
+    | CancelAction
     | ActionDismissed
 )
 
@@ -484,6 +492,7 @@ _NAMES: dict[type[Any], str] = {
     ActionFinish: "action_finish",
     ActionRejected: "action_rejected",
     DismissAction: "dismiss_action",
+    CancelAction: "cancel_action",
     ActionDismissed: "action_dismissed",
     Hello: "hello",
     Active: "active",

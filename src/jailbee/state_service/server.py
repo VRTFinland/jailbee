@@ -43,6 +43,7 @@ from jailbee.state_service.protocol import (
     AnswerActionQuestion,
     ContainerDetailsQuery,
     ContainerDetailsReply,
+    CancelAction,
     DismissAction,
     DraftRefused,
     Drafts,
@@ -552,6 +553,8 @@ class StateServer:
                     self._start_action(client, message)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
+                elif isinstance(message, CancelAction):
+                    self._cancel_action(client, message.entry_id)
                 elif isinstance(message, AnswerActionQuestion):
                     self._answer_question(client, message)
                 elif isinstance(message, Active):
@@ -1041,6 +1044,28 @@ class StateServer:
             if self._in_scope(entry, recipient):
                 self._send_action(recipient, message)
             recipient.action_scope.pop(entry_id, None)
+
+    def _cancel_action(self, client: _Client, entry_id: int) -> None:
+        """Stop a running entry's command, under the same checks as a dismissal.
+
+        Only a launched run can be stopped: its runner then returns and
+        finishes the entry as interrupted, the one path every finish takes.
+        A sequential batch's queued entry has no run yet and is left alone.
+        """
+        entry = self._actions.get(entry_id)
+        cancellation = self._action_cancellations.get(entry_id)
+        if entry is None or entry.finished or not self._in_scope(entry, client):
+            return
+        try:
+            if not self._resolve_action_scope(entry, client):
+                raise ValueError("action is outside the dashboard scope")
+            self._check_policy(client, entry.argv)
+            if cancellation is None:
+                raise ValueError("the action has not started yet")
+        except (ValueError, OSError) as exc:
+            self._send_action(client, ActionRejected(entry_id, str(exc)))
+            return
+        cancellation.cancel()
 
     def _action_output(self, entry_id: int, chunk: str) -> None:
         from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS

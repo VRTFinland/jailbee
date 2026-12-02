@@ -1409,3 +1409,67 @@ def test_pilot_replays_interrupted_action_in_failure_colour(mocker, tmp_path):
             assert app.session.queue.counts().failed == 1
 
     asyncio.run(main())
+
+
+def _shared_entry(tmp_path, entry_id, *, finished):  # type: ignore[no-untyped-def]
+    from jailbee.state_service.protocol import ActionEntry
+
+    return ActionEntry(
+        entry_id,
+        ["new", "--background", "--", "feat-x", "dev"],
+        str(tmp_path),
+        "alpha",
+        "origin",
+        "none",
+        str(tmp_path),
+        "alpha",
+        finished=finished,
+        status=0 if finished else None,
+        state="done" if finished else "running",
+    )
+
+
+def _shared_session(mocker, tmp_path, entry):  # type: ignore[no-untyped-def]
+    session, _ = _one_repo(mocker, tmp_path)
+    stopped: list[int] = []
+    session.client.action_entries = lambda: {entry.entry_id: entry}
+    session.client.cancel_action = stopped.append
+    session._sync_shared_actions()
+    return session, stopped
+
+
+def test_a_running_shared_action_can_be_stopped(mocker, tmp_path):
+    """#210: a run every dashboard shows as running, with no end in sight."""
+    session, stopped = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 5, finished=False))
+
+    picker = session.queue_entry_picker(5)
+    assert [e.value for e in picker.entries] == ["output", "stop"]
+    session.overlay = picker
+    _choose(session, "Stop")
+
+    assert stopped == [5]
+
+
+def test_a_finished_shared_action_offers_dismiss_not_stop(mocker, tmp_path):
+    session, _ = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 6, finished=True))
+
+    assert [e.value for e in session.queue_entry_picker(6).entries] == ["output", "dismiss"]
+
+
+def test_a_local_running_action_has_no_stop(mocker, tmp_path):
+    """Only the state service can stop a run; a local entry is not one of its."""
+    _children(mocker)
+    session, _ = _one_repo(mocker, tmp_path, defer=True)
+    _start(session)
+    (entry,) = _entries(session)
+
+    assert [e.value for e in session.queue_entry_picker(entry.id).entries] == ["output"]
+
+
+def test_an_action_that_finished_since_the_last_sync_is_not_offered_stop(mocker, tmp_path):
+    session, stopped = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 7, finished=False))
+    done = _shared_entry(tmp_path, 7, finished=True)
+    session.client.action_entries = lambda: {7: done}  # the service already finished it
+
+    picker = session.queue_entry_picker(7)
+    assert "stop" not in [e.value for e in picker.entries]

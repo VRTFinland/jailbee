@@ -2776,3 +2776,135 @@ def test_dismissing_every_finished_action_resolves_all_their_notifications(runti
         _until(lambda: not _unresolved(client))
     finally:
         client.close()
+
+
+class _StuckChild:
+    """A run that never ends on its own: it keeps the channel open and only a
+    kill releases ``wait`` — what a command whose descendant holds the
+    prompt channel looks like from the service (#210)."""
+
+    stdout = None
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.killed = threading.Event()
+
+    def wait(self):
+        self.killed.wait(10)
+        return -2 if self.killed.is_set() else 0
+
+    def kill(self):
+        self.killed.set()
+        self.sock.close()
+
+
+def _stuck_server(tmp_path):
+    from jailbee.state_service import paths
+
+    children: list[_StuckChild] = []
+
+    def spawn(*_a, **kw):
+        children.append(_StuckChild(kw["prompt_sock"]))
+        return children[-1]
+
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", action_spawn=spawn)
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+
+    def connect(identity):
+        client = StateClient(
+            tmp_path, dashboard_id=identity, version="v1", spawn=lambda: None, backoff=(0.05,)
+        )
+        client.start()
+        client.wait_first_snapshot(3)
+        return client
+
+    return connect, children
+
+
+def test_a_running_action_can_be_stopped_from_any_dashboard(runtime_dir, tmp_path):
+    connect, children = _stuck_server(tmp_path)
+    first, second = connect("one"), connect("two")
+    try:
+        first.run_action(
+            RunAction(77, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: 77 in second.action_entries() and len(children) == 1)
+        assert not second.action_entries()[77].finished
+
+        second.cancel_action(77)
+
+        _until(lambda: first.action_entries()[77].finished)
+        assert children[0].killed.is_set()
+        assert first.action_entries()[77].state == "interrupted"
+        # Finished now, so the ordinary dismissal clears it everywhere.
+        second.dismiss_action(77)
+        _until(lambda: 77 not in first.action_entries() and 77 not in second.action_entries())
+    finally:
+        first.close()
+        second.close()
+
+
+def test_stopping_a_finished_action_changes_nothing(runtime_dir, tmp_path):
+    connect, children = _stuck_server(tmp_path)
+    client = connect("one")
+    try:
+        client.run_action(
+            RunAction(78, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: len(children) == 1)
+        children[0].kill()
+        _until(lambda: 78 in client.action_entries() and client.action_entries()[78].finished)
+        state = client.action_entries()[78].state
+
+        client.cancel_action(78)
+        client.cancel_action(999)  # unknown: ignored
+        time.sleep(0.3)
+
+        assert client.action_entries()[78].state == state
+    finally:
+        client.close()
+
+
+def test_a_remote_dashboard_cannot_stop_an_action_outside_its_scope(
+    runtime_dir, tmp_path, monkeypatch
+):
+    """The checks a dismissal takes: a web client that may not see a local
+    run (here: commands disabled, repo not registered) cannot stop it."""
+    from jailbee import global_config
+
+    monkeypatch.setattr(
+        global_config,
+        "load_global_config",
+        lambda path: (
+            global_config.GlobalConfig(remote={"web": {"commands": {"mode": "disabled"}}}),
+            [],
+        ),
+    )
+    connect, children = _stuck_server(tmp_path)
+    local = connect("one")
+    web = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    web.start()
+    try:
+        web.wait_first_snapshot(3)
+        local.run_action(
+            RunAction(79, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: len(children) == 1)
+
+        web.cancel_action(79)
+        time.sleep(0.5)  # a refusal is silence; give a wrong kill time to land
+
+        assert not children[0].killed.is_set()
+        assert not local.action_entries()[79].finished
+    finally:
+        children[0].kill()
+        local.close()
+        web.close()
