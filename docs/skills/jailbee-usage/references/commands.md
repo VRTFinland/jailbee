@@ -2217,6 +2217,16 @@ without `-y`.
 
 ## Unified outbox
 
+The web dashboard's container **Outbox (N pending)** and repository **Outbox
+(N)** menus open a maximizable tree/preview dialog, not command output. Mark
+proposals to publish, or proposal/action/comment rows to delete after reviewing
+the dependent scope. Without marks, the cursor row is used. Manifest shows the
+raw staged text; Sent shows publication records and links. Publication runs in
+the shared action queue with revision pinning and foreign-target consent; its
+question opens over the originating Outbox and includes the plan. Closing the
+dialog leaves publication and its retained results running. Web **Mounts** is a
+switch-based overview with policy reasons; the terminal submenu is unchanged.
+
 `jailbee outbox` covers both outboxes of a container — PR review manifests
 and issue manifests — in one place. A proposal is named `pr/<manifest>.json`
 or `issue/<manifest>.json`. Inspection is local and never calls GitHub; over
