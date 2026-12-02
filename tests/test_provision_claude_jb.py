@@ -115,9 +115,25 @@ def test_claude_jb_writes_launcher_file(script, env):
     assert "UMASK:0022" in r.stdout.splitlines()
     assert launcher.stat().st_mode & 0o777 == 0o600
     fields = launcher.read_bytes().split(b"\0")[:-1]
-    assert len(fields) == 6
+    assert len(fields) == 8
     assert fields[0].isdigit()
-    assert fields[1:] == [b"claude-jb", b"-P", b"codex", b"--model", b"opus"]
+    assert fields[1:] == [b"claude-jb", b"-P", b"codex", b"-P", b"codex", b"--model", b"opus"]
+
+
+@pytest.mark.parametrize(
+    ("extra_env", "args", "expected"),
+    [
+        ({}, (), "codex"),
+        ({"JAILBEE_LITELLM_PROFILE": "deep"}, (), "deep"),
+        ({"JAILBEE_LITELLM_PROFILE": "deep"}, ("-P", "codex"), "codex"),
+    ],
+)
+def test_launcher_records_resolved_profile(script, env, extra_env, args, expected):
+    result = _run(script, {**env, **extra_env}, *args)
+    assert result.returncode == 0, result.stderr
+    [launcher] = (Path(env["HOME"]) / ".local/state/jailbee/launchers").iterdir()
+    fields = launcher.read_bytes().split(b"\0")
+    assert fields[1:4] == [b"claude-jb", b"-P", expected.encode()]
 
 
 def test_claude_jb_launcher_file_failure_does_not_block(script, env, tmp_path):
