@@ -20,11 +20,15 @@ from jailbee.dashboard.menus import (
     RESTART_WITH,
     MenuGroup,
     MenuItem,
-    _preferred_menu_key as _preferred_menu_key,
     actions_for_container,
     arrange_container_actions,
     group_menu_actions,
     group_repository_actions,
+)
+from jailbee.dashboard.menus import (
+    _preferred_menu_key as _preferred_menu_key,
+)
+from jailbee.dashboard.menus import (
     menu_hotkeys as menu_hotkeys,
 )
 from jailbee.dashboard.model import RepoGroup, RepoTarget, _find_group
