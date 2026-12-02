@@ -1187,20 +1187,21 @@ with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
 Font sizes, content width, interface scale, theme, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
-colour scheme, including changes while the page is open. JailBee is the only palette. Choosing the E-ink
-theme also selects the E-ink display profile (page turns without animation, so a
-device whose volume keys send PageUp/PageDown turns pages), and under that profile
-only Light and E-ink are offered; Light with the E-ink profile stays valid and
-switching the profile back to Normal leaves the theme. Settings also shows the key
+colour scheme, including changes while the page is open. JailBee is the only palette.
+**E-ink mode** enables the monochrome theme and e-ink display profile together
+(page turns without animation, including hardware PageUp/PageDown keys). While
+on, the theme choice is hidden; switching it off restores the previous theme. Settings also shows the key
 and code of the last key pressed (kept in memory only) so a device's hardware
 buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
 one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
-controls; E-ink remains selectable only in Settings. **Content width** (Narrow 48rem, the default;
-Medium 64rem; Wide 80rem; Full, uncapped) sets the column of the reading page, the composer
-and the answer panel together. It is a per-device setting, also offered as a row of buttons
-in the Quick settings menu on a session page, and changes live. The dashboard keeps its own width. The desktop default scale is
+controls; E-ink mode remains selectable only in Settings. **Content width** is a
+50-120 character slider in steps of five, with Full width at its far end (80 characters
+by default). It sets the transcript, composer, answer panel and file Markdown width,
+including maximized file readers. Source code remains full-width. The same per-device
+slider is in Settings and Quick settings on session pages, and changes live. Existing
+named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for
 normal displays, opt-in for e-ink.

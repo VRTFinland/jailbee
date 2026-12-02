@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from playwright.sync_api import Page
+    from playwright.sync_api import Locator, Page
     from pytest import MonkeyPatch
 
     from tests_e2e.server import E2EServer
@@ -101,6 +101,12 @@ def test_card_menu_files_item_opens_the_container_files(
     assert "/containers/alpha-c/files/home/dev/repo" in page.url
 
 
+def measured_width(locator: Locator) -> float:
+    box = locator.bounding_box()
+    assert box is not None, "expected visible content to measure"
+    return box["width"]
+
+
 def test_file_markdown_width_and_source_full_width(
     page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
 ) -> None:
@@ -124,11 +130,11 @@ def test_file_markdown_width_and_source_full_width(
     page.goto(f"{server.url}/#/containers/alpha-c/files/home/dev/repo/readme.md")
     prose = page.locator("main .markdown")
     expect(prose).to_contain_text("Readable markdown")
-    narrow = prose.bounding_box()["width"]
+    narrow = measured_width(prose)
     page.evaluate("localStorage.setItem('jailbee.contentWidth', '120')")
     page.reload()
     expect(prose).to_contain_text("Readable markdown")
-    wide = prose.bounding_box()["width"]
+    wide = measured_width(prose)
     assert wide > narrow
     page.goto(
         f"{server.url}/#/containers/alpha-c/files/home/dev/repo/readme.md?file=/home/dev/repo/readme.md"
@@ -136,14 +142,14 @@ def test_file_markdown_width_and_source_full_width(
     dialog = page.get_by_role("dialog")
     expect(dialog.locator(".markdown")).to_be_visible()
     dialog.get_by_role("button", name="Maximize dialog").click()
-    wide_dialog = dialog.locator(".markdown").bounding_box()["width"]
+    wide_dialog = measured_width(dialog.locator(".markdown"))
     dialog.get_by_role("button", name="Source", exact=True).click()
-    source_width = dialog.locator(".file-source").bounding_box()["width"]
+    source_width = measured_width(dialog.locator(".file-source"))
     assert source_width > wide_dialog
     page.evaluate("localStorage.setItem('jailbee.contentWidth', '50')")
     page.reload()
     dialog = page.get_by_role("dialog")
     expect(dialog.locator(".markdown")).to_be_visible()
-    assert dialog.locator(".markdown").bounding_box()["width"] < wide_dialog
+    assert measured_width(dialog.locator(".markdown")) < wide_dialog
     dialog.get_by_role("button", name="Source", exact=True).click()
-    assert abs(dialog.locator(".file-source").bounding_box()["width"] - source_width) < 2
+    assert abs(measured_width(dialog.locator(".file-source")) - source_width) < 2

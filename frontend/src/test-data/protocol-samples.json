@@ -2361,17 +2361,17 @@
         "warnings": []
        },
        "cells": [
-        "main",
-        "■"
+        "next",
+        "▶"
        ],
        "child": null,
        "child_count": 0,
        "depth": 0,
        "job": null,
-       "name": "work-main",
+       "name": "work-next",
        "orchestrator": false,
        "phase": null,
-       "state": "Stopped"
+       "state": "Running"
       },
       {
        "agent": null,
@@ -2424,17 +2424,17 @@
         "warnings": []
        },
        "cells": [
-        "next",
-        "▶"
+        "main",
+        "■"
        ],
        "child": null,
        "child_count": 0,
        "depth": 0,
        "job": null,
-       "name": "work-next",
+       "name": "work-main",
        "orchestrator": false,
        "phase": null,
-       "state": "Running"
+       "state": "Stopped"
       }
      ],
      "prefix": "work"

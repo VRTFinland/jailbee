@@ -10,6 +10,15 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Dashboard layout and e-ink refinements
+  ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
+  precede stopped ones within repositories and orchestrator families in both
+  dashboards. Web cards use accessible state icons, notification cards expose
+  single actions directly and open questions or sessions on activation, and side
+  panels reserve bottom space only for a visible composer. A character-width
+  slider controls every prose surface, including file Markdown. One E-ink mode
+  switch restores the previous theme when turned off; solid progress fills and
+  visible dashed disabled buttons improve monochrome readability.
 - Both dashboards' Notifications offer a way out of a background job
   ([#210](https://github.com/VRTFinland/jailbee/issues/210)): **Cancel
   autostart…** for a live autostart run and **Clear job** for a failed or dead

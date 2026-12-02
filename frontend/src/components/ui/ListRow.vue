@@ -71,6 +71,7 @@ defineEmits<{activate: [event: MouseEvent]}>()
     color: var(--md-on-surface);
 }
 .list-row[data-compact] { padding: var(--md-space-8); }
+.list-row[data-compact] > .list-row-trailing { margin-right: calc(-1 * var(--md-space-8)); }
 .list-row:has(> .list-row-leading):not(.one-line, .wrap) {
     grid-template-columns: auto minmax(0, 1fr) auto;
 }
