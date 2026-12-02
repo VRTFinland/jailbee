@@ -1401,7 +1401,9 @@ def wait_for_background_ready(
             row = session.get(BackgroundJob, name)
         if row is None:
             return
-        if row.op_kind == background.JOB_DESTROY and background.worker_alive(row.pid, pid_start=row.pid_start):
+        if row.op_kind == background.JOB_DESTROY and background.worker_alive(
+            row.pid, pid_start=row.pid_start
+        ):
             raise ValueError(f"'{short}' is being destroyed")
         if row.op_kind == background.JOB_STOP:
             if background.worker_alive(row.pid, pid_start=row.pid_start):
