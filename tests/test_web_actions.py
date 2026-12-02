@@ -428,7 +428,6 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
             "Re-run…": ["autostart", "run", "alpha-one"],
             "Status": ["autostart", "status", "alpha-one"],
-            "Show memory": ["mem", "--show", "alpha-one"],
         }
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)

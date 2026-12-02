@@ -330,8 +330,6 @@ _PICKER_GROUP_SLOTS = {label: slot for _, slot, label in _PICKER_FAMILIES}
 _PROMPT_SLOTS = {"agent": dact.CONTAINER_AGENT}
 # A browser-only leaf that opens a browser view (Files, Sessions) runs no command.
 VIEW_VERB_PREFIX = "view:"
-# Browser-only "Show memory": it sits right after the terminal's Memory entry.
-_SHOW_MEMORY = "memory"
 
 
 def _picker_family(verb: str) -> tuple[str, str] | None:
@@ -749,7 +747,6 @@ _PLACED_SLOTS = frozenset(
         RESTART_WITH[1],
         dact.AUTOSTART_PROFILE,
         CREDENTIAL_GROUP[1],
-        _SHOW_MEMORY,
         *_AFTER_JOB_SLOTS,
         *_BEFORE_NETWORK_SLOTS,
     }
@@ -782,7 +779,7 @@ def arrange_container_actions(leaves: Sequence[tuple[str, str]]) -> list[tuple[s
     orchestration, the container agent) and then ``Credential group…`` just
     before network. Browser-only leaves sit where the terminal has their
     counterpart: the views (Files, Sessions) take the session entries' place,
-    after Start and the pending outbox; "Show memory" follows Memory. Every
+    after Start and the pending outbox. Every
     other leaf keeps its relative order. :func:`group_menu_actions` with
     ``terminal_order`` then groups the result into the menu tree.
     """
@@ -810,13 +807,6 @@ def arrange_container_actions(leaves: Sequence[tuple[str, str]]) -> list[tuple[s
         actions = _insert_before_network(actions, before)
     if slotted(CREDENTIAL_GROUP[1]):
         actions = _with_credential_group(actions)
-    for leaf in slotted(_SHOW_MEMORY):
-        memory = next((i for i, (_, v) in enumerate(actions) if v == "mem"), None)
-        actions = (
-            _insert_before_network(actions, [leaf])
-            if memory is None
-            else [*actions[: memory + 1], leaf, *actions[memory + 1 :]]
-        )
     views = [leaf for leaf in leaves if leaf[1].startswith(VIEW_VERB_PREFIX)]
     lead = next((i for i, leaf in enumerate(actions) if not _leads_menu(leaf)), len(actions))
     return [*actions[:lead], *views, *actions[lead:]]
