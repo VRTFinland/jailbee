@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import HostBar from "./ui/HostBar.vue"
+import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
 import logo from "../assets/jailbee-mark.png"
@@ -18,7 +19,20 @@ const bar = ref<HTMLElement | null>(null)
 watch(host, value => { document.documentElement.toggleAttribute("data-no-host", !value) }, {immediate: true})
 // The logo is the home link and stands for the "JailBee" breadcrumb and title.
 const home = computed(() => props.title === "JailBee")
-const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee"))
+const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => ({...crumb, popup: crumbData(crumb)})))
+function crumbData(crumb: {label: string; to: RouteLocationRaw}) {
+    if (typeof crumb.to !== "object" || !("name" in crumb.to)) return null
+    const repos = dashboard?.state.view?.repos ?? []
+    const params = crumb.to.params
+    if (crumb.to.name === "repo") return {repo: repos.find(repo => repo.prefix === params?.prefix), row: undefined}
+    if (crumb.to.name === "container") {
+        const name = crumb.to.params?.name
+        const repo = repos.find(repo => repo.containers.some(row => row.name === name))
+        const row = repo?.containers.find(row => row.name === name)
+        return row ? {repo, row} : null
+    }
+    return null
+}
 let observer: ResizeObserver | null = null
 defineExpose({element: () => bar.value})
 function publishReadableTop() {
@@ -58,7 +72,10 @@ onBeforeUnmount(() => {
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
-                    <router-link :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" ><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
+                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" :repo="crumb.popup.repo" :row="crumb.popup.row" :session="session">
+                        <button type="button" class="crumb-trigger ui-focus-ring" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
+                    </BreadcrumbPopup></span>
+                    <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
                 <h1 :title="session ? `${title}\nAgent: ${session.agent}\nModels: ${session.models.join(', ')}\nSession ID: ${session.id}` : title" :aria-label="title" aria-current="page">{{ title }}</h1>
             </template>
@@ -88,7 +105,9 @@ onBeforeUnmount(() => {
 [data-theme="eink"] .logo img,
 [data-profile="eink"] .logo img { filter: grayscale(1) contrast(1.4); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.breadcrumbs a:not(.logo), h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
+.breadcrumbs a:not(.logo), .crumb-dialog, h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
+.crumb-trigger { display: flex; align-items: center; width: 100%; height: var(--title-row-height); min-width: 0; border: 0; padding: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; cursor: pointer; }
+.crumb-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .breadcrumbs a:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-offset)); }
 .breadcrumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .separator { display: inline-flex; align-items: center; flex: none; padding: 0 var(--md-space-4); color: var(--md-on-surface-variant); }
@@ -96,6 +115,6 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
-    .breadcrumbs a:not(.logo), h1 { min-width: 1rem; }
+    .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
 }
 </style>

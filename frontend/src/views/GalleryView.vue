@@ -6,6 +6,7 @@
 import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -154,6 +155,11 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
         {agent: "claude", state: "waiting", activity_age_seconds: 360},
     ]}})
 
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+    {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
+    {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
+]}}
+const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
 const detailOpen = reactive<Record<string, boolean>>({})
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
@@ -448,6 +454,14 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
+                        <h3 class="group-title">Breadcrumb popups</h3>
+                        <div class="breadcrumb-samples">
+                            <BreadcrumbPopup label="Repository breadcrumb" :repo="BREADCRUMB_REPO"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Container breadcrumb" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                        </div>
+                    </div>
+
+                    <div class="group">
                         <h3 class="group-title">Container details</h3>
                         <Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Open side panel</Button>
                         <ContainerPanel v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" name="sample-waiting" title="Container side panel" :details="DETAILS_SAMPLE" />
@@ -695,6 +709,7 @@ function typeStyle(token: string): Record<string, string> {
 <style scoped>
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
+.breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {
     padding: var(--md-space-16);
 }
