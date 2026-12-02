@@ -13,17 +13,24 @@ result is lost.
 
 from __future__ import annotations
 
+import codecs
 import os
 import subprocess
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import IO, Any, TypeVar
 
 from jailbee.publish_progress import PROGRESS_ENV, parse_progress
 
 _T = TypeVar("_T")
+
+# How long a finished command's pipes are still read once it has exited: what
+# it wrote is in the pipe by then, and anything still holding the write end
+# is a daemon it left behind, not the command.
+PIPE_DRAIN_SECONDS = 2.0
 
 # What `jailbee new` says when it needed an answer a detached run cannot give:
 # the branch-reuse confirmation (`prompting.NonInteractiveBackend`) and the
@@ -146,34 +153,50 @@ class JobRunner:
             raise
 
         def wait() -> None:
-            if on_progress is None:
-                stdout, stderr = proc.communicate()
-            else:
-                output: list[str] = []
+            # Readers on their own threads, and the verdict on the child's
+            # exit: a daemon the command leaves behind (an ssh ControlPersist
+            # master, a credential cache) inherits the pipes and holds them
+            # open for its whole life, so EOF would come hours late (#210).
+            output: list[str] = []
+            lines: list[str] = []
+            partial = [""]  # stderr after its last newline
 
-                def read_stdout() -> None:
-                    assert proc.stdout is not None
-                    with proc.stdout:
-                        output.append(proc.stdout.read())
+            def chunks(stream: IO[str]) -> Iterator[str]:
+                # `os.read`, not the text wrapper: its `read(n)` and line
+                # iteration hold text back until more arrives or EOF does.
+                decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+                with stream:
+                    while chunk := os.read(stream.fileno(), 4096):
+                        yield decoder.decode(chunk)
+                    yield decoder.decode(b"", final=True)
 
-                reader = None
-                if proc.stdout is not None:
-                    reader = threading.Thread(target=read_stdout, daemon=True)
-                    reader.start()
-                lines: list[str] = []
+            def read_stdout() -> None:
+                assert proc.stdout is not None
+                output.extend(chunks(proc.stdout))
+
+            def read_stderr() -> None:
                 assert proc.stderr is not None
-                with proc.stderr:
-                    for line in proc.stderr:
-                        progress = parse_progress(line)
+                for chunk in chunks(proc.stderr):
+                    *complete, partial[0] = (partial[0] + chunk).split("\n")
+                    for text in complete:
+                        line = text + "\n"
+                        progress = parse_progress(line) if on_progress is not None else None
                         if progress is None:
                             lines.append(line)
                         else:
                             with self._lock:
-                                self._progress[key] = (on_progress, *progress)
-                proc.wait()
-                if reader is not None:
-                    reader.join()
-                stdout, stderr = "".join(output), "".join(lines)
+                                self._progress[key] = (on_progress, *progress)  # type: ignore[assignment]  # parsed only when on_progress is set
+
+            readers = [threading.Thread(target=read_stderr, daemon=True)]
+            if proc.stdout is not None:
+                readers.append(threading.Thread(target=read_stdout, daemon=True))
+            for reader in readers:
+                reader.start()
+            proc.wait()
+            deadline = time.monotonic() + PIPE_DRAIN_SECONDS
+            for reader in readers:
+                reader.join(timeout=max(0.0, deadline - time.monotonic()))
+            stdout, stderr = "".join(list(output)), "".join([*lines, partial[0]])
             result = JobResult(proc.returncode, stderr or "", stdout or "")
             with self._lock:
                 self._finished.append((key, on_done, result))

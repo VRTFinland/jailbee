@@ -199,3 +199,42 @@ def test_needs_terminal_matches_the_questions_jb_new_asks() -> None:
     assert needs_terminal(JobResult(1, "confirmation needed"))
     assert not needs_terminal(JobResult(1, "git fetch failed"))
     assert not needs_terminal(JobResult(0, "confirmation needed"))
+
+
+# A helper daemon the command leaves behind — an ssh ControlPersist master, a
+# git credential cache, a gpg-agent — inherits its stdout/stderr and keeps
+# the pipes open long after the command itself has exited (#210).
+_LEAVES_A_DAEMON = (
+    "import subprocess, sys\n"
+    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],"
+    " stdin=subprocess.DEVNULL, start_new_session=True)\n"
+    "print('out', flush=True)\n"
+    "print('created in the background', file=sys.stderr, flush=True)\n"
+)
+
+
+@pytest.mark.parametrize("progress", [False, True])
+def test_a_finished_command_is_delivered_although_a_daemon_holds_its_pipes(
+    tmp_path: Path, progress: bool
+) -> None:
+    """The job ends when the command exits, not when the last pipe writer does.
+
+    Waiting for EOF kept a `jailbee new --background` that had already handed
+    over to its worker showing as running for as long as the daemon lived.
+    """
+    results: list[JobResult] = []
+    runner = JobRunner()
+    started = time.monotonic()
+    runner.start(
+        "k",
+        "creating",
+        _py(_LEAVES_A_DAEMON),
+        tmp_path,
+        results.append,
+        capture_stdout=True,
+        on_progress=(lambda _n, _t: None) if progress else None,
+    )
+    _drain(runner, timeout=15.0)
+    assert runner.active() == []
+    assert time.monotonic() - started < 10.0
+    assert results == [JobResult(0, "created in the background\n", "out\n")]
