@@ -78,9 +78,11 @@ defineEmits<{click: [event: MouseEvent]}>()
     cursor: default;
     color: color-mix(in srgb, var(--md-on-surface) calc(var(--md-disabled-content-opacity) * 100%), transparent);
 }
-/* Keep the target's slot without drawing disabled chrome on e-ink. */
 [data-theme="eink"] .icon-button:disabled,
 [data-profile="eink"] .icon-button:disabled {
-    visibility: hidden;
+    border: 1px dashed var(--md-indicator-load-ok);
+    background: var(--md-indicator-surface);
+    color: var(--md-indicator-load-ok);
+    font-weight: normal;
 }
 </style>

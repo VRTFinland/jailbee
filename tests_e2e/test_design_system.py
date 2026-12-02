@@ -92,6 +92,17 @@ _PANEL_LOOK = """
 """
 
 
+def test_eink_disabled_icon_button_remains_visible(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    button = panel.get_by_role("button", name="Settings (disabled)", exact=True)
+    expect(button).to_be_disabled()
+    expect(button).to_be_visible()
+    expect(button).to_have_css("border-top-style", "dashed")
+    expect(button).to_have_css("color", "rgb(0, 0, 0)")
+
+
 def _open_gallery(page: Page) -> None:
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
