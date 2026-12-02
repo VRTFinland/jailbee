@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Both dashboards' Notifications offer a way out of a background job
+  ([#210](https://github.com/VRTFinland/jailbee/issues/210)): **Cancel
+  autostart…** for a live autostart run and **Clear job** for a failed or dead
+  one. The web dashboard lists the background jobs in Notifications, as the
+  terminal dashboard does. A running action entry offers **Stop** in both
+  dashboards (confirmed on the web), under the same checks as a dismissal.
 - Web dashboard: an optional, server-enforced screen lock per login session.
   **Settings → Screen lock** sets a PIN (4-12 digits) and an idle time (1, 5,
   10, 30 or 60 minutes) for the device you are on; the session locks after
@@ -20,7 +26,7 @@ before editing `## Unreleased`.
   screen with no dashboard data behind it. Five wrong PINs in a row (on the
   lock screen or when changing or removing the lock) log the device out and
   are recorded as `lock_revoke` in the audit log. `jb remote web auth sessions
-  ls` shows a lock column. The browser and server speak protocol version 34.
+  ls` shows a lock column. The browser and server speak protocol version 35.
 - `jailbee agent close [CONTAINER] [SESSION]` ends a live agent session by
   killing its tmux window; the transcript stays readable. A container or session
   left out is picked from a list, and a picked session is confirmed. The terminal
@@ -1044,13 +1050,14 @@ before editing `## Unreleased`.
   ([#210](https://github.com/VRTFinland/jailbee/issues/210)). The worker log
   now ends with `Autostart: done in …` (or how it failed or was cancelled),
   the job is released before the optional GUI autostart, and that launch is
-  given up after five minutes with a log line of its own. A zombie worker or
-  a worker pid since reused by another process now reads as a dead job. The
-  terminal dashboard no longer shows a detached create as running while a
-  helper it started (an ssh connection master, a credential cache) holds its
-  output open. Both dashboards' Notifications list the background jobs with a
-  way out: **Cancel autostart…** for a live autostart run, **Clear job** for a
-  failed or dead one, and **Stop** for a running action entry.
+  given up after five minutes with a log line of its own, stopping any
+  `incus` call it still had running. A zombie worker, or a worker pid since
+  reused by another process (told apart by the kernel's start time, not the
+  clock), now reads as a dead job. The terminal dashboard no longer shows a
+  detached create as running while a helper it started (an ssh connection
+  master, a credential cache) holds its output open. The state service logs
+  a gather that runs over a minute, while every dashboard shows the previous
+  snapshot.
 
 ## 1.8.9 - 2026-11-17
 
