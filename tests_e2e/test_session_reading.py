@@ -461,3 +461,27 @@ def test_content_width_quick_setting_resizes_reading_page_and_composer(
     page.reload()
     expect(page.locator(".page")).to_be_visible()
     assert page.evaluate("localStorage.getItem('jailbee.contentWidth')") == "full"
+
+
+def test_content_width_presets_widen_the_transcript_prose(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    # The page width is the only cap on transcript text: no `ch` limit inside it.
+    open_transcript(page, make_server, tmp_path)
+    page.set_viewport_size({"width": 1600, "height": 800})
+    open_quick_settings(page)
+    group = page.get_by_role("group", name="Content width")
+    widths = []
+    for preset in ("Narrow", "Medium", "Wide", "Full"):
+        group.get_by_role("button", name=preset, exact=True).click()
+        expect(group.get_by_role("button", name=preset, exact=True)).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        box = page.evaluate("""() => {
+            const prose = document.querySelector('.entry.assistant .prose').getBoundingClientRect();
+            return {left: prose.left, right: prose.right, width: prose.width,
+                    client: document.documentElement.clientWidth};
+        }""")
+        assert box["left"] >= 0 and box["right"] <= box["client"], (preset, box)
+        widths.append(box["width"])
+    assert widths[0] < widths[1] < widths[2] < widths[3], widths
