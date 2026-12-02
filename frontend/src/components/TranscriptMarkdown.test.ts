@@ -4,6 +4,15 @@ import TranscriptMarkdown from "./TranscriptMarkdown.vue"
 
 vi.mock("../api", () => ({getToken: () => "secret"}))
 
+it("shows question options on separate lines on initial render", async () => {
+    const html = '<p>❓ <strong>Q1</strong> - <strong>Pick</strong>: Choose\na) Alpha\nb) Beta</p>'
+    const text = '❓ **Q1** - **Pick**: Choose\na) Alpha\nb) Beta'
+    const wrapper = mount(TranscriptMarkdown, {props: {container: 'c', html, text}})
+    await flushPromises()
+    expect(wrapper.get('[data-question-option="a"]').text()).toBe('a) Alpha')
+    expect(wrapper.get('[data-question-option="b"]').text()).toBe('b) Beta')
+})
+
 it("loads an inline container image and opens the full-size view", async () => {
     vi.stubGlobal("IntersectionObserver", undefined)
     const fetchMock = vi.fn().mockResolvedValue({ok: true, blob: async () => new Blob(["image"])})

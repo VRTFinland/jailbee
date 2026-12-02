@@ -999,7 +999,7 @@ watch(
                             kind="assistant"
                         >
                             <div v-if="e.model" class="model">{{ e.model }}</div>
-                            <TranscriptMarkdown :html="e.html" :container="sessionContainer || ''" />
+                            <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'thinking'"
