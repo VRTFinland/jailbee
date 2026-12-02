@@ -73,7 +73,7 @@ function maximize() { void router.push({name: "container", params: {name: props.
 </script>
 
 <template>
-    <Dialog v-model:open="open" :title="title" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" :data-container-panel="name" :style="{'--dock-bottom': '0px'}" close-label="Close container details">
+    <Dialog v-model:open="open" :title="title" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" :data-container-panel="name" close-label="Close container details">
         <template #controls><IconButton icon="expand-content" label="Open container view" @click="maximize" /></template>
         <ContainerDetails v-if="loaded" :details="loaded" :fields="fields" />
         <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
