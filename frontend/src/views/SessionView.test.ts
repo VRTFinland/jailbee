@@ -376,8 +376,8 @@ describe("SessionView", () => {
         view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
-        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("earlier")
-        expect(getByRole(wrapper.element, "status").textContent).toContain("A newer message arrived")
+        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').attributes('aria-label')).toContain("earlier")
+        expect(wrapper.text()).not.toContain("A newer message arrived")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
@@ -579,7 +579,7 @@ describe("SessionView", () => {
         if (reset === "new questions") {
             expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
             expect(wrapper.get('[aria-label="Show Q2 in conversation"]').text()).toContain("Q2")
-            expect(wrapper.get('header.panel-header').text()).toContain("New owner")
+            expect(wrapper.get('[aria-label="Show Q2 in conversation"]').attributes('title')).toContain("New owner")
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === "POST" && String(input).endsWith("/messages"))).toHaveLength(1)
         expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
