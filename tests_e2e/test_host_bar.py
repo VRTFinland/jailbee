@@ -102,8 +102,12 @@ def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logge
     expect(tip).to_contain_text("Disk / ")
     box = tip.bounding_box()
     assert box and box["x"] + box["width"] <= 1280
-    logged_in.keyboard.press("Shift+Tab")
+    logged_in.keyboard.press("ArrowLeft")
     expect(tip).to_contain_text("Pool 97 %")
+    # The row is one tab stop: Tab leaves it rather than stepping through segments.
+    logged_in.keyboard.press("Tab")
+    assert not bar.evaluate("el => el.contains(document.activeElement)")
+    bar.locator("[data-kind=pool]").focus()
     logged_in.keyboard.press("Escape")
     expect(tip).to_have_count(0)
 
@@ -141,3 +145,28 @@ def test_host_tooltip_opens_on_tap(server: E2EServer, logged_in: Page) -> None:
     root.focus()
     box = logged_in.locator(".host-tooltip").bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+
+
+def test_host_tooltip_with_the_title_bar_off(server: E2EServer, logged_in: Page) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 600})
+    logged_in.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
+    logged_in.goto(server.url)
+    logged_in.reload()
+    strip = logged_in.locator(".host-only .host-bar")
+    expect(strip).to_be_visible()
+    expect(logged_in.locator("header.title-bar")).to_have_count(0)
+    strip.locator("[data-kind=mem]").hover()
+    tip = logged_in.locator(".host-tooltip")
+    expect(tip).to_have_text(MEM_TIP)
+    row, box = strip.bounding_box(), tip.bounding_box()
+    assert row and box and box["y"] >= row["y"] + row["height"] and box["x"] >= 0
+    # Drawn above the page: the topmost element at its centre, hit-testing on, is the chip.
+    hit = tip.evaluate("""el => {
+        const r = el.getBoundingClientRect()
+        el.style.pointerEvents = 'auto'
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        el.style.pointerEvents = ''
+        return top === el || el.contains(top)
+    }""")
+    assert hit
