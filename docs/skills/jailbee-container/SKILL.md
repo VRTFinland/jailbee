@@ -15,11 +15,32 @@ The file is a creation-time snapshot, not live state: a later rename or retarget
 
 ## Cite container files
 
-Cite files in replies using Markdown links with a path relative to the session's
-working directory or an absolute container path, so users can open them in the
-web dashboard. For example: `[line](src/app.py#L42)` and
-`[range](/home/dev/project/src/app.py#L42-L50)`. `~/` paths and `:42` or
-`:42:7` suffixes also work; the column is ignored.
+Cite every local file in replies as a Markdown link, so the web dashboard opens it
+in its file reader. Text shaped like `[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20)`
+is the target: the short name as link text, the full path as link target.
+
+The target resolves in one of three ways:
+
+- **Relative path**: relative to the session's working directory, normally the
+  repository root, whatever directory you last `cd`-ed into. From `frontend/`,
+  still write `frontend/src/app.ts`, not `src/app.ts`.
+- **Absolute path**: `/home/dev/project/src/app.py`, for files outside the repo.
+- **Home path**: `~/` is the container user's home.
+
+Select lines with `#L42` or `#L42-L50` on the target; `:42` and `:42:7` suffixes
+work as well (the column is ignored). Path-like inline code that contains a `/`
+or ends in a known extension is linked too, but a Markdown link keeps the line
+and the text you chose.
+
+```markdown
+[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20)
+[range](/home/dev/project/src/app.py#L42-L50)
+[settings](~/.config/app/settings.json)
+```
+
+Write the full path on every mention: a bare name such as `HostBar.vue` has no
+directory and does not resolve. Targets with a URL scheme or a `?query` are not
+file links.
 
 ## Services
 

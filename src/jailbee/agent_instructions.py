@@ -32,6 +32,13 @@ PREAMBLE = "\n".join(
         "and models.",
         "If JAILBEE_ROLE=child, your first prompt identifies you as a child, or you were "
         "adopted, use jailbee-orchestration-child.",
+        "",
+        "## File references",
+        "Refer to local files as Markdown links so the user can open them. The target is the "
+        "path from the repository root (absolute outside the repo), with #L<line> for a line; "
+        "the link text is the short name, e.g. "
+        "[HostBar.vue:20](frontend/src/components/ui/HostBar.vue#L20). "
+        "A bare file name does not resolve, so every mention carries its full path.",
     ]
 )
 

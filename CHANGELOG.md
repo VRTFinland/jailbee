@@ -804,6 +804,11 @@ before editing `## Unreleased`.
   blocked-by cycle within a batch, and a pull request on either side. Orchestrator
   publication needs the new `sub_issue` and `dependency` issue kinds
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).
+- Agents in containers are told to write local file references as Markdown links
+  with a repository-root path and `#L<line>`, so the web dashboard's file reader
+  opens them instead of showing bare file names. The instruction is in the
+  built-in container preamble and the **jailbee-container** skill; running
+  containers pick up the preamble in their next agent session.
 
 ### Changed
 

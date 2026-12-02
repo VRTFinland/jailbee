@@ -3417,12 +3417,14 @@ Instructions that apply to every wired agent in every container of every repo â€
 model preferences, house rules â€” go in one file on the host:
 `~/.config/jailbee/AGENTS.md` (`$XDG_CONFIG_HOME/jailbee/AGENTS.md` if set).
 
-Jailbee prepends a five-line container-environment preamble to these optional
+Jailbee prepends a short container-environment preamble to these optional
 instructions: identify the JailBee container via `/etc/jailbee/container.json`,
 load the **jailbee-container** skill for services, logs, network, outbox, host
 status and model guidance, and use **jailbee-orchestration-child** when the
 agent is a child (by environment variable, first prompt or adoption). Detailed
 environment instructions live in the skill, not the always-loaded preamble.
+The preamble also asks agents to write local file references as Markdown links
+with a repository-root path, which the web dashboard's file reader opens.
 Jailbee stages the preamble followed by the host instructions in `~/.local/share/jailbee/agent-instructions/<agent>/by-file/<file>/`
 (`$XDG_DATA_HOME/jailbee/agent-instructions/...` if set), in sibling
 `interactive/` and `unattended/` directories. Each container mounts only its selected
