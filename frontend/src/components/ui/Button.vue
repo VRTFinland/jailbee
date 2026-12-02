@@ -80,11 +80,12 @@ defineEmits<{click: [event: MouseEvent]}>()
     background: transparent;
 }
 /* E-ink has no greys: a disabled button keeps black ink and a dashed edge. */
-[data-theme="eink"] .button:disabled {
-    border-style: dashed;
-    border-color: var(--md-hairline);
-    background: var(--md-surface);
-    color: var(--md-on-surface);
+[data-theme="eink"] .button:disabled,
+[data-profile="eink"] .button:disabled {
+    border: 1px dashed var(--md-indicator-load-ok);
+    background: var(--md-indicator-surface);
+    color: var(--md-indicator-load-ok);
+    font-weight: normal;
 }
 /* The full target extends upwards, never into the reader's bottom guard. */
 .button[data-compact] {

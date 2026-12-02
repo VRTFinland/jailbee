@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest"
 import {mount} from "@vue/test-utils"
-import StatusChip from "./StatusChip.vue"
+import StatusChip, {STATUS_NAMES} from "./StatusChip.vue"
 import {agentStatus, containerStatus, rowStatuses, sessionStatus} from "./status"
 import vocabulary from "./status-vocabulary.json"
 
@@ -79,6 +79,21 @@ describe("session status policy", () => {
     it("marks live sessions and leaves earlier sessions unmarked", () => {
         expect(sessionStatus({live: true})).toEqual({status: "running", label: "live"})
         expect(sessionStatus({live: false})).toBeNull()
+    })
+})
+
+describe("icon-only statuses", () => {
+    it("distinguishes every state by its e-ink symbol", () => {
+        const paths = STATUS_NAMES.map(status => mount(StatusChip, {props: {status, iconOnly: true}})
+            .get('.status-icon-eink path').attributes('d'))
+        expect(new Set(paths).size).toBe(STATUS_NAMES.length)
+    })
+    it("keeps unknown states accessible without visible words", () => {
+        const chip = mount(StatusChip, {props: {status: "unknown", label: "mystery", iconOnly: true}})
+        expect(chip.attributes("aria-label")).toBe("mystery")
+        expect(chip.attributes("title")).toBe("mystery")
+        expect(chip.text()).toBe("")
+        expect(chip.find("svg").exists()).toBe(true)
     })
 })
 

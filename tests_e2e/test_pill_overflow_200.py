@@ -115,6 +115,17 @@ def test_the_chip_is_focusable_and_its_tooltip_lists_every_session(
         assert word in title
 
 
+def test_status_strip_scrolls_at_narrow_width(
+    server: E2EServer, logged_in: Page
+) -> None:
+    card = _card_at(logged_in, server, 4, 180)
+    strip = card.locator(".pills")
+    expect(strip).to_have_css("overflow-x", "auto")
+    assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
+    strip.evaluate("el => { el.scrollLeft = el.scrollWidth }")
+    assert strip.evaluate("el => el.scrollLeft") > 0
+
+
 def test_a_phone_card_wider_than_300px_still_shows_one_pill_and_the_chip(
     server: E2EServer, logged_in: Page
 ) -> None:

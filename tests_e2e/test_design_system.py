@@ -92,6 +92,35 @@ _PANEL_LOOK = """
 """
 
 
+def test_eink_disabled_icon_button_remains_visible(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    button = panel.get_by_role("button", name="Settings (disabled)", exact=True)
+    expect(button).to_be_disabled()
+    expect(button).to_be_visible()
+    expect(button).to_have_css("border-top-style", "dashed")
+    expect(button).to_have_css("color", "rgb(0, 0, 0)")
+    switch = panel.get_by_role("switch", name="On, disabled")
+    expect(switch).to_have_css("opacity", "1")
+    expect(switch).to_have_css("border-top-style", "dashed")
+    select = panel.get_by_role("combobox", name="Disabled select")
+    expect(select).to_have_css("border-top-style", "dashed")
+
+
+def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    fill = panel.locator(".host-fill").first
+    expect(fill).to_have_css("background-color", "rgb(0, 0, 0)")
+    expect(fill).to_have_css("background-image", "none")
+    expect(panel.locator(".context-track").first).to_have_css(
+        "background-color", "rgb(255, 255, 255)"
+    )
+    expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
+
+
 def _open_gallery(page: Page) -> None:
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")

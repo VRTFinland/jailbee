@@ -18,6 +18,26 @@ from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notificatio
 from tests_e2e.server import E2EServer
 
 
+def test_container_actions_button_meets_card_right_edge(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["snapshot restore"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    card = page.locator('[data-container="alpha-one"]')
+    button = card.get_by_role("button", name="Actions for alpha-one", exact=True)
+    expect(button).to_be_visible()
+    card_box = card.bounding_box()
+    button_box = button.bounding_box()
+    assert card_box is not None and button_box is not None
+    assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_snapshot_submenu_uses_cli_question_over_real_socket(
     make_server: Callable[..., E2EServer], page: Page, profile: str
