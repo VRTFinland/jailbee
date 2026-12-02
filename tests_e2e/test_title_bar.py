@@ -105,6 +105,9 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
         expect(page.get_by_role("link", name=f"Back to {label}")).to_have_count(0)
+        global_row = page.get_by_role("button", name="Global", exact=True)
+        if global_row.count():
+            global_row.click()
         page.get_by_role("button", name="Settings", exact=True).click()
         page.get_by_role("switch", name="Show title bar").check()
         page.get_by_role("button", name="Close settings").click()

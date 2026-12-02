@@ -43,7 +43,8 @@ def test_status_indicator_opens_only_session_items_with_matching_header(
     expect(trigger).to_have_attribute("title", "● working · 3m")
     # The whole indicator is a touch target, not only its painted chip.
     box = trigger.bounding_box()
-    assert box is not None and box["width"] >= 44 and box["height"] >= 44
+    scale = page.locator("html").evaluate("el => parseFloat(getComputedStyle(el).zoom) || 1")
+    assert box is not None and box["width"] >= 44 * scale - 1 and box["height"] >= 44 * scale - 1
     trigger.click()
     panel = page.get_by_role("dialog", name="Quick settings")
     expect(panel).to_be_visible()

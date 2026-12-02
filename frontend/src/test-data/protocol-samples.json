@@ -3,222 +3,542 @@
   "containers": {
    "alpha-one": [
     {
-     "danger": false,
-     "disabled": true,
-     "icon": "files",
-     "id": "Files",
-     "label": "Files",
-     "section": "",
-     "view": "files"
-    },
-    {
+     "context": "container",
      "danger": false,
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
      "section": "",
+     "target": "alpha-one",
      "view": "sessions"
     },
     {
+     "context": "container",
      "danger": false,
+     "disabled": true,
+     "hotkey": "F",
+     "icon": "files",
+     "id": "Files",
+     "label": "Files",
+     "reason": "View unavailable",
+     "section": "",
+     "target": "alpha-one",
+     "view": "files"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "o",
      "icon": "outbox",
      "id": "Outbox",
      "label": "Outbox",
-     "section": ""
+     "section": "",
+     "target": "alpha-one"
     },
     {
+     "context": "container",
+     "hotkey": "g",
      "icon": "git",
      "items": [
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "m",
        "icon": "git-merge",
        "id": "Merge into…",
        "label": "Merge into…",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "l",
        "icon": "git-pull",
        "id": "Send commits to host (git pull)",
        "label": "Send commits to host (git pull)",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "u",
        "icon": "git-update",
        "id": "Update from base (git push)",
        "label": "Update from base (git push)",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "p",
        "icon": "git-merge",
        "id": "Update and merge from base (git push --merge)",
        "label": "Update and merge from base (git push --merge)",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "b",
        "icon": "git-retarget",
        "id": "Change base branch (git retarget)",
        "label": "Change base branch (git retarget)",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "d",
        "icon": "git-diff",
        "id": "Show diff (git diff)",
        "label": "Show diff (git diff)",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       }
      ],
-     "label": "Git"
+     "label": "Git",
+     "section": ""
     },
     {
+     "context": "container",
+     "hotkey": "p",
      "icon": "pull-request",
      "items": [
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "P",
        "icon": "pr-push",
        "id": "Create/update PR",
        "label": "Create/update PR",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "b",
        "icon": "pr-bind",
        "id": "Bind to PR…",
        "label": "Bind to PR…",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       }
      ],
-     "label": "PR"
+     "label": "PR",
+     "section": ""
     },
     {
+     "context": "container",
+     "hotkey": "l",
      "icon": "lifecycle",
      "items": [
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "r",
        "icon": "restart",
        "id": "Restart",
        "label": "Restart",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "W",
        "icon": "restart",
        "id": "Restart with…",
        "label": "Restart with…",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "H",
        "icon": "stop",
        "id": "Stop",
        "label": "Stop",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": true,
+       "hotkey": "D",
        "icon": "destroy",
        "id": "Destroy",
        "label": "Destroy",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       }
      ],
-     "label": "Lifecycle"
+     "label": "Lifecycle",
+     "section": ""
     },
     {
+     "context": "container",
+     "hotkey": "w",
      "icon": "network",
      "items": [
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "e",
        "icon": "egress",
        "id": "Egress…",
        "label": "Egress…",
        "section": "",
+       "target": "alpha-one",
        "view": "egress"
       },
       {
+       "context": "container",
        "danger": false,
        "disabled": true,
+       "hotkey": "l",
        "icon": "network-loose",
        "id": "Network: loose",
        "label": "Network: loose",
        "reason": "disabled for remote use: remote.web.network is off",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       }
      ],
-     "label": "Network"
+     "label": "Network",
+     "section": ""
     },
     {
+     "context": "container",
      "danger": false,
+     "hotkey": "f",
      "icon": "fork",
      "id": "Fork…",
      "label": "Fork…",
-     "section": ""
+     "section": "",
+     "target": "alpha-one"
     },
     {
+     "context": "container",
      "danger": false,
+     "hotkey": "R",
      "icon": "rename",
      "id": "Rename…",
      "label": "Rename…",
-     "section": ""
+     "section": "",
+     "target": "alpha-one"
     },
     {
+     "context": "container",
      "danger": false,
+     "hotkey": "z",
      "icon": "memory",
      "id": "Memory: unknown…",
      "label": "Memory: unknown…",
-     "section": ""
+     "section": "",
+     "target": "alpha-one"
     },
     {
+     "context": "container",
+     "hotkey": "N",
      "icon": "snapshot",
      "items": [
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "N",
        "icon": "list",
        "id": "List snapshots",
        "label": "List snapshots",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": false,
+       "hotkey": "c",
        "icon": "create",
        "id": "Create snapshot",
        "label": "Create snapshot",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": true,
+       "hotkey": "r",
        "icon": "restore",
        "id": "Restore snapshot…",
        "label": "Restore snapshot…",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       },
       {
+       "context": "container",
        "danger": true,
+       "hotkey": "d",
        "icon": "delete",
        "id": "Delete snapshot…",
        "label": "Delete snapshot…",
-       "section": ""
+       "section": "",
+       "target": "alpha-one"
       }
      ],
-     "label": "Snapshots"
+     "label": "Snapshots",
+     "section": ""
     },
     {
+     "context": "container",
      "danger": false,
+     "hotkey": "G",
      "icon": "orchestration",
      "id": "Orchestration…",
      "label": "Orchestration…",
      "section": "",
+     "target": "alpha-one",
      "view": "orchestration"
     },
     {
+     "context": "container",
      "danger": false,
+     "hotkey": "i",
      "icon": "agent",
      "id": "Agent for this container…",
      "label": "Agent for this container…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "c",
+     "icon": "credential-group",
+     "id": "Credential group…",
+     "label": "Credential group…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "repository",
+     "hotkey": ",",
+     "icon": "new",
+     "items": [
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "n",
+       "icon": "new",
+       "id": "New container…",
+       "label": "New container…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "p",
+       "icon": "new-pr",
+       "id": "New from PR…",
+       "label": "New from PR…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "c",
+       "icon": "credential-group",
+       "id": "Credential group…",
+       "label": "Credential group…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "g",
+       "icon": "agent",
+       "id": "Agent…",
+       "label": "Agent…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "w",
+       "icon": "network",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "e",
+         "icon": "egress",
+         "id": "Egress…",
+         "label": "Egress…",
+         "section": "",
+         "target": "repo:alpha",
+         "view": "egress"
+        }
+       ],
+       "label": "Network",
+       "section": "Configure"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "y",
+       "icon": "apply",
+       "id": "Apply config…",
+       "label": "Apply config…",
+       "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "d",
+       "icon": "doctor",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "d",
+         "icon": "doctor",
+         "id": "Doctor",
+         "label": "Doctor",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        },
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "u",
+         "icon": "disk-usage",
+         "id": "Disk usage",
+         "label": "Disk usage",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        }
+       ],
+       "label": "Diagnostics",
+       "section": "Maintenance"
+      },
+      {
+       "context": "repository",
+       "danger": true,
+       "hotkey": "X",
+       "icon": "prune",
+       "id": "Prune stale containers…",
+       "label": "Prune stale containers…",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "v",
+       "icon": "sessions",
+       "id": "Session history",
+       "label": "Session history",
+       "section": "Maintenance",
+       "target": "repo:alpha",
+       "view": "session-history"
+      }
+     ],
+     "label": "Repository",
+     "section": ""
+    },
+    {
+     "context": "global",
+     "hotkey": ".",
+     "icon": "settings",
+     "items": [
+      {
+       "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "System",
+       "target": ""
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Views",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "Q",
+       "icon": "notifications",
+       "id": "Notifications",
+       "label": "Notifications",
+       "section": "Views",
+       "target": "",
+       "view": "notifications"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "F2",
+       "icon": "settings",
+       "id": "Settings",
+       "label": "Settings",
+       "section": "Settings",
+       "target": "",
+       "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "icon": "network-strict",
+       "id": "Lock now",
+       "label": "Lock now",
+       "section": "Settings",
+       "target": "",
+       "view": "lock"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "?",
+       "icon": "help",
+       "id": "Keyboard shortcuts",
+       "label": "Keyboard shortcuts",
+       "section": "Settings",
+       "target": "",
+       "view": "shortcuts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "h",
+       "icon": "help",
+       "id": "Help",
+       "label": "Help",
+       "section": "Settings",
+       "target": "",
+       "view": "help"
+      }
+     ],
+     "label": "Global",
      "section": ""
     }
    ]
@@ -226,112 +546,290 @@
   "disabled": false,
   "global_actions": [
    {
+    "context": "global",
     "danger": true,
+    "hotkey": "s",
     "icon": "stop-all",
     "id": "Stop all…",
     "label": "Stop all…",
-    "section": "System"
+    "section": "System",
+    "target": ""
    },
    {
+    "context": "global",
     "danger": false,
-    "icon": "notifications",
-    "id": "Notifications",
-    "label": "Notifications",
-    "section": "Views",
-    "view": "notifications"
-   },
-   {
-    "danger": false,
+    "hotkey": "A",
     "icon": "accounts",
     "id": "Accounts",
     "label": "Accounts",
     "section": "Views",
+    "target": "",
     "view": "accounts"
    },
    {
+    "context": "global",
     "danger": false,
+    "hotkey": "Q",
+    "icon": "notifications",
+    "id": "Notifications",
+    "label": "Notifications",
+    "section": "Views",
+    "target": "",
+    "view": "notifications"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "hotkey": "F2",
+    "icon": "settings",
+    "id": "Settings",
+    "label": "Settings",
+    "section": "Settings",
+    "target": "",
+    "view": "settings"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "icon": "network-strict",
+    "id": "Lock now",
+    "label": "Lock now",
+    "section": "Settings",
+    "target": "",
+    "view": "lock"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "hotkey": "?",
+    "icon": "help",
+    "id": "Keyboard shortcuts",
+    "label": "Keyboard shortcuts",
+    "section": "Settings",
+    "target": "",
+    "view": "shortcuts"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "hotkey": "h",
     "icon": "help",
     "id": "Help",
     "label": "Help",
     "section": "Settings",
+    "target": "",
     "view": "help"
    }
   ],
   "repositories": {
    "alpha": [
     {
+     "context": "repository",
      "danger": false,
+     "hotkey": "n",
      "icon": "new",
      "id": "New container…",
      "label": "New container…",
-     "section": "Repository/Create"
+     "section": "Create",
+     "target": "repo:alpha"
     },
     {
+     "context": "repository",
      "danger": false,
+     "hotkey": "p",
      "icon": "new-pr",
      "id": "New from PR…",
      "label": "New from PR…",
-     "section": "Repository/Create"
+     "section": "Create",
+     "target": "repo:alpha"
     },
     {
-     "icon": "network",
-     "items": [
-      {
-       "danger": false,
-       "icon": "egress",
-       "id": "Egress…",
-       "label": "Egress…",
-       "section": ""
-      }
-     ],
-     "label": "Network",
-     "section": "Repository/Configure"
-    },
-    {
+     "context": "repository",
      "danger": false,
+     "hotkey": "c",
+     "icon": "credential-group",
+     "id": "Credential group…",
+     "label": "Credential group…",
+     "section": "Configure",
+     "target": "repo:alpha"
+    },
+    {
+     "context": "repository",
+     "danger": false,
+     "hotkey": "g",
      "icon": "agent",
      "id": "Agent…",
      "label": "Agent…",
-     "section": "Repository/Configure"
+     "section": "Configure",
+     "target": "repo:alpha"
     },
     {
-     "icon": "doctor",
+     "context": "repository",
+     "hotkey": "w",
+     "icon": "network",
      "items": [
       {
+       "context": "repository",
        "danger": false,
-       "icon": "doctor",
-       "id": "Doctor",
-       "label": "Doctor",
+       "hotkey": "e",
+       "icon": "egress",
+       "id": "Egress…",
+       "label": "Egress…",
        "section": "",
-       "show_output": true
-      },
-      {
-       "danger": false,
-       "icon": "disk-usage",
-       "id": "Disk usage",
-       "label": "Disk usage",
-       "section": "",
-       "show_output": true
+       "target": "repo:alpha",
+       "view": "egress"
       }
      ],
-     "label": "Diagnostics",
-     "section": "Repository/Maintenance"
+     "label": "Network",
+     "section": "Configure"
     },
     {
-     "danger": true,
-     "icon": "prune",
-     "id": "Prune stale containers…",
-     "label": "Prune stale containers…",
-     "section": "Repository/Maintenance"
-    },
-    {
+     "context": "repository",
      "danger": false,
      "disabled": true,
+     "hotkey": "y",
      "icon": "apply",
      "id": "Apply config…",
      "label": "Apply config…",
      "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
-     "section": "Repository/Configure"
+     "section": "Configure",
+     "target": "repo:alpha"
+    },
+    {
+     "context": "repository",
+     "hotkey": "d",
+     "icon": "doctor",
+     "items": [
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "d",
+       "icon": "doctor",
+       "id": "Doctor",
+       "label": "Doctor",
+       "section": "",
+       "show_output": true,
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "u",
+       "icon": "disk-usage",
+       "id": "Disk usage",
+       "label": "Disk usage",
+       "section": "",
+       "show_output": true,
+       "target": "repo:alpha"
+      }
+     ],
+     "label": "Diagnostics",
+     "section": "Maintenance"
+    },
+    {
+     "context": "repository",
+     "danger": true,
+     "hotkey": "X",
+     "icon": "prune",
+     "id": "Prune stale containers…",
+     "label": "Prune stale containers…",
+     "section": "Maintenance",
+     "target": "repo:alpha"
+    },
+    {
+     "context": "repository",
+     "danger": false,
+     "hotkey": "v",
+     "icon": "sessions",
+     "id": "Session history",
+     "label": "Session history",
+     "section": "Maintenance",
+     "target": "repo:alpha",
+     "view": "session-history"
+    },
+    {
+     "context": "global",
+     "hotkey": ".",
+     "icon": "settings",
+     "items": [
+      {
+       "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "System",
+       "target": ""
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Views",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "Q",
+       "icon": "notifications",
+       "id": "Notifications",
+       "label": "Notifications",
+       "section": "Views",
+       "target": "",
+       "view": "notifications"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "F2",
+       "icon": "settings",
+       "id": "Settings",
+       "label": "Settings",
+       "section": "Settings",
+       "target": "",
+       "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "icon": "network-strict",
+       "id": "Lock now",
+       "label": "Lock now",
+       "section": "Settings",
+       "target": "",
+       "view": "lock"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "?",
+       "icon": "help",
+       "id": "Keyboard shortcuts",
+       "label": "Keyboard shortcuts",
+       "section": "Settings",
+       "target": "",
+       "view": "shortcuts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "h",
+       "icon": "help",
+       "id": "Help",
+       "label": "Help",
+       "section": "Settings",
+       "target": "",
+       "view": "help"
+      }
+     ],
+     "label": "Global",
+     "section": ""
     }
    ]
   },
@@ -339,32 +837,26 @@
    {
     "icon": "new",
     "kind": "group",
-    "label": "",
-    "path": "Repository"
-   },
-   {
-    "icon": "new",
-    "kind": "group",
-    "label": "",
-    "path": "Repository/Create"
+    "label": "Create",
+    "path": "Create"
    },
    {
     "icon": "config",
     "kind": "group",
-    "label": "",
-    "path": "Repository/Configure"
+    "label": "Configure",
+    "path": "Configure"
    },
    {
     "icon": "doctor",
     "kind": "group",
-    "label": "",
-    "path": "Repository/Maintenance"
+    "label": "Maintenance",
+    "path": "Maintenance"
    },
    {
     "icon": "base-build",
     "kind": "group",
-    "label": "",
-    "path": "Repository/Base image"
+    "label": "Base image",
+    "path": "Base image"
    },
    {
     "icon": "stop-all",
@@ -373,20 +865,886 @@
     "path": "System"
    },
    {
-    "icon": "notifications",
+    "icon": "sessions",
     "kind": "group",
-    "label": "",
+    "label": "Views",
     "path": "Views"
    },
    {
     "icon": "settings",
     "kind": "group",
-    "label": "",
+    "label": "Settings",
     "path": "Settings"
    }
   ],
+  "sessions": {
+   "alpha-one": [
+    {
+     "context": "container",
+     "danger": false,
+     "icon": "sessions",
+     "id": "oxtxyD50cCWw2mSMKNrwzT3g",
+     "label": "Sessions",
+     "section": "",
+     "target": "alpha-one",
+     "view": "sessions"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "disabled": true,
+     "hotkey": "F",
+     "icon": "files",
+     "id": "54_uYoYKY3kzle1YeAiqlYjC",
+     "label": "Files",
+     "reason": "View unavailable",
+     "section": "",
+     "target": "alpha-one",
+     "view": "files"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "o",
+     "icon": "outbox",
+     "id": "TsfpYCNQ6ycCky8WbcR1NRbV",
+     "label": "Outbox",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "hotkey": "g",
+     "icon": "git",
+     "items": [
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "m",
+       "icon": "git-merge",
+       "id": "CKN_kyQ8vbN5tMTRD1t_7sjp",
+       "label": "Merge into…",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "l",
+       "icon": "git-pull",
+       "id": "F2KgSU_wxeGfDET88J_4kKHb",
+       "label": "Send commits to host (git pull)",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "u",
+       "icon": "git-update",
+       "id": "CPa2cnq-A1UkNvqvtjsdre_3",
+       "label": "Update from base (git push)",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "p",
+       "icon": "git-merge",
+       "id": "XKpx6W80jPK_OVKW3io7NUy7",
+       "label": "Update and merge from base (git push --merge)",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "b",
+       "icon": "git-retarget",
+       "id": "iz5N_sYi4D9IzTwTYG46_thq",
+       "label": "Change base branch (git retarget)",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "d",
+       "icon": "git-diff",
+       "id": "Pv9AXVNVtbjKhYyRLcmwj4iu",
+       "label": "Show diff (git diff)",
+       "section": "",
+       "target": "alpha-one"
+      }
+     ],
+     "label": "Git",
+     "section": ""
+    },
+    {
+     "context": "container",
+     "hotkey": "p",
+     "icon": "pull-request",
+     "items": [
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "P",
+       "icon": "pr-push",
+       "id": "vp6XpWq2KHIQF5PJ1fbTNt8p",
+       "label": "Create/update PR",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "b",
+       "icon": "pr-bind",
+       "id": "R2lGa9x_Fg85da34ICM_LO1f",
+       "label": "Bind to PR…",
+       "section": "",
+       "target": "alpha-one"
+      }
+     ],
+     "label": "PR",
+     "section": ""
+    },
+    {
+     "context": "container",
+     "hotkey": "l",
+     "icon": "lifecycle",
+     "items": [
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "r",
+       "icon": "restart",
+       "id": "Hz-FtH583VS0w-ICfyAEe53p",
+       "label": "Restart",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "W",
+       "icon": "restart",
+       "id": "JO9VUtWN5WhNiEZjDS4f3sYa",
+       "label": "Restart with…",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "H",
+       "icon": "stop",
+       "id": "cuJFvvNTrwQ_22asx96jfhm8",
+       "label": "Stop",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": true,
+       "hotkey": "D",
+       "icon": "destroy",
+       "id": "ztSpHea7zji3hxqasckVNEAv",
+       "label": "Destroy",
+       "section": "",
+       "target": "alpha-one"
+      }
+     ],
+     "label": "Lifecycle",
+     "section": ""
+    },
+    {
+     "context": "container",
+     "hotkey": "w",
+     "icon": "network",
+     "items": [
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "e",
+       "icon": "egress",
+       "id": "Aa_QrfrpiD4bBtm8zPvYvFAi",
+       "label": "Egress…",
+       "section": "",
+       "target": "alpha-one",
+       "view": "egress"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "l",
+       "icon": "network-loose",
+       "id": "F-Gw_gJ4opgUmjm3hzvy8dlh",
+       "label": "Network: loose",
+       "reason": "disabled for remote use: remote.web.network is off",
+       "section": "",
+       "target": "alpha-one"
+      }
+     ],
+     "label": "Network",
+     "section": ""
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "f",
+     "icon": "fork",
+     "id": "OWZZOYJfwgk-RP6t6XvL5OXw",
+     "label": "Fork…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "R",
+     "icon": "rename",
+     "id": "CQSsUljkEBM3zHyDTKgEpzg6",
+     "label": "Rename…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "z",
+     "icon": "memory",
+     "id": "eZB7Rbh3h1PRcTfjAw-x9IL5",
+     "label": "Memory: unknown…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "hotkey": "N",
+     "icon": "snapshot",
+     "items": [
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "N",
+       "icon": "list",
+       "id": "-wmqy9mmX3ZwLGMrwGg8AUmp",
+       "label": "List snapshots",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "c",
+       "icon": "create",
+       "id": "fkPsg7pAxBxq1Y8bap9_cufR",
+       "label": "Create snapshot",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": true,
+       "hotkey": "r",
+       "icon": "restore",
+       "id": "vSX05JMhO_z9keK4djQfHGgk",
+       "label": "Restore snapshot…",
+       "section": "",
+       "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": true,
+       "hotkey": "d",
+       "icon": "delete",
+       "id": "gpHU4uWOIKz41W-OwduDcUIn",
+       "label": "Delete snapshot…",
+       "section": "",
+       "target": "alpha-one"
+      }
+     ],
+     "label": "Snapshots",
+     "section": ""
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "G",
+     "icon": "orchestration",
+     "id": "XZSzDo3nQJIfXJO2A4ynhkyk",
+     "label": "Orchestration…",
+     "section": "",
+     "target": "alpha-one",
+     "view": "orchestration"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "i",
+     "icon": "agent",
+     "id": "Mlm5mdZRUMUHKQYRH9snntlu",
+     "label": "Agent for this container…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "container",
+     "danger": false,
+     "hotkey": "c",
+     "icon": "credential-group",
+     "id": "BW_0N6Cp4sqmubnb3RBSu6Wv",
+     "label": "Credential group…",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "context": "session",
+     "hotkey": "S",
+     "icon": "sessions",
+     "items": [
+      {
+       "context": "session",
+       "danger": false,
+       "icon": "sessions",
+       "id": "-DKoGkSA_nMk69xZ-lYiD5Bx",
+       "label": "More sessions",
+       "section": "",
+       "target": "alpha-one",
+       "view": "more-sessions"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "hotkey": "j",
+       "icon": "list",
+       "id": "IX5wftLjfMl94mO26YN34mcq",
+       "label": "Jump to…",
+       "section": "",
+       "target": "alpha-one",
+       "view": "jump"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "icon": "list",
+       "id": "HgApb1nOVGaUEOcpB5BjWpeg",
+       "label": "Jump to end",
+       "section": "",
+       "target": "alpha-one",
+       "view": "jump-end"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "hotkey": "K",
+       "icon": "cancel",
+       "id": "YIlp074lTiebw54-uBGhBsbR",
+       "label": "Close session…",
+       "section": "",
+       "target": "alpha-one",
+       "view": "close-session"
+      }
+     ],
+     "label": "Session",
+     "section": ""
+    },
+    {
+     "context": "repository",
+     "hotkey": ",",
+     "icon": "new",
+     "items": [
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "n",
+       "icon": "new",
+       "id": "fOlhuNELA5FnqWXwa0xW58vh",
+       "label": "New container…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "p",
+       "icon": "new-pr",
+       "id": "gE8yrq-Whx6UNaNykxNYba7C",
+       "label": "New from PR…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "c",
+       "icon": "credential-group",
+       "id": "yandCN7T4yEuvXLulx-Qfr3a",
+       "label": "Credential group…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "g",
+       "icon": "agent",
+       "id": "E40mupZ1TBvqWQapE2uIBw2y",
+       "label": "Agent…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "w",
+       "icon": "network",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "e",
+         "icon": "egress",
+         "id": "Vrkb86u2dQiIFFdBcATOEyla",
+         "label": "Egress…",
+         "section": "",
+         "target": "repo:alpha",
+         "view": "egress"
+        }
+       ],
+       "label": "Network",
+       "section": "Configure"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "y",
+       "icon": "apply",
+       "id": "UXt8T0kSIkXR4IpikuSq1s3G",
+       "label": "Apply config…",
+       "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "d",
+       "icon": "doctor",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "d",
+         "icon": "doctor",
+         "id": "7a_aL2gPGG0vCRX7mIRJAhNn",
+         "label": "Doctor",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        },
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "u",
+         "icon": "disk-usage",
+         "id": "7atKfzc2OnKRuoMtN-W_OVyE",
+         "label": "Disk usage",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        }
+       ],
+       "label": "Diagnostics",
+       "section": "Maintenance"
+      },
+      {
+       "context": "repository",
+       "danger": true,
+       "hotkey": "X",
+       "icon": "prune",
+       "id": "9dfF_sw4GeOwhxBKJsXWZPXL",
+       "label": "Prune stale containers…",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "v",
+       "icon": "sessions",
+       "id": "Jj2ypxO8E51W0Qv-xJ_glzGd",
+       "label": "Session history",
+       "section": "Maintenance",
+       "target": "repo:alpha",
+       "view": "session-history"
+      }
+     ],
+     "label": "Repository",
+     "section": ""
+    },
+    {
+     "context": "global",
+     "hotkey": ".",
+     "icon": "settings",
+     "items": [
+      {
+       "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "rebAAw60X2Sev52P-OROa5vc",
+       "label": "Stop all…",
+       "section": "System",
+       "target": ""
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "qey45dNAA76hTWabnmpdKkXK",
+       "label": "Accounts",
+       "section": "Views",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "Q",
+       "icon": "notifications",
+       "id": "BNFE4swue2LVpGJPKG8EgNE_",
+       "label": "Notifications",
+       "section": "Views",
+       "target": "",
+       "view": "notifications"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "F2",
+       "icon": "settings",
+       "id": "o8v11EP9_0KolBfUW-lXj4fH",
+       "label": "Settings",
+       "section": "Settings",
+       "target": "",
+       "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "icon": "network-strict",
+       "id": "1VQuD-2acGDC9xM7JtxAfGim",
+       "label": "Lock now",
+       "section": "Settings",
+       "target": "",
+       "view": "lock"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "?",
+       "icon": "help",
+       "id": "B0wizP1k9ZownTKadhhp01Sf",
+       "label": "Keyboard shortcuts",
+       "section": "Settings",
+       "target": "",
+       "view": "shortcuts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "h",
+       "icon": "help",
+       "id": "FOsinfzJDIXOpyKYoEzI8O6w",
+       "label": "Help",
+       "section": "Settings",
+       "target": "",
+       "view": "help"
+      }
+     ],
+     "label": "Global",
+     "section": ""
+    }
+   ],
+   "repo:alpha": [
+    {
+     "context": "session",
+     "hotkey": "S",
+     "icon": "sessions",
+     "items": [
+      {
+       "context": "session",
+       "danger": false,
+       "icon": "sessions",
+       "id": "M8X2bUR301i4bhShFeaX1_pz",
+       "label": "More sessions",
+       "section": "",
+       "target": "",
+       "view": "more-sessions"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "hotkey": "j",
+       "icon": "list",
+       "id": "pu6sJDagQ-FqI8nzBKDcyI0E",
+       "label": "Jump to…",
+       "section": "",
+       "target": "",
+       "view": "jump"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "icon": "list",
+       "id": "WE7xyFzXAXAiUqB1FmfuIGaY",
+       "label": "Jump to end",
+       "section": "",
+       "target": "",
+       "view": "jump-end"
+      },
+      {
+       "context": "session",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "K",
+       "icon": "cancel",
+       "id": "l6a8A0p1NpM9-OqNkv2608Ub",
+       "label": "Close session…",
+       "reason": "Session is not live",
+       "section": "",
+       "target": "",
+       "view": "close-session"
+      }
+     ],
+     "label": "Session",
+     "section": ""
+    },
+    {
+     "context": "repository",
+     "hotkey": ",",
+     "icon": "new",
+     "items": [
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "n",
+       "icon": "new",
+       "id": "fOlhuNELA5FnqWXwa0xW58vh",
+       "label": "New container…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "p",
+       "icon": "new-pr",
+       "id": "gE8yrq-Whx6UNaNykxNYba7C",
+       "label": "New from PR…",
+       "section": "Create",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "c",
+       "icon": "credential-group",
+       "id": "yandCN7T4yEuvXLulx-Qfr3a",
+       "label": "Credential group…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "g",
+       "icon": "agent",
+       "id": "E40mupZ1TBvqWQapE2uIBw2y",
+       "label": "Agent…",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "w",
+       "icon": "network",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "e",
+         "icon": "egress",
+         "id": "Vrkb86u2dQiIFFdBcATOEyla",
+         "label": "Egress…",
+         "section": "",
+         "target": "repo:alpha",
+         "view": "egress"
+        }
+       ],
+       "label": "Network",
+       "section": "Configure"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "y",
+       "icon": "apply",
+       "id": "UXt8T0kSIkXR4IpikuSq1s3G",
+       "label": "Apply config…",
+       "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+       "section": "Configure",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "hotkey": "d",
+       "icon": "doctor",
+       "items": [
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "d",
+         "icon": "doctor",
+         "id": "7a_aL2gPGG0vCRX7mIRJAhNn",
+         "label": "Doctor",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        },
+        {
+         "context": "repository",
+         "danger": false,
+         "hotkey": "u",
+         "icon": "disk-usage",
+         "id": "7atKfzc2OnKRuoMtN-W_OVyE",
+         "label": "Disk usage",
+         "section": "",
+         "show_output": true,
+         "target": "repo:alpha"
+        }
+       ],
+       "label": "Diagnostics",
+       "section": "Maintenance"
+      },
+      {
+       "context": "repository",
+       "danger": true,
+       "hotkey": "X",
+       "icon": "prune",
+       "id": "9dfF_sw4GeOwhxBKJsXWZPXL",
+       "label": "Prune stale containers…",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": false,
+       "hotkey": "v",
+       "icon": "sessions",
+       "id": "Jj2ypxO8E51W0Qv-xJ_glzGd",
+       "label": "Session history",
+       "section": "Maintenance",
+       "target": "repo:alpha",
+       "view": "session-history"
+      }
+     ],
+     "label": "Repository",
+     "section": ""
+    },
+    {
+     "context": "global",
+     "hotkey": ".",
+     "icon": "settings",
+     "items": [
+      {
+       "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "rebAAw60X2Sev52P-OROa5vc",
+       "label": "Stop all…",
+       "section": "System",
+       "target": ""
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "qey45dNAA76hTWabnmpdKkXK",
+       "label": "Accounts",
+       "section": "Views",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "Q",
+       "icon": "notifications",
+       "id": "BNFE4swue2LVpGJPKG8EgNE_",
+       "label": "Notifications",
+       "section": "Views",
+       "target": "",
+       "view": "notifications"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "F2",
+       "icon": "settings",
+       "id": "o8v11EP9_0KolBfUW-lXj4fH",
+       "label": "Settings",
+       "section": "Settings",
+       "target": "",
+       "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "icon": "network-strict",
+       "id": "1VQuD-2acGDC9xM7JtxAfGim",
+       "label": "Lock now",
+       "section": "Settings",
+       "target": "",
+       "view": "lock"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "?",
+       "icon": "help",
+       "id": "B0wizP1k9ZownTKadhhp01Sf",
+       "label": "Keyboard shortcuts",
+       "section": "Settings",
+       "target": "",
+       "view": "shortcuts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "h",
+       "icon": "help",
+       "id": "FOsinfzJDIXOpyKYoEzI8O6w",
+       "label": "Help",
+       "section": "Settings",
+       "target": "",
+       "view": "help"
+      }
+     ],
+     "label": "Global",
+     "section": ""
+    }
+   ]
+  },
   "type": "action_menus",
-  "v": 35
+  "v": 36
  },
  "action_state": {
   "entries": [
@@ -409,7 +1767,7 @@
    }
   ],
   "type": "action_state",
-  "v": 35
+  "v": 36
  },
  "answers": {
   "content_blocks": {
@@ -942,7 +2300,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 35,
+  "v": 36,
   "view": {
    "columns": [
     {
@@ -1158,7 +2516,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "busy"
+          "state": "busy",
+          "state_age_seconds": 60.0
          }
         ],
         "warnings": []
@@ -1237,7 +2596,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "idle"
+          "state": "idle",
+          "state_age_seconds": 5400.0
          },
          {
           "activity_age_seconds": 120.0,
@@ -1251,7 +2611,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "busy"
+          "state": "busy",
+          "state_age_seconds": 120.0
          },
          {
           "activity_age_seconds": 240.0,
@@ -1265,7 +2626,8 @@
           "model": null,
           "recent_idle": true,
           "session_id": null,
-          "state": "idle"
+          "state": "idle",
+          "state_age_seconds": 240.0
          },
          {
           "activity_age_seconds": 360.0,
@@ -1279,7 +2641,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "waiting"
+          "state": "waiting",
+          "state_age_seconds": 360.0
          },
          {
           "activity_age_seconds": 300.0,
@@ -1293,7 +2656,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "shell"
+          "state": "shell",
+          "state_age_seconds": 300.0
          },
          {
           "activity_age_seconds": 180.0,
@@ -1307,7 +2671,8 @@
           "model": null,
           "recent_idle": false,
           "session_id": null,
-          "state": "error:quota"
+          "state": "error:quota",
+          "state_age_seconds": 180.0
          }
         ],
         "warnings": []
@@ -1436,7 +2801,8 @@
           "model": "claude-opus-4-1-20250805",
           "recent_idle": false,
           "session_id": "cooling",
-          "state": "waiting"
+          "state": "waiting",
+          "state_age_seconds": 240.0
          },
          {
           "activity_age_seconds": 2400.0,
@@ -1450,7 +2816,8 @@
           "model": "claude-sonnet-4-5-20250929",
           "recent_idle": false,
           "session_id": "cold",
-          "state": "idle"
+          "state": "idle",
+          "state_age_seconds": 2400.0
          },
          {
           "activity_age_seconds": 60.0,
@@ -1464,7 +2831,8 @@
           "model": "gpt-5",
           "recent_idle": false,
           "session_id": "warm",
-          "state": "busy"
+          "state": "busy",
+          "state_age_seconds": 60.0
          }
         ],
         "warnings": []
@@ -2453,7 +3821,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 35
+  "v": 36
  },
  "orchestration_editor": {
   "add": null,
@@ -2670,7 +4038,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 35
+  "v": 36
  },
  "transcript": {
   "agent": "claude",

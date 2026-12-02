@@ -82,7 +82,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    open_questions(
+    server, _, _ = open_questions(
         page,
         partial(
             make_server,
@@ -91,6 +91,12 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
         tmp_path,
         monkeypatch,
     )
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+    from tests_e2e.test_session_reading import SESSION
+
+    summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,), sessions=(SessionMark("busy", session_id=SESSION),))
+    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     page.get_by_role("button", name="Hide composer").click()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("Control+k")

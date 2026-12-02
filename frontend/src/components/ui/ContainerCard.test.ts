@@ -340,6 +340,14 @@ describe("ContainerCard session links", () => {
     })
 })
 
+it('compact running card retains an inert running status even without sessions', () => {
+    const card = mount(ContainerCard, {props: {row: {...row, state: 'Running', card: {...row.card!, sessions: []}}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
+    expect(card.find('[data-status="running"]').exists()).toBe(true)
+    expect(card.findAll('a')).toHaveLength(1)
+    expect(card.findAll('button')).toHaveLength(0)
+    card.unmount()
+})
+
 it("compact card is one container link without independent controls", () => {
     const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
     expect(card.findAll('a')).toHaveLength(1)

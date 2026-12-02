@@ -634,10 +634,10 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
     sheet.get_by_role("button", name="Actions for alpha-live", exact=True).click()
-    expect(page.get_by_role("menuitem")).to_have_text(["Job log", "Cancel…"])
+    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Job log", "Cancel…"])
     page.keyboard.press("Escape")
     sheet.get_by_role("button", name="Actions for alpha-dead", exact=True).click()
-    expect(page.get_by_role("menuitem")).to_have_text(["Clear failed job", "Job log"])
+    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Clear failed job", "Job log"])
     page.get_by_role("menuitem", name="Job log", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[0].argv == ["job", "log", "alpha-dead"]

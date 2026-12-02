@@ -89,6 +89,28 @@ def test_credential_group_menu_runs_only_when_policy_permits(
             assert len(factory.only.runs) == 1
 
 
+def test_picker_refusals_and_agent_operations_keep_their_shared_slots():
+    from tests.test_web_menu_layout import menus_for
+    from tests.web_fakes import container, repo_group
+    group = repo_group("alpha", container("alpha-one"))
+    menus = menus_for(group)
+    leaves = flat_items(menus["containers"]["alpha-one"])
+    assert next(item for item in leaves if item["label"] == "Open a new agent window now")["hotkey"] == "Y"
+    assert next(item for item in leaves if item["label"] == "Close an agent session…")["hotkey"] == "K"
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        leaves = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        denied = next(item for item in leaves if item["label"] == "Create snapshot")
+        assert denied["disabled"] is True and "not allowed" in denied["reason"]
+        send(ws, "run_menu_item", request_id="refused-picker", item_id=denied["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "refused-picker"
+        assert not factory.only.runs
+
+
 def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(

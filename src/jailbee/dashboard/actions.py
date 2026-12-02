@@ -877,7 +877,8 @@ def container_extras(
 
 
 def container_prompt_commands(
-    container: ContainerInfo, group: RepoGroup, policy: RemotePolicy | None, *, transport: Transport
+    container: ContainerInfo, group: RepoGroup, policy: RemotePolicy | None, *, transport: Transport,
+    include_refused: bool = False,
 ) -> dict[str, tuple[str, list[str]]]:
     """Extra menu leaves whose missing values are supplied by the CLI prompt channel.
 
@@ -888,7 +889,7 @@ def container_prompt_commands(
     commands: dict[str, tuple[str, list[str]]] = {}
 
     def add(key: str, label: str, argv: list[str]) -> None:
-        if permitted(argv, policy, transport=transport):
+        if include_refused or permitted(argv, policy, transport=transport):
             commands[PROMPT_COMMAND_PREFIX + key] = (label, argv)
 
     if container.state not in _EXISTING_STATES:
@@ -925,6 +926,9 @@ def container_prompt_commands(
     # Orchestration is one browser leaf opening the grant editor
     # (`web.orchestration`), not prompt commands.
     add("agent", "Agent for this container…", container_agent_argv(name))
+    if container.state == "Running":
+        add(AGENT_WINDOW, "Open a new agent window now", agent_window_argv(name))
+        add(AGENT_CLOSE, "Close an agent session…", agent_close_argv(name))
     # Keep this candidate even when refused, so the shared menu can show its reason.
     commands["credential-group"] = (
         "Credential group…",

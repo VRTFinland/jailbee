@@ -58,7 +58,7 @@ export function contextMenus({prefix = 'alpha', names = ['box'], commands = true
         global_actions: globals, repositories: {[prefix]: repositoryMenuItems(prefix, [], globals)},
         containers: Object.fromEntries(names.map(name => [name, containerMenuItems(name, prefix, [], globals)])),
         sessions: {...Object.fromEntries(names.map(name => [name, sessionMenuItems(name, prefix, [], globals, commands)])),
-            [`repo:${prefix}`]: sessionMenuItems('', prefix, [], globals, false).filter(item => item.label !== 'Repository')},
+            [`repo:${prefix}`]: sessionMenuItems('', prefix, [], globals, false)},
     }
 }
 

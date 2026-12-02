@@ -225,7 +225,10 @@ async function leaveSubmenu() {
     const label = submenu.value.path.pop()
     if (!submenu.value.path.length) {
         await setView('main')
-        panel()?.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(label ?? '')}"]`)?.focus()
+        const origin = panel()?.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(label ?? '')}"]`)
+        const originPage = pages.findIndex(rows => origin && rows.includes(origin))
+        if (originPage >= 0) { page.value = originPage; showPage() }
+        origin?.focus()
         return
     }
     await refreshView(`[data-submenu="${CSS.escape(label ?? '')}"]`)
@@ -394,7 +397,8 @@ function panel() { return document.getElementById(panelId) }
 let restoreOnClose = true
 function returnFocus(event: Event) {
     event.preventDefault()
-    if (restoreOnClose) (openingOrigin ?? trigger.value)?.focus({preventScroll: true})
+    const origin = openingOrigin ?? trigger.value
+    if (restoreOnClose) requestAnimationFrame(() => { origin?.focus({preventScroll: true}) })
     openingOrigin = null
 }
 watch(open, async value => {
