@@ -11,6 +11,7 @@ import type {FrontPageView} from "../protocol"
 import {PROTOCOL_VERSION} from "../protocol"
 import {reloadSettings, updateSettings} from "../settings"
 import type {SocketHandlers} from "../socket"
+import {contextMenus, menuLabel} from "../test-data/contextMenus"
 import FrontPage from "./FrontPage.vue"
 import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
 
@@ -35,6 +36,7 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
         handlers!.onMessage({type: "front_page", v: PROTOCOL_VERSION, view})
     }
     push(viewWith("alpha-1", 1))
+    handlers!.onMessage(contextMenus({commands: false, names: ["alpha-1"]}))
     const router = createRouter({history: createMemoryHistory(), routes: [
         {path: "/", component: FrontPage},
         {path: "/containers/:name", name: "container", component: {template: "<div />"}},
@@ -58,7 +60,7 @@ describe("FrontPage", () => {
         await wrapper.get('[aria-label="Actions for repository alpha"]').trigger("click")
         await flushPromises()
         const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"))
-        expect(items.map(item => item.textContent?.trim())).toEqual(["Session history"])
+        expect(items.map(menuLabel)).toEqual(["Session history", "Global"])
         items[0].click()
         await flushPromises()
         expect(router.currentRoute.value.name).toBe("repo-sessions")
@@ -317,7 +319,8 @@ describe("browser container actions", () => {
             await flushPromises()
             await user.click(getByRole(document.body, "menuitem", {name: "Snapshots"}))
             await flushPromises()
-            expect(getByRole(document.body, "menuitem", {name: "Snapshots"}).getAttribute("aria-expanded")).toBe("true")
+            expect(getByRole(document.body, "menuitem", {name: /Back/})).toBeTruthy()
+            expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1)
             await user.click(getByRole(document.body, "menuitem", {name: "Restore snapshot…"}))
             await flushPromises()
             expect(send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item"))
@@ -340,7 +343,7 @@ describe("browser container actions", () => {
             .find(el => el.textContent?.trim() === label)
         const snapshots = menuItem("Snapshots")
         expect(snapshots).toBeDefined()
-        snapshots!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
+        snapshots!.click()
         await flushPromises()
         menuItem("Restore snapshot…")!.click()
         await flushPromises()

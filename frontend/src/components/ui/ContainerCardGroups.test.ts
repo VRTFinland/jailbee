@@ -69,7 +69,7 @@ describe("container card grouped actions", () => {
             await user.click(getByRole(document.body, "menuitem", {name: "Egress…"}))
             await flushPromises()
             expect(sent.filter(message => message.type === "run_menu_item")).toEqual([])
-            expect(document.body.querySelector('[aria-label="Egress for alpha"]')).not.toBeNull()
+            expect(getByRole(document.body, 'dialog', {name: 'Egress for alpha'})).toBeTruthy()
             card.unmount()
         } finally {
             menu.splice(2, 1)
