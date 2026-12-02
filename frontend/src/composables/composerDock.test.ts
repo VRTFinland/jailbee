@@ -53,6 +53,20 @@ describe("useComposerDock", () => {
         expect(dock.value).toBe(0)
     })
 
+    it("releases the inset while the composer is collapsed and restores it when expanded", async () => {
+        const {view, dock} = harness()
+        const composer = composerAt(window.innerHeight - 90)
+        view.append(composer)
+        await settle()
+        expect(dock.value).toBe(90)
+        composer.classList.add('collapsed')
+        await settle()
+        expect(dock.value).toBe(0)
+        composer.classList.remove('collapsed')
+        await settle()
+        expect(dock.value).toBe(90)
+    })
+
     it("does not watch the rest of the document", async () => {
         const {dock} = harness()
         document.body.append(composerAt(window.innerHeight - 90))
