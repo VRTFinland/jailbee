@@ -9,20 +9,19 @@ export const STATUS_NAMES = [
 ] as const
 export type StatusName = (typeof STATUS_NAMES)[number]
 
-const STATUSES: Record<StatusName, {icon: IconName; text: string}> = {
-    running: {icon: "running", text: "running"},
-    // Incus freezes a container by pausing it: the pause icon, worded "frozen".
-    frozen: {icon: "idle", text: "frozen"},
-    stopped: {icon: "stopped", text: "stopped"},
-    booting: {icon: "booting", text: "booting"},
-    autostart: {icon: "autostart", text: "autostart"},
-    job: {icon: "job", text: "job"},
-    failed: {icon: "failure", text: "failed"},
-    waiting: {icon: "waiting", text: "waiting for you"},
-    busy: {icon: "working", text: "working"},
-    idle: {icon: "idle", text: "idle"},
-    shell: {icon: "job", text: "shell"},
-    error: {icon: "error", text: "error"},
+const STATUSES: Record<StatusName, {icon: IconName; eink: IconName; text: string}> = {
+    running: {icon: "running", eink: "running", text: "running"},
+    frozen: {icon: "idle", eink: "idle", text: "frozen"},
+    stopped: {icon: "stopped", eink: "stopped", text: "stopped"},
+    booting: {icon: "booting", eink: "booting", text: "booting"},
+    autostart: {icon: "autostart", eink: "autostart", text: "autostart"},
+    job: {icon: "job", eink: "job", text: "job"},
+    failed: {icon: "failure", eink: "failure", text: "failed"},
+    waiting: {icon: "waiting", eink: "waiting", text: "waiting for you"},
+    busy: {icon: "working", eink: "working", text: "working"},
+    idle: {icon: "idle", eink: "history", text: "idle"},
+    shell: {icon: "job", eink: "code", text: "shell"},
+    error: {icon: "error", eink: "error", text: "error"},
 }
 </script>
 
@@ -59,10 +58,19 @@ const text = computed(() => props.label ?? known.value?.text ?? props.status)
 <template>
     <component :is="action ? 'button' : 'span'" :type="action ? 'button' : undefined" class="status-chip" :class="{'ui-focus-ring': action}" :data-action="action || undefined" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
         :role="iconOnly && !action ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
-        ><Icon v-if="!plain && (known || iconOnly)" :name="known?.icon ?? 'help'" size="small" /><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></component>
+        ><template v-if="!plain && (known || iconOnly)"><Icon class="status-icon-normal" :name="known?.icon ?? 'help'" size="small" /><Icon class="status-icon-eink" :name="known?.eink ?? 'help'" size="small" /></template><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></component>
 </template>
 
 <style scoped>
+.status-icon-eink { display: none; }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .status-icon-normal { display: none; }
+    .status-icon-eink { display: inline-block; }
+}
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .status-icon-normal { display: none; }
+    .status-icon-eink { display: inline-block; }
+}
 .status-chip {
     display: inline-flex;
     align-items: center;

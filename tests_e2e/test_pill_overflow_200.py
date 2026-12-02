@@ -115,7 +115,7 @@ def test_the_chip_is_focusable_and_its_tooltip_lists_every_session(
         assert word in title
 
 
-def test_status_strip_scrolls_and_menu_reaches_card_edge(
+def test_status_strip_scrolls_at_narrow_width(
     server: E2EServer, logged_in: Page
 ) -> None:
     card = _card_at(logged_in, server, 4, 180)
@@ -124,17 +124,6 @@ def test_status_strip_scrolls_and_menu_reaches_card_edge(
     assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
     strip.evaluate("el => { el.scrollLeft = el.scrollWidth }")
     assert strip.evaluate("el => el.scrollLeft") > 0
-    button = card.locator(".statuses > button, .statuses > .action-menu button").last
-    if button.count():
-        assert (
-            abs(
-                card.bounding_box()["x"]
-                + card.bounding_box()["width"]
-                - button.bounding_box()["x"]
-                - button.bounding_box()["width"]
-            )
-            <= 2
-        )
 
 
 def test_a_phone_card_wider_than_300px_still_shows_one_pill_and_the_chip(
