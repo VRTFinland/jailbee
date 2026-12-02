@@ -114,14 +114,22 @@ def test_lock_text_buttons_follow_the_display_profile(
     _turn_on_lock(page)
     section = page.get_by_role("group", name="Screen lock")
     decoration = "underline" if profile == "eink" else "none"
-    expect(section.get_by_role("button", name="Change…", exact=True)).to_have_css("text-decoration-line", decoration)
-    expect(section.get_by_role("button", name="Remove lock…", exact=True)).to_have_css("text-decoration-line", decoration)
+    expect(section.get_by_role("button", name="Change…", exact=True)).to_have_css(
+        "text-decoration-line", decoration
+    )
+    expect(section.get_by_role("button", name="Remove lock…", exact=True)).to_have_css(
+        "text-decoration-line", decoration
+    )
     section.get_by_role("button", name="Change…", exact=True).click()
-    expect(section.get_by_role("button", name="Cancel", exact=True)).to_have_css("text-decoration-line", decoration)
+    expect(section.get_by_role("button", name="Cancel", exact=True)).to_have_css(
+        "text-decoration-line", decoration
+    )
     section.get_by_role("button", name="Cancel", exact=True).click()
     section.get_by_role("button", name="Lock now", exact=True).click()
     _expect_lock_screen(page)
-    expect(page.get_by_role("button", name="Log out", exact=True)).to_have_css("text-decoration-line", decoration)
+    expect(page.get_by_role("button", name="Log out", exact=True)).to_have_css(
+        "text-decoration-line", decoration
+    )
 
 
 def test_log_out_from_the_lock_screen(server: E2EServer, page: Page) -> None:

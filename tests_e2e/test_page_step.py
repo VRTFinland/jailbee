@@ -168,7 +168,9 @@ def test_fixed_guides_match_turns_in_both_directions(
     for position, fraction in zip(positions, expected, strict=True):
         assert position == pytest.approx(before["top"] + readable * fraction, abs=1)
     if positions:
-        assert guides.first.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(0.9, abs=0.05)
+        assert guides.first.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(
+            0.9, abs=0.05
+        )
         expect(guides.first).to_have_css("background-color", "rgb(0, 0, 0)")
         expect(guides.first).to_have_css("pointer-events", "none")
 
@@ -187,8 +189,12 @@ def test_fixed_guides_match_turns_in_both_directions(
     if positions:
         # Text at the upper guide lands at the readable bottom on PageUp.
         assert positions[0] + moved == pytest.approx(back["bottom"], abs=1)
-    assert guides.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)") == pytest.approx(positions)
+    assert guides.evaluate_all(
+        "els => els.map(el => el.getBoundingClientRect().top)"
+    ) == pytest.approx(positions)
     page.mouse.wheel(0, 10)
     page.wait_for_function("y => scrollY > y", arg=back["y"])
     wait_for_scroll_settled(page)
-    assert guides.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)") == pytest.approx(positions)
+    assert guides.evaluate_all(
+        "els => els.map(el => el.getBoundingClientRect().top)"
+    ) == pytest.approx(positions)

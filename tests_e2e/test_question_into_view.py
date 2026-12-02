@@ -108,7 +108,8 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
                 top: blocks[0].getBoundingClientRect().top,
                 bottom: blocks.at(-1).getBoundingClientRect().bottom,
                 readableTop: document.querySelector('.title-bar').getBoundingClientRect().bottom,
-                readableBottom: document.querySelector('.agent-composer').getBoundingClientRect().top,
+                readableBottom: document.querySelector('.agent-composer')
+                    .getBoundingClientRect().top,
             };
         }""")
         assert position["top"] >= position["readableTop"] - 2, position
