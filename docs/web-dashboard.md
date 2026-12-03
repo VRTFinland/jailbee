@@ -1189,11 +1189,11 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-It starts with theme and scale buttons, then daily navigation, with
-**Settings** and **Keyboard shortcuts** rows. Front-page and repository menus keep
-the container filter behind their **Show:** row. In the transcript
-reader it starts with up to three other live sessions most recently opened on
-this device, filled by recent activity when needed. Ended sessions are omitted.
+Notification summaries, theme and scale buttons stay above the context menu;
+**Settings** and **Keyboard shortcuts** belong to its Global level. The front
+page keeps the container filter in a **Show:** quick-settings row. In the
+transcript reader, **Session** contains up to three other live sessions most
+recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
 that transcript. **More sessions** lists every live session, grouped waiting,
 working and idle, highlights the current session and counts waiting sessions.
@@ -1201,7 +1201,8 @@ This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
 **Jump to** opens an in-place submenu with Start, Latest answer, End and user
-prompts. A back row or Escape returns to the main menu; Escape there closes it.
+prompts. A back row or Escape returns to Session; Escape then returns to the
+context root and closes it from there.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
