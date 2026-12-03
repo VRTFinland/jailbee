@@ -55,7 +55,7 @@ function globalAction(id: string) {
     else dashboard?.runMenuItem(item.id)
 }
 
-const displayContainer = (name: string) => containerName(dashboard?.state.view, name)
+const displayContainer = (name: string) => containerName(dashboard?.state.view, name, true)
 const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)

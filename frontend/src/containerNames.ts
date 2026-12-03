@@ -1,8 +1,12 @@
 import type {FrontPageView, UserNotification} from './protocol'
 
 /** Resolve a container identity to its display name without changing the identity. */
-export function containerName(view: FrontPageView | null | undefined, name: string): string {
-    return view?.repos.flatMap(repo => repo.containers).find(row => row.name === name)?.short_name ?? name
+export function containerName(view: FrontPageView | null | undefined, name: string, crossRepository = false): string {
+    const repo = view?.repos.find(repo => repo.containers.some(row => row.name === name))
+    const row = repo?.containers.find(row => row.name === name)
+    if (!row || !repo) return name
+    const ambiguous = crossRepository && view?.repos.some(other => other.prefix !== repo.prefix && other.containers.some(candidate => candidate.short_name === row.short_name))
+    return ambiguous ? `${repo.prefix}/${row.short_name}` : row.short_name
 }
 
 /** Display standalone identity tokens in prose, never substrings or paths. */

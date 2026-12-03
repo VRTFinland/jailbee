@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 import {BrowserNotifications, defaultNotificationSettings, notificationTarget} from './browserNotifications'
+import {containerName} from './containerNames'
 import type {UserNotification} from './protocol'
 
 const notice = (patch: Partial<UserNotification> = {}): UserNotification => ({key: 'waiting:s', type: 'waiting', container: 'box', session: 's', prefix: 'repo', agent: 'claude', source: null, repo_root: null, title: 'box needs attention', body: 'Permission needed', created_at: '2026-11-28T00:00:00Z', resolved: false, ...patch})
@@ -18,6 +19,17 @@ it('shortens presentation tokens once and preserves real paths and longer identi
     delivery.update([notice({container: 'alpha-one', title: 'alpha-one needs attention', body: 'alpha-one: /home/alpha-one/log; alpha-one-long; https://example/alpha-one'})], {...defaultNotificationSettings(), browser_enabled: true})
     expect(shown[0]?.title).toBe('alpha-two (one) needs attention')
     expect(shown[0]?.options.body).toBe('alpha-two (one): /home/alpha-one/log; alpha-one-long; https://example/alpha-one')
+})
+
+it('qualifies colliding short names in native notifications and keeps routing identities', () => {
+    const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main'}]}))} as never
+    const open = vi.fn()
+    vi.spyOn(window, 'focus').mockImplementation(() => {})
+    const delivery = new BrowserNotifications(open, vi.fn(), name => containerName(view, name, true), () => view)
+    delivery.update(['alpha', 'beta'].map(prefix => notice({key: prefix, container: `${prefix}-main`, session: null, title: `${prefix}-main needs attention`})), {...defaultNotificationSettings(), browser_enabled: true})
+    expect(shown.map(item => item.title)).toEqual(['alpha/main needs attention', 'beta/main needs attention'])
+    shown[0]!.onclick!()
+    expect(open).toHaveBeenCalledWith({name: 'container', params: {name: 'alpha-main'}})
 })
 
 it('shows hidden-tab notices with stable tags, replaces updates and closes resolution', () => {

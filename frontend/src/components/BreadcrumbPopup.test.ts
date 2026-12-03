@@ -67,6 +67,12 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.querySelector(`[data-container="${row.name}"]`)).toBeNull()
         for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()
     })
+    it('omits the Other containers heading when the current container has no siblings', async () => {
+        const {wrapper, dialog} = await popup('container')
+        await wrapper.setProps({repo: {...repo, containers: [row]}})
+        expect(dialog.textContent).not.toContain('Other containers')
+        expect(getByRole(dialog, 'link', {name: 'Open container view'})).toBeTruthy()
+    })
     it('opens a sibling card menu without closing the popup and executes its action', async () => {
         const {dialog, user, run} = await popup('container')
         const sibling = repo.containers[1]!

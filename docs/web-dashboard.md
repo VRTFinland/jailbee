@@ -578,10 +578,16 @@ terminal dashboard retains its Mounts submenu.
 Action feedback and attention notifications share one stack of up to three
 floating toasts. New questions, waiting or finished agents, failed actions and
 explicit agent messages raise a toast once; existing notifications on connection
-do not replay. Notification toasts disappear after about six seconds, and Open
-navigates to the notification's target. No notification toast appears while the
+do not replay. Attention and failure toasts stay until dismissed or acted on
+(or displaced by the three-toast stack limit); Open navigates to the
+notification's target. Successful action notifications do not raise attention
+toasts. A running action's own feedback may show its successful completion for
+about six seconds. No notification toast appears while the
 notification sheet is open or while its target view is already visible. Action
 feedback retains access to its log or pending question through Open or Answer.
+Container labels on cross-repository surfaces use `repo/short` when the short
+name is shared by containers in different visible repositories; routes and
+command identities remain unchanged. Toast updates use a polite live region.
 Notification details in the sheet and quick menu are clamped to two lines; their
 tooltips retain the full text. A question opens immediately over its
 originating surface while that surface remains on top, but waits in the queue

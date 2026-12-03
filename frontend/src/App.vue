@@ -63,7 +63,7 @@ function publishVisibility() { dashboard?.notificationVisibility(!document.hidde
 watch(() => dashboard?.state.connected, connected => { if (connected) publishVisibility() })
 onMounted(() => document.addEventListener('visibilitychange', publishVisibility))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', publishVisibility))
-const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key), name => containerName(dashboard?.state.view, name), () => dashboard?.state.view)
+const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key), name => containerName(dashboard?.state.view, name, true), () => dashboard?.state.view)
 let notificationsPrimed = false
 watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([synced, notices, prefs, active]) => {
     if (!synced) return
@@ -82,7 +82,7 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
     const current = notices ?? []
     if (toastPrimed) {
         for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.state.questionQueueOpen, route, dashboard.state.view)) {
-            const display = displayNotification(notice, name => containerName(dashboard.state.view, name))
+            const display = displayNotification(notice, name => containerName(dashboard.state.view, name, true))
             dashboard.addNotificationToast(display, display.title)
         }
     }

@@ -87,6 +87,26 @@ describe("TitleBar host row with the title bar off, and without host data", () =
 })
 
 describe("TitleBar breadcrumbs", () => {
+    it('ignores a digit for a missing popup without closing Quick settings', async () => {
+        reloadSettings()
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}]})
+        await router.push('/')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'JailBee'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        const user = userEvent.setup()
+        await user.click(getByRole(wrapper.element, 'button', {name: 'Quick settings'}))
+        const menu = getByRole(document.body, 'dialog', {name: 'Quick settings'})
+        const missing = new KeyboardEvent('keydown', {key: '4', bubbles: true, cancelable: true})
+        menu.dispatchEvent(missing)
+        await flushPromises()
+        expect(missing.defaultPrevented).toBe(false)
+        expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBe(menu)
+        menu.dispatchEvent(new KeyboardEvent('keydown', {key: '1', bubbles: true, cancelable: true}))
+        await flushPromises()
+        expect(menu.isConnected).toBe(false)
+        expect(getByRole(document.body, 'dialog', {name: 'JailBee'})).toBeTruthy()
+    })
     it('uses the server activity order for the logo and hides live-only actions for a closed current session', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         view.repos.push({prefix: 'recent', containers: []})
