@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import {computed} from "vue"
+import Button from "./Button.vue"
+import Menu from "./Menu.vue"
+
+const props = defineProps<{path: string}>()
+const emit = defineEmits<{navigate: [path: string]}>()
+const crumbs = computed(() => {
+    const parts = props.path.split("/").filter(Boolean)
+    return [{label: "/", path: "/"}, ...parts.map((label, index) => ({label, path: "/" + parts.slice(0, index + 1).join("/")}))]
+})
+const ancestors = computed(() => crumbs.value.slice(0, -1).map(crumb => ({value: crumb.path, label: crumb.path})))
+const parent = computed(() => crumbs.value.length > 2 ? crumbs.value[crumbs.value.length - 2] : null)
+const current = computed(() => crumbs.value[crumbs.value.length - 1])
+</script>
+
+<template>
+    <nav aria-label="File breadcrumb" class="file-breadcrumb">
+        <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="emit('navigate', $event)">
+            <template #trigger><Button variant="text" narrow aria-label="Ancestor directories">…</Button></template>
+        </Menu>
+        <template v-if="parent"><span aria-hidden="true">/</span><span class="file-parent" :title="parent.path">{{ parent.label }}</span></template>
+        <span v-if="ancestors.length" aria-hidden="true">/</span>
+        <span class="file-current" :title="current.label">{{ current.label }}</span>
+    </nav>
+</template>
+
+<style scoped>
+.file-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: var(--md-space-4);
+    min-width: 0;
+    flex: 1;
+    font-size: var(--md-type-body-medium-size);
+}
+.file-current, .file-parent {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.file-current { font-weight: var(--md-type-emphasis-weight); }
+</style>

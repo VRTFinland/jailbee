@@ -7,6 +7,7 @@ import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
+import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -458,6 +459,14 @@ function typeStyle(token: string): Record<string, string> {
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
+                    </div>
+
+                    <div class="group" data-group="file-path-headers">
+                        <h3 class="group-title">File path headers</h3>
+                        <FilePathHeader path="/" />
+                        <FilePathHeader path="/notes.md" />
+                        <FilePathHeader path="/repo/docs/guides/setup.md" />
+                        <FilePathHeader path="/repo/a-very-long-directory-name-for-a-narrow-panel/a-very-long-file-name-that-needs-truncation.md" />
                     </div>
 
                     <div class="group">

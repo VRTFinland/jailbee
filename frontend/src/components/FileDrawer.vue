@@ -4,7 +4,7 @@ import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
 import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
-import Button from "./ui/Button.vue"
+import FilePathHeader from "./ui/FilePathHeader.vue"
 import IconButton from "./ui/IconButton.vue"
 import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
@@ -80,13 +80,6 @@ function navigate(file: string, targetLine?: string) {
     if (size.value === "minimized") size.value = restoredSize.value
     void router.push(destination(file, targetLine))
 }
-const crumbs = computed(() => {
-    const parts = path.value.split("/").filter(Boolean)
-    return [{label: "/", path: "/"}, ...parts.map((label, index) => ({label, path: "/" + parts.slice(0, index + 1).join("/")}))]
-})
-const ancestors = computed(() => crumbs.value.slice(0, -1).map(crumb => ({value: crumb.path, label: crumb.path})))
-const parent = computed(() => crumbs.value.length > 2 ? crumbs.value[crumbs.value.length - 2] : null)
-const current = computed(() => crumbs.value[crumbs.value.length - 1])
 const menuItems = computed(() => [
     {value: "refresh", label: "Refresh file"},
     ...(metadata.value?.kind !== "directory" ? [{value: "download", label: "Download file", disabled: !metadata.value}] : []),
@@ -103,14 +96,7 @@ function action(value: string) {
     <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="pageKey">
         <header class="file-header">
             <div class="file-heading">
-                <nav aria-label="File breadcrumb" class="file-breadcrumb">
-                    <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="navigate">
-                        <template #trigger><Button variant="text" narrow aria-label="Ancestor directories">…</Button></template>
-                    </Menu>
-                    <template v-if="parent"><span aria-hidden="true">/</span><span class="file-parent" :title="parent.path">{{ parent.label }}</span></template>
-                    <span v-if="ancestors.length" aria-hidden="true">/</span>
-                    <span class="file-current" :title="current.label">{{ current.label }}</span>
-                </nav>
+                <FilePathHeader :path="path" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />
@@ -159,21 +145,6 @@ function action(value: string) {
 .file-heading, .file-details { justify-content: space-between; }
 .file-details { flex-wrap: wrap; }
 .file-window-controls { flex: none; }
-.file-breadcrumb {
-    display: flex;
-    align-items: center;
-    gap: var(--md-space-4);
-    min-width: 0;
-    flex: 1;
-    font-size: var(--md-type-body-medium-size);
-}
-.file-current, .file-parent {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.file-current { font-weight: var(--md-type-emphasis-weight); }
 .file-subtitle {
     color: var(--md-on-surface-variant);
     font-size: var(--md-type-label-small-size);
