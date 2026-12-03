@@ -538,13 +538,9 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     sheet = open_notifications(page, "questions")
     row = sheet.locator(".notification-row").filter(has_text="Merge one?")
     expect(
-        row.locator(".row-controls").get_by_role(
-            "button", name="Answer: Merge one?", exact=True
-        )
+        row.locator(".row-controls").get_by_role("button", name="Answer: Merge one?", exact=True)
     ).to_be_visible()
-    expect(
-        row.get_by_role("button", name="Actions for Merge one?", exact=True)
-    ).to_have_count(0)
+    expect(row.get_by_role("button", name="Actions for Merge one?", exact=True)).to_have_count(0)
     page.wait_for_function(
         "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
     )
@@ -632,12 +628,8 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
     chips.get_by_role("button", name="All", exact=True).click()
     # Ongoing work has a menu but no dismiss button; a finished entry has both.
-    expect(
-        queue.get_by_role("button", name="Actions for restart one", exact=True)
-    ).to_be_visible()
-    expect(queue.get_by_role("button", name="Dismiss restart one", exact=True)).to_have_count(
-        0
-    )
+    expect(queue.get_by_role("button", name="Actions for restart one", exact=True)).to_be_visible()
+    expect(queue.get_by_role("button", name="Dismiss restart one", exact=True)).to_have_count(0)
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
     choose_row_action(queue, "restart one", "Show log")
     expect(queue).to_have_count(0)
@@ -841,9 +833,7 @@ def test_stop_a_running_entry_from_its_row_menu(
     queue = open_notifications(page)
     # A finished entry offers its sole log action directly; only running work offers Stop.
     expect(queue.get_by_role("button", name="Show log: stop one", exact=True)).to_be_visible()
-    expect(
-        queue.get_by_role("button", name="Actions for stop one", exact=True)
-    ).to_have_count(0)
+    expect(queue.get_by_role("button", name="Actions for stop one", exact=True)).to_have_count(0)
     choose_row_action(queue, "restart one", "Stop")
     # Stop asks first: cancelling sends nothing, confirming interrupts the entry.
     confirm = page.locator('[aria-label="Confirm stop"]')
