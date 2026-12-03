@@ -1534,12 +1534,6 @@
     "kind": "group",
     "label": "Settings",
     "path": "Settings"
-   },
-   {
-    "icon": "list",
-    "kind": "group",
-    "label": "",
-    "path": "Ancestors"
    }
   ],
   "sessions": {
