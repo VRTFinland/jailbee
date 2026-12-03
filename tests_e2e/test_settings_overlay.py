@@ -16,6 +16,18 @@ from tests_e2e.test_reading_position import assert_at_transcript_end
 from tests_e2e.test_session_reading import open_transcript, record, wait_for_scroll_settled
 
 
+def test_hide_unavailable_setting_persists(logged_in: Page) -> None:
+    page = logged_in
+    open_settings_overlay(page)
+    toggle = page.get_by_role("switch", name="Hide unavailable menu items")
+    expect(toggle).not_to_be_checked()
+    toggle.click()
+    expect(toggle).to_be_checked()
+    page.reload()
+    open_settings_overlay(page)
+    expect(page.get_by_role("switch", name="Hide unavailable menu items")).to_be_checked()
+
+
 def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
     logged_in: Page,
 ) -> None:

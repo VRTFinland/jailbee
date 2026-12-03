@@ -2,6 +2,7 @@
 // A menu tree drawn as flat rows inside the quick settings panel: headings,
 // dividers where `Menu` draws them, and submenu rows that drill in instead of
 // opening a popup (the panel pages on e-ink and fits a phone).
+import {showUnavailable} from "../menuFeedback"
 import Icon from "./ui/Icon.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import type {FlatMenuRow} from "./ui/menuTree"
@@ -21,7 +22,7 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
 <template>
     <template v-for="(row, index) in rows" :key="`${row.kind}:${row.kind === 'item' ? row.entry.value : row.label}:${index}`">
         <div v-if="row.kind === 'quick'" class="ui-menu-quick-actions" :data-divider="row.divider || (index === 0 && leadingDivider) || undefined" role="group" :aria-label="row.label">
-            <button v-for="item in row.items" :key="item.value" type="button" class="ui-menu-quick-chip ui-state-layer ui-focus-ring" :disabled="item.disabled" :aria-label="item.label" :title="item.hint || item.label" :data-hotkey="item.hotkey" @click="$emit('select', item.value)">
+            <button v-for="item in row.items" :key="item.value" type="button" class="ui-menu-quick-chip ui-state-layer ui-focus-ring" :aria-disabled="item.disabled || undefined" :data-disabled="item.disabled || undefined" :aria-label="item.label" :title="item.hint || item.label" :data-hotkey="item.hotkey" @click="item.disabled ? showUnavailable(item.hint) : $emit('select', item.value)">
                 <Icon v-if="item.icon" :name="item.icon" size="small" /><span>{{ item.label.replace(/ \(\d+ pending\)$/, '') }}</span><span v-if="itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1] }}</span><kbd v-if="item.hotkey" aria-hidden="true">{{ item.hotkey }}</kbd>
             </button>
         </div>
@@ -30,8 +31,8 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
             :section-start="row.divider || (index === 0 && leadingDivider)" @click="$emit('open', row.label)">
             <span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </MenuRow>
-        <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :disabled="row.entry.disabled" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)"><span class="ui-menu-label">{{ row.label }}<span v-if="row.entry.hint" class="ui-menu-hint" data-hint>{{ row.entry.hint }}</span></span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /></MenuRow>
+        <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :aria-disabled="row.entry.disabled || undefined" :data-disabled="row.entry.disabled || undefined" :title="row.entry.hint" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="row.entry.disabled ? showUnavailable(row.entry.hint) : $emit('select', row.entry.value)"><span class="ui-menu-label">{{ row.label }}</span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /></MenuRow>
     </template>
 </template>
 
