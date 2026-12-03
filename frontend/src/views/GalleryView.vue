@@ -53,6 +53,8 @@ import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
+import TabStrip from "../components/ui/TabStrip.vue"
+const sampleTab = ref('pending')
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
@@ -437,6 +439,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Status chips</h3>
                         <div><OutboxKindChip kind="pr" /> <OutboxKindChip kind="issue" /></div>
+                        <TabStrip v-model="sampleTab" label="Sample Outbox tabs" :tabs="[{value: 'pending', label: 'Pending', count: 4}, {value: 'sent', label: 'Sent', count: 3}]" />
                         <div class="samples">
                             <StatusChip v-for="status in STATUS_NAMES" :key="status" :status="status" />
                             <StatusChip status="error" label="API error: overloaded" />
