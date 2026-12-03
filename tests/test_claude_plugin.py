@@ -246,7 +246,10 @@ def test_plugin_commands_resolve_in_container_cli():
         "PostToolUse",
     }
     assert hooks["hooks"]["PostToolUse"] == [
-        {"matcher": "PushNotification", "hooks": [{"type": "command", "command": "jailbee hook push-notification"}]}
+        {
+            "matcher": "PushNotification",
+            "hooks": [{"type": "command", "command": "jailbee hook push-notification"}],
+        }
     ]
     assert hooks["hooks"]["Notification"] == [
         {"hooks": [{"type": "command", "command": "jailbee hook notification"}]}

@@ -20,8 +20,10 @@ def main(*, push: bool = False) -> int:
         if not isinstance(data, dict):
             return 0
         tool_input = data.get("tool_input")
-        message = tool_input.get("message") if push and isinstance(tool_input, dict) else (
-            None if push else data.get("message")
+        message = (
+            tool_input.get("message")
+            if push and isinstance(tool_input, dict)
+            else (None if push else data.get("message"))
         )
         if not isinstance(message, str) or not message.strip():
             return 0

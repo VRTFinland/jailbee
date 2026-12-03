@@ -40,7 +40,10 @@ def test_absent_windows_replace_a_prior_observation_with_unknown(tmp_path: Path)
 def test_invalid_percentages_are_not_recorded(value: object, tmp_path: Path) -> None:
     quota_records.write_record(
         tmp_path,
-        {"session_id": SID, "rate_limits": {"five_hour": {"used_percentage": value, "resets_at": 1999999999}}},
+        {
+            "session_id": SID,
+            "rate_limits": {"five_hour": {"used_percentage": value, "resets_at": 1999999999}},
+        },
         grant_fingerprint="a" * 64,
     )
     assert not list(tmp_path.rglob("*.json"))
@@ -55,9 +58,9 @@ def test_record_reader_rejects_unrepresentable_numbers(field: str, tmp_path: Pat
         "windows": [{"name": "five_hour", "used_percentage": 91, "resets_at": 1999999999}],
     }
     if field == "observed_at":
-        record[field] = 10 ** 400
+        record[field] = 10**400
     else:
-        record["windows"][0][field] = 10 ** 400
+        record["windows"][0][field] = 10**400
     path = tmp_path / "huge.json"
     path.write_text(json.dumps(record))
     assert quota_records.read_record(path) is None
@@ -65,10 +68,16 @@ def test_record_reader_rejects_unrepresentable_numbers(field: str, tmp_path: Pat
 
 def test_reader_rejects_symlink_without_reading_its_target(tmp_path: Path) -> None:
     target = tmp_path / "other.json"
-    target.write_text(json.dumps({
-        "session_id": SID, "observed_at": datetime(2026, 12, 3, tzinfo=UTC).isoformat(),
-        "grant_fingerprint": "a" * 64, "windows": [],
-    }))
+    target.write_text(
+        json.dumps(
+            {
+                "session_id": SID,
+                "observed_at": datetime(2026, 12, 3, tzinfo=UTC).isoformat(),
+                "grant_fingerprint": "a" * 64,
+                "windows": [],
+            }
+        )
+    )
     assert quota_records.read_record(target) is not None
     link = tmp_path / "linked.json"
     link.symlink_to(target)

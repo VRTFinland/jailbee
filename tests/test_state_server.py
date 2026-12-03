@@ -176,7 +176,15 @@ class Conn:
         self.sock.settimeout(5)
         self.sock.connect(str(path))
         self.reader = self.sock.makefile("rb")
-        self.send(Hello(PROTOCOL, version, cwd, excluded_prefixes=list(excluded_prefixes), transport=transport))
+        self.send(
+            Hello(
+                PROTOCOL,
+                version,
+                cwd,
+                excluded_prefixes=list(excluded_prefixes),
+                transport=transport,
+            )
+        )
         _LIVE_CONNS.append(self)
         self.hello = self.recv()
         if version == "v1":
@@ -272,12 +280,24 @@ def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monke
 
     policy = GlobalConfig(remote={"web": {"excluded_repos": ["hidden"]}})
     monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (policy, None))
-    public = RepoGroup("public", None, None, [ContainerInfo("public-one", "Running", None, None, None)])
-    hidden = RepoGroup("hidden", None, None, [ContainerInfo("hidden-one", "Running", None, None, None)])
-    row = AccountQuota("claude", "shared@example.test", "shared", ("public", "hidden"),
-                       ("public-one", "hidden-one"), T0, (QuotaWindow("five_hour", 91, T0),))
-    private = AccountQuota("claude", "private@example.test", "secret-group", ("hidden",),
-                           ("hidden-one",), T0, ())
+    public = RepoGroup(
+        "public", None, None, [ContainerInfo("public-one", "Running", None, None, None)]
+    )
+    hidden = RepoGroup(
+        "hidden", None, None, [ContainerInfo("hidden-one", "Running", None, None, None)]
+    )
+    row = AccountQuota(
+        "claude",
+        "shared@example.test",
+        "shared",
+        ("public", "hidden"),
+        ("public-one", "hidden-one"),
+        T0,
+        (QuotaWindow("five_hour", 91, T0),),
+    )
+    private = AccountQuota(
+        "claude", "private@example.test", "secret-group", ("hidden",), ("hidden-one",), T0, ()
+    )
 
     class QuotaGatherer(FakeGatherer):
         def tick(self, **kw):

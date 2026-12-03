@@ -449,12 +449,22 @@ def test_top_level_quota_only_shows_current_grant(tmp_path, monkeypatch):
     now = datetime.now(UTC)
     for number, token, percent in [(1, "own", 42), (2, "other", 99)]:
         session = f"00000000-0000-0000-0000-{number:012d}"
-        (directory / f"{session}.json").write_text(json.dumps({
-            "session_id": session, "observed_at": now.isoformat(),
-            "grant_fingerprint": hashlib.sha256(token.encode()).hexdigest(),
-            "windows": [{"name": "five_hour", "used_percentage": percent,
-                         "resets_at": (now + timedelta(hours=1)).isoformat()}],
-        }))
+        (directory / f"{session}.json").write_text(
+            json.dumps(
+                {
+                    "session_id": session,
+                    "observed_at": now.isoformat(),
+                    "grant_fingerprint": hashlib.sha256(token.encode()).hexdigest(),
+                    "windows": [
+                        {
+                            "name": "five_hour",
+                            "used_percentage": percent,
+                            "resets_at": (now + timedelta(hours=1)).isoformat(),
+                        }
+                    ],
+                }
+            )
+        )
     result = CliRunner().invoke(container_app, ["quota", "--json"])
     assert result.exit_code == 0, result.output
     assert "42" in result.output

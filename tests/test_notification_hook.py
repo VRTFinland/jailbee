@@ -109,19 +109,37 @@ def test_notification_hook_queues_claude_message_and_session(tmp_path, monkeypat
 
 def test_push_notification_queues_tool_message(tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.notify.CONTAINER_SPOOL", tmp_path)
-    result = CliRunner().invoke(container_app, ["hook", "push-notification"], input=json.dumps({
-        "hook_event_name": "PostToolUse", "session_id": "session-1",
-        "tool_name": "PushNotification", "tool_input": {"message": "Build ready", "extra": 1},
-        "tool_response": {"ok": True}, "unknown": "ignored",
-    }))
+    result = CliRunner().invoke(
+        container_app,
+        ["hook", "push-notification"],
+        input=json.dumps(
+            {
+                "hook_event_name": "PostToolUse",
+                "session_id": "session-1",
+                "tool_name": "PushNotification",
+                "tool_input": {"message": "Build ready", "extra": 1},
+                "tool_response": {"ok": True},
+                "unknown": "ignored",
+            }
+        ),
+    )
     assert result.exit_code == 0
     assert result.output == ""
     files = list(tmp_path.glob("*.json"))
     assert len(files) == 1
-    assert json.loads(files[0].read_text()) == {"title": "Claude notification", "body": "Build ready", "session": "session-1", "source": "hook", "hook_kind": "push_notification"}
+    assert json.loads(files[0].read_text()) == {
+        "title": "Claude notification",
+        "body": "Build ready",
+        "session": "session-1",
+        "source": "hook",
+        "hook_kind": "push_notification",
+    }
 
 
-@pytest.mark.parametrize("payload", ["{", "[]", "{}", '{\"tool_input\":null}', '{\"tool_input\":{\"message\":\"\"}}', " " * 65537])
+@pytest.mark.parametrize(
+    "payload",
+    ["{", "[]", "{}", '{"tool_input":null}', '{"tool_input":{"message":""}}', " " * 65537],
+)
 def test_push_hook_bad_input_is_silent(payload, tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.notify.CONTAINER_SPOOL", tmp_path)
     result = CliRunner().invoke(container_app, ["hook", "push-notification"], input=payload)

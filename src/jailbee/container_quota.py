@@ -12,7 +12,12 @@ from jailbee import quota_records
 
 def quota(*, profile: str | None = None, as_json: bool = False) -> int:
     """Report the selected agent's quota, restricted to its current grant."""
-    if profile is not None or os.environ.get("JAILBEE_LITELLM_PROFILE") or os.environ.get("ANTHROPIC_BASE_URL") or os.environ.get("JAILBEE_DEFAULT_AGENT") == "claude-jb":
+    if (
+        profile is not None
+        or os.environ.get("JAILBEE_LITELLM_PROFILE")
+        or os.environ.get("ANTHROPIC_BASE_URL")
+        or os.environ.get("JAILBEE_DEFAULT_AGENT") == "claude-jb"
+    ):
         from jailbee.litellm_quota import quota as proxy_quota
 
         return proxy_quota(profile=profile, as_json=as_json)
@@ -37,11 +42,24 @@ def quota(*, profile: str | None = None, as_json: bool = False) -> int:
     newest = max(records, key=lambda record: record.observed_at, default=None)
     windows = [window for window in newest.windows if window.resets_at > now] if newest else []
     if as_json:
-        print(json.dumps([{"name": w.name, "used_percentage": w.used_percentage,
-                           "resets_at": w.resets_at.isoformat()} for w in windows]))
+        print(
+            json.dumps(
+                [
+                    {
+                        "name": w.name,
+                        "used_percentage": w.used_percentage,
+                        "resets_at": w.resets_at.isoformat(),
+                    }
+                    for w in windows
+                ]
+            )
+        )
     elif windows:
         for window in windows:
-            print(f"{window.name}: {window.used_percentage:g}% used, resets {window.resets_at:%Y-%m-%d %H:%M UTC}")
+            print(
+                f"{window.name}: {window.used_percentage:g}% used, "
+                f"resets {window.resets_at:%Y-%m-%d %H:%M UTC}"
+            )
     else:
         print("No current agent quota data.")
     return 0

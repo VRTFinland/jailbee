@@ -331,12 +331,15 @@ def test_over_long_text_is_truncated_by_the_host_not_dropped(tmp_path, mocker):
 
 def test_push_hook_is_a_standalone_agent_notification(tmp_path, mocker):
     gatherer, directory, _ = rig(tmp_path, mocker)
-    write(directory, source="hook", session="owned", hook_kind="push_notification", body="Build ready")
+    write(
+        directory, source="hook", session="owned", hook_kind="push_notification", body="Build ready"
+    )
     notices = tick(gatherer)
     assert len(notices) == 1
     assert notices[0].type == "agent"
     assert notices[0].body == "Build ready"
     from jailbee.state_service.notifications import NotificationProducer
+
     producer = NotificationProducer()
     assert producer.ingest(notices[0])
     assert notices[0].key in producer.entries

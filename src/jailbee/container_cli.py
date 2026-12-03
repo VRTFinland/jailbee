@@ -229,7 +229,9 @@ def validate(
 def container_quota(
     profile: Annotated[
         str | None,
-        typer.Option("--profile", "-P", help="Use this LiteLLM profile instead of the current agent."),
+        typer.Option(
+            "--profile", "-P", help="Use this LiteLLM profile instead of the current agent."
+        ),
     ] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")] = False,
 ) -> None:

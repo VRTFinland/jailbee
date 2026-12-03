@@ -2200,14 +2200,11 @@ def quota_cmd() -> None:
     """Show current quota windows for agent accounts."""
     from jailbee import quota
     from jailbee.incus import Incus
-
     from jailbee.remote_ssh.repo_scope import scope_for_session
 
     scope = scope_for_session()
     if scope.excluded:
-        error_plain(
-            "`jailbee quota` is unavailable when remote repository exclusions are active."
-        )
+        error_plain("`jailbee quota` is unavailable when remote repository exclusions are active.")
         raise typer.Exit(2)
     cfg = _load_or_exit(None)
     results = quota.collect(cfg, _load_global(), Incus())
@@ -2224,9 +2221,7 @@ def quota_cmd() -> None:
         )
         for window in account.windows:
             reset = window.resets_at.strftime("%Y-%m-%d %H:%M UTC")
-            typer.echo(
-                f"  {window.name}: {window.used_percentage:g}% used, resets {reset}"
-            )
+            typer.echo(f"  {window.name}: {window.used_percentage:g}% used, resets {reset}")
 
 
 @app.command("ls")
