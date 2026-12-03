@@ -114,19 +114,26 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     assert reply.rows[0]["containers"] == ["alpha-one"]
     assert "hidden" not in json.dumps(reply.rows)
     from datetime import UTC, datetime, timedelta
+
     from jailbee.quota import AccountQuota
     from jailbee.quota_records import QuotaWindow
 
     instant = datetime.now(UTC)
     observed = AccountQuota(
-        "codex", "shared", None, ("alpha", "hidden"),
-        ("alpha-one", "hidden-secret"), instant,
+        "codex",
+        "shared",
+        None,
+        ("alpha", "hidden"),
+        ("alpha-one", "hidden-secret"),
+        instant,
         (QuotaWindow("five_hour", 42, instant + timedelta(hours=1)),),
     )
     calls = []
+
     def read_quota(groups, incus, *, probe_codex):
         calls.append(([g.prefix for g in groups], probe_codex))
         return [observed]
+
     monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", read_quota)
     quota_reply = client.action_view("quota")
     assert quota_reply.error is None

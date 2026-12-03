@@ -137,15 +137,24 @@ def quota_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
         repos = sorted(set(row.repos) & prefixes)
         names = sorted(set(row.containers) & containers)
         if repos or names:
-            result.append({
-                "agent": row.agent, "account": row.account, "group": row.group,
-                "repos": repos, "containers": names, "observed_at": row.observed_at.isoformat(),
-                "windows": [
-                    {"name": w.name, "used_percentage": w.used_percentage,
-                     "resets_at": w.resets_at.isoformat()}
-                    for w in row.windows
-                ],
-            })
+            result.append(
+                {
+                    "agent": row.agent,
+                    "account": row.account,
+                    "group": row.group,
+                    "repos": repos,
+                    "containers": names,
+                    "observed_at": row.observed_at.isoformat(),
+                    "windows": [
+                        {
+                            "name": w.name,
+                            "used_percentage": w.used_percentage,
+                            "resets_at": w.resets_at.isoformat(),
+                        }
+                        for w in row.windows
+                    ],
+                }
+            )
     return result
 
 
