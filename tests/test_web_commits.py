@@ -1,5 +1,6 @@
 """Commit rendering executes the same isolated script as in a container."""
 
+import json
 import os
 import subprocess
 import sys
@@ -17,6 +18,25 @@ def git(repo: Path, *args: str) -> str:
 class LocalIncus:
     def exec_capped_bytes(self, _name: str, cmd: list[str], **_kwargs: object) -> bytes:
         return subprocess.check_output([sys.executable, *cmd[1:]])
+
+
+class RecordingIncus:
+    def __init__(self, calls: Path) -> None:
+        self.calls = calls
+
+    def exec_capped_bytes(self, _name: str, cmd: list[str], **_kwargs: object) -> bytes:
+        audit = (
+            "import sys, json\n"
+            "def audit(event, args):\n"
+            "    if event == 'subprocess.Popen':\n"
+            f"        with open({str(self.calls)!r}, 'a') as log:\n"
+            "            log.write(json.dumps(args[1]) + '\\n')\n"
+            "sys.addaudithook(audit)\n"
+        )
+        return subprocess.check_output([sys.executable, *cmd[1:3], audit + cmd[3], *cmd[4:]])
+
+    def commands(self) -> list[list[str]]:
+        return [json.loads(line) for line in self.calls.read_text().splitlines()]
 
 
 def test_render_real_root_and_changed_files(tmp_path: Path) -> None:
@@ -127,6 +147,78 @@ def test_large_and_total_diff_limits_and_on_demand(tmp_path: Path) -> None:
         read(file="../not-changed")
 
 
+def test_many_files_defer_without_spawning_after_diff_budget_is_spent(tmp_path: Path) -> None:
+    from jailbee.config.models_remote import RemoteWebFilesConfig
+
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    for index in range(64):
+        (tmp_path / f"{index:03}.txt").write_text("change\n" * (200000 if index == 0 else 1))
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Many files")
+    incus = RecordingIncus(tmp_path / "git-calls.jsonl")
+    try:
+        result = render_commit(
+            incus,
+            "c",
+            str(tmp_path),
+            "HEAD",
+            uid=os.getuid(),
+            gid=os.getgid(),
+            limits=RemoteWebFilesConfig(max_view_mib=1),
+        )
+    finally:
+        commands = incus.commands()
+        assert commands
+        for command in commands:
+            assert ["-c", "core.fsmonitor=false"] == command[3:5]
+            assert ["-c", "core.pager=cat"] == command[5:7]
+            assert ["-c", "diff.external="] == command[7:9]
+            if "diff" in command:
+                assert "--no-ext-diff" in command
+                assert "--no-textconv" in command
+    assert len(result["files"]) == 64
+    assert all(entry["deferred"] and not entry["diff_html"] for entry in result["files"])
+    assert sum("diff" in command for command in commands) == 3  # raw, numstat, first patch
+
+
+def test_long_range_is_refused_before_reading_commit_metadata(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    git(tmp_path, "commit", "--allow-empty", "-qm", "Base")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    tree = git(tmp_path, "rev-parse", "HEAD^{tree}")
+    tip = base
+    for index in range(101):
+        tip = git(tmp_path, "commit-tree", tree, "-p", tip, "-m", f"Change {index}")
+    incus = RecordingIncus(tmp_path / "git-calls.jsonl")
+    with pytest.raises(CommitError, match="too_large") as error:
+        render_commit(incus, "c", str(tmp_path), f"{base}..{tip}", uid=os.getuid(), gid=os.getgid())
+    assert error.value.status == 413
+    commands = incus.commands()
+    listings = [command for command in commands if "rev-list" in command]
+    assert len(listings) == 1
+    assert "--max-count=101" in listings[0]
+    assert not any("show" in command or "diff" in command for command in commands)
+
+
+def test_undecodable_filename_does_not_hide_other_changed_files(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "readable.txt").write_text("visible change\n")
+    (tmp_path / os.fsdecode(b"bad-\xff.txt")).write_text("undecodable path\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Mixed filenames")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
+    assert [entry["path"] for entry in result["files"]] == ["readable.txt"]
+    assert "visible change" in result["files"][0]["diff_html"]
+
+
 def test_merge_uses_first_parent_and_rename_stats_stay_per_file(tmp_path: Path) -> None:
     git(tmp_path, "init", "-qb", "main")
     git(tmp_path, "config", "user.name", "Tester")
@@ -157,13 +249,14 @@ def test_merge_uses_first_parent_and_rename_stats_stay_per_file(tmp_path: Path) 
     assert files["another\tfile.txt"]["removed"] == 0
 
 
-def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("driver", ["external", "textconv"])
+def test_repository_diff_drivers_are_never_executed(tmp_path: Path, driver: str) -> None:
     git(tmp_path, "init", "-q")
     git(tmp_path, "config", "user.name", "Tester")
     git(tmp_path, "config", "user.email", "test@example.invalid")
     marker = tmp_path / "executed"
-    git(tmp_path, "config", "diff.external", f"touch {marker}")
-    git(tmp_path, "config", "diff.unsafe.textconv", f"touch {marker}")
+    key = "diff.external" if driver == "external" else "diff.unsafe.textconv"
+    git(tmp_path, "config", key, f"touch {marker}")
     (tmp_path / ".gitattributes").write_text("*.txt diff=unsafe\n")
     (tmp_path / "value.txt").write_text("before\n")
     git(tmp_path, "add", ".")

@@ -71,12 +71,12 @@ function fileHref(file: FileChange): string {
         <h2>Changed files</h2>
         <ul class="file-list">
             <li v-for="file in commit.files" :key="file.path">
-                <a :href="fileHref(file)">{{ file.path }}</a>
+                <a v-if="file.status !== 'D'" :href="fileHref(file)">{{ file.path }}</a><span v-else>{{ file.path }}</span>
                 <span class="stats">{{ file.status }} <span v-if="file.binary">Binary</span><span v-else>+{{ file.added }} -{{ file.removed }}</span></span>
             </li>
         </ul>
         <section v-for="(file, index) in commit.files" :key="file.path" class="file-diff" :aria-label="file.path">
-            <h2><a :href="fileHref(file)">{{ file.path }}</a></h2>
+            <h2><a v-if="file.status !== 'D'" :href="fileHref(file)">{{ file.path }}</a><span v-else>{{ file.path }}</span></h2>
             <p v-if="file.old_path && file.old_path !== file.path" class="metadata">Renamed from {{ file.old_path }}</p>
             <p v-if="file.binary">Binary file</p>
             <template v-else>

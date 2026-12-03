@@ -11,7 +11,7 @@ window.addEventListener('message', async event => {
         mermaid.initialize({
             startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
             // Source directives must not override isolation, font or theme settings.
-            secure: ['secure', 'securityLevel', 'startOnLoad', 'suppressErrorRendering', 'maxTextSize', 'maxEdges', 'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart'],
+            secure: ['secure', 'securityLevel', 'startOnLoad', 'suppressErrorRendering', 'maxTextSize', 'maxEdges', 'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart', 'dompurifyConfig', 'look', 'layout'],
             htmlLabels: false, flowchart: {htmlLabels: false},
             fontFamily: colors[4] || 'sans-serif',
             theme: 'base', themeVariables: {
