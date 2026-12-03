@@ -35,6 +35,23 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string) 
 }
 function dispatchQueued(next: {intent: string; key: OutboxKey | null; value?: string}) { intent(next.intent, next.key, next.value) }
 function show(key: OutboxKey) { preview.value = true; intent('preview', key, 'on') }
+function treeKey(event: KeyboardEvent) {
+    if (!view.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (event.target !== event.currentTarget) return
+    const rows = view.value.rows.filter(row => row.key)
+    const index = rows.findIndex(row => JSON.stringify(row.key) === JSON.stringify(view.value?.cursor))
+    const row = rows[index]
+    if (!row?.key) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
+        if (next?.key) intent('preview', next.key, 'on')
+    } else if (event.key === 'ArrowRight' && row.has_children) intent('expand', row.key)
+    else if (event.key === 'ArrowLeft') intent('collapse', row.key)
+    else if (event.key === ' ' && row.markable) intent('mark', row.key)
+    else if (event.key === 'Enter') show(row.key)
+    else return
+    event.preventDefault()
+}
 watch(open, value => {
     if (timer) clearInterval(timer)
     cancel(); pending = false; queued.length = 0
@@ -52,7 +69,7 @@ watch(open, value => {
 onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'}) })
 </script>
 <template>
-    <Dialog v-model:open="open" v-model:size="size" :title="view ? `Outbox · ${view.repo} · ${view.container_count} containers` : `Outbox — ${name}`" placement="dialog" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
+    <Dialog v-model:open="open" v-model:size="size" :data-phone-preview="preview" :title="view ? `Outbox · ${view.repo} · ${view.container_count} containers` : `Outbox — ${name}`" placement="dialog" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!view" role="status">Reading the Outbox…</p>
         <template v-else>
@@ -64,13 +81,13 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
             </div>
             <p v-if="view.busy" role="status">{{ view.busy }}</p>
             <div class="outbox-content" :data-preview="preview">
-                <section class="outbox-tree" aria-label="Outbox tree">
+                <section class="outbox-tree" aria-label="Outbox tree" tabindex="0" @keydown="treeKey">
                     <p v-if="!view.rows.length">Nothing in this Outbox.</p>
                     <ul>
                         <li v-for="(row, index) in view.rows" :key="JSON.stringify(row.key) ?? index" class="outbox-row" :data-depth="row.depth" :data-current="!!row.key && JSON.stringify(row.key) === JSON.stringify(view.cursor)">
                             <button v-if="row.has_children && row.key" class="outbox-caret" :aria-label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.title}`" :aria-expanded="row.expanded" @click="intent('toggle', row.key)">{{ row.expanded ? '▾' : '▸' }}</button><span v-else></span>
-                            <input v-if="row.markable && row.key" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"><span v-else></span>
-                            <button v-if="row.key" class="outbox-row-main" @click="show(row.key)"><span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span><span class="outbox-line">{{ row.title }}</span></button><span v-else class="outbox-line">{{ row.title }}</span>
+                            <label v-if="row.markable && row.key" class="outbox-check"><input type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"></label><span v-else></span>
+                            <button v-if="row.key" class="outbox-row-main" :aria-label="[row.kind, row.target, row.title].filter(Boolean).join(' · ')" @click="show(row.key)"><span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span><span class="outbox-line">{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }} · {{ row.state_label || row.state }}</template></span></button><span v-else class="outbox-line">{{ row.title }}</span>
                             <span class="outbox-state">{{ row.state }}</span>
                             <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer">Open published URL</a>
                         </li>
@@ -87,8 +104,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
             <template v-if="view?.tab === 'outbox'">
                 <Button variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <Button v-if="view.abilities.delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
-                <span>{{ view.marked_count }} marked</span>
-                <Button v-if="view.abilities.publish || view.abilities.create_pr" variant="primary" :disabled="!!view.busy" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
+                <span class="outbox-list-actions">{{ view.marked_count }} marked</span>
+                <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-actions" variant="primary" :disabled="!!view.busy" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
+                <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">Publish this</Button>
             </template>
         </template>
     </Dialog>
@@ -103,22 +121,24 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
 .outbox-tree { border-right: var(--md-hairline) solid var(--md-outline-variant); }
 .outbox-tree, .outbox-preview { min-width: 0; overflow: auto; }
 ul { list-style: none; padding: 0; margin: 0; }
-.outbox-row { display: grid; grid-template-columns: var(--md-space-24) var(--md-space-24) minmax(0, 1fr) auto; align-items: center; gap: var(--md-space-4); padding: var(--md-space-4) var(--md-space-8); min-height: var(--md-target-min); }
+.outbox-row { display: grid; grid-template-columns: var(--md-target-min) var(--md-target-min) minmax(0, 1fr) auto; align-items: center; gap: var(--md-space-4); padding: var(--md-space-4) var(--md-space-8); min-height: var(--md-target-min); }
 .outbox-row[data-depth="1"] { padding-left: var(--md-space-32); }
 .outbox-row[data-depth="2"] { padding-left: calc(var(--md-space-32) + var(--md-space-24)); }
 .outbox-row[data-current="true"] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .outbox-caret, .outbox-row-main { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.outbox-row-main { min-width: 0; text-align: left; padding: 0; }
+.outbox-caret, .outbox-check { min-width: var(--md-target-min); min-height: var(--md-target-min); display: inline-flex; align-items: center; justify-content: center; }
+.outbox-row-main { min-width: 0; min-height: var(--md-target-min); text-align: left; padding: 0; }
 .outbox-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-target { font-family: var(--md-font-mono); }
 .outbox-state { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--code-font-size, var(--md-type-body-medium-size)); }
-.outbox-back { display: none; }
+.outbox-back, .outbox-phone-publish { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 @media (max-width: 699px) {
     .outbox-content { grid-template-columns: 1fr; }
-    .outbox-back { display: inline-flex; }
+    .outbox-back, .outbox-phone-publish { display: inline-flex; }
+    :deep([data-phone-preview="true"] .outbox-list-actions) { display: none; }
     .outbox-content:not([data-preview="true"]) .outbox-preview, .outbox-content[data-preview="true"] .outbox-tree { display: none; }
 }
 </style>

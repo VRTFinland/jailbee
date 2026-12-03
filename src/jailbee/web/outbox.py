@@ -231,6 +231,7 @@ def _locked_view(
                 "mark",
                 "delete",
                 "publish",
+                "publish-this",
                 "preview",
                 "raw",
                 "answer",
@@ -238,6 +239,8 @@ def _locked_view(
                 "tab",
             }:
                 raise ValueError("Unknown Outbox intent")
+            if message.intent == "publish-this" and message.key is None:
+                raise ValueError("An Outbox row is required")
             allowed = {row.key for row in dob.visible_rows(controller.state, 2000)}
             if message.key is not None and message.key not in allowed:
                 raise ValueError("Outbox row is no longer visible")
@@ -277,16 +280,30 @@ def _locked_view(
                     if first
                     else proposal.id
                 )
+                applied = sum(a.state == "applied" for a in proposal.actions)
                 item.update(
                     kind=safe_text(proposal.kind),
                     title=safe_text(proposal.error or dob.proposal_summary(proposal)),
                     target=safe_text(target),
                     state=safe_text(proposal.state),
+                    state_label=(
+                        f"applied {applied}/{len(proposal.actions)}"
+                        if proposal.state == "partial"
+                        else safe_text(proposal.state)
+                    ),
+                    action_count=len(proposal.actions),
+                    comment_count=sum(len(a.comments) for a in proposal.actions),
                 )
             elif action and row.role == "action":
                 item.update(
                     kind=safe_text(action.kind),
-                    title=safe_text(action.kind),
+                    title=safe_text(
+                        f"review · {len(action.comments)} comments"
+                        if action.kind == "review"
+                        else f"reply to #{action.reply_to}"
+                        if action.kind == "reply" and action.reply_to is not None
+                        else action.kind
+                    ),
                     target=safe_text(action.target),
                     state=safe_text(action.state),
                 )
