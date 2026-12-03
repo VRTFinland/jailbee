@@ -219,7 +219,10 @@ a proxy profile and `--json` emits JSON. No host account inventory crosses into
 the container. With a LiteLLM proxy configured (`claude-jb`), the existing
 `jailbee litellm quota` spelling stays available. A proxy check starts with one
 1-token request, trying another eligible tier only when no quota headers arrive;
-exit 1 means the profile has no ChatGPT-subscription quota. Unknown windows are
+successful readings are cached locally per proxy identity for 15 minutes, separately
+from the host/web account cache. Dashboard background gathers never probe ChatGPT;
+opening quota in the web menu or Accounts requests it on demand. Exit 1 means the
+profile has no ChatGPT-subscription quota. Unknown windows are
 not zero, and windows past their reset are omitted.
 
 Before long tests or work that depends on services, check `jailbee service ls`

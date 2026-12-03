@@ -13,7 +13,7 @@ from jailbee import quota_records
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 
 
-def test_absent_windows_replace_a_prior_observation_with_unknown(tmp_path: Path) -> None:
+def test_absent_windows_preserve_a_prior_observation(tmp_path: Path) -> None:
     data = {
         "session_id": SID,
         "rate_limits": {
@@ -32,8 +32,33 @@ def test_absent_windows_replace_a_prior_observation_with_unknown(tmp_path: Path)
 
     unknown = quota_records.read_record(path)
     assert unknown is not None
-    assert unknown.windows == ()
-    assert unknown.observed_at >= known.observed_at
+    assert unknown == known
+
+
+def test_unchanged_windows_keep_their_observation_time(tmp_path: Path, mocker) -> None:
+    clock = mocker.patch("jailbee.quota_records.datetime")
+    clock.now.return_value = datetime(2026, 12, 1, tzinfo=UTC)
+    clock.fromisoformat.side_effect = datetime.fromisoformat
+    clock.fromtimestamp.side_effect = datetime.fromtimestamp
+    data = {
+        "session_id": SID,
+        "rate_limits": {"five_hour": {"used_percentage": 60, "resets_at": 1999999999}},
+    }
+    quota_records.write_record(tmp_path, data, grant_fingerprint="a" * 64)
+    path = quota_records.quota_path(tmp_path, SID)
+    assert path is not None
+    first = quota_records.read_record(path)
+    assert first is not None
+    clock.now.return_value = datetime(2026, 12, 3, tzinfo=UTC)
+    quota_records.write_record(tmp_path, data, grant_fingerprint="a" * 64)
+    assert quota_records.read_record(path) == first
+
+    data["rate_limits"]["five_hour"]["used_percentage"] = 70
+    quota_records.write_record(tmp_path, data, grant_fingerprint="a" * 64)
+    changed = quota_records.read_record(path)
+    assert changed is not None
+    assert changed.observed_at == datetime(2026, 12, 3, tzinfo=UTC)
+    assert changed.windows[0].used_percentage == 70
 
 
 @pytest.mark.parametrize("value", [True, False, "91", None, float("nan"), float("inf"), -1, 101])

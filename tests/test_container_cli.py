@@ -467,12 +467,17 @@ def test_top_level_quota_only_shows_current_grant(tmp_path, monkeypatch):
         )
     result = CliRunner().invoke(container_app, ["quota", "--json"])
     assert result.exit_code == 0, result.output
-    assert "42" in result.output
-    assert "99" not in result.output
+    assert json.loads(result.output) == [
+        {
+            "name": "five_hour",
+            "used_percentage": 42,
+            "resets_at": (now + timedelta(hours=1)).isoformat(),
+        }
+    ]
     (home / ".credentials.json").unlink()
     result = CliRunner().invoke(container_app, ["quota", "--json"])
-    assert "42" not in result.output
-    assert "99" not in result.output
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == []
 
 
 def test_top_level_quota_proxy_preserves_options(monkeypatch):

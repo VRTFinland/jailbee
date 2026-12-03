@@ -430,11 +430,14 @@ before editing `## Unreleased`.
 - `jailbee quota` reports Claude and ChatGPT subscription windows per account
   on the host and the current agent inside a container
   ([#221](https://github.com/VRTFinland/jailbee/issues/221)). Claude readings
-  piggyback on the managed statusline; ChatGPT checks probe eligible routes
+  piggyback on the managed statusline, preserving the age of unchanged readings
+  and known windows when a session has none; ChatGPT checks probe eligible routes
   with 1-token requests. The web three-dot menu shows the current account, or
   up to three accounts in use, with 5-hour/weekly percentages, reset tooltips,
   observation age and a warning at 90%; Accounts shows every visible row.
-  Background refreshes are cached for five minutes and respect repository scope.
+  ChatGPT probes run only on demand (CLI, or web menu/Accounts opening), with
+  a 15-minute per-account cache; periodic gathers never probe. Host CLI and web
+  share a cache; containers cache locally. Readings respect repository scope.
   `jailbee litellm quota [-P PROFILE] [--json]` remains available inside a
   container, including plan/reset details and exit 1 for routes without
   subscription quota. Run `jb apply` and restart Claude for recording, and

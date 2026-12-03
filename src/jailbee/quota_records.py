@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_RECORD = 4096
+MAX_FILES = 1024
 MAX_PERCENTAGE = 100.0
 QUOTA_DIR = ("jailbee", "quota")
 WINDOW_NAMES = ("five_hour", "seven_day")
@@ -170,6 +171,17 @@ def write_record(config_home: Path, data: dict[str, Any], *, grant_fingerprint: 
         )
         if payload is None:
             return
+        previous = read_record(target)
+        if previous is not None and previous.grant_fingerprint == grant_fingerprint:
+            if not payload["windows"] or payload["windows"] == [
+                {
+                    "name": window.name,
+                    "used_percentage": window.used_percentage,
+                    "resets_at": window.resets_at.isoformat(),
+                }
+                for window in previous.windows
+            ]:
+                return
         content = json.dumps(payload, separators=(",", ":")) + "\n"
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".quota-")
@@ -183,10 +195,39 @@ def write_record(config_home: Path, data: dict[str, Any], *, grant_fingerprint: 
         return
 
 
-def read_record(path: Path) -> QuotaRecord | None:
+def read_records(config_home: Path) -> list[QuotaRecord]:
+    """Read a bounded directory through pinned, non-symlink directory handles."""
+    directory_fd = None
+    try:
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        directory_fd = os.open(config_home, flags)
+        for component in QUOTA_DIR:
+            child_fd = os.open(component, flags, dir_fd=directory_fd)
+            os.close(directory_fd)
+            directory_fd = child_fd
+        records = []
+        with os.scandir(directory_fd) as entries:
+            for index, entry in enumerate(entries):
+                if index >= MAX_FILES:
+                    break
+                if entry.name.endswith(".json"):
+                    record = read_record(Path(entry.name), directory_fd=directory_fd)
+                    if record is not None:
+                        records.append(record)
+        return records
+    except OSError:
+        return []
+    finally:
+        if directory_fd is not None:
+            os.close(directory_fd)
+
+
+def read_record(path: Path, *, directory_fd: int | None = None) -> QuotaRecord | None:
     """Read a bounded regular quota file without following symlinks."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(
+            path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory_fd
+        )
     except OSError:
         return None
     try:

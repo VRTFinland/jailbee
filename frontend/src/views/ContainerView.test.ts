@@ -519,7 +519,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     await openContainerMenu(wrapper)
     await pressRow(wrapper, 'Network')
     await pressRow(wrapper, 'Egress…')
-    const request = sent.find(m => m.type === 'get_action_view')!
+    const request = sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'egress')!
     expect(request).toMatchObject({view: 'egress', name: 'alpha-1'})
     const remove = {id: 'remove-extra', label: 'Remove', section: 'Network', danger: false}
     const add = {id: 'add-rule', label: 'Add rule', section: 'Network', danger: false}

@@ -185,6 +185,7 @@ class Gatherer:
         self._quota_rows: list[AccountQuota] = []
         self._quota_pending = False
         self._quota_last: float | None = None
+        self._quota_generation = 0
         self._cache_ttl = tuple(cache_ttl)
         self._spool = spool if spool is not None else SpoolReader(clock=clock)
         self._notifications: list[UserNotification] = []
@@ -306,7 +307,11 @@ class Gatherer:
             ):
                 self._quota_pending = True
                 self._quota_last = now
-                threading.Thread(target=self._read_quota, args=(list(groups),), daemon=True).start()
+                threading.Thread(
+                    target=self._read_quota,
+                    args=(list(groups), self._quota_generation),
+                    daemon=True,
+                ).start()
             rows = self._quota_rows
         instant = self._wall_clock().astimezone(UTC)
         return [
@@ -314,11 +319,18 @@ class Gatherer:
             for row in rows
         ]
 
-    def _read_quota(self, groups: list[RepoGroup]) -> None:
+    def quota_requested(self) -> None:
+        """Reload cached observations after an explicit probe, without probing on a tick."""
+        with self._quota_lock:
+            self._quota_generation += 1
+            self._quota_last = None
+
+    def _read_quota(self, groups: list[RepoGroup], generation: int) -> None:
         try:
             rows = self._quota_read(groups)
             with self._quota_lock:
-                self._quota_rows = rows
+                if generation == self._quota_generation:
+                    self._quota_rows = rows
         except Exception:
             log.debug("quota collection failed", exc_info=True)
         finally:
@@ -398,7 +410,9 @@ class Gatherer:
             return None
 
 
-def _collect_quota(groups: list[RepoGroup], incus: Incus) -> list[AccountQuota]:
+def _collect_quota(
+    groups: list[RepoGroup], incus: Incus, *, probe_codex: bool = False
+) -> list[AccountQuota]:
     from pathlib import Path
 
     from jailbee.config import load_repo_config
@@ -409,7 +423,13 @@ def _collect_quota(groups: list[RepoGroup], incus: Incus) -> list[AccountQuota]:
         if group.repo_root is not None:
             try:
                 cfg = load_repo_config(Path(group.repo_root))
-                return collect(cfg, global_config_or_defaults(), incus)
+                return collect(
+                    cfg,
+                    global_config_or_defaults(),
+                    incus,
+                    probe_codex=probe_codex,
+                    prefixes={g.prefix for g in groups},
+                )
             except Exception:
                 log.debug("quota repo unavailable", exc_info=True)
     return []

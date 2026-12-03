@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.quota import AccountQuota
 from jailbee.quota_records import QuotaWindow
-from tests.web_fakes import snapshot
+from tests.web_fakes import container, repo_group, snapshot, snapshot_of
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings_overlay,
@@ -29,7 +29,17 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
         observed_at=now,
         windows=(QuotaWindow("five_hour", 91, now + timedelta(hours=2)),),
     )
-    server.push(replace(snapshot("alpha-one"), quota=[row]))
+    server.push(snapshot("alpha-one"))
+    data = asdict(row)
+    data["observed_at"] = now.isoformat()
+    data["windows"] = [
+        {
+            "name": "five_hour",
+            "used_percentage": 91,
+            "resets_at": (now + timedelta(hours=2)).isoformat(),
+        }
+    ]
+    server.snapshots.only.view_rows["quota"] = [data]
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
     quota = panel.get_by_role("button", name="Quota for claude example@example.test")
@@ -47,6 +57,35 @@ def test_context_menu_digit_opens_logo_popup(logged_in: Page) -> None:
     page.keyboard.press("1")
     expect(page.get_by_role("dialog", name="Quick settings")).to_have_count(0)
     expect(page.get_by_role("dialog", name="JailBee")).to_be_visible()
+
+
+def test_repository_quota_only_shows_accounts_used_by_its_containers(
+    server: E2EServer, logged_in: Page
+) -> None:
+    now = datetime.now(UTC)
+    other = AccountQuota(
+        agent="claude",
+        account="other",
+        group=None,
+        repos=("beta",),
+        containers=("beta-one",),
+        observed_at=now,
+        windows=(),
+    )
+    local = replace(other, account="local", repos=("alpha",), containers=("alpha-one",))
+    view = snapshot_of(
+        repo_group("alpha", container("alpha-one")),
+        repo_group("beta", container("beta-one", repo="beta")),
+    )
+    server.push(replace(view, quota=[other, local]))
+    server.snapshots.only.view_rows["quota"] = [
+        {**asdict(row), "observed_at": now.isoformat()} for row in (other, local)
+    ]
+    logged_in.goto(server.url + "/#/repos/alpha")
+    open_quick_settings(logged_in)
+    panel = logged_in.get_by_role("dialog", name="Quick settings")
+    expect(panel.get_by_role("button", name="Quota for claude local")).to_be_visible()
+    expect(panel.get_by_role("button", name="Quota for claude other")).to_have_count(0)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

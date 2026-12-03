@@ -13,6 +13,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionView,
+    type QuotaRow,
     type GrantEdit,
     type ActionMenuEntry,
     type MenuSection,
@@ -411,7 +412,13 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {
+    refreshQuota(): () => void {
+        return this.actionView('quota', undefined, reply => {
+            if (!reply.error && this.state.view) this.state.view.quota = reply.rows as unknown as QuotaRow[]
+        })
+    }
+
+    actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {
         const request_id = `view-${++this.actionSerial}`
         const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
         if (!this.socket || !this.state.connected) {
@@ -1039,7 +1046,14 @@ export class Dashboard {
                 this.lockChange(false)
                 break
             case "front_page": {
-                this.state.view = message.view
+                const incoming = message.view
+                const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
+                const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
+                const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)
+                    && row.repos.some(prefix => prefixes.has(prefix)) && row.containers.some(name => names.has(name)))
+                    .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
+                const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
+                this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
                     const changed = this.rootsSignature !== ""

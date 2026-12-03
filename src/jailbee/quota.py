@@ -35,6 +35,8 @@ def collect(
     incus: Incus,
     *,
     now: datetime | None = None,
+    probe_codex: bool = True,
+    prefixes: set[str] | None = None,
 ) -> list[AccountQuota]:
     """Return current live Claude accounts' newest unexpired quota windows.
 
@@ -51,7 +53,11 @@ def collect(
     configs = {cfg.container_prefix: cfg}
     homes: dict[str, Path] = {cfg.container_prefix: CLAUDE.config_home(cfg)}
     for prefix, root in engine.registered_repos():
-        if prefix == cfg.container_prefix or not root.is_dir():
+        if (
+            prefix == cfg.container_prefix
+            or (prefixes is not None and prefix not in prefixes)
+            or not root.is_dir()
+        ):
             continue
         try:
             configs[prefix] = load_repo_config(root)
@@ -61,14 +67,8 @@ def collect(
 
     by_fingerprint: dict[str, list[quota_records.QuotaRecord]] = {}
     for home in set(homes.values()):
-        directory = home.joinpath(*quota_records.QUOTA_DIR)
-        try:
-            paths = list(directory.glob("*.json"))
-        except OSError:
-            continue
-        for path in paths:
-            record = quota_records.read_record(path)
-            if record is None or record.grant_fingerprint is None or record.observed_at > instant:
+        for record in quota_records.read_records(home):
+            if record.grant_fingerprint is None or record.observed_at > instant:
                 continue
             previous = by_fingerprint.setdefault(record.grant_fingerprint, [])
             previous.append(record)
@@ -97,7 +97,16 @@ def collect(
         account, group, all_repos, all_containers, records = grouped[key]
         all_repos.update(repos)
         all_containers.update(containers)
-        records.extend(by_fingerprint.get(fingerprint, []))
+        observations = by_fingerprint.get(fingerprint, [])
+        latest = max(
+            (record for record in observations if record.windows),
+            key=lambda record: record.observed_at,
+            default=None,
+        )
+        if latest is None:
+            latest = max(observations, key=lambda record: record.observed_at, default=None)
+        if latest is not None:
+            records.append(latest)
 
     native = []
     for (agent, identity), (account, group, repos, containers, records) in grouped.items():
@@ -125,7 +134,7 @@ def collect(
             )
         )
     return sorted(
-        [*native, *_codex(configs, membership, incus, instant)],
+        [*native, *_codex(configs, membership, incus, instant, probe_codex)],
         key=lambda row: (row.account, row.group or ""),
     )
 
@@ -177,6 +186,7 @@ def _codex(
     membership: dict[str, tuple[str, str]],
     incus: Incus,
     instant: datetime,
+    probe_codex: bool,
 ) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
     from jailbee.litellm_render import tier_alias
@@ -210,29 +220,44 @@ def _codex(
             continue
     if not candidates:
         return []
-    try:
-        ip = loose_bridge_host_ip(incus, 1)
-    except Exception:
-        return []
-    if not ip:
-        return []
+    ip = None
+    if probe_codex:
+        try:
+            ip = loose_bridge_host_ip(incus, 1)
+        except Exception:
+            pass
     results = []
     for account, models in candidates.items():
         try:
-            port = litellm_state.known_port(account)
-            key = litellm_state.master_key_path(account).read_text().strip()
-            if port is None or not key:
-                continue
-            parsed = None
-            for _, model in sorted(models):
-                try:
-                    headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
-                except HTTPError as error:
-                    with error:
-                        headers = {name.lower(): value for name, value in error.headers.items()}
-                parsed = litellm_quota.parse_headers(headers) if headers else None
-                if parsed:
-                    break
+            cache = litellm_state.state_dir() / litellm_state.check_account(account) / "quota.json"
+            cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex)
+            observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
+            parsed = cached[1] if cached else None
+            if parsed is None and probe_codex and ip:
+                with litellm_quota.cache_lock(cache):
+                    cached = litellm_quota.read_cache(cache, instant.timestamp(), concurrent=True)
+                    if cached:
+                        observed = datetime.fromtimestamp(cached[0], UTC)
+                        parsed = cached[1]
+                    else:
+                        port = litellm_state.known_port(account)
+                        key = litellm_state.master_key_path(account).read_text().strip()
+                        if port is None or not key:
+                            continue
+                        for _, model in sorted(models):
+                            try:
+                                headers = litellm_quota.http_fetch(
+                                    f"http://{ip}:{port}", key, model
+                                )
+                            except HTTPError as error:
+                                with error:
+                                    headers = {
+                                        name.lower(): value for name, value in error.headers.items()
+                                    }
+                            parsed = litellm_quota.parse_headers(headers) if headers else None
+                            if parsed:
+                                litellm_quota.write_cache(cache, instant.timestamp(), parsed)
+                                break
             if not parsed:
                 continue
             windows = []
@@ -246,7 +271,7 @@ def _codex(
                 if reset is not None:
                     resets_at = datetime.fromtimestamp(reset, UTC)
                 elif window["reset_after_seconds"] is not None:
-                    resets_at = instant + timedelta(seconds=window["reset_after_seconds"])
+                    resets_at = observed + timedelta(seconds=window["reset_after_seconds"])
                 else:
                     continue
                 percent = window["used_percent"]
@@ -262,7 +287,7 @@ def _codex(
                         None,
                         tuple(sorted(repos[account])),
                         tuple(sorted(users[account])),
-                        instant,
+                        observed,
                         tuple(windows),
                     )
                 )

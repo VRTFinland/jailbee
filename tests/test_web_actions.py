@@ -161,6 +161,30 @@ def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
         assert reply["rows"][0]["containers"] == ["alpha-one"]
         assert "hidden" not in str(reply)
         assert factory.only.view_queries[-1][2] == ["hidden"]
+        factory.only.view_rows["quota"] = [
+            {
+                "agent": "codex",
+                "account": "work",
+                "group": None,
+                "repos": ["alpha", "hidden"],
+                "containers": ["alpha-one", "hidden-secret"],
+                "observed_at": "2026-12-03T00:00:00+00:00",
+                "windows": [],
+            },
+            {
+                "agent": "codex",
+                "account": "private",
+                "repos": ["hidden"],
+                "containers": ["hidden-secret"],
+            },
+        ]
+        send(ws, "get_action_view", request_id="quota", view="quota")
+        quotas = receive(ws, "action_view")
+        assert quotas["error"] is None
+        assert len(quotas["rows"]) == 1
+        assert quotas["rows"][0]["account"] == "work"
+        assert quotas["rows"][0]["containers"] == ["alpha-one"]
+        assert "hidden" not in str(quotas)
         send(ws, "get_action_menus")
         assert any(
             i.get("view") == "accounts" for i in receive(ws, "action_menus")["global_actions"]

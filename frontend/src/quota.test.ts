@@ -7,6 +7,10 @@ const rows = [row('claude', 'a', ['box'], 89.9), row('codex', 'b', ['box'], 90),
 
 describe('quota context', () => {
     it('limits overview to three accounts in use', () => expect(quotaForContext(rows, null, null).map(r => r.account)).toEqual(['a', 'b', 'c']))
+    it('filters repository accounts by its containers before limiting to three', () => {
+        expect(quotaForContext(rows, null, null, ['other']).map(r => r.account)).toEqual(['c', 'd'])
+        expect(quotaForContext(rows, null, null, []).map(r => r.account)).toEqual([])
+    })
     it('matches container and session agent, including claude-jb', () => {
         expect(quotaForContext(rows, 'box', 'claude-jb').map(r => r.account)).toEqual(['b'])
         expect(quotaForContext(rows, 'box', 'claude').map(r => r.account)).toEqual(['a'])

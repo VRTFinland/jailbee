@@ -315,7 +315,7 @@ class StateClient:
 
     def action_view(
         self,
-        view: Literal["accounts", "egress", "outbox", "mounts"],
+        view: Literal["accounts", "egress", "outbox", "mounts", "quota"],
         name: str | None = None,
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,

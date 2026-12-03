@@ -747,7 +747,7 @@ class BrowserActions:
                     for row in rows
                     if row.get("kind") in group.optional_mounts
                 ]
-            if message.view == "accounts":
+            if message.view in {"accounts", "quota"}:
                 prefixes = {g.prefix for g in groups}
                 names = {c.name for g in groups for c in g.containers}
                 rows = [

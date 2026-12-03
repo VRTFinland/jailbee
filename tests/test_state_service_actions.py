@@ -113,6 +113,36 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     assert reply.rows[0]["repos"] == ["alpha"]
     assert reply.rows[0]["containers"] == ["alpha-one"]
     assert "hidden" not in json.dumps(reply.rows)
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+
+    instant = datetime.now(UTC)
+    observed = AccountQuota(
+        "codex",
+        "shared",
+        None,
+        ("alpha", "hidden"),
+        ("alpha-one", "hidden-secret"),
+        instant,
+        (QuotaWindow("five_hour", 42, instant + timedelta(hours=1)),),
+    )
+    calls = []
+
+    def read_quota(groups, incus, *, probe_codex):
+        calls.append(([g.prefix for g in groups], probe_codex))
+        return [observed]
+
+    monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", read_quota)
+    quota_reply = client.action_view("quota")
+    assert quota_reply.error is None
+    assert calls == [(["alpha"], True)]
+    assert len(quota_reply.rows) == 1
+    assert quota_reply.rows[0]["windows"][0]["used_percentage"] == 42
+    assert quota_reply.rows[0]["repos"] == ["alpha"]
+    assert quota_reply.rows[0]["containers"] == ["alpha-one"]
+    assert "hidden" not in json.dumps(quota_reply.rows)
     policy.remote.web.excluded_repos.append("alpha")
     assert query().rows == []
     policy.remote.web.commands.mode = "disabled"

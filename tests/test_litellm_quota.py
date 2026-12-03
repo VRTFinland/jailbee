@@ -27,6 +27,15 @@ CODEX_HEADERS = {
 }
 
 
+def test_cache_recheck_accepts_a_concurrent_refresh_started_after_this_request(tmp_path):
+    path = tmp_path / "quota.json"
+    result = litellm_quota.parse_headers(CODEX_HEADERS)
+    assert result is not None
+    litellm_quota.write_cache(path, 1001, result)
+    assert litellm_quota.read_cache(path, 1000, concurrent=True) == (1001, result)
+    assert litellm_quota.read_cache(path, 1000) is None
+
+
 @pytest.fixture
 def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     key = tmp_path / "key"
@@ -52,6 +61,7 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             }
         )
     )
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("JAILBEE_LITELLM_CONFIG", str(path))
     monkeypatch.delenv("JAILBEE_LITELLM_PROFILE", raising=False)
     return path
@@ -428,4 +438,44 @@ def test_connection_failure_stops_after_first_request(config, monkeypatch, capsy
     assert "proxy unreachable" in captured.err
     assert "no subscription quota" not in captured.err
     assert "sk-jb-secret" not in captured.err
+    assert len(calls) == 1
+
+
+def test_repeated_quota_uses_durable_proxy_cache(config, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    proxy = FakeProxy(**{"jb.codex.cheap": CODEX_HEADERS})
+    assert litellm_quota.quota(fetch=proxy, now=1000, as_json=True) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert litellm_quota.quota(fetch=proxy, now=1100, as_json=True) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["primary"]["reset_after_seconds"] == first["primary"]["reset_after_seconds"] - 100
+    cache = litellm_quota.local_cache_path("http://10.0.0.3:4100", "sk-jb-secret")
+    assert json.loads(cache.read_text())["observed_at"] == 1000
+    assert len(proxy.calls) == 1
+    assert litellm_quota.quota(fetch=proxy, now=2000, as_json=True) == 0
+    assert len(proxy.calls) == 2
+
+
+def test_concurrent_cache_misses_probe_once(config, tmp_path, monkeypatch):
+    import concurrent.futures
+    import threading
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def fetch(base_url, key, model):
+        calls.append(model)
+        started.set()
+        assert release.wait(3)
+        return CODEX_HEADERS
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
+        assert started.wait(3)
+        second = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
+        release.set()
+        assert first.result(timeout=3) == 0
+        assert second.result(timeout=3) == 0
     assert len(calls) == 1

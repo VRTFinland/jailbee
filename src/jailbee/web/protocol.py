@@ -92,7 +92,8 @@ from jailbee.state_service.protocol import UserNotification
 # 46 (#222 review) removes the unused ``bodies``/``comments`` duplicates from
 #    ``structured_preview``; focused-row keyboard intents.
 # 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
-PROTOCOL_VERSION = 47
+# 48 (#221 review) adds the on-demand quota action view (merged after 47).
+PROTOCOL_VERSION = 48
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -195,7 +196,7 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts"]
+    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts", "quota"]
     name: str | None = Field(default=None, max_length=256)
     dialog_id: str = Field(default="", max_length=128)
     intent: str = Field(default="refresh", max_length=32)

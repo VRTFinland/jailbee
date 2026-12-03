@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from jailbee import quota, quota_records
@@ -14,6 +15,12 @@ from jailbee.accounts.adapters.claude import CREDENTIAL_FILE
 from jailbee.container_cli import container_app
 from jailbee.global_config import GlobalConfig
 from tests.conftest import make_cfg
+
+
+@pytest.fixture(autouse=True)
+def isolate_quota_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
 
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 ACCOUNT = {
@@ -182,6 +189,21 @@ def test_parse_record_refuses_unsafe_or_malformed_records() -> None:
         assert quota_records.parse_record(value) is None
 
 
+def test_scoped_collection_does_not_load_or_probe_other_repositories(tmp_path, mocker):
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    other = tmp_path / "other"
+    other.mkdir()
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = []
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[("hidden", other)])
+    load = mocker.patch("jailbee.config.load_repo_config")
+    fetch = mocker.patch("jailbee.litellm_quota.http_fetch")
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    assert quota.collect(cfg, GlobalConfig(), incus, prefixes={cfg.container_prefix}) == []
+    load.assert_not_called()
+    fetch.assert_not_called()
+
+
 def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path, mocker):
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 
@@ -325,6 +347,83 @@ def _write_sample(directory, session, observed, reset):
             }
         )
     )
+
+
+def test_new_session_without_windows_does_not_hide_account_quota(tmp_path, mocker):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = OSError("proxy unavailable")
+    _write_sample(directory, SID, "2026-12-01T00:00:00+00:00", 1797000000)
+    (directory / (SID[:-1] + "0.json")).write_text(
+        json.dumps(
+            {
+                "session_id": SID[:-1] + "0",
+                "observed_at": "2026-12-02T00:00:00+00:00",
+                "grant_fingerprint": quota_records.fingerprint_token("token"),
+                "windows": [],
+            }
+        )
+    )
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert len(rows) == 1
+    assert rows[0].observed_at == datetime(2026, 12, 1, tzinfo=UTC)
+    assert rows[0].windows[0].used_percentage == 60
+
+
+def test_stale_session_rerender_cannot_replace_fresher_account_reading(tmp_path, mocker):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = OSError("proxy unavailable")
+    clock = mocker.patch("jailbee.quota_records.datetime")
+    clock.fromisoformat.side_effect = datetime.fromisoformat
+    clock.fromtimestamp.side_effect = datetime.fromtimestamp
+    home = directory.parent.parent
+    old = {
+        "session_id": SID,
+        "rate_limits": {"seven_day": {"used_percentage": 60, "resets_at": 1797000000}},
+    }
+    clock.now.return_value = datetime(2026, 12, 1, tzinfo=UTC)
+    quota_records.write_record(
+        home, old, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
+    newer = {
+        "session_id": SID[:-1] + "0",
+        "rate_limits": {"seven_day": {"used_percentage": 70, "resets_at": 1797000000}},
+    }
+    clock.now.return_value = datetime(2026, 12, 2, tzinfo=UTC)
+    quota_records.write_record(
+        home, newer, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
+    clock.now.return_value = datetime(2026, 12, 3, tzinfo=UTC)
+    quota_records.write_record(
+        home, old, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert len(rows) == 1
+    assert rows[0].observed_at == datetime(2026, 12, 2, tzinfo=UTC)
+    assert rows[0].windows[0].used_percentage == 70
+
+
+@pytest.mark.parametrize("component", ["jailbee", "quota"])
+def test_collect_rejects_symlinked_quota_directories(tmp_path, mocker, component):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = OSError("proxy unavailable")
+    _write_sample(directory, SID, "2026-12-01T00:00:00+00:00", 1797000000)
+    source = directory if component == "quota" else directory.parent
+    moved = tmp_path / "container-controlled"
+    source.rename(moved)
+    source.symlink_to(moved, target_is_directory=True)
+    assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
+
+
+def test_collect_bounds_files_read_per_holder(tmp_path, mocker, monkeypatch):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = OSError("proxy unavailable")
+    monkeypatch.setattr(quota_records, "MAX_FILES", 3, raising=False)
+    for i in range(10):
+        _write_sample(directory, SID[:-1] + str(i), "2026-12-01T00:00:00+00:00", 1797000000)
+    read = mocker.spy(quota_records, "read_record")
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert len(rows) == 1
+    assert read.call_count == 3
 
 
 def test_collect_assigns_only_actual_runner_members(tmp_path, mocker):
@@ -576,3 +675,50 @@ def test_collect_reads_real_holder_identities_across_groups(tmp_path, mocker, mo
         ("same@example.test#aaaaaaaa-first", 41),
         ("same@example.test#aaaaaaaa-second", 42),
     ]
+
+
+def test_codex_collect_cache_and_passive_reads(tmp_path, mocker, monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    instant = datetime(2026, 12, 3, tzinfo=UTC)
+    assert quota.collect(cfg, GlobalConfig(), incus, now=instant, probe_codex=False) == []
+    fetch.assert_not_called()
+    first = quota.collect(cfg, GlobalConfig(), incus, now=instant)
+    second = quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=5))
+    passive = quota.collect(
+        cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20), probe_codex=False
+    )
+    assert first == second == passive
+    assert first[0].agent == "codex"
+    fetch.assert_called_once()
+    quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20))
+    assert fetch.call_count == 2
+
+
+def test_concurrent_codex_collects_share_probe(tmp_path, mocker, monkeypatch):
+    import concurrent.futures
+    import threading
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    original = fetch.return_value
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_fetch(*args):
+        started.set()
+        assert release.wait(3)
+        return original
+
+    fetch.side_effect = blocking_fetch
+    instant = datetime(2026, 12, 3, tzinfo=UTC)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
+        assert started.wait(3)
+        second = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
+        release.set()
+        assert first.result(timeout=3)
+        assert second.result(timeout=3)
+    assert fetch.call_count == 1

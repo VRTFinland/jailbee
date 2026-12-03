@@ -106,7 +106,8 @@ from jailbee.update_check import UpdateNotice
 # 71 (#221) adds account quota snapshots.
 # 71 (#219) adds the shared repository activity ordering.
 # 72 merges both 71s: quota snapshots and repository activity ordering.
-PROTOCOL = 72
+# 73 (#221 review) adds the on-demand quota action view (merged after 72).
+PROTOCOL = 73
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -217,7 +218,7 @@ class ContainerDetailsReply:
 @dataclass(frozen=True)
 class ActionViewQuery:
     request_id: str
-    view: Literal["accounts", "egress", "outbox", "mounts"]
+    view: Literal["accounts", "egress", "outbox", "mounts", "quota"]
     name: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     argv: list[str] = field(default_factory=list)

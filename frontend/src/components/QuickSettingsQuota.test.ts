@@ -9,6 +9,24 @@ config.global.stubs.DialogPortal = {template: '<slot />'}
 const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
+    it('requests quota only when the menu opens', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const request = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+            receive({type: 'action_view', v: 46, request_id: 'quota', rows: [quota('codex', 'fresh', 42)] as never, error: null, add: null})
+            return () => {}
+        })
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: []} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(request).not.toHaveBeenCalled()
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(request).toHaveBeenCalledWith('quota', undefined, expect.any(Function))
+            expect(document.querySelector('[aria-label="Quota for codex fresh"]')).not.toBeNull()
+        } finally { wrapper.unmount() }
+    })
     it('schedules expiry only for a current warning and cancels it on removal', async () => {
         vi.useFakeTimers()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -37,6 +55,25 @@ describe('quick settings quota', () => {
             wrapper.unmount()
             vi.useRealTimers()
         }
+    })
+    it('shows only accounts used by the current repository and updates on navigation', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}, {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
+        await router.push('/repos/alpha')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
+            expect(document.querySelector('[aria-label="Quota for claude other"]')).toBeNull()
+            await router.push('/repos/beta')
+            await flushPromises()
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(document.querySelector('[aria-label="Quota for codex local"]')).toBeNull()
+            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+        } finally { wrapper.unmount() }
     })
     it('uses quota membership rather than a child runner description', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

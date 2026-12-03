@@ -646,7 +646,12 @@ class StateServer:
                 return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
 
             scope_before = scope_key(groups)
-            if query.view == "accounts":
+            if query.view == "quota":
+                from jailbee.state_service.action_views import quota_rows
+
+                rows = quota_rows(groups, self._view_incus)
+                self._gatherer.quota_requested()
+            elif query.view == "accounts":
                 rows = account_rows(groups, self._view_incus)
             elif query.view == "outbox":
                 from jailbee.state_service.action_views import outbox_rows
