@@ -62,8 +62,8 @@ def test_notification_actions_button_meets_card_right_edge(
     )
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
-    row = sheet.locator(".notification-row").filter(has_text="restart alpha-one")
-    button = row.get_by_role("button", name="Actions for restart alpha-one", exact=True)
+    row = sheet.locator(".notification-row").filter(has_text="restart one")
+    button = row.get_by_role("button", name="Actions for restart one", exact=True)
     expect(button).to_be_visible()
     page.wait_for_function(
         "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
@@ -177,7 +177,7 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    # A top-level submenu, as the terminal's Snapshots… entry: no "More".
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -261,7 +261,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
-    expect(page.get_by_role("dialog", name="restart alpha-one")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Action output")).to_be_visible()
 
 
 def test_action_log_maximize_is_remembered(
@@ -276,7 +276,7 @@ def test_action_log_maximize_is_remembered(
     page.set_viewport_size({"width": 1000, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -291,16 +291,16 @@ def test_action_log_maximize_is_remembered(
         request.prefix,
     )
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Action output", exact=True)
     expect(dialog).to_be_visible()
     expect(dialog).to_have_attribute("data-size", "normal")
     dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
     expect(dialog).to_have_attribute("data-size", "maximized")
     dialog.get_by_role("button", name="Continue in background", exact=True).click()
-    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    choose_row_action(open_notifications(page), "git diff one", "Show log")
     expect(dialog).to_have_attribute("data-size", "maximized")
     page.reload()
-    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    choose_row_action(open_notifications(page), "git diff one", "Show log")
     expect(dialog).to_have_attribute("data-size", "maximized")
     dialog.get_by_role("button", name="Restore dialog size", exact=True).click()
     expect(dialog).to_have_attribute("data-size", "normal")
@@ -323,7 +323,7 @@ def test_show_diff_opens_expanded_safe_output(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -345,9 +345,9 @@ def test_show_diff_opens_expanded_safe_output(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Action output", exact=True)
     expect(dialog).to_be_visible()
-    output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
+    output = dialog.get_by_label("Output for git diff one", exact=True)
     expect(output).to_contain_text("diff --git")
     expect(output.locator(".ui-output-added")).to_have_text("+<script>literal</script>")
     expect(output.locator("script")).to_have_count(0)
@@ -363,10 +363,10 @@ def test_show_diff_opens_expanded_safe_output(
     expect(output).to_contain_text("another line")
     dialog.get_by_role("button", name="Continue in background", exact=True).click()
     expect(dialog).to_have_count(0)
-    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    choose_row_action(open_notifications(page), "git diff one", "Show log")
     expect(
-        page.get_by_role("dialog", name="git diff alpha-one").get_by_label(
-            "Output for git diff alpha-one", exact=True
+        page.get_by_role("dialog", name="Action output").get_by_label(
+            "Output for git diff one", exact=True
         )
     ).to_contain_text("diff --git")
 
@@ -383,7 +383,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -401,8 +401,8 @@ def test_expanded_output_follows_real_overflow_after_append(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
-    output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    output = dialog.get_by_label("Output for git diff one", exact=True)
     expect(output).to_contain_text("initial line 199")
     assert output.evaluate("el => el.scrollHeight > el.clientHeight")
     page.wait_for_function(
@@ -472,8 +472,8 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
     queue = open_notifications(page)
-    expect(queue.get_by_text("done · alpha-one", exact=True)).to_be_visible()
-    expect(queue.get_by_text("done · alpha-two", exact=True)).to_be_visible()
+    expect(queue.get_by_text("done · one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
 
 
 def test_phone_menu_button_marks_actions_and_stays_on_screen(
@@ -536,14 +536,14 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     )
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page, "questions")
-    row = sheet.locator(".notification-row").filter(has_text="Merge alpha-one?")
+    row = sheet.locator(".notification-row").filter(has_text="Merge one?")
     expect(
         row.locator(".row-controls").get_by_role(
-            "button", name="Answer: Merge alpha-one?", exact=True
+            "button", name="Answer: Merge one?", exact=True
         )
     ).to_be_visible()
     expect(
-        row.get_by_role("button", name="Actions for Merge alpha-one?", exact=True)
+        row.get_by_role("button", name="Actions for Merge one?", exact=True)
     ).to_have_count(0)
     page.wait_for_function(
         "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
@@ -563,7 +563,7 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     )
     assert padding[0] == padding[1]
     primary = row.locator("button.list-row-link")
-    expect(primary).to_have_accessible_name("Answer: Merge alpha-one?")
+    expect(primary).to_have_accessible_name("Answer: Merge one?")
     primary.focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_contain_text(
@@ -604,8 +604,8 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
-    expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     page.wait_for_function(
         "() => { const el = document.querySelector("
         '\'[role="dialog"][aria-label="Notifications"]\'); '
@@ -626,23 +626,23 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         expect(queue).to_have_css("animation-duration", "0s")
     chips = queue.get_by_role("group", name="Filter notifications", exact=True)
     chips.get_by_role("button", name="Running 1", exact=True).click()
-    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
-    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
+    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
     chips.get_by_role("button", name="Failed 0", exact=True).click()
     expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
     chips.get_by_role("button", name="All", exact=True).click()
     # Ongoing work has a menu but no dismiss button; a finished entry has both.
     expect(
-        queue.get_by_role("button", name="Actions for restart alpha-one", exact=True)
+        queue.get_by_role("button", name="Actions for restart one", exact=True)
     ).to_be_visible()
-    expect(queue.get_by_role("button", name="Dismiss restart alpha-one", exact=True)).to_have_count(
+    expect(queue.get_by_role("button", name="Dismiss restart one", exact=True)).to_have_count(
         0
     )
-    expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_be_visible()
-    choose_row_action(queue, "restart alpha-one", "Show log")
+    expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
+    choose_row_action(queue, "restart one", "Show log")
     expect(queue).to_have_count(0)
-    log = page.get_by_role("dialog", name="restart alpha-one", exact=True)
-    output = log.get_by_label("Output for restart alpha-one", exact=True)
+    log = page.get_by_role("dialog", name="Action output", exact=True)
+    output = log.get_by_label("Output for restart one", exact=True)
     source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n")
     server.push(snapshot("alpha-one"))
     if profile == "eink":
@@ -662,13 +662,13 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
 
     source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
     try:
-        queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
-        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+        queue.get_by_role("button", name="Dismiss stop one", exact=True).click()
+        expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         assert 2 in source.entries
     finally:
         release.set()
     wait_until(lambda: 2 not in source.entries)
-    expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
+    expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_have_count(0)
     source.entries[entry.entry_id] = replace(
         entry, output="first\nsecond\n", finished=True, state="done"
     )
@@ -703,7 +703,7 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     # Hold the server's handling: the rows must go before any reply.
     release = threading.Event()
     handle = source.dismiss_action
@@ -715,18 +715,18 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
     try:
         queue.get_by_role("button", name="Clear finished", exact=True).click()
-        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
-        expect(queue.get_by_text("start alpha-one", exact=True)).to_have_count(0)
+        expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
+        expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)
-        expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+        expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
         expect(queue.get_by_role("status")).to_have_text(
             "1 notification needs an answer and stayed."
         )
     finally:
         release.set()
     wait_until(lambda: set(source.entries) == {3})
-    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
-    expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
+    expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
 
 
 def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
@@ -755,8 +755,9 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     server.push(snapshot_of(group))
     page.set_viewport_size({"width": 390, "height": 480})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for one", exact=True).click()
-    menu = page.get_by_role("menu", name="Actions for one")
+    page.get_by_role("button", name="Actions for nick (one)", exact=True).click()
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    menu = page.get_by_role("menu").last
     expect(menu).to_be_visible()
     assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
     box = menu.bounding_box()
@@ -793,18 +794,18 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     sheet = open_notifications(page)
     rows = sheet.locator(".notification-row")
     expect(rows).to_have_count(2)
-    expect(rows.nth(0)).to_contain_text("alpha-live")
+    expect(rows.nth(0)).to_contain_text("live")
     expect(rows.nth(0)).to_contain_text("autostart:services#2")
-    expect(rows.nth(1)).to_contain_text("alpha-dead")
+    expect(rows.nth(1)).to_contain_text("dead")
     expect(rows.nth(1)).to_contain_text("failed")
     expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
-    sheet.get_by_role("button", name="Actions for alpha-live", exact=True).click()
+    sheet.get_by_role("button", name="Actions for live", exact=True).click()
     expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
         ["Job log", "Cancel…"]
     )
     page.keyboard.press("Escape")
-    sheet.get_by_role("button", name="Actions for alpha-dead", exact=True).click()
+    sheet.get_by_role("button", name="Actions for dead", exact=True).click()
     expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
         ["Clear failed job", "Job log"]
     )
@@ -839,21 +840,21 @@ def test_stop_a_running_entry_from_its_row_menu(
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
     # A finished entry offers its sole log action directly; only running work offers Stop.
-    expect(queue.get_by_role("button", name="Show log: stop alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_role("button", name="Show log: stop one", exact=True)).to_be_visible()
     expect(
-        queue.get_by_role("button", name="Actions for stop alpha-one", exact=True)
+        queue.get_by_role("button", name="Actions for stop one", exact=True)
     ).to_have_count(0)
-    choose_row_action(queue, "restart alpha-one", "Stop")
+    choose_row_action(queue, "restart one", "Stop")
     # Stop asks first: cancelling sends nothing, confirming interrupts the entry.
     confirm = page.locator('[aria-label="Confirm stop"]')
     confirm.locator('[data-action="cancel-stop"]').click()
     time.sleep(0.3)
     assert source.cancelled == []
-    choose_row_action(queue, "restart alpha-one", "Stop")
+    choose_row_action(queue, "restart one", "Stop")
     confirm.locator('[data-action="confirm-stop"]').click()
     deadline = time.monotonic() + 5
     while not source.cancelled and time.monotonic() < deadline:
         time.sleep(0.05)
     assert source.cancelled == [1]
     # The row stays until the server finishes the entry.
-    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()

@@ -64,7 +64,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
         }
     ]
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
+    page.get_by_role("menuitem", name="Outbox", exact=True).click()
     dialog = page.get_by_role("dialog", name="Outbox — one", exact=True)
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("button", name="Mark", exact=False).click()
@@ -72,6 +72,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert request.argv[-2:] == ["--revision", "r1"]
+    wait_until(lambda: bool(server.snapshots.made))
     source = server.snapshots.only
     entry = ActionEntry(
         request.entry_id,
@@ -134,6 +135,7 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
     initial.groups[0].web_mountable = ("data",)
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
+    wait_until(lambda: bool(server.snapshots.made))
     source = server.snapshots.only
     source.view_rows["mounts"] = [
         {"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"},

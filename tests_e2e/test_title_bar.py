@@ -55,7 +55,7 @@ def test_title_bar_on_every_signed_in_view(
         expect(bar.get_by_role("heading", name=title, exact=True)).to_be_visible()
         trigger = bar.get_by_role("button", name="Quick settings", exact=True)
         expect(trigger).to_be_visible()
-        logo = bar.locator("a.logo img")
+        logo = bar.locator("button.logo img")
         expect(logo).to_be_visible()
         # The reload may still be fetching the image; settle on load or error.
         loaded = logo.evaluate(
@@ -115,10 +115,19 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
         if label == "work":
             breadcrumb.get_by_role("button", name=label, exact=True).click()
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
-                "link", name="Repository view", exact=True
+                "link", name="Open repository view", exact=True
             ).click()
+        elif label == "JailBee":
+            breadcrumb.get_by_role("button", name=label, exact=True).click()
+            popup = page.get_by_role("dialog", name="JailBee", exact=True)
+            expect(popup.get_by_role("link", name="work", exact=True)).to_be_visible()
+            page.keyboard.press("Escape")
+            page.goto(f"{chrome_server.url}/#{target}")
         else:
-            breadcrumb.get_by_role("link", name=label, exact=True).click()
+            breadcrumb.get_by_role("button", name=label, exact=True).click()
+            page.get_by_role("dialog", name=label, exact=True).get_by_role(
+                "link", name=label, exact=True
+            ).click()
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()

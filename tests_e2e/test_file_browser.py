@@ -91,7 +91,7 @@ def test_card_menu_files_item_opens_the_container_files(
     page.locator('[data-container="alpha-s"]').get_by_role(
         "button", name="Actions for s", exact=True
     ).click()
-    expect(page.get_by_role("menuitem", name="Files View unavailable", exact=True)).to_be_disabled()
+    expect(page.get_by_role("menuitem", name="Files", exact=True)).to_be_disabled()
     page.keyboard.press("Escape")
     card.get_by_role("button", name="Actions for c", exact=True).click()
     items = page.get_by_role("menuitem")

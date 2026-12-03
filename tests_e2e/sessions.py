@@ -30,7 +30,7 @@ def open_container_view(page: Page, repo: str = "work", card: str = "main") -> N
     page.get_by_role("link", name=repo, exact=True).click()
     page.get_by_role("link", name=card, exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name=f"{repo}-{card}", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name=card, exact=True)).to_be_visible()
 
 
 def open_session(page: Page, title: str = SESSION_TITLE) -> None:
