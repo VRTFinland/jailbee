@@ -596,11 +596,20 @@ visible appearance of each set per page view shows its current question and paus
 follow, including opening a session with pending questions. A collapsed composer
 waits until answers open; edits and merges to the same set do not repeat the jump.
 Explicit opening, title activation and step changes also place and highlight the
-question: short blocks end above the composer, tall blocks start below the title
-bar, and e-ink turns to the question's page. Recommendation-only questions offer Yes (recommended) and Other;
+question: short blocks end one transcript line above the composer, tall blocks
+start below the title bar, and e-ink turns to the question's page. The compact
+header reads Q<n> - title, with a bold title, ellipsis and full tooltip. Round
+letter chips mark the recommendation with a ring; its selected line highlights
+in the transcript as soon as answers open. Free answers have no visible Answer
+label and use the Type your answer… placeholder with an accessible name. Recommendation-only questions offer Yes (recommended) and Other;
 Other opens and focuses the note and uses its text as the answer. Optional notes
 otherwise stay behind an active-when-filled icon. Open questions retain a visible
-text field. The question title shows the question in the conversation; the footer offers
+text field. Session-list titles stay on one line with ellipsis and a tooltip;
+the terminal dashboard's picker rows also remain single-line. Notification rows
+use an icon-only direct action with a tooltip and accessible name, or a menu
+for multiple actions; dismiss stays separate. File drawers show the last directory
+and bold file name in a full-width sticky header, with earlier folders in the
+Ancestor directories menu. The question title shows the question in the conversation; the footer offers
 discard, notes, previous and next controls. Last Next becomes primary Send and submits completed answers directly. There is no
 summary or answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard

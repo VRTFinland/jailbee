@@ -15,7 +15,9 @@ import {clearToken, setToken} from "../api"
 async function rowMenu(panel: () => {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, pick?: string): Promise<string[]> {
     const direct = Array.from(document.querySelectorAll<HTMLButtonElement>('.row-controls button')).find(button => button.getAttribute('aria-label')?.endsWith(`: ${title}`))
     if (direct) {
-        const label = direct.textContent?.trim() ?? ''
+        expect(direct.textContent?.trim()).toBe('')
+        expect(direct.title).toBe(direct.getAttribute('aria-label'))
+        const label = direct.getAttribute('aria-label')!.slice(0, -(`: ${title}`.length))
         if (pick) { expect(label).toBe(pick); direct.click(); await flushPromises() }
         return [label]
     }

@@ -905,9 +905,9 @@ describe("SessionView", () => {
     })
 
     it.each([
-        ['normal', 1200, 600, 5000, false], ['eink', 1200, 600, 5000, false],
+        ['normal', 1200, 624, 5000, false], ['eink', 1200, 624, 5000, false],
         ['normal', 2000, 1000, 5000, false], ['eink', 2000, 1000, 5000, false],
-        ['normal', 1200, 600, 1250, true], ['eink', 1200, 600, 1250, true],
+        ['normal', 1200, 624, 1250, true], ['eink', 1200, 624, 1250, true],
     ] as const)("places a %s question ending at %ipx at the same readable destination", async (displayProfile, bottom, destination, documentHeight, needsSpace) => {
         updateSettings({displayProfile})
         vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() =>

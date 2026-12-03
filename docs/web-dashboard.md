@@ -78,7 +78,9 @@ for a live session and while commands are enabled.
 
 The repository page is the front page scoped to one repository: the same
 cards, header and menus (including the repository actions menu), and no session
-list. Sessions are listed on the container page.
+list. Sessions are listed on the container page. Session titles stay on one line
+with an ellipsis and their complete name in a tooltip, on both session-list pages;
+metadata stays below the title.
 
 **Session history** is a page of its own, opened from the repository actions
 menu (`#/repos/<repo>/sessions`; the breadcrumb leads back to the repository
@@ -282,8 +284,11 @@ Open a path link in an attributed transcript to read the running container's
 file in a drawer, or choose **Files** on its page or in its card menu to browse
 from its checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
-large listings are capped. A stopped container cannot be browsed and is not
-started automatically.
+large listings are capped. The drawer's full-width sticky header shows the last
+directory and bold file name on one line; **Ancestor directories** (the … button)
+opens the earlier folders as navigation targets. Long names truncate with a tooltip,
+without widening the drawer or repeating the file name. A stopped container cannot
+be browsed and is not started automatically.
 
 A Markdown path link can be relative to the session working directory, absolute,
 or start with `~/` for the container user's home. Links inside an opened Markdown
@@ -419,7 +424,7 @@ dashboard "N agents waiting for you", which opens the first waiting container;
 the Notifications row counts unread entries. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Cards fill the panel's inner width. A sole
-action is a direct icon-and-label button; multiple actions use a three-dot menu
+action is a direct icon-only button with its name in a tooltip and accessible label; multiple actions use a three-dot menu
 at the card's right edge. **Answer** opens a question, **Show log** opens an
 action's live output with its origin device and Dismiss, and **Open** goes to a
 notice's session or container. Activating a question card opens its answer dialog;
@@ -742,19 +747,20 @@ following pauses. This also applies when opening a session with pending question
 a collapsed composer waits until answers are opened. Updates to the same set do
 not pull you back. Opening the sheet yourself and moving between questions also
 shows the current question. In normal scrolling the full block's bottom sits just
-above the composer so earlier context stays visible; a question taller than the
+one text line above the composer so earlier context stays visible; a question taller than the
 reading area starts below the title bar instead. E-ink turns to the question's page.
 Use the title-bar down arrow to return to the live end. Recommended lettered choices
-are preselected; a recommendation-only question offers **Yes (recommended)** and
-**Other**; every lettered question also ends with **Other**. Other opens and focuses a text field whose text becomes the answer, and the note icon stays available beside a chosen letter. Options sit side by side when every one is at most 24 characters, and stack otherwise.
-Questions without options or a recommendation keep a visible answer field. Question
+are preselected and highlighted in the transcript immediately; a recommendation-only question offers **Yes (recommended)** and
+**Other**; every lettered question also ends with **Other**. Other opens and focuses a text field whose text becomes the answer, and the note icon stays available beside a chosen letter. Options use round letter chips, with a ring on the recommended chip and a wider **Other** chip.
+Questions without options or a recommendation keep a visible answer field with
+**Type your answer…** as its placeholder and an accessible name, without an Answer label. Question
 bodies and option text render as sanitised Markdown; raw HTML is neutralised using
 the server's existing renderer. The browser requests rendering for combined question
 content, including questions assembled across transcript entries and stored drafts.
 The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
-The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
+The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
 in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**

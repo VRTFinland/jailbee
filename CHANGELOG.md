@@ -153,7 +153,9 @@ before editing `## Unreleased`.
   notification queue. Drawers and side panels, the notification drawer included,
   run to the bottom of the page and end above the composer only where one shows.
 - Web dashboard: the answer panel stands out from the transcript with a
-  higher tonal surface in every theme.
+  higher tonal surface in every theme, a compact bold question title and round
+  letter chips. Recommended answers highlight immediately in the transcript;
+  question jumps leave a one-line gap above the panel.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
   page turns work without animation on a device (such as a Boox) whose volume
   keys send PageUp/PageDown; under that profile only the light and e-ink themes
@@ -165,7 +167,8 @@ before editing `## Unreleased`.
   notification list on the ⋮ menu now come from the same rows: the list also
   shows unresolved user notifications (waiting agents, questions, agent
   messages, child reports). Each row has one three-dot menu (Answer, Show log,
-  Open) and, when it can be dismissed, a separate × (finished actions, notices
+  Open), or a direct icon-only action with a tooltip when there is only one,
+  and, when it can be dismissed, a separate × (finished actions, notices
   and the refusal; not running work, a waiting agent or unanswered questions).
   Dismissing, from a row or from the output dialog, hides the item at once and
   restores it with an error if the server refuses, does not confirm or the
@@ -197,7 +200,9 @@ before editing `## Unreleased`.
 - Open container files from transcript links and the container's Files browser.
   The file drawer renders Markdown, highlighted source and images, supports
   line links, downloads, refresh, maximize/minimize and browser history, and
-  becomes a full-height bottom sheet on phones. Folder listings include hidden
+  becomes a full-height bottom sheet on phones. Its full-width sticky header
+  shows the last directory and bold file name on one line, with earlier folders
+  behind an ancestor menu. Folder listings include hidden
   file controls and symlink targets. Reads use the container user and existing
   repository scope, with configurable view, download and listing limits under
   `remote.web.files`
@@ -421,7 +426,8 @@ before editing `## Unreleased`.
   emphasis, opaque floating menu controls, and their layout, filters and live updates preserved.
   The container view uses the same rows, a labelled search field, tonal history
   paging buttons and vector live-session chips while preserving session ordering,
-  search, pagination and orchestration links. Container and repository session lists
+  search, pagination and orchestration links. Container and repository session titles
+  stay on one line with ellipsis and full-name tooltips. Their session lists
   default to live sessions, with a per-visit switch to all sessions; the default
   can be changed in Settings, and a list never opens a session on its own. Live status is included in session link
   names, filter labels stay stable, and newly started sessions without a transcript
