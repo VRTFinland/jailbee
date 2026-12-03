@@ -30,9 +30,11 @@ def test_long_notification_detail_is_clamped_with_full_tooltip(
         prefix="alpha",
         agent="claude",
     )
-    server.snapshots.only.user_notifications = {notice.key: notice}
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     sheet = open_notifications(page)
     secondary = (
         sheet.locator(".notification-row")
