@@ -114,10 +114,8 @@ const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo =>
 const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
 const quotaAgent = computed(() => {
     if (props.context === 'session') return props.session?.agent ?? null
-    const runner = containerRow.value?.child?.runner
-    if (runner) return runner
-    const agents = [...new Set((containerRow.value?.card?.sessions ?? []).map(session => session.agent))]
-    return agents.length === 1 ? agents[0]! : null
+    // Account membership is resolved on the host; runner descriptions are display text.
+    return null
 })
 const quotaRows = computed(() => (props.context === 'container' || props.context === 'session') && !quotaContainer.value ? [] : quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value))
 const quotaClock = ref(Date.now())

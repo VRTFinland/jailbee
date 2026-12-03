@@ -38,6 +38,16 @@ describe('quick settings quota', () => {
             vi.useRealTimers()
         }
     })
+    it('uses quota membership rather than a child runner description', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', agent: null, state: 'Running', child: {runner: 'claude-jb -P codex --model opus'}}]}], quota: [quota('codex', 'work', 90)]} as unknown as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('90%')
+        } finally { wrapper.unmount() }
+    })
     it('shows the session account and marks a 90 percent window', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'other', 95), quota('codex', 'work', 90)]} as FrontPageView
