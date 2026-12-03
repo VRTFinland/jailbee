@@ -32,7 +32,7 @@ function navigate(event: KeyboardEvent) {
         <template #trigger><slot /></template>
         <template #default="{close}">
             <template v-if="row">
-                <ul class="cards"><ContainerCard :row="row" :prefix="repo.prefix" compact @click="close" /></ul>
+                <ul class="cards"><ContainerCard :row="row" :prefix="repo.prefix" compact @navigate="close" @click.self="close" /></ul>
                 <MenuRow heading section-start>Sessions</MenuRow>
                 <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                     :to="{name: 'session', params: {prefix: repo.prefix, agent: s.agent, sessionId: s.session_id}}"
@@ -45,7 +45,7 @@ function navigate(event: KeyboardEvent) {
             </template>
             <template v-else>
                 <MenuRow :to="{name: 'repo', params: {prefix: repo.prefix}}" icon="folder" @click="close">Repository view</MenuRow>
-                <ul class="cards"><ContainerCard v-for="container in containers" :key="container.name" :row="container" :prefix="repo.prefix" compact @click="close" /></ul>
+                <ul class="cards"><ContainerCard v-for="container in containers" :key="container.name" :row="container" :prefix="repo.prefix" compact @navigate="close" @click.self="close" /></ul>
                 <MenuRow v-if="!containers.length">No containers</MenuRow>
             </template>
         </template>

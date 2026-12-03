@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
                     @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
             </label>
             <MenuRow v-if="context === 'containers'" action class="menu-row" icon="filter" data-action="filter" @click="setView('filter')">Show: {{ currentFilter.label }}</MenuRow>
-            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact /></ul>
+            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
             <MenuRowList :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectContext" @open="label => { submenu = {root: 'container', path: [label]}; setView('submenu') }" />
             </template>
             <template v-else-if="view === 'jump'">

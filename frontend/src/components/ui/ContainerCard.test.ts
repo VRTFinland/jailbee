@@ -348,6 +348,14 @@ it('compact running card retains an inert running status even without sessions',
     card.unmount()
 })
 
+it("compact card exposes its PR and session as independent links", () => {
+    const value = {...row, card: {...row.card!, sessions: [{...row.card!.sessions[0], session_id: 's1'}], pr: {number: 42, state: 'open', slug: 'owner/repo'}}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
+    expect(card.get('[aria-label^="Pull request 42"]').element.tagName).toBe('A')
+    expect(card.get('.pill-link').attributes('href')).toBe('/repos/work/sessions/one/s1')
+    card.unmount()
+})
+
 it("compact card is one container link without independent controls", () => {
     const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
     expect(card.findAll('a')).toHaveLength(1)
