@@ -116,6 +116,38 @@ def test_records_independently_present_quota_windows(tmp_path: Path) -> None:
     assert [window["name"] for window in record["windows"]] == ["five_hour"]
 
 
+def test_quota_refreshes_even_when_context_window_is_unchanged(tmp_path: Path) -> None:
+    import hashlib
+
+    from jailbee.quota_records import quota_path, read_record
+
+    secure_home = tmp_path / "credentials"
+    secure_home.mkdir()
+    credential = secure_home / ".credentials.json"
+    credential.write_text(json.dumps({"claudeAiOauth": {"refreshToken": "first-login"}}))
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo still")
+    env = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": str(secure_home)}
+    data = json.loads(payload())
+    assert run_hook(tmp_path, json.dumps(data).encode(), env=env).stdout == b"still\n"
+    path = quota_path(tmp_path / "home" / ".claude", SID)
+    assert path is not None
+    first = read_record(path)
+    assert first is not None
+    assert first.grant_fingerprint == hashlib.sha256(b"first-login").hexdigest()
+    assert "first-login" not in path.read_text()
+
+    data["rate_limits"]["five_hour"]["used_percentage"] = 92
+    credential.write_text(json.dumps({"claudeAiOauth": {"refreshToken": "second-login"}}))
+    result = run_hook(tmp_path, json.dumps(data).encode(), env=env)
+
+    assert (result.returncode, result.stdout) == (0, b"still\n")
+    second = read_record(path)
+    assert second is not None
+    assert second.windows[0].used_percentage == 92
+    assert second.grant_fingerprint == hashlib.sha256(b"second-login").hexdigest()
+    assert second.observed_at >= first.observed_at
+
+
 def test_project_settings_override_user_and_local_overrides_project(tmp_path: Path) -> None:
     project = tmp_path / "repo"
     user_line(tmp_path / "home" / ".claude" / "settings.json", "echo user")
