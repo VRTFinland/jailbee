@@ -19,6 +19,34 @@ const PROFILES = ["normal", "e-ink"]
 
 // Every mount renders the full six-panel gallery; allow for full-suite contention.
 describe("GalleryView", {timeout: 30_000}, () => {
+    it("opens realistic outbox samples without querying the live dashboard", async () => {
+        const send = vi.fn()
+        const dashboard = new Dashboard(handlers => {
+            handlers.onConnectionChange?.(true)
+            return {start() {}, stop() {}, send}
+        })
+        dashboard.start()
+        const wrapper = mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}, attachTo: document.body})
+        try {
+            for (const panel of [wrapper.findAll('section[data-palette][aria-label]')[0]!, wrapper.findAll('section[data-palette][aria-label]')[3]!]) {
+                for (const [state, expected] of [['pending', 'Partial'], ['sent', 'Uncertain'], ['preview', 'Review comment']]) {
+                    const button = panel.findAll('button').find(item => item.text() === `Open Outbox ${state}`)!
+                    await button.trigger('click')
+                    await flushPromises()
+                    const dialog = document.querySelector('[role="dialog"]')!
+                    expect(dialog.textContent).toContain(expected)
+                    if (state === 'pending') {
+                        for (const text of ['PR', 'Issue', 'Failed']) expect(dialog.textContent).toContain(text)
+                    }
+                    if (state === 'sent') expect(dialog.querySelector('[aria-label="Container destroyed or recreated"]')).not.toBeNull()
+                    ;(dialog.querySelector('button[aria-label="Close Outbox"]') as HTMLButtonElement).click()
+                    await flushPromises()
+                }
+            }
+            expect(send).not.toHaveBeenCalled()
+        } finally { wrapper.unmount(); dashboard.stop() }
+    })
+
     it("opens sample card details without querying the live dashboard", async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
