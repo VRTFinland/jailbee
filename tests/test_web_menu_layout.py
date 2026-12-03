@@ -75,6 +75,29 @@ def menus_for(group: RepoGroup, *, files: bool = True) -> dict:
         return _receive(ws, "action_menus")
 
 
+def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids() -> None:
+    menus = _rich_menus()
+    for key, target, context, full in [
+        ("own_repositories", "alpha", "repository", "repositories"),
+        ("own_sessions", "alpha-one", "session", "sessions"),
+        ("card_containers", "alpha-one", "container", "containers"),
+    ]:
+        own = menus[key][target]
+        assert own
+        assert {item["context"] for item in flat_items(own)} == {context}
+        assert not {"Repository", "Global", "Session"} & {item["label"] for item in own}
+        assert {item["id"] for item in flat_items(own)} <= {
+            item["id"] for item in flat_items(menus[full][target])
+        }
+
+
+def test_regrouped_container_submenus_keep_their_semantic_icons() -> None:
+    menu = _rich_menus()["card_containers"]["alpha-one"]
+    icons = {item["label"]: item["icon"] for item in menu if "items" in item}
+    assert icons["Agent"] == "agent"
+    assert icons["Git & PR"] == "git"
+
+
 def test_every_container_repository_and_global_item_carries_a_known_icon_key() -> None:
     menus = _rich_menus()
     containers = menus["containers"]
@@ -185,23 +208,12 @@ def _runs(paths: list[str]) -> list[str]:
     return [p for i, p in enumerate(paths) if i == 0 or paths[i - 1] != p]
 
 
-def test_container_menus_name_no_section_and_none_is_described() -> None:
-    # The container menu's tree is its groups (see test_web_menu_tree); only
-    # the repository and global menus are sectioned.
+def test_container_menu_sections_are_described() -> None:
     menus = _rich_menus()
+    paths = {s["path"] for s in menus["sections"]}
+    assert {"Quick", "Git", "Pull request", "Housekeeping", "Ancestors"} <= paths
     for items in menus["containers"].values():
-        assert {i.get("section", "") for i in items} == {""}
-        assert {i["section"] for i in flat_items(items) if i.get("context") == "container"} == {""}
-    paths = {s["path"].split("/")[0] for s in menus["sections"]}
-    assert paths == {
-        "Create",
-        "Configure",
-        "Maintenance",
-        "Base image",
-        "System",
-        "Views",
-        "Settings",
-    }
+        assert all(not item.get("section") or item["section"] in paths for item in items)
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:

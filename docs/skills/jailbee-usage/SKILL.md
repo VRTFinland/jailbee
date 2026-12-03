@@ -1028,9 +1028,17 @@ resyncs the `claude-jb` default profile in running containers (running sessions 
 untouched). The profile and tier are validated against the LiteLLM config; an omitted
 argument is asked for on a terminal (exit 2 otherwise). `jailbee agent show` prints the
 effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). The terminal dashboard's repo menu `Agent…` (key `g`) runs the same picker; the repo row shows `profile/model` (`(profile)` in parentheses while only the legacy launch applies and no runner is set).
-`jailbee agent use ... --container NAME` sets one container's own runner label instead (`--clear`, or the picker's "repo default" row, removes it); it applies to the next session only. `jailbee agent open [NAME]` starts the effective agent in a new tmux window of a running container; `--agent claude|claude-jb` starts that runner instead (keeping the effective profile and tier when it is the same runner; `claude-jb` needs LiteLLM enabled), and `--resume SESSION_ID` reopens an earlier session with the agent's resume arguments (combine with `--agent` to resume with that runner). The dashboard's container menu has `Agent for this container…` (`i`) and `Open a new agent window now` (`Y`); the context card shows `agent X (this container)` or `(repo default, <source>)`.
+`jailbee agent use ... --container NAME` sets one container's own runner label instead (`--clear`, or the picker's "repo default" row, removes it); it applies to the next session only. `jailbee agent open [NAME]` starts the effective agent in a new tmux window of a running container; `--agent claude|claude-jb` starts that runner instead (keeping the effective profile and tier when it is the same runner; `claude-jb` needs LiteLLM enabled), and `--resume SESSION_ID` reopens an earlier session with the agent's resume arguments (combine with `--agent` to resume with that runner). The dashboard's container menu groups `Agent for this container…` and `Open a new agent window now` (`Y`) under `Agent →` (`i`); the context card shows `agent X (this container)` or `(repo default, <source>)`.
 A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
 `orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
+
+`jailbee agent restart [NAME] [SESSION_ID]` closes a live session and starts a fresh
+conversation with the same recorded agent, runner profile and model, without changing
+container defaults. It always confirms (default no), also through a dashboard prompt
+channel. Missing values use destructive pickers even for one candidate. The `X` action
+is under Agent and in the web session menu; closed sessions do not offer it. The web
+opens the exact new session reported by the successful command. If the original launch
+cannot be recovered safely, restart refuses without closing it. Resume is unchanged.
 
 `jailbee agent close [NAME] [SESSION_ID]` closes a live agent session by killing its tmux window: the agent
 ends, its transcript stays readable. Missing values are always picked from a list (even one candidate), and a

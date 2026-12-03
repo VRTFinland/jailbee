@@ -12171,6 +12171,65 @@ def agent_close_cmd(
     raise typer.Exit(codes.get(result.code, 9))
 
 
+@agent_app.command("restart")
+def agent_restart_cmd(
+    container: Annotated[
+        str | None, typer.Argument(help="Container; asked for when omitted.")
+    ] = None,
+    session: Annotated[
+        str | None, typer.Argument(help="Live session ID; asked for when omitted.")
+    ] = None,
+    config: ConfigOption = None,
+) -> None:
+    """Close a live session and start a fresh one with its runner and model. Always confirms."""
+    import json
+
+    from jailbee import agent_input, prompting
+    from jailbee.incus import IncusError
+
+    cfg = _load_or_exit(config)
+    incus, full = _resolve_existing(cfg, container, always_prompt=True)
+    if session is None:
+        try:
+            sessions = agent_input.live_sessions(cfg, incus, full)
+        except (agent_input.ContainerNotRunningError, IncusError) as exc:
+            error(str(exc))
+            raise typer.Exit(3) from exc
+        session = prompting.choose_one(
+            "session",
+            [
+                prompting.Option(s.session_id, f"{s.session_id} ({s.agent})", str(s.session_id))
+                for s in sessions
+                if s.session_id
+            ],
+            destructive=True,
+            empty_reason="no live session",
+            alternative="the session argument",
+        )
+    if not prompting.ask_confirm(
+        f"Restart session {session} in {full}? The agent ends; a fresh conversation starts.",
+        default=False,
+        destructive=True,
+    ):
+        info("Not restarted")
+        raise typer.Exit(1)
+    result = agent_input.restart_session(cfg, incus, full, session)
+    if result.code == "restarted":
+        success(result.message)
+        # A standalone JSON result lets dashboards follow this exact launch,
+        # not whichever unrelated session happens to appear next.
+        typer.echo(
+            json.dumps(
+                {"jailbee_agent_restart": {"container": full, "session_id": result.session_id}}
+            )
+        )
+        return
+    error(result.message)
+    raise typer.Exit(
+        {"container_not_running": 3, "no_live_session": 4, "no_pane": 6}.get(result.code, 9)
+    )
+
+
 @agent_app.command("show")
 def agent_show_cmd(config: ConfigOption = None) -> None:
     """Show the effective default runner and where it comes from."""

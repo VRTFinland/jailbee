@@ -173,6 +173,7 @@ _VERB_ICONS: dict[str, str] = {
     "extra:agent": "agent",
     "extra:agent-window": "agent",
     "extra:agent-close": "cancel",
+    "extra:agent-restart": "restart",
     # Network
     "net strict": "network-strict",
     "net loose": "network-loose",
@@ -244,6 +245,8 @@ _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
 # (labels without the terminal's " →" arrow, which the browser draws itself).
 GROUP_ICONS: dict[str, str] = {
     "Launch": "launch",
+    "Agent": "agent",
+    "Git & PR": "git",
     "Git": "git",
     "PR": "pull-request",
     "Network": "network",

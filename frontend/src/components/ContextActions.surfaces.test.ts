@@ -12,6 +12,7 @@ import {reloadSettings} from '../settings'
 import {sessionLock, type LockStatus} from '../sessionLock'
 import {containerMenuItems, repositoryMenuItems, seedContextMenus} from '../test-data/contextMenus'
 import RepoList from './RepoList.vue'
+import ContainerActions from './ContainerActions.vue'
 
 const mounted: ReturnType<typeof mount>[] = []
 const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', columns: [], repos: [
@@ -127,5 +128,22 @@ describe('Outbox and Mounts in the shared context tree', () => {
         expect(getByRole(document.body, 'dialog', {name: title})).toBeTruthy()
         expect(views.mock.calls.some(call => call[0] === kind && call[1] === name)).toBe(true)
         expect(command).not.toHaveBeenCalled()
+    })
+})
+
+
+describe('container action surface scope', () => {
+    it.each([false, true])('chooses the matching server tree, ancestors=%s', async includeAncestors => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionMenus = {box: [{id: 'full', label: 'Full context', section: '', danger: false}]}
+        dashboard.state.cardActionMenus = {box: [{id: 'card', label: 'Card context', section: '', danger: false}]}
+        const router = createAppRouter(createMemoryHistory())
+        await router.push('/')
+        await router.isReady()
+        const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box', includeAncestors}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await userEvent.setup().click(getByRole(document.body, 'button', {name: 'Actions for box'}))
+        expect(getByRole(document.body, 'menuitem', {name: includeAncestors ? 'Full context' : 'Card context'})).toBeTruthy()
+        expect(queryByRole(document.body, 'menuitem', {name: includeAncestors ? 'Card context' : 'Full context'})).toBeNull()
     })
 })

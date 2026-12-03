@@ -2,6 +2,8 @@ import {inject, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {useDashboard} from '../dashboard'
 import {useContainerViews} from './containerViews'
+import {useAgentSessionStart} from './useAgentSessionStart'
+import {watch} from 'vue'
 import {sessionLock} from '../sessionLock'
 import type {ActionMenuEntry, ActionMenuItem} from '../protocol'
 
@@ -21,13 +23,17 @@ export function presentContextActions(entries: readonly ActionMenuEntry[]): Acti
 export function useContextActions() {
     const dashboard = useDashboard(), router = useRouter()
     const {openView} = useContainerViews()
+    const restartTarget = ref('')
+    const {restart, notice: restartNotice} = useAgentSessionStart(() => restartTarget.value)
+    watch(restartNotice, notice => { if (notice && dashboard) dashboard.state.actionNotice = notice })
     const settings = inject<(origin: HTMLElement | null) => void>('open-settings', () => {})
     const shortcuts = inject<(origin: HTMLElement | null) => void>('open-shortcuts', () => {})
     const egress = ref(''), orchestration = ref(''), outbox = ref(''), outboxOpen = ref(false), mounts = ref(''), mountsOpen = ref(false), accounts = ref(false), help = ref(false)
     function select(item: ActionMenuItem, container = '') {
         if (item.disabled) return
         const target = item.target || container
-        if (item.view === 'egress') egress.value = target
+        if (item.view === 'restart-session') { restartTarget.value = target; void restart({menuId: item.id}) }
+        else if (item.view === 'egress') egress.value = target
         else if (item.view === 'orchestration') orchestration.value = target
         // The Outbox dialog takes a container name or a bare repository prefix.
         // Its name outlives the close, so the dialog's close intent names it.

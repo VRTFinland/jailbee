@@ -350,9 +350,12 @@ are hidden from this session"). The server still refuses to run it.
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The card, container page and transcript reader use one context
-menu tree from the shared dashboard core: container actions are inline, followed
-by **Repository** and **Global** submenus. A reader also has **Session** for its
-recent sessions, Jump to, Jump to end and Close session. Repository menus show
+menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
+title-bar menus and compact-card nested menus retain **Repository** and **Global**
+below a separator. A reader also has **Session** for its recent sessions, Jump
+to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
+starts a fresh conversation with the recorded runner and model, and opens that
+specific new session once it is live; historical sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
 actions inline. Submenus drill in place at every width, with a **Back** row;
 Escape steps back, then closes. The terminal dashboard draws the same hierarchy
@@ -362,20 +365,7 @@ and keeps its existing Enter, F10 and table letters. Terminal-only operations
 default) as well as command-policy permission, and asks through the command's
 prompt channel. Repository exclusions still refuse it, and `--force` is always
 refused remotely. The unlock exposes host credential holders read-write to
-containers; see [Remote credential groups](security.md#remote-credential-groups). It opens with what the container's state makes likely:
-**Start** for a stopped container, the pending outbox when manifests wait, then
-**Files** and **Sessions** where the terminal has its attach and shell entries.
-The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
-terminal; a leaf the terminal leaves ungrouped, such as Fork or Rename, stays in
-the menu itself. Where the terminal opens a picker of its own (Snapshots…,
-Services…), the web shows a **Snapshots** or **Services** submenu in the same
-place. **Mounts** instead opens a switch-based overview. **Orchestration…** opens the grant editor described
-below. The few leaves only
-the web offers sit next to their terminal counterpart: **Update and merge from
-base** after **Update from base** in **Git**, **Clear name** after Rename. **Lifecycle** holds Restart, Restart with,
-Stop and Destroy whenever the terminal makes that group (Start is never in it; a lone
-Destroy stays a plain row). **Autostart** holds Re-run, Status, Cancel and
-Profile, each when it applies. A menu taller than the screen scrolls (or pages
+containers; see [Remote credential groups](security.md#remote-credential-groups). The menu starts with quick chips for **Files**, **Sessions**, **Outbox** (with its pending count) and available **Mounts**. It then groups actions under **Agent** (`i`), **Git & PR** (`g`), **Network** (`w`) and **Lifecycle** (`l`). Git & PR separates Git and Pull request actions; **Fetch PR from GitHub** (`F`) fetches the PR head, while **Refresh from PR head** updates the container. Lifecycle holds restart, stop and destroy followed by fork, rename, snapshots, autostart and memory. **Orchestration…** opens the grant editor. Eligibility and policy refusal reasons remain visible. A menu taller than the screen scrolls (or pages
 whole rows on e-ink). Disabled entries retain their policy reason. Under a
 read-only policy browser views remain available, never a hidden command path.
 The reader menu shows its container's compact card below the quick settings.
@@ -1430,12 +1420,14 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar keeps every breadcrumb level. A repository crumb opens a
-popover with **Repository view** first, then that repository's compact container
-cards. A container crumb opens its compact card (a link to the container page),
-then the container's sessions with state and age; the current session is marked.
-Escape or an outside press closes the popup. These lists use the live front-page
-snapshot, not another server query. Compact cards reuse the real card with one
-container-view link and no nested three-dot button. The container page shows its
-card and extended details inline. In a transcript, the title tooltip shows the
-agent, models and session ID.
+The compact title bar keeps every breadcrumb level. The logo lists repositories
+by recent activity; a repository crumb lists repositories, a container crumb
+lists the repository's containers, and a session crumb lists the container's
+sessions. The current destination is highlighted. Below a separator each popup
+shows that level's own actions without ancestors. Escape or an outside press
+closes it. Siblings and activity order come from shared dashboard state, not
+frontend gathering. Compact cards keep separate PR, session and exception links
+and a nested three-dot menu with ancestors; following a link or choosing a
+command closes the enclosing popup. The container page shows its card and
+extended details inline. In a transcript, the title tooltip shows the agent,
+models and session ID.

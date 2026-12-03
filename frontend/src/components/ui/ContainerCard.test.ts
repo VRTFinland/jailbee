@@ -348,6 +348,34 @@ it('compact running card retains an inert running status even without sessions',
     card.unmount()
 })
 
+it("compact card exposes its PR and session as independent links", () => {
+    const value: ContainerRow = {...row, card: {...row.card!, sessions: [{...row.card!.sessions[0], session_id: 's1'}], pr: {number: 42, state: 'open', slug: 'owner/repo'}}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
+    expect(card.get('[aria-label^="Pull request 42"]').element.tagName).toBe('A')
+    expect(card.get('.pill-link').attributes('href')).toBe('/repos/work/sessions/one/s1')
+    card.unmount()
+})
+
+it("compact card opens the full nested action menu and emits only after a command", async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionMenus = {alpha: [{label: 'Repository', items: [{id: 'repo-action', label: 'Repository command', section: '', danger: false}]}]}
+    dashboard.state.cardActionMenus = {alpha: []}
+    const router = stubRouter()
+    await router.push('/')
+    const card = mount(ContainerCard, {props: {row, compact: true}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await card.get('[aria-label="Actions for alpha"]').trigger('click')
+    await flushPromises()
+    expect(card.emitted('navigate')).toBeUndefined()
+    const repository = getByRole(document.body, 'menuitem', {name: /Repository/})
+    repository.dispatchEvent(new MouseEvent('pointermove', {bubbles: true}))
+    repository.click()
+    await flushPromises()
+    getByRole(document.body, 'menuitem', {name: 'Repository command'}).click()
+    await flushPromises()
+    expect(card.emitted('navigate')).toHaveLength(1)
+    card.unmount()
+})
+
 it("compact card is one container link without independent controls", () => {
     const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
     expect(card.findAll('a')).toHaveLength(1)

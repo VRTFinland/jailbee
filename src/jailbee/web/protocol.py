@@ -78,7 +78,11 @@ from jailbee.state_service.protocol import UserNotification
 # 37 (#213) sends complete recursive context trees, shared hotkeys and session
 #    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
 #    (The #213 branch numbered this 36 before it met #214's 36.)
-PROTOCOL_VERSION = 37
+# 38 adds card-specific context menus without ancestor submenus.
+# 39 adds inline quick-action sections and nested menu sections.
+# 40 adds server-owned repository activity order and breadcrumb own-menu trees.
+# 41 adds restart_agent_session and restart-session menu views.
+PROTOCOL_VERSION = 41
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -249,6 +253,15 @@ class CloseAgentSession(_Message):
     session_id: str = Field(min_length=1, max_length=128)
 
 
+class RestartAgentSession(_Message):
+    """Restart one live session through the shared action runner; CLI confirms."""
+
+    type: Literal["restart_agent_session"] = "restart_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
+
+
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -284,9 +297,12 @@ class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
+    card_containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     sessions: dict[str, list[dict[str, Any]]] | None = None
+    own_repositories: dict[str, list[dict[str, Any]]] | None = None
+    own_sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
 
 
@@ -412,6 +428,7 @@ ClientMessage = Annotated[
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate,
     Field(discriminator="type"),
@@ -439,6 +456,7 @@ _CLIENT: TypeAdapter[
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
 ] = TypeAdapter(ClientMessage)
@@ -467,6 +485,7 @@ def decode_client(
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
 ):
@@ -954,6 +973,8 @@ class FrontPageView(BaseModel):
     gathered_at: datetime
     columns: list[ColumnHead]
     repos: list[RepoRow]
+    repository_activity_order: list[str] = Field(default_factory=list)
+    """Scoped repository prefixes, most recent agent activity first; unknowns last."""
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
     host: HostStatus | None = None
     """None when the state service could not read the host."""

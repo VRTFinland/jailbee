@@ -114,7 +114,7 @@ describe("ContainerView", () => {
     it("includes the known repository between the root and container", async () => {
         const {wrapper} = await mountContainer(serve())
         expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a').map(link => [link.text(), link.attributes('href')])).toEqual([
-            ["JailBee", "/"], ["alpha", "/repos/alpha"],
+            ["alpha", "/repos/alpha"],
         ])
         wrapper.unmount()
     })
@@ -494,7 +494,7 @@ describe("ContainerView", () => {
 })
 
 async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
-    await wrapper.get('header [aria-haspopup="dialog"]').trigger('click')
+    await wrapper.get('header button.quick-trigger').trigger('click')
     await flushPromises()
     await flushPromises()
 }

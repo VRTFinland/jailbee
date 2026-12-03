@@ -1373,8 +1373,8 @@ def test_menu_bind_hidden_on_remote_row():
 def test_pr_submenu_keys_unique():
     menu = tmenu.MenuState("alpha-x", dmenus.menu_actions(_ctx(pr_number=12)))
     hotkeys = _hotkeys(menu, "PR →")
-    assert hotkeys["Bind to PR…"] == "b"
-    assert hotkeys["Unbind PR #12"] == "u"
+    assert hotkeys["Bind to PR…"] == "B"
+    assert hotkeys["Unbind PR #12"] == "U"
     assert len(hotkeys.values()) == len(set(hotkeys.values()))
 
 
@@ -1386,7 +1386,7 @@ def test_menu_actions_stopped_includes_open_pr_when_pr_known():
         ("Open PR", "pr open"),
         ("Bind to PR…", "pr bind"),
         ("Unbind PR #7", "pr unbind"),
-        ("Refresh PR head", "pr fetch"),
+        ("Fetch PR from GitHub", "pr fetch"),
         ("Rename…", "rename"),
         ("Memory: unknown…", "mem"),
         ("Egress…", "net egress ls"),
@@ -1401,7 +1401,7 @@ def test_menu_actions_stopped_includes_open_pr_when_pr_known():
                 ("Open PR", "pr open"),
                 ("Bind to PR…", "pr bind"),
                 ("Unbind PR #7", "pr unbind"),
-                ("Refresh PR head", "pr fetch"),
+                ("Fetch PR from GitHub", "pr fetch"),
             ),
         ),
         ("Rename…", "rename"),
@@ -1999,9 +1999,9 @@ def test_menu_hotkeys_inside_submenus_are_scoped_to_that_level():
     }
     assert _hotkeys(root, "PR →") == {
         "Open PR": "p",
-        "Bind to PR…": "b",
-        "Unbind PR #7": "u",
-        "Refresh PR head": "F",
+        "Bind to PR…": "B",
+        "Unbind PR #7": "U",
+        "Fetch PR from GitHub": "F",
         "Create/update PR": "P",
     }
     assert _hotkeys(root, "Lifecycle →") == {"Restart": "r", "Stop": "H", "Destroy": "D"}
@@ -3291,7 +3291,7 @@ def test_render_scrolls_a_menu_taller_than_the_screen_to_its_cursor(tmp_path):
     lines = _screen_lines([_tall_group(tmp_path, 3)], menu, height=20)
     text = "\n".join(lines)
     assert len(lines) <= 20
-    assert re.search(r"(\[\w\]|   ) Action 25\b", text)  # keys run out before 25
+    assert re.search(r"\bAction 25\s+(\[\w\]|   )", text)  # keys run out before 25
     assert "Action 0 " not in text
     assert lines[-1].startswith("╰")  # the frame's bottom border is on screen
 
@@ -3302,7 +3302,7 @@ def test_render_cuts_a_table_taller_than_the_screen_to_keep_the_menu_visible(tmp
     text = "\n".join(lines)
     assert len(lines) <= 20
     assert "NAME" in text  # the table is cut from below, keeping its header
-    assert re.search(r"\[\w\] Action 12\b", text)
+    assert re.search(r"\bAction 12\s+\[\w\]", text)
     assert "Enter" in lines[-2]  # the hint line, right above the bottom border
 
 
@@ -4166,7 +4166,8 @@ def test_render_menu_submenu_title_and_contextual_back_hint(tmp_path):
             )
         )
 
-    assert "PR →" in frame(root) and "Git →" in frame(root)
+    assert re.search(r"\bPR\s+\[p\]\s+→", frame(root))
+    assert re.search(r"\bGit\s+\[g\]\s+→", frame(root))
     assert "Enter open/run" in frame(root)
     assert "Esc back" in frame(root)
     assert "alpha-x → PR" in frame(submenu)
@@ -4967,10 +4968,12 @@ def test_container_menu_offers_credential_group_just_before_network_and_lifecycl
     assert verbs[at + 1].startswith("net ")
     assert not any(v.startswith("net ") for v in verbs[:at])
     assert at < verbs.index("restart")
-    # in the drawn menu it sits right above the Network → group
+    # The drawn tree keeps credential changes in Agent, before Network.
     entries = list(tmenu.menu_entries(menu))
     labels = [i.label if isinstance(i, dmenus.MenuGroup) else i[0] for i in entries]
-    assert labels.index("Network →") < entries.index(_CREDENTIAL_GROUP_LEAF)
+    agent = next(i for i in entries if isinstance(i, dmenus.MenuGroup) and i.label == "Agent →")
+    assert _CREDENTIAL_GROUP_LEAF in agent.actions
+    assert labels.index("Agent →") < labels.index("Network →")
 
 
 def test_stopped_container_menu_offers_credential_group_before_egress(tmp_path):
@@ -5320,23 +5323,32 @@ def test_terminal_order_running_menu_layout(tmp_path):
         item.label if isinstance(item, dmenus.MenuGroup) else item[0]
         for item in tmenu.menu_entries(menu)
     ]
-    assert labels[:9] == [
+    assert labels == [
         "Attach tmux",
         "Open shell",
-        "Launch →",
         "Outbox",
-        "Git →",
-        "PR →",
-        "Lifecycle →",
-        "Services…",
+        "Agent →",
+        "Git & PR →",
         "Network →",
+        "Lifecycle →",
+        "Launch →",
+        "Services…",
     ]
     lifecycle = next(
         i
         for i in tmenu.menu_entries(menu)
         if isinstance(i, dmenus.MenuGroup) and i.label == "Lifecycle →"
     )
-    assert [v for _, v in lifecycle.actions] == ["restart", "restart-with", "stop", "destroy"]
+    assert [v for _, v in lifecycle.actions] == [
+        "restart",
+        "restart-with",
+        "stop",
+        "destroy",
+        "fork",
+        "rename",
+        "snapshots",
+        "mem",
+    ]
     assert {"shell", "destroy"} <= {v for _, v in menu.actions}
 
 
@@ -5348,15 +5360,20 @@ def test_terminal_order_stopped_menu_groups_restart_with_and_destroy(tmp_path):
     assert menu is not None
     entries = tmenu.menu_entries(menu)
     labels = [item.label if isinstance(item, dmenus.MenuGroup) else item[0] for item in entries]
-    assert labels[0] == "Start"
-    at = labels.index("PR →")
-    assert labels[at : at + 3] == ["PR →", "Lifecycle →", "Network →"]
+    assert labels == ["Outbox", "Agent →", "Git & PR →", "Network →", "Lifecycle →"]
     lifecycle = next(
         item
         for item in entries
         if isinstance(item, dmenus.MenuGroup) and item.label == "Lifecycle →"
     )
-    assert [verb for _, verb in lifecycle.actions] == ["restart-with", "destroy"]
+    assert [verb for _, verb in lifecycle.actions] == [
+        "start",
+        "restart-with",
+        "destroy",
+        "rename",
+        "snapshots",
+        "mem",
+    ]
 
 
 def test_group_menu_actions_default_order_without_terminal_order():

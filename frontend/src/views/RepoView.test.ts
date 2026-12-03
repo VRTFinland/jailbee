@@ -59,7 +59,7 @@ async function mountRepo(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dash
 describe("RepoView", () => {
     it("keeps the root breadcrumb before the current repository", async () => {
         const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})))
-        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a').map(link => link.text())).toEqual(["JailBee"])
+        expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
         expect(wrapper.get('nav h1').text()).toBe('alpha')
         wrapper.unmount()
     })
@@ -188,13 +188,15 @@ describe("RepoView", () => {
         wrapper.unmount()
     })
 
-    it("goes back to the front page", async () => {
+    it("opens the root repository switcher instead of navigating immediately", async () => {
         const {wrapper, router} = await mountRepo(
             vi.fn().mockResolvedValue(jsonResponse(200, {sessions})),
         )
-        await wrapper.get('a[href="/"]').trigger("click")
+        await wrapper.get('nav button[aria-label="JailBee"]').trigger("click")
         await flushPromises()
-        expect(router.currentRoute.value.name).toBe("front")
+        expect(wrapper.get('[role="dialog"]').text()).toContain('No repositories')
+        expect(router.currentRoute.value.name).toBe("repo")
+        wrapper.unmount()
     })
 })
 

@@ -77,8 +77,17 @@ ActionMenuState = MenuState | RepoMenuState | GlobalMenuState
 
 def _items(nodes: Sequence[MenuNode]) -> list[MenuItem]:
     """Legacy leaf/group view used by table letters and non-widget callers."""
+
+    def leaves(children: Sequence[MenuNode]) -> list[tuple[str, str]]:
+        return [
+            leaf
+            for child in children
+            if not child.web_only
+            for leaf in (leaves(child.children) if child.children else [(child.label, child.verb)])
+        ]
+
     return [
-        MenuGroup(node.label, tuple((child.label, child.verb) for child in node.children))
+        MenuGroup(node.label, tuple(leaves(node.children)))
         if node.children
         else (node.label, node.verb)
         for node in nodes
@@ -103,6 +112,7 @@ def open_menu(
         return None
     tree = context_menu_tree(
         "container",
+        include_ancestors=False,
         group=group,
         container=name,
         policy=ssh_policy,
@@ -152,6 +162,7 @@ def open_repo_menu(
         return None
     tree = context_menu_tree(
         "repository",
+        include_ancestors=True,
         group=group,
         policy=ssh_policy,
         transport=transport,
@@ -171,7 +182,12 @@ def open_global_menu(
     resumable_repos: Sequence[str | None] = (),
 ) -> GlobalMenuState:
     tree = context_menu_tree(
-        "global", policy=policy, transport=transport, remote=remote, resumable_repos=resumable_repos
+        "global",
+        include_ancestors=True,
+        policy=policy,
+        transport=transport,
+        remote=remote,
+        resumable_repos=resumable_repos,
     )
     return GlobalMenuState(_items(tree), tree=tree)
 
@@ -200,6 +216,40 @@ def menu_entries(menu: ActionMenuState, group: str | None = None) -> Sequence[Me
     return tuple(items) if group else items
 
 
+def table_letter_target(menu: ActionMenuState, char: str) -> tuple[str | None, int] | None:
+    """Keep table accelerators stable when shared menus regroup their entries."""
+    if isinstance(menu, MenuState):
+        legacy = group_menu_actions(menu.actions, include_network=True, terminal_order=True)
+        item = next(
+            (item for item, key in zip(legacy, menu_hotkeys(legacy), strict=True) if key == char),
+            None,
+        )
+        if item is None:
+            return None
+        if isinstance(item, MenuGroup):
+            label = "Git & PR →" if item.label in {"Git →", "PR →"} else item.label
+            verb = None
+        else:
+            label, verb = item
+    else:
+        entry = next((node for node in menu_nodes(menu) if node.key == char), None)
+        if entry is None:
+            return None
+        label, verb = entry.label, entry.verb
+
+    def find(path: str | None) -> tuple[str | None, int] | None:
+        for index, node in enumerate(menu_nodes(menu, path)):
+            if node.verb == verb if verb is not None else node.label == label:
+                return (path, index) if not node.reason else None
+            if node.children and not node.reason:
+                nested = find(f"{path} / {node.label}" if path else node.label)
+                if nested is not None:
+                    return nested
+        return None
+
+    return find(None)
+
+
 def menu_title(menu: ActionMenuState, group: str | None) -> str:
     """The border title of one level: ``owner →`` at the root, ``owner → Group`` inside."""
     if isinstance(menu, GlobalMenuState):
@@ -221,14 +271,22 @@ def menu_width(menu: ActionMenuState) -> int:
     """Content cells needed by every level, including headings and refusal reasons."""
 
     def widths(nodes: Sequence[MenuNode]) -> list[int]:
+        label_width = max(
+            (
+                cell_len(
+                    (f"{node.label} — {node.reason}" if node.reason else node.label).removesuffix(
+                        " →"
+                    )
+                )
+                for node in nodes
+            ),
+            default=0,
+        )
+        key_width = max((cell_len(f"[{node.key}]") for node in nodes if node.key), default=0)
         return [
-            width
-            for node in nodes
-            for width in (
-                cell_len(f"[{node.key or ' '}] {node.label}"),
-                cell_len(node.section),
-                *widths(node.children),
-            )
+            label_width + key_width + 3,
+            *(cell_len(node.section) for node in nodes),
+            *(width for node in nodes for width in widths(node.children)),
         ]
 
     return max([cell_len(menu_title(menu, None)) + 2, *widths(menu_nodes(menu))])

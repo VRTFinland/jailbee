@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from jailbee.dashboard.menus import MenuGroup, MenuItem
+from jailbee.dashboard.context_menu import MenuNode
 from jailbee.dashboard.model import RepoGroup
-from jailbee.dashboard.tui.menu_state import menu_entries, open_menu
+from jailbee.dashboard.tui.menu_state import open_menu
 from jailbee.lifecycle import ServiceState
 from jailbee.orchestration.view import GrantView
 from tests.test_web_menu_layout import menus_for
@@ -74,17 +74,19 @@ STATES = {
 }
 
 
-def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
+def _terminal_skeleton(entries: tuple[MenuNode, ...]) -> list[Any]:
     out: list[Any] = []
     for entry in entries:
-        if isinstance(entry, MenuGroup):
-            if entry.label in {"Repository ▸", "Global ▸"}:
-                continue
-            label = entry.label.removesuffix(" →")
-            if label != "Launch":
-                out.append((label, [a[0] for a in entry.actions if a[0] not in TERMINAL_ONLY]))
-        elif entry[0] not in TERMINAL_ONLY:
-            out.append(PICKER_SUBMENUS.get(entry[0], entry[0]))
+        if entry.label in TERMINAL_ONLY or entry.label in {"Repository ▸", "Global ▸", "Launch →"}:
+            continue
+        label = entry.label.removesuffix(" →")
+        if entry.children:
+            if label in PICKER_SUBMENUS.values() or label == "Autostart":
+                out.append(label)
+            else:
+                out.append((label, _terminal_skeleton(entry.children)))
+        else:
+            out.append(PICKER_SUBMENUS.get(entry.label, entry.label))
     return out
 
 
@@ -104,12 +106,12 @@ def _web_skeleton(items: list[dict[str, Any]]) -> list[Any]:
     return out
 
 
-def _both(state: str) -> tuple[list[dict[str, Any]], list[MenuItem]]:
+def _both(state: str) -> tuple[list[dict[str, Any]], tuple[MenuNode, ...]]:
     group = _group(STATES[state]())
     web = menus_for(group)["containers"]["alpha-one"]
     terminal = open_menu([group], "alpha-one")
     assert terminal is not None
-    return web, list(menu_entries(terminal))
+    return web, terminal.tree
 
 
 @pytest.mark.parametrize("state", list(STATES))
@@ -126,49 +128,47 @@ def test_web_tree_is_the_terminal_tree_minus_terminal_only_items(state: str) -> 
     assert sum(entry == "Mounts" for entry in _web_skeleton(web)) == 1
 
 
-def test_no_more_submenu_and_no_container_sections() -> None:
+def test_quick_actions_are_marked_and_precede_submenus() -> None:
     for state in STATES:
         web, _ = _both(state)
-        assert all(i["label"] != "More" for i in web), state
-        web = [i for i in web if i["label"] not in {"Repository", "Global"}]
-        nested = [leaf for entry in web for leaf in entry.get("items", [])]
-        assert all(i.get("section", "") == "" for i in [*web, *nested]), state
+        quick = [item for item in web if item.get("section") == "Quick"]
+        assert [item["label"] for item in quick[:2]] == ["Files", "Sessions"]
+        assert all("items" not in item for item in quick)
+        assert web.index(quick[-1]) < next(
+            i for i, item in enumerate(web) if item["label"] == "Agent"
+        )
 
 
-def test_a_stopped_container_leads_with_start_outside_lifecycle() -> None:
+def test_stopped_container_start_is_in_lifecycle() -> None:
     web, _ = _both("stopped")
-    assert web[0]["label"] == "Start"
     lifecycle = next(i for i in web if i["label"] == "Lifecycle")
-    assert "Start" not in {i["label"] for i in lifecycle["items"]}
-    # The browser views follow the contextual Start.
-    assert [i["label"] for i in web[1:3]] == ["Sessions", "Files"]
+    assert lifecycle["items"][0]["label"] == "Start"
 
 
-def test_pending_outbox_leads_a_running_menu_then_the_views() -> None:
+def test_pending_outbox_is_in_quick_group() -> None:
     web, _ = _both("running with pending outbox")
-    assert [i["label"] for i in web[:4]] == [
-        "Outbox (3 pending)",
-        "Clear outbox…",
-        "Files",
-        "Sessions",
-    ]
+    assert [i["label"] for i in web[:4]] == ["Files", "Sessions", "Outbox (3 pending)", "Mounts"]
+    assert all(i["section"] == "Quick" for i in web[:4])
 
 
 def test_web_only_leaves_sit_beside_their_terminal_counterparts() -> None:
     web, _ = _both("running with pending outbox")
-    top = [i["label"] for i in web]
-    assert top[top.index("Rename…") + 1] == "Clear name"
-    assert "Show memory" not in top
+    lifecycle = next(i for i in web if i["label"] == "Lifecycle")["items"]
+    labels = [i["label"] for i in lifecycle]
+    assert labels[labels.index("Rename…") + 1] == "Clear name"
     assert "Show memory" not in {i["label"] for i in flat_items(web)}
-    git = [i["label"] for i in next(i for i in web if i["label"] == "Git")["items"]]
-    assert git[git.index("Update from base (git push)") + 1] == (
-        "Update and merge from base (git push --merge)"
+    git = [i["label"] for i in next(i for i in web if i["label"] == "Git & PR")["items"]]
+    assert (
+        git[git.index("Update from base (git push)") + 1]
+        == "Update and merge from base (git push --merge)"
     )
 
 
 def test_orchestration_is_one_leaf_opening_the_grant_editor() -> None:
     web, terminal = _both("orchestrator")
-    leaf = next(i for i in web if i["label"] == "Orchestration…")
+    agent = next(i for i in web if i["label"] == "Agent")
+    leaf = next(i for i in agent["items"] if i["label"] == "Orchestration…")
     assert "items" not in leaf and leaf["view"] == "orchestration"
     assert leaf["icon"] == "orchestration"
-    assert "Orchestration…" in [e[0] for e in terminal if not isinstance(e, MenuGroup)]
+    terminal_agent = next(e for e in terminal if e.label == "Agent →")
+    assert "Orchestration…" in [e.label for e in terminal_agent.children]

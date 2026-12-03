@@ -1,58 +1,115 @@
 <script setup lang="ts">
-import {computed, watch} from "vue"
+import {computed, nextTick, ref, watch} from "vue"
 import {useRoute} from "vue-router"
-import type {ContainerRow, RepoRow} from "../protocol"
+import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
 import MenuRow from "./ui/MenuRow.vue"
-import ContainerCard from "./ui/ContainerCard.vue"
+import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
+import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
+import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
+import {presentContextActions, useContextActions} from "../composables/contextActions"
 
-const props = defineProps<{label: string; repo: RepoRow; row?: ContainerRow; session?: {agent: string; id: string} | null}>()
+const props = withDefaults(defineProps<{
+    label: string; level: 'global' | 'repository' | 'container' | 'session'
+    repos: RepoRow[]; repo?: RepoRow; row?: ContainerRow
+    session?: {agent: string; id: string; title?: string} | null
+    items?: ActionMenuEntry[]; sections?: MenuSection[]
+}>(), {items: () => [], sections: () => []})
+const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
-const containers = computed(() => [...props.repo.containers].sort((a, b) => Number(b.state === "Running") - Number(a.state === "Running")))
+const actions = useContextActions()
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
-watch(() => route.fullPath, () => { open.value = false })
+const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
+const path = ref<MenuSubmenu[]>([])
+const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
+const panel = ref<HTMLElement>()
+watch(() => route?.fullPath, () => { open.value = false })
+watch(open, value => { if (!value) path.value = [] })
 function navigate(event: KeyboardEvent) {
+    if (event.key === 'Escape' && path.value.length) {
+        event.preventDefault(); event.stopPropagation(); void back(); return
+    }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
-    const links = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLAnchorElement>("a[href]"))
+    const links = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"))
     if (!links.length) return
-    const index = links.indexOf(document.activeElement as HTMLAnchorElement)
+    const index = links.indexOf(document.activeElement as HTMLElement)
     const next = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1
         : (index + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length
     event.preventDefault()
     event.stopPropagation()
     links[next]?.focus()
 }
+function findSubmenu(entries: MenuEntry[], label: string): MenuSubmenu | undefined {
+    for (const entry of entries) {
+        if (entry.kind === 'submenu' && entry.label === label) return entry
+        if (entry.kind === 'group') {
+            const found = findSubmenu(entry.items, label)
+            if (found) return found
+        }
+    }
+}
+async function enter(label: string) {
+    const entry = findSubmenu(path.value.at(-1)?.items ?? entries.value, label)
+    if (!entry) return
+    path.value.push(entry)
+    await nextTick()
+    panel.value?.querySelector<HTMLElement>('button:not([data-back])')?.focus()
+}
+async function back() {
+    const origin = path.value.pop()
+    await nextTick()
+    Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-submenu]') ?? [])
+        .find(row => row.dataset.submenu === origin?.label)?.focus()
+}
+function select(id: string) {
+    const item = flatMenuItems(props.items).find(entry => entry.id === id)
+    if (!item || item.disabled) return
+    open.value = false
+    if (props.level === 'session') emit('session-action', id)
+    else actions.select(item, props.row?.name)
+}
 </script>
 
 <template>
-    <Dialog v-model:open="open" :title="label" placement="popover" hide-header @keydown="navigate">
+    <Dialog v-model:open="open" :title="label" placement="popover" hide-header @keydown.capture="navigate">
         <template #trigger><slot /></template>
         <template #default="{close}">
-            <template v-if="row">
-                <ul class="cards"><ContainerCard :row="row" :prefix="repo.prefix" compact @click="close" /></ul>
-                <MenuRow heading section-start>Sessions</MenuRow>
-                <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
-                    :to="{name: 'session', params: {prefix: repo.prefix, agent: s.agent, sessionId: s.session_id}}"
-                    :current="session?.agent === s.agent && session?.id === s.session_id"
-                    @click="close">
-                    <span class="session-name">{{ s.latest_task || s.agent }}</span>
-                    <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
-                </MenuRow>
-                <MenuRow v-if="!sessions.length">No live sessions</MenuRow>
-            </template>
-            <template v-else>
-                <MenuRow :to="{name: 'repo', params: {prefix: repo.prefix}}" icon="folder" @click="close">Repository view</MenuRow>
-                <ul class="cards"><ContainerCard v-for="container in containers" :key="container.name" :row="container" :prefix="repo.prefix" compact @click="close" /></ul>
-                <MenuRow v-if="!containers.length">No containers</MenuRow>
-            </template>
+            <div ref="panel">
+                <template v-if="!path.length">
+                    <template v-if="level === 'global' || level === 'repository'">
+                        <MenuRow v-for="sibling in repos" :key="sibling.prefix"
+                            :to="{name: 'repo', params: {prefix: sibling.prefix}}" icon="folder"
+                            :current="repo?.prefix === sibling.prefix" @click="close">{{ sibling.prefix }}</MenuRow>
+                        <MenuRow v-if="!repos.length">No repositories</MenuRow>
+                    </template>
+                    <template v-else-if="level === 'container'">
+                        <MenuRow v-for="sibling in repo?.containers ?? []" :key="sibling.name"
+                            :to="{name: 'container', params: {name: sibling.name}}"                            :current="row?.name === sibling.name" @click="close">{{ sibling.name }}</MenuRow>
+                        <MenuRow v-if="!repo?.containers.length">No containers</MenuRow>
+                    </template>
+                    <template v-else>
+                        <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
+                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
+                            :current="session?.agent === s.agent && session?.id === s.session_id" @click="close">
+                            <span class="session-name">{{ s.latest_task || s.agent }}</span>
+                            <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
+                        </MenuRow>
+                        <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
+                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close">{{ session.title || label }}</MenuRow>
+                        <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
+                    </template>
+                </template>
+                <MenuRow v-else action data-back icon="back" @click="back">Back</MenuRow>
+                <MenuRowList :rows="rows" :leading-divider="!path.length" @select="select" @open="enter" />
+            </div>
         </template>
     </Dialog>
+    <ContextActionViews :actions="actions" />
 </template>
 
 <style scoped>
-.cards { display: grid; gap: var(--md-space-8); list-style: none; margin: 0; padding: 0; }
 .session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

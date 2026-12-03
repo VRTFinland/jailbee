@@ -66,6 +66,7 @@ async function globalMenu(context: "containers" | "container" | "session", setup
         {path: '/', component: stub},
         {path: '/containers/:name', name: 'container', component: stub},
         {path: '/containers/:name/files/:path(.*)*', name: 'container-files', component: stub},
+        {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: stub},
     ]})
     if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
     await router.push('/')
@@ -81,6 +82,21 @@ async function globalMenu(context: "containers" | "container" | "session", setup
 }
 
 describe("Global menu", () => {
+    it('navigates and activates quick chips with the keyboard', async () => {
+        const {wrapper} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.actionMenus.box = [{id: 'files', label: 'Files', section: 'Quick', danger: false, hotkey: 'f'}]
+        })
+        const chips = wrapper.findAll<HTMLButtonElement>('.ui-menu-quick-chip:not(:disabled)')
+        expect(chips.length).toBeGreaterThan(0)
+        const first = chips[0]!.element
+        first.focus()
+        const hotkey = first.dataset.hotkey!
+        expect(hotkey).toBeTruthy()
+        const event = new KeyboardEvent('keydown', {key: hotkey, bubbles: true, cancelable: true})
+        first.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+    })
     it('does not consume hotkeys from the focused content width input', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.actionMenus = {box: [{id: 'run', label: 'Run', section: '', danger: false, hotkey: 'x'}]}
@@ -376,6 +392,7 @@ describe("Quick settings", () => {
             {path: '/', component: stub},
             {path: '/containers/:name', name: 'container', component: stub},
             {path: '/containers/:name/files/:path(.*)*', name: 'container-files', component: stub},
+        {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: stub},
         ]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
         await router.push('/')
@@ -518,6 +535,22 @@ describe("Quick settings", () => {
         })
     })
 
+    it('keeps the compact card Outbox dialog after quick settings closes', async () => {
+        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', state: 'Running', phase: null, cells: ['box'], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, sessions: []}}]}]} as never
+            dashboard.state.actionMenus.box = [{id: 'outbox', label: 'Outbox', section: '', danger: false, view: 'outbox', target: 'box'}]
+        })
+        await wrapper.get('button[aria-label="Actions for box"]').trigger('click')
+        await flushPromises()
+        const outbox = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Outbox')
+        expect(outbox).toBeTruthy()
+        outbox!.click()
+        await flushPromises()
+        expect(wrapper.find('.compact-context').exists()).toBe(false)
+        expect(document.body.textContent).toContain('Outbox — box')
+        expect(dashboard.state.actionMenus.box).toBeTruthy()
+    })
+
     it("shows live sessions and groups all sessions by state", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
@@ -525,7 +558,7 @@ describe("Quick settings", () => {
             {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
             {agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2},
         ]}} as never]}]}
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
         await router.push("/")
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -597,7 +630,7 @@ describe("Quick settings", () => {
         seedContextMenus(dashboard)
         const snapshot = () => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [{agent: "claude", state: "idle", session_id: "one", latest_task: "Task", activity_age_seconds: 4}]}} as never]}]})
         dashboard.state.view = snapshot()
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
         await router.push("/")
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -618,7 +651,7 @@ describe("Quick settings", () => {
 
     it("reads the prompts only while the Jump submenu is open", async () => {
         const prompts = vi.fn(() => [{id: "one", text: "Hello"}])
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
         await router.push("/")
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -714,7 +747,7 @@ describe("Quick settings", () => {
             seedContextMenus(dashboard)
             const sessions = [{agent: "claude", state: "idle", session_id: "one", latest_task: "First", activity_age_seconds: 4}]
             dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]}
-            const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+            const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
             if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
             await router.push("/")
             const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})

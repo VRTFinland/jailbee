@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
 import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {useContainerViews} from "../composables/containerViews"
+import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
 import ContainerCard from './ui/ContainerCard.vue'
+import ContextActionViews from './ContextActionViews.vue'
+import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
@@ -102,6 +105,8 @@ const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabe
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const compactActions = useContextActions()
+provide('compact-context-actions', compactActions)
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const mountsOpen = ref(false)
@@ -113,6 +118,8 @@ const egressOpen = ref(false)
 const egressTarget = ref('')
 const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
+const {restart, starting: restarting, notice: restartNotice} = useAgentSessionStart(() => props.container || '')
+watch(restartNotice, notice => { if (notice && dashboard) dashboard.state.actionNotice = notice })
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
@@ -163,7 +170,7 @@ const contextEntries = computed(() => {
             }
             const item = flatMenuItems(contextItems.value).find(item => item.id === entry.value)
             if (item?.view === 'lock' && !hasLock.value) return []
-            if (item?.view === 'close-session' && !closable.value) return []
+            if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
             if (item?.view === 'jump-end') {
                 if (settings.showTitleBar || !props.canJumpToEnd) return []
                 return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
@@ -204,6 +211,12 @@ const submenuLevel = computed(() => {
     }
     return {label: level.label, rows: menuRows(level.entries)}
 })
+defineExpose({selectContext, openContext})
+async function openContext(value: string) {
+    open.value = true
+    await nextTick()
+    selectContext(value)
+}
 function selectSubmenu(value: string) { selectContext(value) }
 function selectContext(value: string) {
     if (value.startsWith('recent:')) {
@@ -215,6 +228,14 @@ function selectContext(value: string) {
     if (!item || item.disabled) return
     if (item.view === 'more-sessions') { void setView('sessions'); return }
     if (item.view === 'jump') { showJump(); return }
+    if (item.view === 'restart-session') {
+        const target = closable.value
+        if (!restarting.value && (item.context === 'container' || target)) {
+            void close(false)
+            void restart(item.context === 'container' ? {menuId: item.id} : {sessionId: target!.id})
+        }
+        return
+    }
     if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
     if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
     if (item.view === 'settings') { showSettings(); return }
@@ -343,7 +364,7 @@ let pages: HTMLElement[][] = []
 function paginate() {
     const element = panel()
     if (!element) return
-    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
+    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row, .ui-menu-quick-actions"))
     const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
@@ -433,7 +454,7 @@ watch(() => route.path, () => { if (open.value) void close(false) })
 function onKey(event: KeyboardEvent) {
     if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row') ?? []).filter(row => !row.hidden && row.matches('button:not(:disabled), a[href]'))
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -471,6 +492,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="quick-settings">
+        <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity" :running="notificationState.running > 0"
@@ -498,7 +520,7 @@ onBeforeUnmount(() => {
                     @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
             </label>
             <MenuRow v-if="context === 'containers'" action class="menu-row" icon="filter" data-action="filter" @click="setView('filter')">Show: {{ currentFilter.label }}</MenuRow>
-            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact /></ul>
+            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
             <MenuRowList :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectContext" @open="label => { submenu = {root: 'container', path: [label]}; setView('submenu') }" />
             </template>
             <template v-else-if="view === 'jump'">

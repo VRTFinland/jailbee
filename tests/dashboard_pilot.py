@@ -892,15 +892,16 @@ def container_egress_keys(group: dmodel.RepoGroup, **menu_kwargs: Any) -> list[s
 
 
 def _menu_key_path(nodes, verb):
-    for node in nodes:
+    for index, node in enumerate(nodes):
         if node.reason:
             continue
+        select = [node.key] if node.key else [*["down"] * index, "enter"]
         if node.verb == verb:
-            return [node.key]
+            return select
         if node.children:
             path = _menu_key_path(node.children, verb)
             if path:
-                return [node.key, *path]
+                return [*select, *path]
     return None
 
 
@@ -933,10 +934,7 @@ def open_container_group_picker(group: dmodel.RepoGroup, **menu_kwargs: Any) -> 
 
     ``menu_kwargs`` must match the ``drive()`` call, as in ``container_egress_keys``.
     """
-    menu = tmenu.open_menu([group], group.containers[0].name, **menu_kwargs)
-    assert menu is not None
-    at = list(tmenu.menu_entries(menu)).index(CREDENTIAL_GROUP_LEAF)
-    return ["j", "enter", *["j"] * at, "enter"]
+    return container_menu_keys(group, "credential-group", **menu_kwargs)
 
 
 FROZEN_NOW = datetime(2026, 10, 8, 12, 0, 5, tzinfo=UTC)

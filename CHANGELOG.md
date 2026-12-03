@@ -31,16 +31,20 @@ before editing `## Unreleased`.
   runner profile/model, compact answer pills, inline local images and highlighted
   code at the configured size in every theme.
 - Both dashboards share one context-menu hierarchy
-  ([#213](https://github.com/VRTFinland/jailbee/issues/213)): container actions
-  stay inline with Repository and Global submenus; the transcript reader adds
-  Session actions and a compact container card. Global actions, including Stop
-  all and Resume, are available from every context. Repository Egress opens its
+  ([#213](https://github.com/VRTFinland/jailbee/issues/213),
+  [#218](https://github.com/VRTFinland/jailbee/issues/218)): container actions
+  start with quick-access controls, then Agent, Git & PR, Network and Lifecycle
+  submenus, with aligned key hints. Repository and Global ancestors remain in
+  title-bar and compact-card menus, but not ordinary card or terminal context
+  menus; the transcript reader adds Session actions and a compact container
+  card with working inner links and its own nested menu. Repository Egress opens its
   rules panel and Credential group uses the command's policy-checked picker,
   requiring the new `remote.ssh.credential_groups` / `remote.web.credential_groups`
   unlock (off by default); `--force` is always refused remotely. Refused actions
   keep their place and explain their policy restriction. Repository Sent records
   are in the web Outbox dialog, not a separate terminal menu action.
-  Web breadcrumb popups switch between containers and sessions; container pages
+  Every web breadcrumb level switches between siblings and exposes its own
+  actions; the logo lists repositories by recent activity. Container pages
   show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
   menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard
   navigable ([#205](https://github.com/VRTFinland/jailbee/issues/205)). The
@@ -65,9 +69,11 @@ before editing `## Unreleased`.
   ls` shows a lock column. The browser and server speak protocol version 36.
 - `jailbee agent close [CONTAINER] [SESSION]` ends a live agent session by
   killing its tmux window; the transcript stays readable. A container or session
-  left out is picked from a list, and a picked session is confirmed. The terminal
-  dashboard's container menu and the web dashboard's session menu offer
-  **Close session…** with a confirmation, under the transport's command policy.
+  left out is picked from a list, and a picked session is confirmed.
+  `jailbee agent restart [CONTAINER] [SESSION]` always confirms, then starts a
+  fresh session with the same agent, runner and model. Both dashboards offer
+  restart (`X`) and close actions under the transport's command policy;
+  historical sessions retain Resume instead of Restart.
 - The web dashboard edits orchestration grants: **Orchestration…** opens an
   editor with the terminal dashboard's Orchestration menu rows (grant with
   defaults or a profile, children limit, operations, loose, mounts, egress,

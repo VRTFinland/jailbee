@@ -277,6 +277,7 @@ speculatively.
 | `jailbee agent use [PROFILE[/MODEL]] [--clear]` | Write `agents.default_runner` to the repo's host-local config (`claude/opus` = plain Claude, other profile = `claude-jb` on it; model optional), validated against the LiteLLM config, then resync `claude-jb`'s default profile in running containers. `--clear` removes it. Allowed in a restricted remote SSH session. |
 | `jailbee agent use [PROFILE[/MODEL]] --container NAME [--clear]` | Set or remove one container's own runner label (outranks the repo default at its next autostart; running sessions untouched). Without an argument the picker starts with a "repo default" row. |
 | `jailbee agent open [NAME] [--agent claude\|claude-jb] [--resume SESSION_ID]` | Start the effective agent, or the `--agent` runner, in a new tmux window of a running container; `--resume` reopens that session. |
+| `jailbee agent restart [NAME] [SESSION_ID]` | Close a live session and start a fresh conversation in the same container with its recorded agent, runner profile and model. Always confirms (default no), including on dashboard prompt channels; omitted values use destructive pickers even for one candidate. Closed sessions and launches whose runner cannot be recovered safely are refused without closing anything. Does not change container defaults. |
 | `jailbee agent close [NAME] [SESSION_ID]` | Close a live agent session: kills its tmux window, so the agent process ends; the transcript stays readable. Destructive, so a missing name or session is always asked for in a picker (even with one candidate), and a session picked that way is confirmed (default no) before it is closed. Exit codes: 0 closed, 2 missing value off a terminal, 3 stopped container, 4 no live session, 6 no tmux window for the session, 9 tmux error. |
 | `jailbee agent say [NAME] [TEXT] [--session ID]` | Send a user turn to a live Claude tmux session; use `-` as TEXT to read stdin. If Claude is waiting at a terminal dialog, sending is refused with `waiting_at_dialog` and `The agent is waiting at a dialog in the terminal; answer it there first.` No paste or Enter is sent, and the command exits nonzero. Busy Claude queues the turn. A paste joins real text already typed in the terminal, while Claude replaces its ghost suggestion. |
 | `jailbee agent show` | Effective default runner and its source (`local`/`repo`/`global`/`legacy`); lists containers whose own runner label overrides it. Host-only. |
@@ -481,10 +482,11 @@ Question cards open the answer dialog (`Answer: …` accessible name) and sessio
 cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
 the remaining controls sit at the card's right edge.
 Panels fill the viewport height except for a visible reader composer.
-One shared context tree places container actions inline on cards, container pages
-and in the reader, followed by Repository and Global submenus; the reader also
-has Session. Repository menus end with Global. Accounts and Notifications occur
-only at global level, as do Stop all and Resume in every context. Quick settings
+One shared context tree groups container actions under Agent, Git & PR, Network
+and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
+title-bar and compact-card nested menus retain Repository and Global below a
+separator, and the reader adds Session. Repository menus end with Global.
+Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
 stay above the hierarchy; the reader includes a compact container card there.
 Repository Egress opens a read-only scoped rules panel. Repository Configure →
 Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
@@ -494,8 +496,11 @@ reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view contex
 Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
-suppress dashboard keys. Breadcrumb repo/container popups navigate compact cards
-and sibling sessions from the current snapshot, without another query.
+suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
+current destination and shows its own menu without ancestors; the logo lists
+repositories by recent activity from shared state. Compact cards keep live PR,
+session and exception links and a nested full menu. Inner links and chosen
+commands close the enclosing popup without stealing the selected target.
 Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
@@ -1428,7 +1433,7 @@ column stays put, a dim `‹`/`›` marks columns out of view, and a column cut 
 the edge ends in `…` (session-only; reset by `O` and settings changes), `F5`/`Ctrl-R` force refresh, `h`/`?` keybinding
 help, `q`/`Ctrl-C` quit. The action menu opens *inline below the table* — the
 dashboard stays visible and keeps refreshing behind it; a table taller than the screen scrolls to keep the cursor visible (with a scrollbar; the wheel scrolls without moving the selection); `↑/↓` then move the
-menu cursor, `Enter` runs the entry — or press the key shown in brackets beside it (`[g] Git →`, then `[u]` inside; keys are per menu level) — `Esc`/`q` closes it (`Ctrl-C` quits from
+menu cursor, `Enter` runs the entry — or press the key shown in brackets beside it (`[g] Git & PR →`, then `[u]` inside; keys are per menu level) — `Esc`/`q` closes it (`Ctrl-C` quits from
 the plain view, menus and panels; at an inline prompt or picker it cancels just
 that question).
 
@@ -1504,14 +1509,10 @@ a description awaiting its PR or a pinned source runs `pr push` /
 `submodule pr push` through the shared action runner, after the manifests, the first failure
 stopping the rest; output, URLs and failures stay in the notification queue), `X` clear, `v`/`m` preview and raw
 manifest, `f` full-screen preview reader (`f`/Esc back), `r` refresh and Esc back; keys the SSH policy refuses are not
-offered), then `job clear`, `job log`, then `Autostart →` (re-run, status, cancel and profile when eligible; cancel asks first), then `Git →` (`merge`,
-`git pull`, `git push`, `git push --pr`, `git diff`), `PR →` ("Create/update submodule PR…" when the container has submodule changes, `pr open`,
-`pr`), `Lifecycle →` (restart/stop/destroy), `Network →` with available mode
-switches and `Egress…`, then `Snapshots…`, `Mounts…`, `Orchestration…` (`G`),
-`Credential group…`, plus `[f] Fork…` (running clone-mode containers: asks
-for the new container's name, then runs `jailbee fork --background`) and
-`[R] Rename…` (running or stopped: edits the alias inline; empty clears it). A Stopped container leads with start, and its lone
-destroy stays a plain entry after `PR →`. Open shell is not listed — `s` or
+offered). The container context menu starts with Attach, Shell and Outbox,
+then Agent (`i`), Git & PR (`g`), Network (`w`) and Lifecycle (`l`).
+Lifecycle holds snapshots, autostart and memory; Git & PR includes Fetch PR
+from GitHub (`F`) and Bind / Unbind (`B` / `U`).
 `!shell` opens it. Each entry appears only
 when it would do something:
 
@@ -1550,7 +1551,7 @@ submenu level, or to the table when opened there by a direct letter. Enter,
 F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
 
 A row's actions are its menu's letters; most work in the table without
-Enter: `g` opens Git → on a container or the Agent picker on a repo row.
+Enter: `g` opens Git & PR → on a container or the Agent picker on a repo row.
 F10 / the title's left-edge ☰ opens Global: Stop all…, Resume…,
 Accounts (`A`), Notifications (`Q`), Global config (`E`), Settings (F2), Help, Quit.
 Stop all and Resume run `jailbee stop --all` / `jailbee resume` through the

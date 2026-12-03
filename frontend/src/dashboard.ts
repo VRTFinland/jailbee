@@ -68,10 +68,13 @@ export interface DashboardState {
     notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
+    cardActionMenus: Record<string, ActionMenuEntry[]>
     actionMenus: Record<string, ActionMenuEntry[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
     sessionMenus: Record<string, ActionMenuEntry[]>
+    ownRepositoryMenus: Record<string, ActionMenuEntry[]>
+    ownSessionMenus: Record<string, ActionMenuEntry[]>
     /** Server descriptors for the item `section` paths of every menu above. */
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
@@ -164,10 +167,13 @@ function emptyState(): DashboardState {
         notificationSettingsPending: false,
         bulkActions: [],
         actionsDisabled: true,
+        cardActionMenus: {},
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
         sessionMenus: {},
+        ownRepositoryMenus: {},
+        ownSessionMenus: {},
         menuSections: [],
         actionEntries: [],
         toasts: [],
@@ -453,6 +459,12 @@ export class Dashboard {
      * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
      * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
      */
+    restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
+        return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
+            type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
+        }))
+    }
+
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-session", "check the session and try again.", request_id => ({
             type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
@@ -878,9 +890,12 @@ export class Dashboard {
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
+                this.state.cardActionMenus = message.card_containers ?? message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
                 this.state.sessionMenus = message.sessions ?? {}
+                this.state.ownRepositoryMenus = message.own_repositories ?? {}
+                this.state.ownSessionMenus = message.own_sessions ?? {}
                 this.state.menuSections = message.sections ?? []
                 break
             case "action_started":

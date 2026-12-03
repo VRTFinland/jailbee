@@ -128,9 +128,13 @@ def test_web_container_groups_match_the_terminal_menu(state: str) -> None:
     web = menus_for(group)["containers"]["alpha-one"]
     terminal_menu = open_menu([group], "alpha-one")
     assert terminal_menu is not None
-    terminal = _terminal_groups(menu_entries(terminal_menu))
-    assert "Autostart" in terminal
-    assert _web_groups(web) == terminal
+    lifecycle = next(node for node in terminal_menu.tree if node.label == "Lifecycle →")
+    autostart = next(node for node in lifecycle.children if node.label == "Autostart →")
+    web_lifecycle = next(item for item in web if item["label"] == "Lifecycle")
+    web_autostart = next(item for item in web_lifecycle["items"] if item["label"] == "Autostart")
+    assert [node.label for node in autostart.children] == [
+        item["label"] for item in web_autostart["items"]
+    ]
     # Grouping adds and drops nothing: every leaf appears exactly once.
     labels = [leaf["label"] for leaf in flat_items(web) if leaf.get("context") == "container"]
     assert len(labels) == len(set(labels))
@@ -184,58 +188,42 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     items = _rich_menus()["containers"]["alpha-one"]
     groups = {i["label"]: i for i in items if "items" in i}
     assert list(groups) == [
-        "Git",
-        "PR",
+        "Agent",
+        "Git & PR",
+        "Network",
         "Lifecycle",
         "Services",
-        "Network",
-        "Snapshots",
-        "Autostart",
         "Repository",
         "Global",
     ]
     lifecycle = groups["Lifecycle"]
     assert lifecycle["icon"] == "lifecycle"
-    assert [i["label"] for i in lifecycle["items"]] == [
+    assert [i["label"] for i in lifecycle["items"][:6]] == [
         "Restart",
         "Restart with…",
         "Stop",
         "Destroy",
+        "Fork…",
+        "Rename…",
     ]
-    assert [i["label"] for i in groups["Autostart"]["items"]] == ["Profile…"]
-    assert [i["label"] for i in groups["PR"]["items"]] == [
-        "Create/update PR",
-        "Bind to PR…",
-        "Unbind PR #42",
-        "Refresh PR head",
-    ]
-    assert [i["label"] for i in groups["Network"]["items"]] == ["Network: loose", "Egress…"]
-    assert groups["Git"]["icon"] == "git"
-    # The terminal's Git group, in its order, with the web's merge-mode update
-    # next to the base update; Fork is not in it, so it stays a top-level leaf.
-    assert [i["label"] for i in groups["Git"]["items"]] == [
+    assert [i["section"] for i in lifecycle["items"][:5]] == ["", "", "", "", "Housekeeping"]
+    assert [i["label"] for i in groups["Git & PR"]["items"]] == [
         "Merge into…",
-        "Send commits to host (git pull)",
         "Update from base (git push)",
         "Update and merge from base (git push --merge)",
+        "Send commits to host (git pull)",
         "Refresh from PR head (git push --pr)",
         "Change base branch (git retarget)",
         "Show diff (git diff)",
+        "Create/update PR",
+        "Bind to PR…",
+        "Unbind PR #42",
+        "Fetch PR from GitHub",
     ]
-    assert "Fork…" in {i["label"] for i in items if "items" not in i}
-    assert all(i["section"] == "" for i in items if "items" not in i and i["label"] == "Fork…")
-    # Nested leaves are ordinary leaves: id, icon, view.
     leaf = groups["Network"]["items"][1]
     assert leaf["id"] and leaf["view"] == "egress" and leaf["icon"] == "egress"
-    # Nothing nested also appears at the top level.
-    top_labels = [i["label"] for i in items if "items" not in i]
-    assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
-    assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
-    # The Mounts dialog takes the terminal's Mounts → slot, with its key.
-    mounts = next(i for i in items if i["label"] == "Mounts")
-    assert mounts["view"] == "mounts" and mounts["hotkey"] == "m"
-    assert top_labels.index("Mounts") > top_labels.index("Outbox")
-    assert "Destroy" not in top_labels and "Restart" not in top_labels
+    assert [i["label"] for i in items[:4]] == ["Files", "Sessions", "Outbox", "Mounts"]
+    assert all(i["section"] == "Quick" for i in items[:4])
 
 
 def test_wire_groups_hold_every_leaf_once() -> None:
@@ -245,11 +233,10 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         assert len(ids) == len(set(ids)), name
     stopped = menus["containers"]["alpha-two"]
     assert [i["label"] for i in stopped if "items" in i] == [
-        "PR",
-        "Lifecycle",
+        "Agent",
+        "Git & PR",
         "Network",
-        "Snapshots",
-        "Autostart",
+        "Lifecycle",
         "Repository",
         "Global",
     ]
@@ -270,6 +257,8 @@ def test_wire_repository_menu_nests_network_and_diagnostics_in_their_sections() 
     assert "Egress…" not in top and "Doctor" not in top
 
 
-def test_container_groups_carry_no_section() -> None:
+def test_ancestor_groups_have_ancestor_section() -> None:
     items = _rich_menus()["containers"]["alpha-one"]
-    assert all(i.get("section", "") == "" for i in items if "items" in i)
+    assert all(
+        i.get("section") == "Ancestors" for i in items if i["label"] in {"Repository", "Global"}
+    )

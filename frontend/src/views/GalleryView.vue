@@ -24,6 +24,7 @@ import QueueEntry from "../components/ui/QueueEntry.vue"
 import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
+import MenuRowList from "../components/MenuRowList.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
@@ -47,7 +48,7 @@ import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import ScreenLockSettings from "../components/ScreenLockSettings.vue"
 import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostStatus} from "../protocol"
-import type {MenuEntry} from "../components/ui/menuTree"
+import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
@@ -162,6 +163,13 @@ const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-r
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
 ]}}
 const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
+const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
+const BREADCRUMB_MENUS = {
+    global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
+    repository: [{id: 'history', label: 'Session history', section: '', danger: false, context: 'repository' as const, view: 'session-history' as const, target: 'repo:sample'}],
+    container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
+    session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
+}
 const detailOpen = reactive<Record<string, boolean>>({})
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
@@ -189,9 +197,10 @@ function cardDetails(sample: ContainerRow): ContainerDetailsView {
 // The menu primitive: icons, a headed group, dividers, a submenu inside a
 // submenu, a disabled row, one with the reason it is disabled, and a danger row.
 const MENU_SAMPLE: MenuEntry[] = [
-    {kind: "group", items: [
-        {value: "files", label: "Files", icon: "folder-open"},
-        {value: "outbox", label: "Outbox", icon: "outbox"},
+    {kind: "group", quick: true, items: [
+        {value: "files", label: "Files", icon: "folder-open", hotkey: "F"},
+        {value: "sessions", label: "Sessions", icon: "chat"},
+        {value: "outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
     ]},
     {kind: "group", heading: "Git", items: [
         {value: "pull", label: "Send commits to host", icon: "download"},
@@ -389,6 +398,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Actions</h3>
+                        <MenuRowList :rows="menuRows(MENU_SAMPLE.slice(0, 1))" />
                         <SelectionBar :count="2" :actions="[{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'git pull', label: 'Send commits to host'}, {verb: 'destroy', label: 'Destroy…', danger: true}]" />
                         <SelectionBar :count="0" :actions="[]" />
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
@@ -458,7 +468,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
+                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" prefix="sample" compact /></ul>
                     </div>
 
                     <div class="group" data-group="file-path-headers">
@@ -472,8 +482,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Breadcrumb popups</h3>
                         <div class="breadcrumb-samples">
-                            <BreadcrumbPopup label="Repository breadcrumb" :repo="BREADCRUMB_REPO"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Container breadcrumb" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Logo breadcrumb" level="global" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
                     </div>
 

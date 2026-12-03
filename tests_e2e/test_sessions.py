@@ -238,6 +238,9 @@ def test_markdown_code_folded_tools_and_subagent_transcript(
     )
     assert_no_horizontal_scroll(page)
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name=SESSION_TITLE, exact=True
+    ).click()
+    page.get_by_role("dialog", name=SESSION_TITLE, exact=True).get_by_role(
         "link", name=SESSION_TITLE, exact=True
     ).click()
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()

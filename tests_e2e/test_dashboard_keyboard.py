@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def test_card_keys_context_chord_and_global_help(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one", "alpha-two"))
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role('button', name='Actions for alpha-one', exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
@@ -69,11 +70,13 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     menu = page.get_by_role("menu", name="Actions for alpha-one", exact=True)
     expect(menu).to_be_visible()
     # Wait across multiple animation frames to catch a delayed second activation.
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")
     expect(menu).to_have_count(0)
-    link = card.locator('a.list-row-link')
+    link = card.locator("a.list-row-link")
     link.focus()
     page.keyboard.press("Enter")
     expect(page).to_have_url(re.compile(r"details=alpha-one"))
@@ -123,8 +126,20 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     from tests.web_fakes import container, repo_group, snapshot_of
     from tests_e2e.test_session_reading import SESSION
 
-    summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,), sessions=(SessionMark("busy", session_id=SESSION),))
-    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    summary = AgentSummary(
+        "claude",
+        "busy",
+        None,
+        None,
+        1,
+        session_ids=(SESSION,),
+        sessions=(SessionMark("busy", session_id=SESSION),),
+    )
+    work = replace(
+        container("work-1", pr_number=42, pr_state="open", agent_status=(summary,)),
+        pr_slug="acme/widgets",
+    )
+    server.push(snapshot_of(repo_group("work", work)))
     page.get_by_role("button", name="Hide composer").click()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("Control+k")
@@ -137,14 +152,19 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
     card = quick.locator('[data-container="work-1"].compact')
     expect(card).to_be_visible()
-    expect(card.get_by_role("button")).to_have_count(0)
-    expect(card.get_by_role("link")).to_have_count(1)
-    expect(card.get_by_role("link")).to_have_attribute("href", "#/containers/work-1")
+    card.get_by_role("button", name="Actions for work-1").click()
+    nested = page.get_by_role("menu", name="Actions for work-1")
+    expect(nested).to_be_visible()
+    expect(nested.get_by_role("menuitem", name="Repository", exact=True)).to_be_visible()
+    expect(nested.get_by_role("menuitem", name="Global", exact=True)).to_be_visible()
+    expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
     assert quick.get_by_role("slider", name="Content width").evaluate(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
     )
-    page.keyboard.press("S")
+    quick.get_by_role("button", name="Session", exact=True).click()
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
@@ -157,3 +177,71 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Escape")
     expect(quick).not_to_be_visible()
     expect(page.locator("button.quick-trigger")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
+    pr = quick.locator('[data-container="work-1"] a.pr')
+    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    original_url = page.url
+    page.context.route(
+        "https://github.com/acme/widgets/pull/42",
+        lambda route: route.fulfill(status=200, body="PR"),
+    )
+    with page.expect_popup() as popup:
+        pr.click()
+    expect(quick).not_to_be_visible()
+    assert page.url == original_url
+    popup.value.close()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
+    quick.locator('[data-container="work-1"]').get_by_role(
+        "button", name="Actions for work-1"
+    ).click()
+    page.get_by_role("menu", name="Actions for work-1").get_by_role(
+        "menuitem", name="Outbox", exact=True
+    ).click()
+    expect(quick).not_to_be_visible()
+    outbox = page.get_by_role("dialog", name="Outbox — work-1", exact=True)
+    expect(outbox).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(outbox).not_to_be_visible()
+
+
+def test_card_menu_omits_ancestors_but_container_context_keeps_them(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for alpha-one")
+    expect(menu.get_by_text("Repository", exact=True)).to_have_count(0)
+    expect(menu.get_by_text("Global", exact=True)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.goto(f"{server.url}/#/containers/alpha-one")
+    page.keyboard.press("Control+k")
+    quick = page.get_by_role("dialog", name="Quick settings")
+    expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+
+
+def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2EServer]) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+
+    def assert_aligned(selector: str) -> None:
+        keys = page.locator(selector)
+        assert keys.count() >= 2
+        edges = []
+        for i in range(keys.count()):
+            box = keys.nth(i).bounding_box()
+            assert box is not None
+            edges.append(box["x"] + box["width"])
+        assert max(edges) - min(edges) < 1
+
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    assert_aligned('[role="menu"] .ui-menu-key kbd')
+    page.keyboard.press("Escape")
+    page.goto(f"{server.url}/#/containers/alpha-one")
+    page.get_by_role("button", name="Quick settings").click()
+    assert_aligned('[role="dialog"][aria-label="Quick settings"] .ui-menu-key kbd')

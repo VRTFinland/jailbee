@@ -20,17 +20,21 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
 
 <template>
     <template v-for="(row, index) in rows" :key="`${row.kind}:${row.kind === 'item' ? row.entry.value : row.label}:${index}`">
-        <MenuRow v-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
+        <div v-if="row.kind === 'quick'" class="ui-menu-quick-actions" :data-divider="row.divider || (index === 0 && leadingDivider) || undefined" role="group" :aria-label="row.label">
+            <button v-for="item in row.items" :key="item.value" type="button" class="ui-menu-quick-chip ui-state-layer ui-focus-ring" :disabled="item.disabled" :aria-label="item.label" :title="item.hint || item.label" :data-hotkey="item.hotkey" @click="$emit('select', item.value)">
+                <Icon v-if="item.icon" :name="item.icon" size="small" /><span>{{ item.label.replace(/ \(\d+ pending\)$/, '') }}</span><span v-if="itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1] }}</span><kbd v-if="item.hotkey" aria-hidden="true">{{ item.hotkey }}</kbd>
+            </button>
+        </div>
+        <MenuRow v-else-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
         <MenuRow v-else-if="row.kind === 'submenu'" action type="button" class="menu-row submenu-row" :icon="row.entry.icon" :data-submenu="row.label" :data-hotkey="row.entry.hotkey"
             :section-start="row.divider || (index === 0 && leadingDivider)" @click="$emit('open', row.label)">
-            <span class="submenu-label">{{ row.label }}</span><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd><Icon name="forward" size="small" />
+            <span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </MenuRow>
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :disabled="row.entry.disabled" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)"><span v-if="row.entry.hint" class="menu-text">{{ row.label }}<span class="ui-menu-hint" data-hint>{{ row.entry.hint }}</span></span><template v-else>{{ row.label }}</template><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span></MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)"><span class="ui-menu-label">{{ row.label }}<span v-if="row.entry.hint" class="ui-menu-hint" data-hint>{{ row.entry.hint }}</span></span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /></MenuRow>
     </template>
 </template>
 
 <style scoped>
-.submenu-label { flex: 1; min-width: 0; }
-.menu-badge { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
+.menu-badge { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 </style>

@@ -374,6 +374,7 @@ class BrowserActions:
                             "jump": "list",
                             "jump-end": "list",
                             "close-session": "cancel",
+                            "restart-session": "restart",
                             "orchestration": "orchestration",
                         }.get(node.view, item.get("icon", "list"))
                 if node.hotkey:
@@ -387,6 +388,7 @@ class BrowserActions:
             policy=self.ctx.deps.action_policy.policy,
             transport="web",
             frontend="web",
+            include_ancestors=True,
             global_actions=global_allowed,
             global_refused=global_refused,
             lock_available=True,
@@ -395,6 +397,9 @@ class BrowserActions:
         repositories = {}
         sessions: dict[str, list[dict[str, Any]]] = {}
         containers = {}
+        card_containers = {}
+        own_repositories = {}
+        own_sessions = {}
         for group in groups:
             repo_args: dict[str, Any] = dict(
                 repository_actions=repo_leaves.get(group.prefix, []),
@@ -402,6 +407,22 @@ class BrowserActions:
             )
             repositories[group.prefix] = context_wire(
                 context_menu_tree("repository", group=group, **repo_args, **shared), group
+            )
+            own_repositories[group.prefix] = context_wire(
+                context_menu_tree(
+                    "repository", group=group, **repo_args, **{**shared, "include_ancestors": False}
+                ),
+                group,
+            )
+            own_sessions[f"repo:{group.prefix}"] = context_wire(
+                context_menu_tree(
+                    "session",
+                    group=group,
+                    container=None,
+                    **repo_args,
+                    **{**shared, "include_ancestors": False},
+                ),
+                group,
             )
             sessions[f"repo:{group.prefix}"] = context_wire(
                 context_menu_tree("session", group=group, container=None, **repo_args, **shared),
@@ -443,6 +464,16 @@ class BrowserActions:
                 containers[container.name] = context_wire(
                     context_menu_tree("container", **args), group, container.name
                 )
+                card_containers[container.name] = context_wire(
+                    context_menu_tree("container", **{**args, "include_ancestors": False}),
+                    group,
+                    container.name,
+                )
+                own_sessions[container.name] = context_wire(
+                    context_menu_tree("session", **{**args, "include_ancestors": False}),
+                    group,
+                    container.name,
+                )
                 sessions[container.name] = context_wire(
                     context_menu_tree("session", **args), group, container.name
                 )
@@ -451,14 +482,22 @@ class BrowserActions:
         return ActionMenus(
             disabled=commands_disabled,
             containers=containers or None,
+            card_containers=card_containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             sessions=sessions or None,
+            own_repositories=own_repositories or None,
+            own_sessions=own_sessions or None,
             sections=[
                 {
                     "path": label,
-                    "label": label,
+                    "label": "" if label in {"Quick", "Housekeeping", "Ancestors"} else label,
                     "icon": {
+                        "Quick": "list",
+                        "Git": "list",
+                        "Pull request": "list",
+                        "Housekeeping": "list",
+                        "Ancestors": "list",
                         "Create": "new",
                         "Configure": "config",
                         "Maintenance": "doctor",
@@ -470,6 +509,11 @@ class BrowserActions:
                     "kind": "group",
                 }
                 for label in (
+                    "Quick",
+                    "Git",
+                    "Pull request",
+                    "Housekeeping",
+                    "Ancestors",
                     "Create",
                     "Configure",
                     "Maintenance",
@@ -478,7 +522,8 @@ class BrowserActions:
                     "Views",
                     "Settings",
                 )
-            ],
+            ]
+            + [{"path": "Ancestors", "label": "", "icon": "list", "kind": "group"}],
         )
 
     def orchestration_offered(self) -> set[str]:

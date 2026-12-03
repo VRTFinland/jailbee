@@ -41,3 +41,11 @@ def test_entry_is_gated_by_agent_close(tmp_path):
 
     assert "agent-close" in found(["agent close"])
     assert "agent-close" not in found(["agent open"])
+
+
+def test_restart_entry_runs_through_shared_action_runner(mocker, tmp_path):
+    group = _running(tmp_path)
+    mocker.patch.object(tsession.subprocess, "run").return_value.returncode = 0
+    session, terminal = bare_session(mocker, [group])
+    session.open_container_entry("alpha-x", "agent-restart")
+    assert [r.argv[:3] for r in terminal.ran] == [["agent", "restart", "alpha-x"]]
