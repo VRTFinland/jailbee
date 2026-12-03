@@ -38,6 +38,25 @@ describe('quick settings quota', () => {
             vi.useRealTimers()
         }
     })
+    it('shows only accounts used by the current repository and updates on navigation', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}, {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
+        await router.push('/repos/alpha')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
+            expect(document.querySelector('[aria-label="Quota for claude other"]')).toBeNull()
+            await router.push('/repos/beta')
+            await flushPromises()
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(document.querySelector('[aria-label="Quota for codex local"]')).toBeNull()
+            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+        } finally { wrapper.unmount() }
+    })
     it('uses quota membership rather than a child runner description', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', agent: null, state: 'Running', child: {runner: 'claude-jb -P codex --model opus'}}]}], quota: [quota('codex', 'work', 90)]} as unknown as FrontPageView
