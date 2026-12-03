@@ -22,7 +22,7 @@ from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
 
-from jailbee.web.file_links import LinkBase, resolve_file_link
+from jailbee.web.file_links import LinkBase, resolve_commit_link, resolve_file_link
 
 _SAFE_SCHEMES = frozenset({"http", "https", "mailto"})
 _CONTROL = re.compile(r"[\x00-\x20\x7f]+")
@@ -98,6 +98,10 @@ class _LinkSanitiser(Treeprocessor):
         visit(root)
         for a in root.iter("a"):
             raw_href = a.get("href", "")
+            commit_href = resolve_commit_link(raw_href, self.link_base) if self.link_base else None
+            if commit_href:
+                a.set("href", commit_href)
+                continue
             resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
             if resolved and self.link_base is not None:
                 path, app_href = resolved

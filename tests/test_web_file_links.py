@@ -23,6 +23,20 @@ def test_markdown_path_link_resolves_without_navigating_out_of_app() -> None:
     assert "target" not in link.attrib
 
 
+def test_commit_links_resolve_only_safe_revisions() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    html = render_markdown(
+        "[commit](commit:a1b2c3d) [ref](commit:feature/topic) "
+        "[bad](commit:--help) [range](commit:abcd..efab) [other](unknown:abcd)",
+        link_base=LinkBase("/repo", "/session", "alpha-c"),
+    )
+    assert 'href="/#/containers/alpha-c/commits/a1b2c3d"' in html
+    assert 'href="/#/containers/alpha-c/commits/feature%2Ftopic"' in html
+    assert 'href="commit:' not in html
+    assert 'href="unknown:' not in html
+
+
 def test_no_base_never_exposes_a_broken_path_href() -> None:
     assert 'href="docs/x.md"' not in render_markdown("[spec](docs/x.md)")
 
