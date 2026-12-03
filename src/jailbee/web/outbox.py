@@ -340,7 +340,10 @@ def _locked_view(
                 from jailbee.outbox.sent import short_name
 
                 item.update(
-                    title=safe_text(short_name(header.name, state.prefix)),
+                    title=safe_text(
+                        short_name(header.name, state.prefix)
+                        + (f": {header.error}" if header.error else "")
+                    ),
                     state=safe_text(live.state.lower()) if live else "",
                 )
         if found and row.key:

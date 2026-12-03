@@ -61,3 +61,18 @@ def test_mixed_rows_keep_kinds_nested_targets_and_publication_states():
         marked = _intent(ws, "mark", proposal["key"])["editor"]["rows"]
         assert all(r["marked"] for r in marked if r["key"][1] == "pr/a.json")
         assert not any(r["marked"] for r in marked if r["kind"] == "issue")
+
+
+def test_unavailable_container_header_keeps_the_refusal_reason():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    listing = json.loads(_listing(name="alpha-one", error="Outbox is unreadable"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [{"listing": listing, "sent": []}]
+        header = _intent(ws)["editor"]["rows"][0]
+        assert header["role"] == "header"
+        assert header["title"] == "one: Outbox is unreadable"
