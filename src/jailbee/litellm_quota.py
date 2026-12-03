@@ -8,9 +8,11 @@ tier model of the profile, cheapest first, until a reply carries them: xAI and
 API-key routes send none.
 """
 
+import hashlib
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +27,48 @@ _PREFIX = "llm_provider-x-codex-"
 # (base_url, key, model) -> lowercase reply headers, or None when there are none.
 # HTTP and connection failures raise HTTPError and URLError/OSError respectively.
 Fetch = Callable[[str, str, str], Mapping[str, str] | None]
+
+
+CACHE_SECONDS = 900
+
+
+def read_cache(path: Path, now: float, *, fresh: bool = True) -> tuple[float, dict[str, Any]] | None:
+    """Read an account-local snapshot, preserving its original observation time."""
+    try:
+        data = json.loads(path.read_text())
+        observed, result = data["observed_at"], data["result"]
+        if not isinstance(observed, (int, float)) or isinstance(observed, bool):
+            return None
+        if not 0 <= now - observed or (fresh and now - observed >= CACHE_SECONDS):
+            return None
+        if not isinstance(result, dict) or not isinstance(result.get("credits"), dict):
+            return None
+        if not all(result.get(k) is None or isinstance(result.get(k), dict) for k in ("primary", "secondary")):
+            return None
+        return float(observed), result
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def write_cache(path: Path, observed: float, result: dict[str, Any]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=".quota-")
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump({"observed_at": observed, "result": result}, stream)
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def local_cache_path(base_url: str, key: str) -> Path:
+    # Container filesystems do not expose the host's private LiteLLM state.
+    identity = hashlib.sha256((base_url + "\0" + key).encode()).hexdigest()
+    root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return root / "jailbee" / "litellm-quota" / (identity + ".json")
 
 
 def http_fetch(base_url: str, key: str, model: str) -> Mapping[str, str] | None:
@@ -177,6 +221,17 @@ def quota(
     if not key:
         return _fail("the proxy key is empty; re-run `jailbee apply` on the host")
 
+    instant = time.time() if now is None else now
+    cache = local_cache_path(base_url, key)
+    cached = read_cache(cache, instant)
+    if cached is not None:
+        result = {**cached[1], "profile": name}
+        if as_json:
+            print(json.dumps(result, indent=2))
+        else:
+            print("\n".join(render(result, instant)))
+        return 0
+
     models = list(dict.fromkeys(tiers[t] for t in TIER_ORDER if tiers.get(t)))
     last_status: int | None = None
     for model in models:
@@ -193,6 +248,7 @@ def quota(
         parsed = parse_headers(headers) if headers is not None else None
         if parsed is not None:
             result = {"profile": name, "model": model, **parsed}
+            write_cache(cache, instant, result)
             if as_json:
                 print(json.dumps(result, indent=2))
             else:

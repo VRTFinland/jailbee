@@ -35,6 +35,7 @@ def collect(
     incus: Incus,
     *,
     now: datetime | None = None,
+    probe_codex: bool = True,
 ) -> list[AccountQuota]:
     """Return current live Claude accounts' newest unexpired quota windows.
 
@@ -128,7 +129,7 @@ def collect(
             )
         )
     return sorted(
-        [*native, *_codex(configs, membership, incus, instant)],
+        [*native, *_codex(configs, membership, incus, instant, probe_codex)],
         key=lambda row: (row.account, row.group or ""),
     )
 
@@ -180,6 +181,7 @@ def _codex(
     membership: dict[str, tuple[str, str]],
     incus: Incus,
     instant: datetime,
+    probe_codex: bool,
 ) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
     from jailbee.litellm_render import tier_alias
@@ -213,29 +215,34 @@ def _codex(
             continue
     if not candidates:
         return []
-    try:
-        ip = loose_bridge_host_ip(incus, 1)
-    except Exception:
-        return []
-    if not ip:
-        return []
+    ip = None
+    if probe_codex:
+        try:
+            ip = loose_bridge_host_ip(incus, 1)
+        except Exception:
+            pass
     results = []
     for account, models in candidates.items():
         try:
-            port = litellm_state.known_port(account)
-            key = litellm_state.master_key_path(account).read_text().strip()
-            if port is None or not key:
-                continue
-            parsed = None
-            for _, model in sorted(models):
-                try:
-                    headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
-                except HTTPError as error:
-                    with error:
-                        headers = {name.lower(): value for name, value in error.headers.items()}
-                parsed = litellm_quota.parse_headers(headers) if headers else None
-                if parsed:
-                    break
+            cache = litellm_state.state_dir() / litellm_state.check_account(account) / "quota.json"
+            cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex)
+            observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
+            parsed = cached[1] if cached else None
+            if parsed is None and probe_codex and ip:
+                port = litellm_state.known_port(account)
+                key = litellm_state.master_key_path(account).read_text().strip()
+                if port is None or not key:
+                    continue
+                for _, model in sorted(models):
+                    try:
+                        headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
+                    except HTTPError as error:
+                        with error:
+                            headers = {name.lower(): value for name, value in error.headers.items()}
+                    parsed = litellm_quota.parse_headers(headers) if headers else None
+                    if parsed:
+                        litellm_quota.write_cache(cache, instant.timestamp(), parsed)
+                        break
             if not parsed:
                 continue
             windows = []
@@ -249,7 +256,7 @@ def _codex(
                 if reset is not None:
                     resets_at = datetime.fromtimestamp(reset, UTC)
                 elif window["reset_after_seconds"] is not None:
-                    resets_at = instant + timedelta(seconds=window["reset_after_seconds"])
+                    resets_at = observed + timedelta(seconds=window["reset_after_seconds"])
                 else:
                     continue
                 percent = window["used_percent"]
@@ -265,7 +272,7 @@ def _codex(
                         None,
                         tuple(sorted(repos[account])),
                         tuple(sorted(users[account])),
-                        instant,
+                        observed,
                         tuple(windows),
                     )
                 )

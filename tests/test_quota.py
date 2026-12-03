@@ -16,6 +16,11 @@ from jailbee.container_cli import container_app
 from jailbee.global_config import GlobalConfig
 from tests.conftest import make_cfg
 
+@pytest.fixture(autouse=True)
+def isolate_quota_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 ACCOUNT = {
     "emailAddress": "work@corp.com",
@@ -654,3 +659,21 @@ def test_collect_reads_real_holder_identities_across_groups(tmp_path, mocker, mo
         ("same@example.test#aaaaaaaa-first", 41),
         ("same@example.test#aaaaaaaa-second", 42),
     ]
+
+
+def test_codex_collect_cache_and_passive_reads(tmp_path, mocker, monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    instant = datetime(2026, 12, 3, tzinfo=UTC)
+    assert quota.collect(cfg, GlobalConfig(), incus, now=instant, probe_codex=False) == []
+    fetch.assert_not_called()
+    first = quota.collect(cfg, GlobalConfig(), incus, now=instant)
+    second = quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=5))
+    passive = quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20), probe_codex=False)
+    assert first == second == passive
+    assert first[0].agent == "codex"
+    fetch.assert_called_once()
+    quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20))
+    assert fetch.call_count == 2
