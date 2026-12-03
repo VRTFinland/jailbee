@@ -325,7 +325,8 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 # switched before the transcript's first response is written.
                 if base in {"opus", "sonnet", "haiku"}:
                     equivalent = bool(
-                        activity and activity.first_model == model
+                        activity
+                        and activity.first_model == model
                         and model.startswith(f"claude-{base}-")
                     )
                 else:

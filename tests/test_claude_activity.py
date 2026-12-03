@@ -1171,17 +1171,29 @@ def test_the_cache_write_ttl_reaches_the_activity(tmp_path: Path) -> None:
     assert activity is not None and activity.cache_write_ttl_seconds == 3600.0
 
 
-@pytest.mark.parametrize("ignored", [
-    {"type": "progress", "message": {"model": "claude-haiku-4-5"}},
-    {"type": "assistant", "isApiErrorMessage": True, "message": {"model": "claude-haiku-4-5"}},
-    {"type": "assistant", "message": {"model": ca.SYNTHETIC_MODEL}},
-    {"type": "assistant", "isSidechain": True, "message": {"model": "claude-haiku-4-5"}},
-])
+@pytest.mark.parametrize(
+    "ignored",
+    [
+        {"type": "progress", "message": {"model": "claude-haiku-4-5"}},
+        {"type": "assistant", "isApiErrorMessage": True, "message": {"model": "claude-haiku-4-5"}},
+        {"type": "assistant", "message": {"model": ca.SYNTHETIC_MODEL}},
+        {"type": "assistant", "isSidechain": True, "message": {"model": "claude-haiku-4-5"}},
+    ],
+)
 def test_first_response_model_ignores_non_response_records(tmp_path, ignored):
     path = tmp_path / "session.jsonl"
     first = _real_record("claude-opus-4-6", stamp="2026-01-01T00:00:00Z")
     latest = _real_record("claude-sonnet-4-6", stamp="2026-01-01T00:00:00Z")
-    path.write_text(json.dumps(ignored) + "\n" + first + "\n" + latest + "\n" + json.dumps({"type": "unknown"}) + "\n")
+    path.write_text(
+        json.dumps(ignored)
+        + "\n"
+        + first
+        + "\n"
+        + latest
+        + "\n"
+        + json.dumps({"type": "unknown"})
+        + "\n"
+    )
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=2e9)
     assert activity is not None
     assert activity.first_model == "claude-opus-4-6"
@@ -1191,7 +1203,12 @@ def test_first_response_model_ignores_non_response_records(tmp_path, ignored):
 def test_first_response_model_does_not_infer_a_baseline_from_a_truncated_prefix(tmp_path):
     path = tmp_path / "session.jsonl"
     latest = _real_record("claude-opus-4-5", stamp="2026-01-01T00:00:00Z")
-    path.write_text(json.dumps({"type": "user", "message": {"content": "x" * ca.TAIL_BYTES}}) + "\n" + latest + "\n")
+    path.write_text(
+        json.dumps({"type": "user", "message": {"content": "x" * ca.TAIL_BYTES}})
+        + "\n"
+        + latest
+        + "\n"
+    )
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=2e9)
     assert activity is not None
     assert activity.first_model is None
