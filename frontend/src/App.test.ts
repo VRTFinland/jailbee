@@ -7,6 +7,7 @@ import {createMemoryHistory} from "vue-router"
 import {clearToken, setToken} from "./api"
 import App from "./App.vue"
 import {DASHBOARD, Dashboard, type SocketLike} from "./dashboard"
+import samples from './test-data/protocol-samples.json'
 import {PROTOCOL_VERSION} from "./protocol"
 import {createAppRouter, takeResumePath} from "./router"
 import type {SocketHandlers} from "./socket"
@@ -171,6 +172,23 @@ describe("App", () => {
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [old, {...old, key: 'new', type: 'agent', title: 'Fresh'}]})
         await flushPromises()
         expect(shown.mock.calls).toEqual([['Fresh']])
+    })
+
+    it('renders short toast titles and bodies without changing paths or other container identities', async () => {
+        setToken('tok')
+        const {dashboard, sockets, wrapper} = await mountAt('/')
+        const view = structuredClone(samples.front_pages.agent_sessions) as import('./protocol').FrontPageView
+        view.repos[0]!.containers[0]!.name = 'alpha-one'
+        view.repos[0]!.containers[0]!.short_name = 'work (one)'
+        dashboard.state.view = view
+        const push = async (entries: import('./protocol').UserNotification[]) => {
+            sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries})
+            await flushPromises()
+        }
+        await push([])
+        await push([{key: 'fresh', type: 'agent', container: 'alpha-one', session: null, title: 'alpha-one needs attention', body: 'alpha-one finished /tmp/alpha-one/log; alpha-one-long remains', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null}])
+        expect(wrapper.get('.toast-stack').text()).toContain('work (one) needs attention')
+        expect(wrapper.get('.toast-stack').text()).toContain('work (one) finished /tmp/alpha-one/log; alpha-one-long remains')
     })
 
     const oneShot = {key: 'k', type: 'agent' as const, container: 'alpha-one', session: null as string | null, title: 'Done', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null as string | null, source: null}

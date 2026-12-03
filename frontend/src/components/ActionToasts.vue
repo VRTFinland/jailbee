@@ -9,7 +9,7 @@ function open(entryId: number) {
     const notice = dashboard?.state.toasts.find(toast => toast.entryId === entryId)?.notice
     if (!notice) return dashboard?.openToast(entryId)
     dashboard?.dismissToast(entryId)
-    void router.push(notificationTarget(notice))
+    void router.push(notificationTarget(notice, dashboard?.state.view))
 }
 </script>
 

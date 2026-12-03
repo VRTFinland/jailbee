@@ -68,7 +68,7 @@ function showLog(entry_id: number) {
 function openNotice(notice: UserNotification) {
     if (!dashboard) return
     dashboard.state.questionQueueOpen = false
-    void router.push(notificationTarget(notice))
+    void router.push(notificationTarget(notice, dashboard.state.view))
 }
 function dismissActive(entry_id: number) {
     if (!dashboard) return

@@ -5,6 +5,7 @@
 import type {NotificationSettings} from './browserNotifications'
 import {defaultNotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
+import {displayContainerText} from './containerNames'
 import {flatMenuItems} from './components/ui/menuTree'
 
 /** `message`: an agent message or child report, news but no finished work. */
@@ -155,7 +156,7 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         const name = row.target
         if (!name) return text
         const short = state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === name)?.short_name
-        return short ? text.replaceAll(name, short) : text
+        return short ? displayContainerText(text, new Map([[name, short]])) : text
     }
     return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
 }

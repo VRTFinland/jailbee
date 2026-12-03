@@ -35,7 +35,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
     wrappers.push(wrapper)
     const user = userEvent.setup()
     await user.click(getByRole(wrapper.element, 'button', {name: 'Switch'}))
-    return {wrapper, router, user, run, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
+    return {wrapper, router, user, run, dashboard, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
 }
 
 describe('breadcrumb sibling switcher', () => {
@@ -77,6 +77,20 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(document.body, 'menuitem', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
         expect(dialog.isConnected).toBe(false)
+    })
+    it.each(['mounts', 'outbox'] as const)('keeps a sibling %s dialog mounted after closing the popup', async kind => {
+        const {dialog, user, dashboard, run} = await popup('container')
+        const sibling = repo.containers[1]!
+        const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+        dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        await user.click(getByRole(document.body, 'menuitem', {name: kind}))
+        await flushPromises()
+        expect(dialog.isConnected).toBe(false)
+        expect(getByRole(document.body, 'dialog', {name: new RegExp(kind === 'mounts' ? '^Mounts' : '^Outbox')})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        expect(run).not.toHaveBeenCalled()
     })
     it('renders the supplied own tree and executes its action, closing the popup', async () => {
         const {dialog, user, run} = await popup('repository')
