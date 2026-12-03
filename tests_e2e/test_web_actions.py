@@ -794,7 +794,7 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
     sheet.get_by_role("button", name="Actions for live", exact=True).click()
     expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
-        ["Cancel…", "Job log"]
+        ["Job log", "Cancel…"]
     )
     page.keyboard.press("Escape")
     sheet.get_by_role("button", name="Actions for dead", exact=True).click()

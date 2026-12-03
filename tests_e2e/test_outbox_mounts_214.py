@@ -23,6 +23,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     initial.groups[0].containers[0].outbox_issue = 0
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
+    # The login heading precedes the snapshot socket; wait for its rendered data.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     server.snapshots.only.view_rows["outbox"] = [
         {
@@ -136,6 +137,7 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
     initial.groups[0].web_mountable = ("data",)
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
+    # The login heading precedes the snapshot socket; wait for its rendered data.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     source.view_rows["mounts"] = [

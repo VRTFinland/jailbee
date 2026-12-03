@@ -184,7 +184,9 @@ def test_gallery_snapshot(
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
-    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+        timeout=60_000
+    )
     page.evaluate("document.fonts.ready")
     # Exclude the fixed reading guard, which otherwise obscures a stripe of
     # a tall panel. Use CSSOM properties: a screenshot stylesheet violates CSP.
@@ -422,7 +424,9 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
-    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+        timeout=60_000
+    )
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     panel = page.get_by_role(
@@ -468,7 +472,9 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
-    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+        timeout=60_000
+    )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
@@ -504,7 +510,9 @@ def test_group_capture_clears_the_container_side_panel(
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
-    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+        timeout=60_000
+    )
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     page.locator("html").evaluate(

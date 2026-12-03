@@ -77,7 +77,15 @@ def test_title_bar_on_every_signed_in_view(
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: E2EServer) -> None:
+def test_hidden_title_bar_menu_and_breadcrumb_navigation(
+    page: Page, chrome_server: E2EServer
+) -> None:
+    chrome_server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work")),
+            repo_group("other", container("other-main", "other")),
+        )
+    )
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
@@ -100,15 +108,12 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
     for path, label, target in [
         (f"{base}/subagents/{SUBAGENT_ID}", SESSION_TITLE, base),
         (base, "work", "/repos/work"),
-        ("/repos/work", "JailBee", "/"),
+        ("/repos/other", "JailBee", "/repos/work"),
     ]:
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
         expect(page.get_by_role("link", name=f"Back to {label}")).to_have_count(0)
-        global_row = page.get_by_role("button", name="Global", exact=True)
-        if global_row.count():
-            global_row.click()
-        page.get_by_role("button", name="Settings", exact=True).click()
+        open_settings_overlay(page)
         page.get_by_role("switch", name="Show title bar").check()
         page.get_by_role("button", name="Close settings").click()
         breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
@@ -121,8 +126,7 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
             breadcrumb.get_by_role("button", name=label, exact=True).click()
             popup = page.get_by_role("dialog", name="JailBee", exact=True)
             expect(popup.get_by_role("link", name="work", exact=True)).to_be_visible()
-            page.keyboard.press("Escape")
-            page.goto(f"{chrome_server.url}/#{target}")
+            popup.get_by_role("link", name="work", exact=True).click()
         else:
             breadcrumb.get_by_role("button", name=label, exact=True).click()
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
@@ -155,7 +159,8 @@ def test_settings_overlay_header_stays_topmost_and_opaque_when_scrolled(
         const box = header.getBoundingClientRect();
         const dialogBox = el.getBoundingClientRect();
         const ys = [box.top + 1, box.top + box.height / 2, box.bottom - 1];
-        const xs = [box.left + 24, box.left + box.width / 2, box.right - 24]; // clear of rounded corners
+        // Clear of rounded corners.
+        const xs = [box.left + 24, box.left + box.width / 2, box.right - 24];
         const covered = ys.flatMap(y => xs.map(x => {
             const hit = document.elementFromPoint(x, y);
             return header.contains(hit) || hit === header;

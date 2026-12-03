@@ -176,7 +176,7 @@ def test_renaming_the_session_updates_settings_and_the_listing(
     page.get_by_role("button", name="Save name").click()
 
     expect(page.get_by_text("Saved.")).to_be_visible()
-    page.get_by_role("link", name="JailBee").click()
+    page.go_back()
     open_settings_overlay(page)
     expect(page.get_by_label("Name shown in Settings")).to_have_value("reading room tablet")
     (session,) = list_sessions(server.engine)
