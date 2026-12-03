@@ -24,7 +24,8 @@ directly under it:
 ![The dashboard with an orchestrator and its children](images/dashboard/dashboard-orchestration.png)
 
 Enter opens the menu of the highlighted row. Every entry shows its own key in
-brackets. Most letters also work in the table without Enter: `g` opens Git on a
+brackets in an aligned right-hand column. Most letters also work in the table
+without Enter: `g` opens Git & PR on a
 container row or the Agent picker on a repo row. F10 or the title's ☰ opens Global:
 
 ![A container's menu](images/dashboard/dashboard-menu.png)
@@ -165,7 +166,7 @@ entry appears only when it would do something.
 | Row | Entries |
 |---|---|
 | Global (`F10` / `☰`) | `Stop all…`, `Resume…`, `Accounts` (`A`), `Notifications` (`Q`), `Global config` (`E`), `Settings` (`F2`), `Help` (`h` / `?`), `Quit` (`q`) |
-| Container | `Attach tmux`, `Open shell`, `Launch →`, `Outbox` (`Outbox (N pending)` first while something is staged), `Agent →` (`i`), `Git & PR →` (`g`), `Network →` (`w`), `Lifecycle →` (`l`, including snapshots, autostart and memory), `Mounts…`, `Services…` |
+| Container | `Attach tmux`, `Open shell`, `Outbox` (`Outbox (N pending)` while something is staged), available `Mounts…`, separator, `Agent →` (`i`), `Git & PR →` (`g`), `Network →` (`w`), `Lifecycle →` (`l`, including snapshots, autostart and memory), available `Launch →` and `Services…`; no ancestor menus |
 | Repo header | `New container…`, `New from PR…`, `Credential group…`, `Accounts…`, `Agent…`, `Network →` (Egress), `Apply config…`, `Diagnostics →`, `Prune stale containers…`, `Fold`/`Unfold`, and while an upgrade is owed `Run base build`, `Dismiss notice…`, `Upgrade all repos…`; `Sent…` lists everything published for the repo |
 | Orphan repo | `Fold`/`Unfold` only |
 | Orphan container (no repo) | running: `Attach tmux`, `Open shell`, `Stop`, `Destroy`; stopped: `Start`, `Destroy`; marked orphans offer `Destroy orphans…` (`O`) |
@@ -255,11 +256,12 @@ Live, auto-refreshing TUI of containers across all repos; the Outbox box has a S
 
 - The container action menu carries workflow commands too — `merge`, `pr`, `git push`, `git push --pr` ("refresh from PR head", review containers only), `git retarget` ("change base branch": type the branch inline — Tab completes from the host's other branches, ↑/↓ pick one, a name that is not a host branch is refused), `git pull`, `git diff`, `job log` — each shown only when it would do something.
 - The menu starts with `Attach tmux`, `Open shell` and `Outbox`, then groups actions under `Agent →` (`i`), `Git & PR →` (`g`), `Network →` (`w`) and `Lifecycle →` (`l`). Outbox shows its pending count; branch and PR creation end with an **Autostart** choice of `none`, `all`, configured profiles or **Custom services…**.
+- **Agent → Restart session** (`X`) chooses a live session and always confirms before ending its agent and starting a fresh conversation with the same recorded runner and model. The transcript stays readable. Terminal sessions use the existing destructive picker rather than a separate session-list view; closed sessions are not candidates.
 - The default create choice adds no profile argument.
 - **Restart with…** opens the same choice for a running or stopped container before rebooting it; choosing any profile, including the default, stores that profile and resets explicit services so the profile's service selection applies.
 - **Custom services…** preserves the stored stage profile on restart and uses default stages on create.
 - The separate **Profile…** action in **Autostart →** switches the live profile additively: no reboot, no reset of explicit services and no stopping existing processes; on a stopped container it only stores the profile.
-- Start, restart, stop and destroy run detached without leaving the dashboard (`⟳` on the row while the command runs; start, restart and destroy go through their `--background` workers), and while a stop or a boot is in progress the state cell shows a yellow `■` or `▶` and the JOB column the phase; `[f] Fork…` (a running clone-mode container: asks for the new container's name inline and runs `jailbee fork` in the background) and `[R] Rename…` (running or stopped: edits the alias inline, starting from the current one; an empty answer clears it) sit at the same level.
+- Start, restart, stop and destroy run detached without leaving the dashboard (`⟳` on the row while the command runs; start, restart and destroy go through their `--background` workers), and while a stop or a boot is in progress the state cell shows a yellow `■` or `▶` and the JOB column the phase; `[f] Fork…` (a running clone-mode container: asks for the new container's name inline and runs `jailbee fork` in the background) and `[R] Rename…` (running or stopped: edits the alias inline, starting from the current one; an empty answer clears it) sit under Lifecycle after a separator.
 - The container menu's **Memory…** action opens the same preset/custom-size picker.
 - An asterisk marks an instance override in the displayed limit (for example, `24GiB*`).
 - Dashboard details identify an instance override.
