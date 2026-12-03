@@ -26,6 +26,7 @@ def test_card_keys_context_chord_and_global_help(
     page.keyboard.press("ArrowDown")
     expect(page.locator('[data-container="alpha-two"]')).to_be_focused()
     page.keyboard.press("k")
+    expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.get_by_role("menu", name="Actions for alpha-one", exact=True)).to_be_visible()
     page.keyboard.press("Escape")

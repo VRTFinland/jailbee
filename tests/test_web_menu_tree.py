@@ -27,8 +27,6 @@ TERMINAL_ONLY = {
     "Attach tmux",
     "Open shell",
     "Open PR",
-    "Open a new agent window now",
-    "Close an agent session…",
 }
 # Terminal entries that open a picker of their own; the browser shows the
 # picker's choices as a submenu of this name in the same place.

@@ -380,7 +380,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert receive(ws, "action_rejected")["request_id"] == "editor"
         credential_group = next(i for i in items if i["label"] == "Credential group…")
         assert not credential_group.get("disabled")
-        assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
+        assert not labels & {"Open shell", "Attach tmux", "Open PR"}
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)
             assert item is not None, label

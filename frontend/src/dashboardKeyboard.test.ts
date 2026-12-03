@@ -18,7 +18,7 @@ describe('dashboard keyboard', () => {
         }
         expect(press('?').help).toHaveBeenCalledOnce()
     })
-    it('moves cards in DOM visual order across groups and opens the focused menu', () => {
+    it('moves cards in DOM visual order across groups and opens the focused menu', async () => {
         document.body.innerHTML = '<section><li data-container="one"><a href="#one">One</a><button aria-label="Actions for one"></button></li></section><section><ul><li data-container="two"><a href="#two">Two</a><button aria-label="Actions for two"></button></li></ul></section>'
         const actions = document.querySelectorAll('button')
         const activated = vi.fn()
@@ -29,7 +29,7 @@ describe('dashboard keyboard', () => {
         move('ArrowDown')
         expect(document.activeElement?.closest('[data-container]')?.getAttribute('data-container')).toBe('two')
         move('Enter')
-        expect(activated).toHaveBeenCalledOnce()
+        await vi.waitFor(() => expect(activated).toHaveBeenCalledOnce())
         move('k')
         expect(document.activeElement?.closest('[data-container]')?.getAttribute('data-container')).toBe('one')
         move('Escape')

@@ -11,7 +11,10 @@ export function createCardFocus(root: HTMLElement) {
             return true
         }
         if (key === 'Enter' && active) {
-            active.querySelector<HTMLElement>('[aria-label^="Actions for "]')?.click()
+            const trigger = active.querySelector<HTMLElement>('[aria-label^="Actions for "]')
+            // Open after the Enter dispatch ends; moving focus into a Reka
+            // trigger during that same key event can activate it a second time.
+            requestAnimationFrame(() => { if (trigger?.isConnected) trigger.click() })
             return true
         }
         const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
