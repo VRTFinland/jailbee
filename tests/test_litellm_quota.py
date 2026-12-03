@@ -52,6 +52,7 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             }
         )
     )
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("JAILBEE_LITELLM_CONFIG", str(path))
     monkeypatch.delenv("JAILBEE_LITELLM_PROFILE", raising=False)
     return path
@@ -429,3 +430,15 @@ def test_connection_failure_stops_after_first_request(config, monkeypatch, capsy
     assert "no subscription quota" not in captured.err
     assert "sk-jb-secret" not in captured.err
     assert len(calls) == 1
+
+
+def test_repeated_quota_uses_durable_proxy_cache(config, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    proxy = FakeProxy(**{"jb.codex.cheap": CODEX_HEADERS})
+    assert litellm_quota.quota(fetch=proxy, now=1000, as_json=True) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert litellm_quota.quota(fetch=proxy, now=1100, as_json=True) == 0
+    assert json.loads(capsys.readouterr().out) == first
+    assert len(proxy.calls) == 1
+    assert litellm_quota.quota(fetch=proxy, now=2000, as_json=True) == 0
+    assert len(proxy.calls) == 2
