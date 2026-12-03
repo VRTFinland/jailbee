@@ -73,10 +73,12 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
                     "uuid": str(n),
                     "sessionId": sid,
                     "type": "assistant",
-                    "cwd": "/home/dev/repo",
+                    "cwd": "/home/dev/repo/nested/docs",
                     "message": {
                         "role": "assistant",
-                        "content": [{"type": "text", "text": "[spec](spec.md)"}],
+                        "content": [
+                            {"type": "text", "text": "[spec](spec.md) [change](commit:main)"}
+                        ],
                     },
                 }
             )
@@ -103,7 +105,9 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
     )
     response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
     assert response.status_code == 200
-    assert 'data-container-file="/home/dev/repo/spec.md"' in response.json()["entries"][0]["html"]
+    html = response.json()["entries"][0]["html"]
+    assert 'data-container-file="/home/dev/repo/nested/docs/spec.md"' in html
+    assert "commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs" in html
     transcript.write_text(record(1) + record(2))
     with client.websocket_connect(
         "ws://localhost/api/ws", headers={"Origin": "http://localhost"}
@@ -121,9 +125,9 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         while True:
             message = ws.receive_json()
             if message["type"] == "append" and message["entries"]:
-                assert (
-                    'data-container-file="/home/dev/repo/spec.md"' in message["entries"][0]["html"]
-                )
+                html = message["entries"][0]["html"]
+                assert 'data-container-file="/home/dev/repo/nested/docs/spec.md"' in html
+                assert "commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs" in html
                 break
 
 
@@ -209,6 +213,92 @@ def test_unknown_scoped_disabled_and_stopped_containers(files_client):
     response = client.get(url)
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "container_stopped"
+
+
+@pytest.mark.parametrize("directory", [None, "/other/nested/repository"])
+@pytest.mark.parametrize("refusal", ["unauthenticated", "scoped", "disabled", "stopped", "unknown"])
+def test_commit_endpoint_refuses_before_constructing_incus(files_client, refusal, directory):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    client, _, ctx, source = files_client
+    factory = Mock(side_effect=AssertionError("refused request constructed Incus"))
+    ctx.deps = replace(ctx.deps, incus_factory=factory)
+    status, name = 404, "alpha-c"
+    if refusal == "unauthenticated":
+        ctx.deps = replace(ctx.deps, auth_enabled=True)
+        status = 401
+    elif refusal == "scoped":
+        ctx.deps = replace(ctx.deps, repo_scope=RemoteRepoScope(frozenset({"alpha"})))
+    elif refusal == "disabled":
+        ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(enabled=False))
+    elif refusal == "stopped":
+        source.push(snapshot_of(repo_group("alpha", container("alpha-c", state="Stopped"))))
+        status = 409
+    else:
+        name = "unknown"
+    params = {"rev": "HEAD"}
+    if directory is not None:
+        params["directory"] = directory
+    assert client.get(f"/api/containers/{name}/commits", params=params).status_code == status
+    factory.assert_not_called()
+
+
+def test_commit_endpoint_uses_requested_directory_and_defaults_to_container_repo(
+    files_client, tmp_path, monkeypatch
+):
+    import subprocess
+    import sys
+
+    from tests.test_web_commits import git
+
+    client, fake, _, source = files_client
+    for repo, subject in ((tmp_path, "Outer"), (tmp_path / "nested", "Nested")):
+        repo.mkdir(exist_ok=True)
+        git(repo, "init", "-qb", "main")
+        git(repo, "config", "user.name", "Tester")
+        git(repo, "config", "user.email", "test@example.invalid")
+        (repo / "value.txt").write_text(subject)
+        git(repo, "add", "value.txt")
+        git(repo, "commit", "-qm", subject)
+    nested = tmp_path / "nested"
+    cwd = nested / "docs"
+    cwd.mkdir()
+    source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir=str(tmp_path)))))
+
+    def execute(name, cmd, *, uid, gid, init_groups, **kwargs):
+        assert name == "alpha-c"
+        assert (uid, gid, init_groups) == (1000, 1000, True)
+        assert cmd[:2] == ["python3", "-I"]
+        return subprocess.check_output([sys.executable, *cmd[1:]], timeout=10)
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    url = "/api/containers/alpha-c/commits"
+    response = client.get(url, params={"rev": "main", "directory": str(cwd)})
+    assert response.status_code == 200
+    assert response.json()["subject"] == "Nested"
+    assert response.json()["repo"] == str(nested)
+    assert client.get(url, params={"rev": "main"}).json()["subject"] == "Outer"
+    sha = git(nested, "rev-parse", "HEAD")
+    assert client.get(url, params={"rev": sha}).status_code == 404
+    patch = client.get(url, params={"rev": sha, "directory": str(cwd), "file": "value.txt"})
+    assert patch.status_code == 200
+    assert "Nested" in patch.json()["files"][0]["diff_html"]
+
+
+@pytest.mark.parametrize("directory", ["relative", "", "/tmp/a\x00b", "/tmp/a\nb"])
+def test_commit_endpoint_rejects_invalid_directory_before_execution(files_client, directory):
+    from unittest.mock import Mock
+
+    client, fake, _, _ = files_client
+    execute = Mock(side_effect=AssertionError("invalid directory executed git"))
+    fake.exec_capped_bytes = execute
+    response = client.get(
+        "/api/containers/alpha-c/commits", params={"rev": "HEAD", "directory": directory}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_path"
+    execute.assert_not_called()
 
 
 @pytest.mark.parametrize("endpoint", ["entry", "raw"])

@@ -12,6 +12,7 @@ import RepoView from "./views/RepoView.vue"
 import RepoSessionsView from "./views/RepoSessionsView.vue"
 import ContainerView from "./views/ContainerView.vue"
 import ContainerFilesView from "./views/ContainerFilesView.vue"
+import CommitView from "./views/CommitView.vue"
 import SessionView from "./views/SessionView.vue"
 import SettingsView from "./views/SettingsView.vue"
 import LoginView from "./views/LoginView.vue"
@@ -30,6 +31,7 @@ export const routes: RouteRecordRaw[] = [
     {path: "/repos/:prefix/sessions", name: "repo-sessions", component: RepoSessionsView},
     {path: "/containers/:name", name: "container", component: ContainerView},
     {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: ContainerFilesView},
+    {path: "/containers/:name/commits/:rev", name: "container-commit", component: CommitView},
     {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: SessionView},
     {
         path: "/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId",

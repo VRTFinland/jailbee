@@ -57,6 +57,33 @@ def test_static_cache_headers(static: Path) -> None:
     )
 
 
+def test_mermaid_renderer_is_an_opaque_sandbox_not_an_app_document(static: Path) -> None:
+    (static / "mermaid-renderer.html").write_text("<!doctype html><title>Renderer</title>")
+    assets = static / "assets"
+    assets.mkdir()
+    (assets / "mermaid-abcdefgh.js").write_text("export {}")
+    client = dashboard(static)
+    response = client.get("/mermaid-renderer.html")
+    assert response.status_code == 200
+    csp = directives(response.headers["Content-Security-Policy"])
+    assert csp.get("sandbox") == "allow-scripts"
+    assert csp["default-src"] == "'none'"
+    assert csp["script-src"] == "'self'"
+    assert csp["style-src"] == "'unsafe-inline'"
+    assert csp["frame-ancestors"] == "'self'"
+    assert csp["form-action"] == "'none'"
+    assert csp["base-uri"] == "'none'"
+    assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert response.headers["Cache-Control"] == "no-cache"
+    # Module scripts must be loadable by the sandbox's opaque origin, without
+    # exposing authenticated API responses through CORS.
+    script = client.get("/assets/mermaid-abcdefgh.js", headers={"Origin": "null"})
+    assert script.headers["Access-Control-Allow-Origin"] == "*"
+    assert "Access-Control-Allow-Credentials" not in script.headers
+    assert "Access-Control-Allow-Origin" not in client.get("/api/auth/methods").headers
+    assert "Access-Control-Allow-Origin" not in client.get("/api/missing.js").headers
+
+
 def directives(csp: str) -> dict[str, str]:
     parts = (d.strip().split(None, 1) for d in csp.split(";") if d.strip())
     return {p[0]: p[1] if len(p) > 1 else "" for p in parts}

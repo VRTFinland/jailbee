@@ -38,7 +38,11 @@ PREAMBLE = "\n".join(
         "path from the repository root, which is the session's working directory (absolute outside "
         "the repo), with #L<line> for a line; the link text is the short name, e.g. "
         "[app.py:20](src/pkg/app.py#L20). "
-        "A bare file name does not resolve, so every mention carries its full path.",
+        "A bare file name does not resolve, so every mention carries its full path. "
+        "Link commits as [commit](commit:<sha>) and ranges as [changes](commit:<a>..<b>); "
+        "the web dashboard opens a read-only commit view in the container's repository. "
+        "Mermaid fenced code blocks render as diagrams in web Markdown; invalid diagrams "
+        "and the terminal dashboard keep the source code block.",
     ]
 )
 

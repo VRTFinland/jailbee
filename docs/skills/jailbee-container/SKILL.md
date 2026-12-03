@@ -41,6 +41,17 @@ Write the full path on each mention: a bare name such as `HostBar.vue` has no
 directory and does not resolve, in a link or in inline code. Targets with a URL scheme or a `?query` are not
 file links.
 
+Link a commit as `[commit](commit:<sha>)` or a range as
+`[changes](commit:<a>..<b>)`. The web dashboard opens a read-only commit view in
+the container's repository, with metadata, changed files and unified diffs;
+range entries link to their individual commits. Use actual hashes or safe branch
+and tag names. File links in the diff read the current checkout, not a historical
+file revision.
+
+Mermaid fenced code blocks render as diagrams in web Markdown, including files,
+transcripts and Outbox previews. The renderer loads lazily and follows the theme;
+invalid diagrams keep their source. The terminal dashboard keeps the code block.
+
 ## Services
 
 Autostart may run configured services at boot, but profiles or other startup choices may skip them. Inspect actual state rather than assuming they are running. From the repository directory:

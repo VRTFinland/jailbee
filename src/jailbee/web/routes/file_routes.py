@@ -104,6 +104,47 @@ async def file_entry(
     return {**result, **rendered}
 
 
+@router.get("/api/containers/{name}/commits")
+async def commit_entry(
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
+    rev: Annotated[str, Query(max_length=255)],
+    file: Annotated[str | None, Query(max_length=4096)] = None,
+    directory: Annotated[str | None, Query(max_length=4096)] = None,
+) -> dict[str, object]:
+    from jailbee.web.commits import CommitError, render_commit
+    from jailbee.web.file_links import valid_path
+
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    found = find_container(await ctx.snapshot(), name, ctx.scope)
+    if found is None:
+        raise HTTPException(404, detail={"code": "not_found"})
+    group, container = found
+    if container.state != "Running":
+        raise HTTPException(409, detail={"code": "container_stopped"})
+    if group.repo_root is None or not container.repo_dir:
+        raise HTTPException(502, detail={"code": "configuration_error"})
+    if directory is not None and (not valid_path(directory) or not directory.startswith("/")):
+        raise HTTPException(422, detail={"code": "invalid_path"})
+    try:
+        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
+        return await run_in_threadpool(
+            render_commit,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            directory if directory is not None else container.repo_dir,
+            rev,
+            uid=uid,
+            gid=gid,
+            limits=ctx.deps.files,
+            file=file,
+        )
+    except (files.FileError, CommitError) as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+
+
 @router.get("/api/containers/{name}/files/raw")
 async def raw_file(
     name: str,

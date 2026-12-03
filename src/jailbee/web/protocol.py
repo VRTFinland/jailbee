@@ -82,7 +82,12 @@ from jailbee.state_service.protocol import UserNotification
 # 39 adds inline quick-action sections and nested menu sections.
 # 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 # 41 adds restart_agent_session and restart-session menu views.
-PROTOCOL_VERSION = 43
+# 42 (#220) adds rendered Mermaid Markdown to Outbox preview views.
+# 43 (#222) rebuilds the Outbox view: structured rows, ``structured_preview``
+#    (HTML blocks per action/comment) and publish-this/delete-this intents.
+# 44 merges 42 and 43: the structured preview's Markdown blocks carry the
+#    Mermaid fences (``pre[data-mermaid]``); 42's ``preview_html`` is gone.
+PROTOCOL_VERSION = 44
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

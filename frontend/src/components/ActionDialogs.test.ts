@@ -67,6 +67,28 @@ it('renders structured preview and sent record marks', async () => {
     expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
 })
 
+it('shows a rendered Outbox preview once, with raw text available only as a fallback', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const key = ['box', 'pr/a.json', null, null]
+    let structured: unknown = {title: 'Preview title', kind: 'pr', target: 'o/r#42', proposal_id: 'pr/a', source: 'box', action_count: 1, comment_count: 0, state: 'pending', blocks: [{kind: 'comment', label: 'Action 0: comment', title: '', html: '<p>Preview body</p><pre data-mermaid><code>graph LR; A-->B</code></pre>', comments: []}]}
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [], cursor: key, preview: ['Preview body', 'graph LR; A-->B'], structured_preview: structured, status: [], abilities: {}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    const rendered = [...document.querySelectorAll('.outbox-preview .outbox-markdown')].map(node => node.textContent).join('\n')
+    expect(rendered.match(/Preview body/g)).toHaveLength(1)
+    expect(document.querySelector('.outbox-preview .outbox-markdown pre[data-mermaid] code')!.textContent).toBe('graph LR; A-->B')
+    expect(document.querySelector('.outbox-preview pre:not([data-mermaid]):not(details pre)')).toBeNull()
+    structured = null
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({open: true})
+    expect(document.querySelector('.outbox-preview .outbox-markdown')).toBeNull()
+    expect(document.querySelector('.outbox-preview pre')!.textContent).toBe('Preview body\ngraph LR; A-->B')
+})
+
 it('keeps a mount disabled until its own started action finishes', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {

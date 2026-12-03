@@ -2,6 +2,23 @@
    controls' placement and the motion stops. Linted like any component; the
    values come from tokens.css. */
 
+/* Measurable layout for Mermaid, without exposing its temporary DOM. */
+.mermaid-renderer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+    pointer-events: none;
+    border: 0;
+}
+
+pre[data-mermaid] img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
 [data-theme="eink"] a {
     text-decoration: underline;
 }

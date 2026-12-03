@@ -6,6 +6,21 @@
 import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import CommitReview, {type Commit, type FileChange} from "../components/CommitReview.vue"
+
+const COMMIT_SAMPLE: Commit = {
+    sha: 'a1b2c3d'.padEnd(40, '0'), subject: 'Keep review changes readable', message: 'Keep review changes readable\n\nShow the intent and the patch together.',
+    author: 'Example author', time: '2026-12-03T10:00:00Z', repo: '/work/repo',
+    range: 'a1b2c3d..e4f5a6b', commits: [{sha: 'e4f5a6b'.padEnd(40, '0'), subject: 'Keep review changes readable', author: 'Example author', time: '2026-12-03T10:00:00Z'}],
+    files: [
+        {path: 'src/review.py', status: 'M', added: 1, removed: 1, binary: false, diff_html: '<div class="highlight"><pre><span class="gu">@@ -1 +1 @@</span>\n<span class="gd">-old_value = False</span>\n<span class="gi">+new_value = True</span>\n</pre></div>'},
+        {path: 'assets/diagram.png', status: 'A', added: null, removed: null, binary: true, diff_html: ''},
+        {path: 'generated/long-file-name-for-responsive-review.txt', status: 'A', added: 40000, removed: 0, binary: false, deferred: true, diff_html: ''},
+    ],
+}
+async function sampleDiff(file: FileChange): Promise<FileChange> {
+    return {...file, deferred: false, diff_html: '<div class="highlight"><pre><span class="gi">+Loaded on demand</span>\n</pre></div>'}
+}
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
 import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -383,6 +398,11 @@ function typeStyle(token: string): Record<string, string> {
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
                         <QueueEntry :entry="{entry_id: 6, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
                     </div>
+                    <div class="group" data-group="mermaid-diagrams">
+                        <h3 class="group-title">Mermaid diagrams</h3>
+                        <pre class="diagram-sample" data-mermaid><code>graph LR
+    A[Plan] --&gt; B[Build]</code></pre>
+                    </div>
                     <div class="group" data-group="syntax-highlighting">
                         <h3 class="group-title">Syntax highlighting</h3>
                         <pre class="highlight"><code><span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
@@ -708,6 +728,10 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
+                        <h3 class="group-title">Commit review</h3>
+                        <CommitReview :commit="COMMIT_SAMPLE" container="sample-reader" :fetch-diff="sampleDiff" />
+                    </div>
+                    <div class="group">
                         <h3 class="group-title">Pagination</h3>
                         <nav class="pagination-sample" aria-label="Earlier sessions example">
                             <IconButton icon="back" variant="tonal" label="Previous earlier sessions" disabled />
@@ -759,6 +783,7 @@ function typeStyle(token: string): Record<string, string> {
 
 <style scoped>
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {

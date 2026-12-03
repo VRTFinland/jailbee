@@ -138,6 +138,11 @@ def test_file_reference_guidance_staged_for_every_agent(homes, claude_cfg, unatt
         assert "#L<line>" in section
         assert "[app.py:20](src/pkg/app.py#L20)" in section
         assert "bare file name" in section
+        assert "commit:<sha>" in section
+        assert "commit:<a>..<b>" in section
+        assert "commit view" in section
+        assert "Mermaid" in section
+        assert "fenced" in section
 
 
 def test_user_content_follows_preamble(homes, claude_cfg):

@@ -32,7 +32,12 @@ before editing `## Unreleased`.
   dashboards and publication questions include the plan. Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted
-  code at the configured size in every theme.
+  code at the configured size in every theme. Commit and range Markdown links
+  (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
+  and unified diffs, with binary changes listed and large diffs fetched on
+  demand. Mermaid fences render as lazy-loaded, theme-aware diagrams across web
+  Markdown, with source retained on errors; agent guidance covers both features
+  ([#220](https://github.com/VRTFinland/jailbee/issues/220)).
 - Both dashboards share one context-menu hierarchy
   ([#213](https://github.com/VRTFinland/jailbee/issues/213),
   [#218](https://github.com/VRTFinland/jailbee/issues/218)): container actions

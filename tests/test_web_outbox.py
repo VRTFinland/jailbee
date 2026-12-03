@@ -70,7 +70,15 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         receive(ws, "hello")
         listing = json.loads(
             _listing(
-                _proposal(actions=[_action(0, title="Review title", body="Exact published text")]),
+                _proposal(
+                    actions=[
+                        _action(
+                            0,
+                            title="Review title",
+                            body="Exact published text\n\n```mermaid\ngraph LR\nA-->B\n```",
+                        )
+                    ]
+                ),
                 name="alpha-one",
             )
         )
@@ -109,6 +117,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         key = row["key"]
         assert initial["structured_preview"]["title"] == "Review title"
         assert "Exact published text" in initial["structured_preview"]["bodies"][0]
+        assert "Exact published text" in "\n".join(initial["preview"])
+        assert 'data-mermaid=""' in initial["structured_preview"]["blocks"][0]["html"]
         assert intent("toggle", key)["rows"][1]["role"] == "action"
         question = intent("delete", key)["question"]
         assert "pr/a.json (whole)" in question["lines"]

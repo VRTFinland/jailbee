@@ -186,6 +186,10 @@ Every login, failure, logout and revocation is audited
   (same-origin only, no inline script or style, `frame-ancestors 'none'`),
   `X-Frame-Options: DENY`, `nosniff` and `no-referrer`, which limits what a
   rendering bug in transcript HTML could do with the token in `localStorage`.
+  The bundled Mermaid renderer is a separate opaque-origin sandbox document:
+  it permits inline diagram styles but no network connections, images, forms or
+  nested frames, and cannot access app storage or the parent DOM. Only inert
+  SVG images cross back into the dashboard. See [Mermaid diagrams](web-dashboard.md#mermaid-diagrams).
 - **Session attribution is best-effort.** Which container ran a session is
   recorded only while the state service runs, i.e. while some dashboard is
   connected; sessions run with no dashboard open stay unattributed.

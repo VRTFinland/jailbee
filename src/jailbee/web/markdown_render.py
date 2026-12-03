@@ -11,6 +11,7 @@ resource. Fenced code is highlighted by Pygments with CSS classes (see
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from urllib.parse import parse_qs, urlsplit
@@ -18,11 +19,13 @@ from xml.etree.ElementTree import Element
 
 import markdown
 from markdown.extensions import Extension
+from markdown.extensions.fenced_code import FencedBlockPreprocessor
 from markdown.inlinepatterns import InlineProcessor
+from markdown.preprocessors import Preprocessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
 
-from jailbee.web.file_links import LinkBase, resolve_file_link
+from jailbee.web.file_links import LinkBase, resolve_commit_link, resolve_file_link
 
 _SAFE_SCHEMES = frozenset({"http", "https", "mailto"})
 _CONTROL = re.compile(r"[\x00-\x20\x7f]+")
@@ -98,6 +101,10 @@ class _LinkSanitiser(Treeprocessor):
         visit(root)
         for a in root.iter("a"):
             raw_href = a.get("href", "")
+            commit_href = resolve_commit_link(raw_href, self.link_base) if self.link_base else None
+            if commit_href:
+                a.set("href", commit_href)
+                continue
             resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
             if resolved and self.link_base is not None:
                 path, app_href = resolved
@@ -339,6 +346,24 @@ def render_inline_markdown(text: str, *, links: bool = True) -> str:
     )
 
 
+class _MermaidFences(Preprocessor):
+    def run(self, lines: list[str]) -> list[str]:
+        text = "\n".join(lines)
+        pieces = []
+        end = 0
+        for match in FencedBlockPreprocessor.FENCED_BLOCK_RE.finditer(text):
+            if match.group("lang") != "mermaid":
+                continue
+            pieces.append(text[end : match.start()])
+            source = html.escape(match.group("code"))
+            pieces.append(
+                self.md.htmlStash.store(f'<pre data-mermaid=""><code>{source}</code></pre>')
+            )
+            end = match.end()
+        pieces.append(text[end:])
+        return "".join(pieces).split("\n")
+
+
 def render_markdown(
     text: str,
     *,
@@ -363,4 +388,5 @@ def render_markdown(
         },
         output_format="html",
     )
+    md.preprocessors.register(_MermaidFences(md), "jailbee_mermaid", 26)
     return md.convert(_ensure_blank_lines(text))

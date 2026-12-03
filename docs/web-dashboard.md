@@ -322,6 +322,51 @@ download limits to 2 and 50 MiB, and the folder limit to 2000 entries. Set
 `enabled: false` to disable the reader and file links; restart the web server after
 changing settings.
 
+### Commits and commit ranges
+
+In an attributed transcript or a Markdown file, open a `commit:` link to review
+changes in the session's repository without leaving the dashboard:
+
+```markdown
+[commit](commit:a1b2c3d)
+[changes](commit:a1b2c3d..e4f5a6b)
+```
+
+Transcript links resolve from the session's working directory; Markdown file links
+resolve from the file's directory. Git finds the enclosing repository, including
+nested repositories and submodules. Range drill-down and deferred diffs retain that
+repository, and changed-file links start at its root, not the working directory.
+Older commit URLs without a directory use the container's configured repository.
+
+A commit view shows the subject, full message, author and time, followed by changed
+files with status, added/removed line counts and highlighted unified diffs. A range
+shows its commits first (each opens separately), then the combined diff between
+its endpoints. File paths open the existing file reader at the current checkout;
+deleted files may no longer exist there. Unknown revisions show an error instead
+of an empty view. Safe branch and tag names work too; arbitrary Git revision
+expressions and command options are not accepted.
+
+Binary changes are listed without a diff. Large file diffs are initially collapsed;
+**Show diff** fetches one on demand. The same read-only authentication, repository
+scope and file-reader policy apply. The view works on phones; added and removed
+lines keep their `+` and `-` markers in e-ink mode.
+
+### Mermaid diagrams
+
+Fenced `mermaid` blocks render as diagrams in web Markdown, including files,
+transcripts and Outbox previews. The bundled renderer loads only when a diagram is
+present, makes no CDN request, and follows the enclosing light, dark or e-ink
+settings. Invalid diagrams keep their escaped source code block. The terminal
+dashboard keeps Mermaid as a readable code block; it does not draw diagrams.
+
+Mermaid measures diagrams in a dedicated opaque-origin sandbox, with no access to
+app storage or the parent document. Only that bundled renderer document allows
+inline styles; the main dashboard's CSP is unchanged. The sandbox cannot fetch
+images, connect to services, submit forms or load frames. Its bundled JavaScript
+assets allow credential-free CORS for module loading from the opaque origin;
+API responses do not. Diagrams reach the dashboard only as inert SVG images,
+not interactive SVG markup. A renderer or image failure leaves the source visible.
+
 ## Run actions
 
 Web commands are enabled by default, with the same `commands.mode: full` and
