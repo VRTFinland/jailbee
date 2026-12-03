@@ -312,6 +312,19 @@ def _locked_view(
     return {
         "started": started,
         "title": state.title,
+        "repo": state.prefix,
+        "container_count": len(state.containers),
+        "pending_count": sum(len(c.proposals) for c in state.containers),
+        "sent_count": len(state.sent),
+        "marked_count": len({(k[0], k[1]) for k in state.marks}),
+        "publish_count": sum(
+            1
+            for c in state.containers
+            for p in c.proposals
+            if (c.name, p.id, None, None) in state.marks
+        )
+        if state.marks
+        else int(dob.find_proposal(state, cursor) is not None),
         "rows": rows,
         "cursor": cursor,
         "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],

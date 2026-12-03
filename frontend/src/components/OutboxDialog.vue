@@ -52,13 +52,13 @@ watch(open, value => {
 onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'}) })
 </script>
 <template>
-    <Dialog v-model:open="open" v-model:size="size" :title="`Outbox — ${name}`" placement="sheet" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
+    <Dialog v-model:open="open" v-model:size="size" :title="view ? `Outbox · ${view.repo} · ${view.container_count} containers` : `Outbox — ${name}`" placement="dialog" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!view" role="status">Reading the Outbox…</p>
         <template v-else>
             <div class="outbox-tabs">
-                <Button :variant="view.tab === 'outbox' ? 'tonal' : 'text'" @click="view.tab !== 'outbox' && intent('tab')">Pending</Button>
-                <Button :variant="view.tab === 'sent' ? 'tonal' : 'text'" @click="view.tab !== 'sent' && intent('tab')">Sent</Button>
+                <Button :variant="view.tab === 'outbox' ? 'tonal' : 'text'" @click="view.tab !== 'outbox' && intent('tab')">Pending ({{ view.pending_count }})</Button>
+                <Button :variant="view.tab === 'sent' ? 'tonal' : 'text'" @click="view.tab !== 'sent' && intent('tab')">Sent ({{ view.sent_count }})</Button>
                 <Spinner v-if="view.busy" :label="view.busy" />
                 <Button variant="text" :disabled="!!view.busy" @click="intent('refresh')">Refresh</Button>
             </div>
@@ -87,7 +87,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
             <template v-if="view?.tab === 'outbox'">
                 <Button variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <Button v-if="view.abilities.delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
-                <Button v-if="view.abilities.publish || view.abilities.create_pr" variant="primary" :disabled="!!view.busy" @click="intent('publish')">Publish</Button>
+                <span>{{ view.marked_count }} marked</span>
+                <Button v-if="view.abilities.publish || view.abilities.create_pr" variant="primary" :disabled="!!view.busy" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
             </template>
         </template>
     </Dialog>
@@ -98,7 +99,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
 </template>
 <style scoped>
 .outbox-tabs { display: flex; align-items: center; gap: var(--md-space-8); }
-.outbox-content { display: grid; grid-template-columns: 1fr 1fr; gap: var(--md-space-16); min-height: 0; overflow: auto; }
+.outbox-content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--md-space-16); min-height: 0; overflow: auto; }
+.outbox-tree { border-right: var(--md-hairline) solid var(--md-outline-variant); }
 .outbox-tree, .outbox-preview { min-width: 0; overflow: auto; }
 ul { list-style: none; padding: 0; margin: 0; }
 .outbox-row { display: grid; grid-template-columns: var(--md-space-24) var(--md-space-24) minmax(0, 1fr) auto; align-items: center; gap: var(--md-space-4); padding: var(--md-space-4) var(--md-space-8); min-height: var(--md-target-min); }
