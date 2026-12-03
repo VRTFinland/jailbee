@@ -9,7 +9,7 @@ from playwright.sync_api import Page, expect
 from tests.web_fakes import wait_until
 from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
-from tests_e2e.test_answer_panel import open_questions
+from tests_e2e.test_answer_panel import open_questions, select_question
 from tests_e2e.test_reading_position import assert_at_transcript_end
 from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 
@@ -19,6 +19,30 @@ GROW_COMPOSER = """() => {
     extra.style.height = '60px';
     document.querySelector('.agent-composer').append(extra);
 }"""
+
+
+def test_streamed_question_preserves_current_highlight_and_answer(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = "❓ **Q1** - **Owner**: Who?\n\na) Alice\nb) Bob\n\n❓ **Q2** - **Deploy**: How?\n\na) Canary\nb) All at once"
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    select_question(panel, 2)
+    panel.locator('input[value="b"]').check()
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("All at once")
+    panel.evaluate("el => el.dataset.testIdentity = 'retained'")
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later"))
+    server.watches.open[-1].fire()
+    expect(panel.get_by_role("button", name="Q3 unanswered")).to_be_visible()
+    expect(panel.locator(".question-title")).to_contain_text("Q2")
+    expect(page.locator(".question-highlight").first).to_contain_text("How?")
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("All at once")
+    expect(panel.locator('input[value="b"]')).to_be_checked()
+    assert panel.get_attribute("data-test-identity") == "retained"
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

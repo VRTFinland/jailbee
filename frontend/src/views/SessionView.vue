@@ -530,7 +530,12 @@ function markScrollKey(event: KeyboardEvent) {
 // Rendered question HTML arrives asynchronously; only a change of the questions
 // themselves invalidates the highlighted source block.
 watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
-    [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), () => clearQuestionHighlight())
+    [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), async () => {
+    clearQuestionHighlight()
+    await nextTick()
+    const index = composerEl.value?.visibleQuestion()
+    if (index != null) void showQuestion(index)
+}, {flush: 'post'})
 
 watch([() => route.query.answers, answerSet, composerEl], async ([requested, questions, composer]) => {
     if (requested !== '1' || !questions || !composer) return
