@@ -47,9 +47,12 @@ def test_docs_shots_show_their_content(tmp_path: Path, monkeypatch: pytest.Monke
     for label in (
         "Global",
         "Stop all…",
-        "[A] Accounts",
-        "[Q] Notifications",
-        "[F2] Settings",
+        "Accounts",
+        "Notifications",
+        "Settings",
+        "[A]",
+        "[Q]",
+        "[F2]",
     ):
         assert label in global_menu
     # The docs fixture has no saved resume set.

@@ -97,7 +97,7 @@ export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string;
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
-export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; card_containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; card_containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; sessions?: Record<string, ActionMenuEntry[]>; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
 export interface BulkVerb {verb: string; label: string; danger?: boolean}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
 export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
@@ -299,6 +299,7 @@ export interface FrontPageView {
     gathered_at: string
     columns: ColumnHead[]
     repos: RepoRow[]
+    repository_activity_order?: string[]
     filters?: Partial<Record<Exclude<ContainerFilter, "all">, ContainerFilterRows>>
     host?: HostStatus | null
 }

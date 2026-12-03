@@ -73,6 +73,8 @@ export interface DashboardState {
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
     sessionMenus: Record<string, ActionMenuEntry[]>
+    ownRepositoryMenus: Record<string, ActionMenuEntry[]>
+    ownSessionMenus: Record<string, ActionMenuEntry[]>
     /** Server descriptors for the item `section` paths of every menu above. */
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
@@ -170,6 +172,8 @@ function emptyState(): DashboardState {
         repositoryMenus: {},
         globalActions: [],
         sessionMenus: {},
+        ownRepositoryMenus: {},
+        ownSessionMenus: {},
         menuSections: [],
         actionEntries: [],
         toasts: [],
@@ -890,6 +894,8 @@ export class Dashboard {
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
                 this.state.sessionMenus = message.sessions ?? {}
+                this.state.ownRepositoryMenus = message.own_repositories ?? {}
+                this.state.ownSessionMenus = message.own_sessions ?? {}
                 this.state.menuSections = message.sections ?? []
                 break
             case "action_started":

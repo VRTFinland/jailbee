@@ -80,6 +80,7 @@ from jailbee.state_service.protocol import UserNotification
 #    (The #213 branch numbered this 36 before it met #214's 36.)
 # 38 adds card-specific context menus without ancestor submenus.
 # 39 adds inline quick-action sections and nested menu sections.
+# 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 # 41 adds restart_agent_session and restart-session menu views.
 PROTOCOL_VERSION = 41
 
@@ -301,6 +302,8 @@ class ActionMenus(_Message):
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     sessions: dict[str, list[dict[str, Any]]] | None = None
+    own_repositories: dict[str, list[dict[str, Any]]] | None = None
+    own_sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
 
 
@@ -971,6 +974,8 @@ class FrontPageView(BaseModel):
     gathered_at: datetime
     columns: list[ColumnHead]
     repos: list[RepoRow]
+    repository_activity_order: list[str] = Field(default_factory=list)
+    """Scoped repository prefixes, most recent agent activity first; unknowns last."""
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
     host: HostStatus | None = None
     """None when the state service could not read the host."""

@@ -207,7 +207,12 @@ const submenuLevel = computed(() => {
     }
     return {label: level.label, rows: menuRows(level.entries)}
 })
-defineExpose({selectContext})
+defineExpose({selectContext, openContext})
+async function openContext(value: string) {
+    open.value = true
+    await nextTick()
+    selectContext(value)
+}
 function selectSubmenu(value: string) { selectContext(value) }
 function selectContext(value: string) {
     if (value.startsWith('recent:')) {

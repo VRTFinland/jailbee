@@ -1,0 +1,72 @@
+import {mount, flushPromises, config} from '@vue/test-utils'
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {createMemoryHistory, createRouter} from 'vue-router'
+import {getByRole, getAllByRole} from '@testing-library/dom'
+import userEvent from '@testing-library/user-event'
+import BreadcrumbPopup from './BreadcrumbPopup.vue'
+import samples from '../test-data/protocol-samples.json'
+import type {ActionMenuEntry, FrontPageView} from '../protocol'
+import {Dashboard, DASHBOARD} from '../dashboard'
+
+config.global.stubs.DialogPortal = {template: '<slot />'}
+const wrappers: ReturnType<typeof mount>[] = []
+afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+const view = samples.front_pages.agent_sessions as FrontPageView
+const repo = view.repos[0]!
+const row = repo.containers[0]!
+const own: ActionMenuEntry[] = [{id: 'own', label: 'Own action', section: '', danger: false}]
+
+async function popup(level: 'global' | 'repository' | 'container' | 'session') {
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: '/', name: 'front', component: {template: '<div />'}},
+        {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+        {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
+    ]})
+    await router.push('/')
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const run = vi.spyOn(dashboard, 'runMenuItem')
+    const repos = [repo, {...repo, prefix: 'other', containers: []}]
+    const wrapper = mount(BreadcrumbPopup, {attachTo: document.body, props: {
+        level, label: 'Switch', repos, repo, row, session: {agent: 'claude', id: 'current'}, items: own,
+    }, slots: {default: '<button>Switch</button>'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    const user = userEvent.setup()
+    await user.click(getByRole(wrapper.element, 'button', {name: 'Switch'}))
+    return {wrapper, router, user, run, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
+}
+
+describe('breadcrumb sibling switcher', () => {
+    it.each(['global', 'repository'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
+        const {dialog, user, router} = await popup(level)
+        const links = getAllByRole(dialog, 'link')
+        expect(links.map(link => link.textContent?.trim())).toEqual([repo.prefix, 'other'])
+        expect(links[0]!.getAttribute('aria-current')).toBe('true')
+        expect(dialog.querySelector('[data-section-start]')).not.toBeNull()
+        await user.click(links[1]!)
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/repos/other')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    it('container lists repository containers, not their sessions, in server order', async () => {
+        const {dialog, user, router} = await popup('container')
+        const links = getAllByRole(dialog, 'link')
+        expect(links.map(link => link.getAttribute('href'))).toEqual(repo.containers.map(item => `/containers/${item.name}`))
+        expect(links[0]!.getAttribute('aria-current')).toBe('true')
+        await user.click(links[0]!)
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe(`/containers/${row.name}`)
+    })
+    it('renders the supplied own tree and executes its action, closing the popup', async () => {
+        const {dialog, user, run} = await popup('repository')
+        await user.click(getByRole(dialog, 'button', {name: 'Own action'}))
+        expect(run).toHaveBeenCalledWith('own')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    it('session lists addressable sibling sessions, marks current and delegates session actions', async () => {
+        const {wrapper, dialog, user} = await popup('session')
+        expect(getAllByRole(dialog, 'link').every(link => link.getAttribute('href')?.includes('/sessions/'))).toBe(true)
+        await user.click(getByRole(dialog, 'button', {name: 'Own action'}))
+        expect(wrapper.emitted('session-action')).toEqual([['own']])
+    })
+})

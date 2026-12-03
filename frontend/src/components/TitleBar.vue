@@ -7,7 +7,8 @@ import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
 import logo from "../assets/jailbee-mark.png"
-import type {RouteLocationRaw} from "vue-router"
+import {useRoute, type RouteLocationRaw} from "vue-router"
+import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
@@ -17,22 +18,48 @@ const host = computed(() => dashboard?.state.view?.host ?? null)
 const bar = ref<HTMLElement | null>(null)
 // Without host data the header has no host row: the root attribute collapses the row's height token.
 watch(host, value => { document.documentElement.toggleAttribute("data-no-host", !value) }, {immediate: true})
-// The logo is the home link and stands for the "JailBee" breadcrumb and title.
+const route = useRoute()
+const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
+const repos = computed(() => dashboard?.state.view?.repos ?? [])
+const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route?.params.prefix || repo.containers.some(row => row.name === props.container || row.name === route?.params.name)))
+// Activity order is a server-owned projection of the scoped shared snapshot.
+const recentRepos = computed(() => (dashboard?.state.view?.repository_activity_order ?? repos.value.map(repo => repo.prefix))
+    .flatMap(prefix => repos.value.find(repo => repo.prefix === prefix) ?? []))
+interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => ({...crumb, popup: crumbData(crumb)})))
-function crumbData(crumb: {label: string; to: RouteLocationRaw}) {
+function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext | null {
     if (typeof crumb.to !== "object" || !("name" in crumb.to)) return null
-    const repos = dashboard?.state.view?.repos ?? []
     const params = crumb.to.params
-    if (crumb.to.name === "repo") return {repo: repos.find(repo => repo.prefix === params?.prefix), row: undefined}
-    if (crumb.to.name === "container") {
-        const name = crumb.to.params?.name
-        const repo = repos.find(repo => repo.containers.some(row => row.name === name))
-        const row = repo?.containers.find(row => row.name === name)
-        return row ? {repo, row} : null
+    if (crumb.to.name === 'repo') {
+        const repo = repos.value.find(repo => repo.prefix === params?.prefix)
+        return repo ? {level: 'repository', repo, items: dashboard?.state.ownRepositoryMenus?.[repo.prefix] ?? []} : null
+    }
+    if (crumb.to.name === 'container') {
+        const repo = repos.value.find(repo => repo.containers.some(row => row.name === params?.name))
+        const row = repo?.containers.find(row => row.name === params?.name)
+        return repo && row ? {level: 'container', repo, row, items: dashboard?.state.cardActionMenus?.[row.name] ?? []} : null
+    }
+    if (crumb.to.name === 'session') {
+        const repo = repos.value.find(repo => repo.prefix === params?.prefix)
+        const row = repo?.containers.find(row => row.name === props.container)
+        if (!repo) return null
+        const session = {agent: String(params?.agent), id: String(params?.sessionId), title: crumb.label}
+        const live = row?.card?.sessions.some(s => s.agent === session.agent && s.session_id === session.id)
+        const items = dashboard?.state.ownSessionMenus?.[row?.name ?? `repo:${repo.prefix}`] ?? []
+        // Session liveness is browser-local availability, not tree placement.
+        return {level: 'session', repo, row, session, items: live ? items : items.filter(item => 'items' in item || !['close-session', 'restart-session'].includes(item.view ?? ''))}
     }
     return null
 }
+const currentPopup = computed(() => {
+    if (route?.name === 'repo') return crumbData({label: props.title, to: {name: 'repo', params: route.params}})
+    if (props.context === 'container' && props.container) return crumbData({label: props.title, to: {name: 'container', params: {name: props.container}}})
+    if (props.context === 'session' && props.session && route?.name === 'session') return crumbData({label: props.title, to: {name: 'session', params: route.params}})
+    return null
+})
+const titleTooltip = computed(() => props.session ? `${props.title}\nAgent: ${props.session.agent}\nModels: ${props.session.models.join(', ')}\nSession ID: ${props.session.id}` : props.title)
+function sessionAction(id: string) { quickSettings.value?.openContext(id) }
 let observer: ResizeObserver | null = null
 defineExpose({element: () => bar.value})
 function publishReadableTop() {
@@ -67,21 +94,26 @@ onBeforeUnmount(() => {
     <header v-if="settings.showTitleBar" ref="bar" class="title-bar">
         <div class="title-row">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
-            <router-link class="logo" to="/" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></router-link>
+            <span class="logo-wrap"><BreadcrumbPopup label="JailBee" level="global" :repos="recentRepos" :repo="activeRepo" :items="dashboard?.state.globalActions" :sections="dashboard?.state.menuSections">
+                <button type="button" class="logo ui-focus-ring" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></button>
+            </BreadcrumbPopup></span>
             <h1 v-if="home" class="visually-hidden">{{ title }}</h1>
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
-                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" :repo="crumb.popup.repo" :row="crumb.popup.row" :session="session">
+                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" v-bind="crumb.popup" :repos="repos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
                         <button type="button" class="crumb-trigger ui-focus-ring" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
                     </BreadcrumbPopup></span>
                     <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
-                <h1 :title="session ? `${title}\nAgent: ${session.agent}\nModels: ${session.models.join(', ')}\nSession ID: ${session.id}` : title" :aria-label="title" aria-current="page">{{ title }}</h1>
+                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup :label="title" v-bind="currentPopup" :repos="repos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                    <button type="button" class="crumb-trigger ui-focus-ring" :title="titleTooltip" :aria-label="title"><span>{{ title }}</span></button>
+                </BreadcrumbPopup></h1>
+                <h1 v-else :title="titleTooltip" :aria-label="title" aria-current="page">{{ title }}</h1>
             </template>
         </nav>
         <slot :icon-only-status="context === 'session'" />
-        <QuickSettings class="title-menu" :context="context" :session="session" :container="container" />
+        <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" />
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />
     </header>
@@ -99,7 +131,9 @@ onBeforeUnmount(() => {
 .breadcrumbs a { display: flex; align-items: center; height: var(--title-row-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
 /* The logo keeps its target size, but gives way before the labels' minimum
    budgets push the trail past the bar (large reader type on a phone). */
-.breadcrumbs a.logo { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); max-width: none; justify-content: center; }
+.logo-wrap { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); }
+.logo { display: flex; align-items: center; justify-content: center; width: 100%; height: var(--title-row-height); border: 0; padding: 0; background: transparent; cursor: pointer; }
+h1 .crumb-trigger { color: inherit; }
 .logo img { display: block; width: min(100%, var(--md-logo-size)); height: auto; aspect-ratio: 1; object-fit: contain; }
 /* The mark is a grey-and-amber illustration; e-ink shows it in greyscale. */
 [data-theme="eink"] .logo img,

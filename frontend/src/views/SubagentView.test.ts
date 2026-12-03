@@ -153,9 +153,10 @@ describe("subagent transcripts", () => {
             "/api/repos/alpha/sessions/claude/s-1/summary",
         ])
         expect(wrapper.get('a[href="/repos/alpha/sessions/claude/s-1"]').text()).toBe("Parent title")
-        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a').map(link => link.text())).toEqual(["JailBee", "alpha", "alpha-1", "Parent title"])
+        expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
+        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a').map(link => link.text())).toEqual(["alpha", "alpha-1", "Parent title"])
         expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a').map(link => link.attributes("href"))).toEqual([
-            "/", "/repos/alpha", "/containers/alpha-1", "/repos/alpha/sessions/claude/s-1",
+            "/repos/alpha", "/containers/alpha-1", "/repos/alpha/sessions/claude/s-1",
         ])
         wrapper.unmount()
     })

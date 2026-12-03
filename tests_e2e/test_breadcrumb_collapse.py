@@ -46,8 +46,8 @@ def test_narrow_parent_keeps_every_level_and_navigates_without_a_viewport_breakp
     page.locator(".title-bar").evaluate("bar => bar.style.width = '280px'")
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     parent = breadcrumb.get_by_role("link", name=SESSION_TITLE, exact=True)
-    expect(breadcrumb.get_by_role("link")).to_have_text(["JailBee", "work", SESSION_TITLE])
-    expect(breadcrumb.get_by_role("link", name="JailBee", exact=True)).to_be_visible()
+    expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
+    expect(breadcrumb.get_by_role("button", name="JailBee", exact=True)).to_be_visible()
     expect(parent).to_have_attribute("aria-label", SESSION_TITLE)
     box = parent.bounding_box()
     assert box is not None and box["height"] == 44
@@ -65,7 +65,7 @@ def test_short_parent_keeps_its_name_when_the_current_title_is_long(breadcrumb_p
     breadcrumb.get_by_role("link", name=SESSION_TITLE, exact=True).click()
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
     page.set_viewport_size({"width": 280, "height": 844})
-    expect(breadcrumb.get_by_role("link", name="JailBee", exact=True)).to_be_visible()
+    expect(breadcrumb.get_by_role("button", name="JailBee", exact=True)).to_be_visible()
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
     )
@@ -79,11 +79,11 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     page = breadcrumb_page
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     page.set_viewport_size({"width": 1280, "height": 800})
-    expect(breadcrumb.get_by_role("link")).to_have_text(["JailBee", "work", SESSION_TITLE])
+    expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
     page.set_viewport_size({"width": 560, "height": 800})
-    expect(breadcrumb.get_by_role("link")).to_have_text(["JailBee", "work", SESSION_TITLE])
+    expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
     page.set_viewport_size({"width": 390, "height": 844})
-    expect(breadcrumb.get_by_role("link", name="JailBee", exact=True)).to_be_visible()
+    expect(breadcrumb.get_by_role("button", name="JailBee", exact=True)).to_be_visible()
     parent = breadcrumb.get_by_role("link", name=SESSION_TITLE, exact=True)
     expect(parent).to_have_text(SESSION_TITLE)
     assert parent.evaluate("link => link.firstElementChild.scrollWidth > link.clientWidth")
@@ -92,16 +92,17 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
         "title => title.clientWidth >= 24"
     )
     page.set_viewport_size({"width": 280, "height": 844})
-    expect(breadcrumb.get_by_role("link")).to_have_text(["JailBee", "work", SESSION_TITLE])
+    expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
-    expect(breadcrumb.get_by_role("link")).to_have_text(["JailBee", "work", SESSION_TITLE])
+    expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
     for link in breadcrumb.get_by_role("link").all():
         assert link.evaluate("link => link.clientWidth >= 24")
     breadcrumb.get_by_role("link", name="work", exact=True).click()
     expect(page.get_by_role("heading", name="work", exact=True)).to_be_visible()
-    breadcrumb.get_by_role("link", name="JailBee", exact=True).click()
-    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
+    breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
+    expect(page.get_by_role("dialog", name="JailBee", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
 
 
 # An orthogonal subset of {width} x {font size} x {subagent}: every level and every
@@ -131,8 +132,9 @@ def test_long_session_title_keeps_root_repo_and_container(
     )
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     expect(page.get_by_role("button", name="Jump to end")).to_be_visible()
+    # This fixture has no live snapshot: unknown context stays a direct link.
     expect(breadcrumb.get_by_role("link")).to_have_text(
-        ["JailBee", "work", "work-main"] + ([SESSION_TITLE] if subagent else [])
+        ["work", "work-main"] + ([SESSION_TITLE] if subagent else [])
     )
     current = SUBAGENT_TITLE if subagent else SESSION_TITLE
     title = breadcrumb.get_by_role("heading", name=current, exact=True)
@@ -140,9 +142,9 @@ def test_long_session_title_keeps_root_repo_and_container(
     assert tooltip is not None and tooltip.startswith(current)
     expect(title).to_have_attribute("aria-label", current)
     assert title.evaluate("el => getComputedStyle(el).fontSize") == breadcrumb.get_by_role(
-        "link"
-    ).first.evaluate("el => getComputedStyle(el).fontSize")
-    for item in breadcrumb.locator("a, h1").all():
+        "link", name="work", exact=True
+    ).evaluate("el => getComputedStyle(el).fontSize")
+    for item in breadcrumb.locator("a, h1, .crumb-dialog").all():
         assert item.evaluate("el => el.clientWidth >= 16")
         assert item.evaluate(
             "el => el.getBoundingClientRect().right <= "
