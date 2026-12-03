@@ -81,3 +81,26 @@ def test_close_is_refused_where_the_web_policy_disallows_it(
         assert answer["type"] == "action_rejected"
         assert answer["reason"] == reason
         assert factory.only.runs == []
+
+
+def test_restart_runs_policy_checked_command_through_action_runner():
+    allowed = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent restart"]})
+    with opened(allowed) as (_, ws, factory, _deps):
+        send(ws, "restart_agent_session", request_id="restart-1", container="alpha-one", session_id=SESSION)
+        for _ in range(20):
+            answer = ws.receive_json()
+            if answer["type"] in {"action_started", "action_rejected"}:
+                break
+        assert answer["type"] == "action_started", answer
+        [run] = factory.only.runs
+        assert run.argv == ["agent", "restart", "alpha-one", SESSION]
+        assert run.transport == "web"
+    with opened(ALLOWED) as (_, ws, factory, _deps):
+        send(ws, "restart_agent_session", request_id="restart-2", container="alpha-one", session_id=SESSION)
+        for _ in range(20):
+            answer = ws.receive_json()
+            if answer["type"] in {"action_started", "action_rejected"}:
+                break
+        assert answer["type"] == "action_rejected"
+        assert "agent restart" in answer["reason"]
+        assert factory.only.runs == []

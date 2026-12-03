@@ -412,3 +412,20 @@ def test_container_menu_keys_unique_and_not_reserved():
             check(node.children)
 
     check(tree)
+
+
+@pytest.mark.parametrize("frontend", ["web", "terminal"])
+def test_restart_has_x_only_for_live_sessions(frontend):
+    from jailbee.agent_status import AgentSummary, SessionMark
+
+    row = ci("alpha-one", "alpha")
+    row.agent_status = (AgentSummary("claude", "idle", None, None, 1, session_ids=("live",), sessions=(SessionMark("idle", session_id="live"),)),)
+    group = RepoGroup("alpha", "/repo", None, [row])
+    tree = context_menu_tree("container", include_ancestors=False, group=group, container=row.name, frontend=frontend, transport="web" if frontend == "web" else "none")
+    agent = next(n for n in tree if n.label == "Agent →")
+    assert [(n.label, n.key) for n in agent.children if "Restart session" in n.label] == [("Restart session…", "X")]
+    session = context_menu_tree("session", include_ancestors=False, group=group, container=row.name, frontend=frontend, transport="web" if frontend == "web" else "none")
+    assert [(n.label, n.key) for n in session if n.view == "restart-session"] == [("Restart session", "X")]
+    row.agent_status = ()
+    closed = context_menu_tree("session", include_ancestors=False, group=group, container=row.name, frontend=frontend, transport="web" if frontend == "web" else "none")
+    assert not any(n.view == "restart-session" for n in closed)

@@ -368,6 +368,38 @@ def register_session(
         os.close(fd)
 
 
+def restart_entry(
+    home: Path, pid: str, start: str, session_id: str, *, proc: Path = Path("/proc")
+) -> dict[str, object] | None:
+    """Read one live launch without freezing or consuming boot snapshots.
+
+    This function is also shipped as source by the host, so older containers
+    need no provisioning change to support session restart.
+    """
+    if _start(proc, pid) != start:
+        return None
+    registry = _json(home / REGISTRY_RELPATH)
+    rows = registry.get("sessions", []) if isinstance(registry, dict) else []
+    matches = [
+        row for row in rows if isinstance(row, dict)
+        and row.get("session_id") == session_id and not row.get("ended")
+        and row.get("pid") == pid and str(row.get("procStart")) == start
+    ] if isinstance(rows, list) else []
+    if len(matches) == 1:
+        return matches[0]
+    data = _record(home / SESSIONS_RELPATH / f"{pid}.json")
+    if data is None or data.get("sessionId") != session_id or str(data.get("procStart")) != start:
+        return None
+    saved = _argv(home / LAUNCHERS_RELPATH / pid)
+    launcher = saved[1:] if saved and saved[0] == start else _argv(proc / pid / "cmdline")
+    if len(launcher) > 1 and Path(launcher[0]).name in {"node", "nodejs", "bun"}:
+        if Path(launcher[1]).name == "claude" or launcher[1].endswith("/@anthropic-ai/claude-code/cli.js"):
+            launcher = ["claude", *launcher[2:]]
+    if not _valid_launcher(launcher):
+        return None
+    return _item(data, launcher, None)
+
+
 def capture(home: Path, *, proc: Path = Path("/proc"), windows: Mapping[str, str]) -> int:
     path = home / REGISTRY_RELPATH
     path.parent.mkdir(parents=True, exist_ok=True)

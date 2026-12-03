@@ -3,6 +3,7 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watc
 import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {useContainerViews} from "../composables/containerViews"
+import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
@@ -113,6 +114,8 @@ const egressOpen = ref(false)
 const egressTarget = ref('')
 const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
+const {restart, starting: restarting, notice: restartNotice} = useAgentSessionStart(() => props.container || '')
+watch(restartNotice, notice => { if (notice && dashboard) dashboard.state.actionNotice = notice })
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
@@ -163,7 +166,7 @@ const contextEntries = computed(() => {
             }
             const item = flatMenuItems(contextItems.value).find(item => item.id === entry.value)
             if (item?.view === 'lock' && !hasLock.value) return []
-            if (item?.view === 'close-session' && !closable.value) return []
+            if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
             if (item?.view === 'jump-end') {
                 if (settings.showTitleBar || !props.canJumpToEnd) return []
                 return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
@@ -216,6 +219,14 @@ function selectContext(value: string) {
     if (!item || item.disabled) return
     if (item.view === 'more-sessions') { void setView('sessions'); return }
     if (item.view === 'jump') { showJump(); return }
+    if (item.view === 'restart-session') {
+        const target = closable.value
+        if (!restarting.value && (item.context === 'container' || target)) {
+            void close(false)
+            void restart(item.context === 'container' ? {menuId: item.id} : {sessionId: target!.id})
+        }
+        return
+    }
     if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
     if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
     if (item.view === 'settings') { showSettings(); return }

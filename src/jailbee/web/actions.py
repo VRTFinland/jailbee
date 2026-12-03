@@ -374,6 +374,7 @@ class BrowserActions:
                             "jump": "list",
                             "jump-end": "list",
                             "close-session": "cancel",
+                            "restart-session": "restart",
                             "orchestration": "orchestration",
                         }.get(node.view, item.get("icon", "list"))
                 if node.hotkey:

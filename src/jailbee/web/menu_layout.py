@@ -173,6 +173,7 @@ _VERB_ICONS: dict[str, str] = {
     "extra:agent": "agent",
     "extra:agent-window": "agent",
     "extra:agent-close": "cancel",
+    "extra:agent-restart": "restart",
     # Network
     "net strict": "network-strict",
     "net loose": "network-loose",

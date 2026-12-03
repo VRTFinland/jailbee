@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import logging
 import re
+import shlex
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -234,3 +235,84 @@ def close_session(cfg: Config, incus: Incus, container: str, session_id: str) ->
     except IncusError as exc:
         return Outcome("close_error", f"Could not close the session: {exc}")
     return Outcome("closed", f"Closed session {session_id}")
+
+
+@dataclass(frozen=True)
+class RestartOutcome(Outcome):
+    session_id: str | None = None
+
+
+def restart_session(cfg: Config, incus: Incus, container: str, session_id: str) -> RestartOutcome:
+    """Close one identified live window, then replay its launch as a fresh session."""
+    import inspect
+
+    from jailbee import agent_snapshot, tmux
+    from jailbee.agent_resume import parse_snapshot, replay_argv
+    from jailbee.claude_plugin import with_settings
+    from jailbee.orchestration.labels import child_env, orchestrator_env
+
+    try:
+        if not _running(incus, container):
+            return RestartOutcome("container_not_running", "Container not running")
+        tree = _processes(incus, container)
+        sessions = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
+        if len(sessions) != 1:
+            return RestartOutcome("no_live_session", "Session is closed or no longer live")
+        session = sessions[0]
+        if session.agent != "claude":
+            return RestartOutcome("unsupported_agent", "Restart is not supported for this agent")
+        pane = _pane_of(incus, container, tree, session)
+        if pane is None:
+            return RestartOutcome("no_pane", "No tmux window for the session")
+        script = inspect.getsource(agent_snapshot) + '''
+home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+row = restart_entry(home, sys.argv[1], sys.argv[2], sys.argv[3])
+print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row else []}))
+'''
+        raw = incus.exec_capped(
+            container, ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
+            max_bytes=65536, uid=cfg.container_user.uid, timeout=15,
+        )
+        entries = parse_snapshot(raw)
+        if len(entries) != 1 or entries[0].session_id != session_id:
+            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's launcher")
+        entry = entries[0]
+        argv = replay_argv(entry.launcher)
+        # claude-jb may have resolved a default profile before execing Claude.
+        # Pin that recorded profile, never today's container default.
+        if session.profile and session.profile != "claude":
+            argv[0] = "claude-jb"
+            if not any(a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]):
+                argv[1:1] = ["-P", session.profile]
+        elif argv[0].rsplit("/", 1)[-1] == "claude-jb" and not any(
+            a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]
+        ):
+            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's runner profile")
+        if not any(a == "--model" or a.startswith("--model=") for a in argv[1:]):
+            import time
+
+            from jailbee.accounts.adapters.base import get_adapter
+
+            adapter = get_adapter(session.agent)
+            paths = adapter.locate_activity(adapter.config_home(cfg), session)
+            activity = adapter.read_activity(paths, now=time.time()) if paths else None
+            if activity is None or not activity.model:
+                return RestartOutcome("unknown_launcher", "Cannot safely recover this session's model")
+            argv += ["--model", activity.model]
+        new_id = str(uuid.uuid4())
+        argv += ["--session-id", new_id]
+        run = shlex.join(argv)
+        if cfg.claude.enabled:
+            run = with_settings(run)
+        env = {**cfg.autostart.env, **child_env(cfg, incus, container), **orchestrator_env(cfg, incus, container)}
+        # Recheck both the process identity and pane after reading launch metadata.
+        current = _processes(incus, container)
+        if (session not in _sessions(cfg, container, current)
+            or _pane_of(incus, container, current, session) != pane):
+            return RestartOutcome("no_live_session", "Session changed before restart; nothing closed")
+        incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
+        tmux.ensure_session(incus, container, start_dir=entry.cwd)
+        tmux.open_window(incus, container, "claude", run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
+        return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
+    except (IncusError, OSError, ValueError) as exc:
+        return RestartOutcome("restart_error", f"Could not restart the session: {exc}")

@@ -67,6 +67,11 @@ def agent_window_argv(name: str) -> list[str]:
     return ["agent", "open", name]
 
 
+def agent_restart_argv(name: str) -> list[str]:
+    """The restart command owns the destructive session picker and confirmation."""
+    return ["agent", "restart", name]
+
+
 def agent_close_argv(name: str) -> list[str]:
     """`jailbee agent close`, no session: its pick and confirmation are the dialogs."""
     return ["agent", "close", name]
@@ -261,11 +266,13 @@ ORCHESTRATION = "orchestration"
 CONTAINER_AGENT = "container-agent"
 AGENT_WINDOW = "agent-window"
 AGENT_CLOSE = "agent-close"
+AGENT_RESTART = "agent-restart"
 CONTAINER_VERBS = frozenset(
     {
         CONTAINER_AGENT,
         AGENT_WINDOW,
         AGENT_CLOSE,
+        AGENT_RESTART,
         AUTOSTART_RERUN,
         AUTOSTART_STATUS,
         AUTOSTART_CANCEL,
@@ -871,6 +878,8 @@ def container_extras(
         before.append(("Agent for this container…", CONTAINER_AGENT))
     if container.state == "Running" and allowed(agent_window_argv(name)):
         before.append(("Open a new agent window now", AGENT_WINDOW))
+    if container.state == "Running" and any(a.session_ids for a in container.agent_status) and allowed(agent_restart_argv(name)):
+        before.append(("Restart session…", AGENT_RESTART))
     if container.state == "Running" and allowed(agent_close_argv(name)):
         before.append(("Close an agent session…", AGENT_CLOSE))
     return ContainerExtras(tuple(after_job), tuple(before))
@@ -933,6 +942,8 @@ def container_prompt_commands(
     if container.state == "Running":
         add(AGENT_WINDOW, "Open a new agent window now", agent_window_argv(name))
         add(AGENT_CLOSE, "Close an agent session…", agent_close_argv(name))
+        if any(a.session_ids for a in container.agent_status):
+            add(AGENT_RESTART, "Restart session…", agent_restart_argv(name))
     # Keep this candidate even when refused, so the shared menu can show its reason.
     commands["credential-group"] = (
         "Credential group…",

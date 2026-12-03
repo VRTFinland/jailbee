@@ -80,7 +80,8 @@ from jailbee.state_service.protocol import UserNotification
 #    (The #213 branch numbered this 36 before it met #214's 36.)
 # 38 adds card-specific context menus without ancestor submenus.
 # 39 adds inline quick-action sections and nested menu sections.
-PROTOCOL_VERSION = 39
+# 41 adds restart_agent_session and restart-session menu views.
+PROTOCOL_VERSION = 41
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -251,6 +252,16 @@ class CloseAgentSession(_Message):
     session_id: str = Field(min_length=1, max_length=128)
 
 
+class RestartAgentSession(_Message):
+    """Restart one live session through the shared action runner; CLI confirms."""
+
+    type: Literal["restart_agent_session"] = "restart_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
+
+
+
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -415,6 +426,7 @@ ClientMessage = Annotated[
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate,
     Field(discriminator="type"),
@@ -442,6 +454,7 @@ _CLIENT: TypeAdapter[
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
 ] = TypeAdapter(ClientMessage)
@@ -470,6 +483,7 @@ def decode_client(
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
+    | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
 ):

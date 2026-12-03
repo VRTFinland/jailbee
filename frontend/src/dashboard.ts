@@ -455,6 +455,12 @@ export class Dashboard {
      * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
      * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
      */
+    restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
+        return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
+            type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
+        }))
+    }
+
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-session", "check the session and try again.", request_id => ({
             type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,

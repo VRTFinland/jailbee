@@ -30,6 +30,7 @@ if TYPE_CHECKING:
         ActionRejected,
         ActionStarted,
         CloseAgentSession,
+        RestartAgentSession,
         OpenAgentSession,
     )
 
@@ -182,6 +183,27 @@ def close_agent_session(
             target=message.container,
             root=group.repo_root,
             prefix=group.prefix,
+        )
+    except (ValueError, RouteError, RuntimeError, OSError) as exc:
+        return actions.refused(message.request_id, exc)
+
+
+def restart_agent_session(
+    actions: BrowserActions, message: RestartAgentSession
+) -> ActionStarted | ActionRejected:
+    """Build and authorize the restart; the command owns the confirmation."""
+    try:
+        argv = close_argv(message.container, message.session_id)
+        argv[1] = "restart"
+        found = _target(actions.ctx, message.container)
+        if found is None:
+            raise ValueError("Container unavailable, stopped or outside repository scope")
+        group, _ = found
+        if group.repo_root is None:
+            raise ValueError("Repository unavailable")
+        return actions.start_command(
+            message.request_id, argv, target=message.container,
+            root=group.repo_root, prefix=group.prefix,
         )
     except (ValueError, RouteError, RuntimeError, OSError) as exc:
         return actions.refused(message.request_id, exc)
