@@ -3,15 +3,15 @@ import Button from './Button.vue'
 import IconButton from './IconButton.vue'
 import NotificationMark from './NotificationMark.vue'
 
-defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question'}>()
+defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question'; detail?: string; notification?: boolean}>()
 defineEmits<{open: []; close: []}>()
 </script>
 
 <template>
     <div class="toast" :data-kind="kind">
         <NotificationMark :kind="kind" />
-        <div class="toast-text"><strong>{{ label }}</strong><span>{{ kind === 'running' ? 'Running…' : kind === 'done' ? 'Done' : kind === 'question' ? 'Waits for an answer' : 'Failed' }}</span></div>
-        <Button variant="text" @click="$emit('open')">{{ kind === 'question' ? 'Answer' : 'Open' }}</Button>
+        <div class="toast-text"><strong>{{ label }}</strong><span>{{ detail || (kind === 'running' ? 'Running…' : kind === 'done' ? 'Done' : kind === 'question' ? 'Waits for an answer' : 'Failed') }}</span></div>
+        <Button variant="text" @click="$emit('open')">{{ kind === 'question' && !notification ? 'Answer' : 'Open' }}</Button>
         <IconButton icon="close" label="Close notification" @click="$emit('close')" />
     </div>
 </template>

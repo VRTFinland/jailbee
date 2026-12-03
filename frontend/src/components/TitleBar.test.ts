@@ -136,7 +136,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBeTruthy()
         expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
         expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
-        expect(getByRole(document.body, 'button', {name: 'claude work-one · working'})).toBeTruthy()
+        expect(getByRole(document.body, 'button', {name: 'claude one · working'})).toBeTruthy()
     })
     it("opens a repository crumb with sibling repositories", async () => {
         const view = samples.front_page.view
@@ -169,7 +169,7 @@ describe("TitleBar breadcrumbs", () => {
         const trigger = getByRole(wrapper.element, 'button', {name: 'My repository'})
         await user.click(trigger)
         const popup = getByRole(document.body, 'dialog', {name: 'My repository'})
-        expect(getByRole(popup, 'link', {name: 'alpha'})).toBe(document.activeElement)
+        expect(getByRole(popup, 'link', {name: 'Open repository view'})).toBe(document.activeElement)
         await user.keyboard('{ArrowDown}')
         expect(getByRole(popup, 'link', {name: 'alpha'})).toBe(document.activeElement)
         await user.keyboard('{Enter}')

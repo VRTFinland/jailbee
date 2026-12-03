@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from "vue"
+import {computed, nextTick, provide, ref, watch} from "vue"
 import {useRoute} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
 import MenuRow from "./ui/MenuRow.vue"
+import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
 import ContextActionViews from "./ContextActionViews.vue"
@@ -21,14 +22,26 @@ const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
 const actions = useContextActions()
+provide('compact-context-actions', actions)
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const path = ref<MenuSubmenu[]>([])
+const moreRepos = ref(false)
+const recentRepos = computed(() => {
+    const first = props.repos.slice(0, 3)
+    if (props.repo && !first.some(r => r.prefix === props.repo?.prefix)) {
+        const current = props.repos.find(r => r.prefix === props.repo?.prefix)
+        if (current) first.splice(2, 1, current)
+    }
+    return first
+})
+const remainingRepos = computed(() => props.repos.filter(r => !recentRepos.value.some(recent => recent.prefix === r.prefix)))
 const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
 const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
-watch(open, value => { if (!value) path.value = [] })
+watch(open, value => { if (!value) { path.value = []; moreRepos.value = false } })
 function navigate(event: KeyboardEvent) {
+    if (event.key === 'Escape' && moreRepos.value) { event.preventDefault(); event.stopPropagation(); moreRepos.value = false; return }
     if (event.key === 'Escape' && path.value.length) {
         event.preventDefault(); event.stopPropagation(); void back(); return
     }
@@ -78,17 +91,24 @@ function select(id: string) {
         <template #trigger><slot /></template>
         <template #default="{close}">
             <div ref="panel">
+                <MenuRow v-if="moreRepos" action data-back icon="back" @click="moreRepos = false">Back</MenuRow>
+                <MenuRow v-if="!moreRepos && !path.length && level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
+                <MenuRow v-if="!moreRepos && !path.length && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
+                <MenuRow v-if="path.length" action data-back icon="back" @click="back">Back</MenuRow>
+                <MenuRowList v-if="!moreRepos" :rows="rows" :leading-divider="!path.length && (level === 'container' || level === 'repository')" @select="select" @open="enter" />
                 <template v-if="!path.length">
                     <template v-if="level === 'global' || level === 'repository'">
-                        <MenuRow v-for="sibling in repos" :key="sibling.prefix"
+                        <MenuRow v-if="level === 'repository' && !moreRepos" section-start>Repositories</MenuRow>
+                        <MenuRow v-for="sibling in level === 'global' ? repos : moreRepos ? remainingRepos : recentRepos" :key="sibling.prefix"
                             :to="{name: 'repo', params: {prefix: sibling.prefix}}" icon="folder"
                             :current="repo?.prefix === sibling.prefix" @click="close">{{ sibling.prefix }}</MenuRow>
+                        <MenuRow v-if="level === 'repository' && !moreRepos && remainingRepos.length" action @click="moreRepos = true">More ▸</MenuRow>
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow v-for="sibling in repo?.containers ?? []" :key="sibling.name"
-                            :to="{name: 'container', params: {name: sibling.name}}"                            :current="row?.name === sibling.name" @click="close">{{ sibling.name }}</MenuRow>
-                        <MenuRow v-if="!repo?.containers.length">No containers</MenuRow>
+                        <MenuRow section-start>Other containers</MenuRow>
+                        <ContainerCard v-for="sibling in (repo?.containers ?? []).filter(c => c.name !== row?.name)" :key="sibling.name"
+                            :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
                     <template v-else>
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
@@ -102,8 +122,6 @@ function select(id: string) {
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>
-                <MenuRow v-else action data-back icon="back" @click="back">Back</MenuRow>
-                <MenuRowList :rows="rows" :leading-divider="!path.length" @select="select" @open="enter" />
             </div>
         </template>
     </Dialog>

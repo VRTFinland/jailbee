@@ -18,11 +18,11 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
         snapshot_of(
             repo_group(
                 "work",
-                container("work-parent"),
-                container("work-child", child=ChildView("work-parent", "working", (), False, ())),
-                container("work-child-b", child=ChildView("work-parent", "working", (), False, ())),
-                container("work-independent"),
-                container(long_name),
+                container("work-parent", "work"),
+                container("work-child", "work", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-child-b", "work", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-independent", "work"),
+                container(long_name, "work"),
             )
         )
     )
@@ -49,5 +49,5 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
     assert name.evaluate(
         "el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth"
     )
-    expect(logged_in.get_by_role("link", name=long_name, exact=True)).to_be_visible()
+    expect(logged_in.get_by_role("link", name=long_name.removeprefix("work-"), exact=True)).to_be_visible()
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")

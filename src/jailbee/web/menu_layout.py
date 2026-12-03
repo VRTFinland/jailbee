@@ -127,6 +127,7 @@ DANGER_VERBS = frozenset(
     {
         "destroy",
         "prune",
+        "repo-remove",
         "global-stop-all",
         "outbox clear",
         "extra:snapshot:restore",
@@ -213,6 +214,7 @@ _VERB_ICONS: dict[str, str] = {
     "doctor": "doctor",
     "disk-usage": "disk-usage",
     "prune": "prune",
+    "repo-remove": "delete",
     "base-build": "base-build",
     # Global
     "global-stop-all": "stop-all",

@@ -3351,7 +3351,7 @@ def test_render_shows_repo_headers_and_rows(tmp_path):
     assert "alpha" in out
     assert "gamma" in out and "orphan" in out
     assert "one" in out  # display_name with prefix stripped
-    assert "gamma-x" in out
+    assert "x " in out
     # Ordinary mode has a compact help cue, not a permanent keybinding footer.
     assert "h/? help" in tframe.frame_title(groups, frozenset(), git_enabled=True, now=now).plain
     assert "Enter menu" not in out and "q quit" not in out
@@ -3724,7 +3724,7 @@ def test_render_keeps_the_table_visible_under_the_menu_overlay(tmp_path):
     assert "NAME" in out
     # The menu lists its actions, titled with the target container.
     assert "Attach tmux" in out and "Outbox" in out
-    assert "alpha-one" in out
+    assert "one →" in out
 
 
 def test_normal_mode_help_is_in_frame_not_footer(tmp_path):
@@ -3769,12 +3769,11 @@ def test_terminal_title_on_a_repo_header_names_only_the_repo(tmp_path):
     assert tterm.terminal_title(groups, dmodel.Row("repo", "alpha")) == "🐝 alpha"
 
 
-def test_terminal_title_uses_the_full_name_for_an_orphan_container(tmp_path):
-    """An orphan group stripped no prefix, so neither does the title —
-    matching the NAME column."""
+def test_terminal_title_uses_the_short_name_for_an_orphan_container(tmp_path):
+    """The title matches the short name in the NAME column, even for orphans."""
     groups = _title_groups(tmp_path)
     title = tterm.terminal_title(groups, dmodel.Row("container", "gamma-x"))
-    assert title == "🐝 gamma/gamma-x"
+    assert title == "🐝 gamma/x"
 
 
 def test_terminal_title_without_a_selection_falls_back_to_the_tool_name(tmp_path):
@@ -4170,7 +4169,7 @@ def test_render_menu_submenu_title_and_contextual_back_hint(tmp_path):
     assert re.search(r"\bGit\s+\[g\]\s+→", frame(root))
     assert "Enter open/run" in frame(root)
     assert "Esc back" in frame(root)
-    assert "alpha-x → PR" in frame(submenu)
+    assert "x → PR" in frame(submenu)
     assert "Create/update PR" in frame(submenu)
     assert "Enter open/run" in frame(submenu)
     assert "Esc back" in frame(submenu)
@@ -6067,9 +6066,9 @@ def test_menu_sits_to_the_right_of_the_details(tmp_path):
         overlay=menu,
         height=30,
     )
-    shared = next(ln for ln in lines if "alpha-row01 →" in ln)
+    shared = next(ln for ln in lines if "row01 →" in ln)
     details_at = shared.find("╭─ row01")  # the details title comes first
-    menu_at = shared.find("alpha-row01 →")
+    menu_at = shared.find("row01 →")
     assert details_at < menu_at
 
 
@@ -6206,7 +6205,7 @@ def test_a_menu_alone_replaces_a_panel_that_does_not_fit(tmp_path):
         height=10,
     )
     text = "\n".join(lines)
-    assert "alpha-row21 →" in text and "network" not in text
+    assert "row21 →" in text and "network" not in text
     assert "row21" in text and lines[-1].startswith("╰") and len(lines) <= 10
 
 
@@ -6229,7 +6228,7 @@ def test_a_narrow_terminal_drops_the_details_beside_a_menu(tmp_path):
         width=40,
     )
     text = "\n".join(lines)
-    assert "alpha-row21 →" in text and "network" not in text
+    assert "row21 →" in text and "network" not in text
 
 
 def test_gather_live_adds_extra_roots_to_the_registered_ones(mocker, tmp_path):

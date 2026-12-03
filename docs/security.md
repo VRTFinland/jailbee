@@ -1058,3 +1058,9 @@ immediate termination is required. See [work-network activation](installation.md
   shared caches; hardlinked pool content is not a security boundary. See
   `jailbee pool ls` / `jailbee pool prune` to inspect or clean.
 - NVIDIA GPU passthrough requires extra setup (not covered by `jailbee init`)
+
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.

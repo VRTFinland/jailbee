@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
-import {BrowserNotifications, defaultNotificationSettings} from './browserNotifications'
+import {BrowserNotifications, defaultNotificationSettings, notificationTarget} from './browserNotifications'
 import type {UserNotification} from './protocol'
 
 const notice = (patch: Partial<UserNotification> = {}): UserNotification => ({key: 'waiting:s', type: 'waiting', container: 'box', session: 's', prefix: 'repo', agent: 'claude', source: null, repo_root: null, title: 'box needs attention', body: 'Permission needed', created_at: '2026-11-28T00:00:00Z', resolved: false, ...patch})
@@ -12,6 +12,13 @@ class FakeNotification {
 }
 beforeEach(() => { shown = []; vi.stubGlobal('Notification', FakeNotification); vi.stubGlobal('isSecureContext', true); vi.spyOn(document, 'hidden', 'get').mockReturnValue(true) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('shortens presentation tokens once and preserves real paths and longer identities', () => {
+    const delivery = new BrowserNotifications(vi.fn(), vi.fn(), () => 'alpha-two (one)')
+    delivery.update([notice({container: 'alpha-one', title: 'alpha-one needs attention', body: 'alpha-one: /home/alpha-one/log; alpha-one-long; https://example/alpha-one'})], {...defaultNotificationSettings(), browser_enabled: true})
+    expect(shown[0]?.title).toBe('alpha-two (one) needs attention')
+    expect(shown[0]?.options.body).toBe('alpha-two (one): /home/alpha-one/log; alpha-one-long; https://example/alpha-one')
+})
 
 it('shows hidden-tab notices with stable tags, replaces updates and closes resolution', () => {
     const delivery = new BrowserNotifications(vi.fn(), vi.fn())
@@ -67,6 +74,14 @@ it('does not throw for unsupported, denied, or failing browser notification impl
     FakeNotification.permission = 'granted'
     vi.stubGlobal('Notification', class { static permission = 'granted'; constructor() { throw new Error('Unsupported platform') } })
     expect(() => new BrowserNotifications(vi.fn(), vi.fn()).update([notice()], prefs)).not.toThrow()
+})
+
+it('routes repository and host action notices by scope without splitting container names', () => {
+    const view = {repos: [{prefix: 'repo', containers: [{name: 'arbitrary-box'}]}]} as never
+    expect(notificationTarget(notice({type: 'action_failed', container: 'repo', session: null}), view)).toEqual({name: 'repo', params: {prefix: 'repo'}})
+    expect(notificationTarget(notice({type: 'action_failed', container: 'Host', prefix: '', repo_root: null, session: null}), view)).toEqual({name: 'front'})
+    expect(notificationTarget(notice({type: 'action_failed', container: 'arbitrary-box', session: null}), view)).toEqual({name: 'container', params: {name: 'arbitrary-box'}})
+    expect(notificationTarget(notice(), view)).toMatchObject({name: 'session'})
 })
 
 it('a repo-free action notice (no container) opens the dashboard root', () => {

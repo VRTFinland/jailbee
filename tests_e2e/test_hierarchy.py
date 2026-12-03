@@ -44,12 +44,12 @@ def test_hierarchy_links_counts_and_live_renesting(
 
     rows.nth(1).locator(".name").click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name=first.name, exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
     expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
     expect(page.locator('[data-section="sessions"]')).to_be_visible()
     expect(page.locator('[data-section="activity"]')).to_be_visible()
     expect(page.locator('[data-section="git"]')).to_be_visible()
-    expect(page.locator('[data-container-panel]')).to_have_count(0)
+    expect(page.locator("[data-container-panel]")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator(".parent").get_by_role("link", name="orch", exact=True).click()
     expect(page.get_by_role("heading", name="Children (2)")).to_be_visible()
@@ -68,10 +68,8 @@ def test_hierarchy_links_counts_and_live_renesting(
     assert box
     # The padding, not just the name, opens the child container.
     child_row.click(position={"x": box["width"] - 8, "y": box["height"] / 2})
-    expect(page.get_by_role("heading", name=second.name, exact=True)).to_be_visible()
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="JailBee", exact=True
-    ).click()
+    expect(page.get_by_role("heading", name="second", exact=True)).to_be_visible()
+    page.goto(f"{server.url}/#/")
     page.locator(".repo-heading").get_by_role("link", name="work", exact=True).click()
     expect(family.locator("li.row")).to_have_count(3)
     server.push(snapshot_of(repo_group("work", second, parent)))
@@ -86,7 +84,7 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     page = logged_in
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").check()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     parent = container("work-orch", repo="work")
     children = [
         container("work-rest", repo="work", child=ChildView(parent.name, "working", (), False, ())),
@@ -117,9 +115,11 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
     expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute("aria-label", "job, lifecycle of work-job")
+    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute(
+        "aria-label", "job, lifecycle of job"
+    )
     expect(boot.locator('.status-chip[data-status="booting"]')).to_have_attribute(
-        "aria-label", "booting, lifecycle of work-boot"
+        "aria-label", "booting, lifecycle of boot"
     )
     assert job.locator(".phase svg:visible path").get_attribute("d") != boot.locator(
         ".phase svg:visible path"
@@ -137,7 +137,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").click()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     parent = container("work-orch", repo="work")
     children = [
         container(
@@ -165,9 +165,9 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.get_by_role("region", name="Children").get_by_role(
         "link", name="task-20 State: working", exact=True
     ).click()
-    expect(page.get_by_role("heading", name=selected.name, exact=True)).to_have_count(1)
+    expect(page.get_by_role("heading", name="task-20", exact=True)).to_have_count(1)
     page.wait_for_function("window.scrollY === 0")
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
     page.locator(".parent a").click()
-    expect(page.get_by_role("heading", name=parent.name, exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="orch", exact=True)).to_be_visible()
     page.wait_for_function("window.scrollY === 0")

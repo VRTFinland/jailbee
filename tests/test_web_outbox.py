@@ -175,8 +175,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         )
         tree = receive(ws, "action_view")["editor"]["rows"]
         assert [row["text"] for row in tree if row["role"] == "header"] == [
-            "alpha-one",
-            "alpha-two",
+            "one",
+            "two",
         ]
         assert [(row["title"], row["state"]) for row in tree if row["role"] == "header"] == [
             ("one", "running"),

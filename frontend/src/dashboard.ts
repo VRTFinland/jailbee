@@ -57,7 +57,7 @@ const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. Th
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
 
 export interface DashboardState {
     notifications: UserNotification[]
@@ -320,6 +320,8 @@ export class Dashboard {
         this.toastTimers.clear()
         this.toastRequests.clear()
         this.toastEntries.clear()
+        this.toastStates.clear()
+        this.noticeToastSeen.clear()
         this.state.toasts = []
         this.clearDismissals()
         this.state.notificationsSynced = false
@@ -754,11 +756,41 @@ export class Dashboard {
         })
     }
 
+    private nextNoticeToastId = -1
+    private readonly toastStates = new Map<number, string>()
+    private toastRoute: {name: unknown; params: Readonly<Record<string, unknown>>} = {name: undefined, params: {}}
+
+    setToastRoute(route: {name: unknown; params: Readonly<Record<string, unknown>>}): void {
+        this.toastRoute = route
+        this.updateToasts()
+    }
+
+    private suppressActionToast(entry: ActionEntry): boolean {
+        if (this.state.questionQueueOpen || this.state.activeAction === entry.entry_id || this.state.activeQuestion?.entry_id === entry.entry_id) return true
+        const route = this.toastRoute
+        const repo = this.state.view?.repos.find(repo => repo.prefix === entry.target)
+        return (route.name === 'container' && route.params.name === entry.target)
+            || (route.name === 'repo' && !!repo && route.params.prefix === repo.prefix)
+            || (route.name === 'front' && entry.target === 'Host')
+    }
+
+    private readonly noticeToastSeen = new Set<string>()
+
+    addNotificationToast(notice: UserNotification, label: string): void {
+        if (this.noticeToastSeen.has(notice.key)) return
+        this.noticeToastSeen.add(notice.key)
+        if ([...this.actionRuns].some(id => actionNoticeKey(id) === notice.key)) return
+        if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
+        const entryId = this.nextNoticeToastId--
+        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
+        this.state.toasts.push({entryId, label, kind, notice})
+        this.toastTimers.set(entryId, setTimeout(() => this.dismissToast(entryId), 6000))
+    }
+
     dismissToast(entryId: number): void {
         const timer = this.toastTimers.get(entryId)
         if (timer) clearTimeout(timer)
         this.toastTimers.delete(entryId)
-        this.toastEntries.delete(entryId)
         this.state.toasts = this.state.toasts.filter(toast => toast.entryId !== entryId)
     }
 
@@ -791,17 +823,29 @@ export class Dashboard {
             }
             const kind = waiting ? 'question' : entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
+            const previousKind = this.toastStates.get(entry.entry_id)
+            this.toastStates.set(entry.entry_id, kind)
+            if (this.suppressActionToast(entry)) {
+                // Consume this state even while suppressed: closing the drawer is not news.
+                if (toast) this.dismissToast(entry.entry_id)
+                continue
+            }
+            if (!toast && (previousKind === kind || (previousKind === 'question' && kind === 'running') || (entry.finished && this.noticeToastSeen.has(actionNoticeKey(entry.entry_id))))) continue
             if (!toast) {
                 if (this.state.toasts.length >= 3) {
-                    const oldest = this.state.toasts.find(item => item.kind === 'running' || item.kind === 'done')
-                    if (!oldest) continue
+                    const oldest = this.state.toasts.find(item => item.kind === 'running' || item.kind === 'done') ?? this.state.toasts[0]!
                     this.dismissToast(oldest.entryId)
                 }
                 toast = {entryId: entry.entry_id, label, kind}
                 this.state.toasts.push(toast)
             } else toast.kind = kind
-            if (kind === 'done' && !this.toastTimers.has(entry.entry_id)) {
-                this.toastTimers.set(entry.entry_id, setTimeout(() => this.dismissToast(entry.entry_id), 5000))
+            if (previousKind !== kind) {
+                const timer = this.toastTimers.get(entry.entry_id)
+                if (timer) clearTimeout(timer)
+                this.toastTimers.delete(entry.entry_id)
+            }
+            if (kind !== 'running' && !this.toastTimers.has(entry.entry_id)) {
+                this.toastTimers.set(entry.entry_id, setTimeout(() => this.dismissToast(entry.entry_id), 6000))
             }
         }
     }

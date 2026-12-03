@@ -26,6 +26,8 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
     await router.push('/')
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const run = vi.spyOn(dashboard, 'runMenuItem')
+    const sibling = repo.containers[1]!
+    dashboard.state.actionMenus[sibling.name] = [{id: 'sibling-action', label: 'Sibling action', section: '', danger: false}]
     const repos = [repo, {...repo, prefix: 'other', containers: []}]
     const wrapper = mount(BreadcrumbPopup, {attachTo: document.body, props: {
         level, label: 'Switch', repos, repo, row, session: {agent: 'claude', id: 'current'}, items: own,
@@ -33,29 +35,62 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
     wrappers.push(wrapper)
     const user = userEvent.setup()
     await user.click(getByRole(wrapper.element, 'button', {name: 'Switch'}))
-    return {wrapper, router, user, run, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
+    return {wrapper, router, user, run, dashboard, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
 }
 
 describe('breadcrumb sibling switcher', () => {
-    it.each(['global', 'repository'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
+    it.each(['global'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
         const {dialog, user, router} = await popup(level)
         const links = getAllByRole(dialog, 'link')
         expect(links.map(link => link.textContent?.trim())).toEqual([repo.prefix, 'other'])
         expect(links[0]!.getAttribute('aria-current')).toBe('true')
-        expect(dialog.querySelector('[data-section-start]')).not.toBeNull()
+        expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf(repo.prefix))
         await user.click(links[1]!)
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/repos/other')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
-    it('container lists repository containers, not their sessions, in server order', async () => {
-        const {dialog, user, router} = await popup('container')
+    it('shows recent repositories including the current one and a More submenu', async () => {
+        const {wrapper, dialog, user} = await popup('repository')
+        await wrapper.setProps({repos: ['a', 'b', 'c', repo.prefix, 'd'].map(prefix => ({...repo, prefix}))})
+        expect(getByRole(dialog, 'link', {name: 'Open repository view'})).toBeTruthy()
         const links = getAllByRole(dialog, 'link')
-        expect(links.map(link => link.getAttribute('href'))).toEqual(repo.containers.map(item => `/containers/${item.name}`))
-        expect(links[0]!.getAttribute('aria-current')).toBe('true')
-        await user.click(links[0]!)
+        expect(links.slice(1).map(link => link.textContent?.trim())).toEqual(['a', 'b', repo.prefix])
+        expect(links[3]!.getAttribute('aria-current')).toBe('true')
+        await user.click(getByRole(dialog, 'button', {name: /More/}))
+        expect(getAllByRole(dialog, 'link').map(link => link.textContent?.trim())).toEqual(['c', 'd'])
+    })
+    it('puts the container view and actions before compact sibling cards', async () => {
+        const {dialog} = await popup('container')
+        expect(getByRole(dialog, 'link', {name: 'Open container view'}).getAttribute('href')).toBe(`/containers/${row.name}`)
+        expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf('Other containers'))
+        expect(dialog.querySelector(`[data-container="${row.name}"]`)).toBeNull()
+        for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()
+    })
+    it('opens a sibling card menu without closing the popup and executes its action', async () => {
+        const {dialog, user, run} = await popup('container')
+        const sibling = repo.containers[1]!
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        expect(card.querySelector(`a[href="/containers/${sibling.name}"]`)).not.toBeNull()
+        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        expect(dialog.isConnected).toBe(true)
+        await user.click(getByRole(document.body, 'menuitem', {name: 'Sibling action'}))
+        expect(run).toHaveBeenCalledWith('sibling-action')
+        expect(dialog.isConnected).toBe(false)
+    })
+    it.each(['mounts', 'outbox'] as const)('keeps a sibling %s dialog mounted after closing the popup', async kind => {
+        const {dialog, user, dashboard, run} = await popup('container')
+        const sibling = repo.containers[1]!
+        const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+        dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        await user.click(getByRole(document.body, 'menuitem', {name: kind}))
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe(`/containers/${row.name}`)
+        expect(dialog.isConnected).toBe(false)
+        expect(getByRole(document.body, 'dialog', {name: new RegExp(kind === 'mounts' ? '^Mounts' : '^Outbox')})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        expect(run).not.toHaveBeenCalled()
     })
     it('renders the supplied own tree and executes its action, closing the popup', async () => {
         const {dialog, user, run} = await popup('repository')

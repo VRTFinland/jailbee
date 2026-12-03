@@ -11,11 +11,11 @@ from playwright.sync_api import Page, expect
 from jailbee.quota import AccountQuota
 from jailbee.quota_records import QuotaWindow
 from tests.web_fakes import snapshot
-from tests_e2e.server import E2EServer
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings_overlay,
 )
+from tests_e2e.server import E2EServer
 
 
 def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
@@ -37,6 +37,16 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
     expect(quota).to_contain_text("91%")
     quota.click()
     expect(logged_in.get_by_role("dialog", name="Accounts")).to_be_visible()
+
+
+def test_context_menu_digit_opens_logo_popup(logged_in: Page) -> None:
+    page = logged_in
+    open_quick_settings(page)
+    page.keyboard.press("4")
+    expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()
+    page.keyboard.press("1")
+    expect(page.get_by_role("dialog", name="Quick settings")).to_have_count(0)
+    expect(page.get_by_role("dialog", name="JailBee")).to_be_visible()
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

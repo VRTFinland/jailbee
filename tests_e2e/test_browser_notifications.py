@@ -14,6 +14,68 @@ from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
+def test_long_notification_detail_is_clamped_with_full_tooltip(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server()
+    detail = "A long notification detail that must remain available in full. " * 20
+    notice = UserNotification(
+        key="waiting:alpha-one:s1",
+        type="waiting",
+        container="alpha-one",
+        session="s1",
+        title="Long notification",
+        body=detail,
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    sheet = open_notifications(page)
+    secondary = (
+        sheet.locator(".notification-row")
+        .filter(has_text="Long notification")
+        .locator(".list-row-secondary")
+    )
+    expect(secondary).to_have_attribute("title", detail)
+    assert secondary.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return style.webkitLineClamp === '2' && el.scrollHeight > el.clientHeight &&
+            el.clientHeight <= parseFloat(style.lineHeight) * 2 + 1;
+    }""")
+
+
+def test_attention_toast_opens_notification_target(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-one")))
+    server.push(snapshot)
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    notice = UserNotification(
+        key="agent:toast-test",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Agent message",
+        body="Ready for review",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    toast = page.locator(".toast").filter(has_text="Agent message")
+    expect(toast).to_be_visible()
+    toast.get_by_role("button", name="Open", exact=True).click()
+    expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
+
+
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
@@ -88,7 +150,7 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     page.wait_for_function("() => window.__notices.length === 1")
     assert page.evaluate("() => window.__notices[0].testOptions.tag") == "waiting:alpha-one:s1"
-    assert page.evaluate("() => window.__notices[0].testTitle") == "alpha-one needs attention"
+    assert page.evaluate("() => window.__notices[0].testTitle") == "one needs attention"
     assert page.evaluate("() => window.__notices[0].testClosed") is False
     source.resolve_notification(notice.key)
     page.wait_for_function("() => window.__notices[0].testClosed")
@@ -105,11 +167,14 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     # Waiting notices are cause-resolved, never acknowledged just by opening.
     assert source.user_notifications[notice.key].resolved is False
     page.goto(f"{server.url}/#/")
-    page.evaluate("() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); }")
+    page.evaluate(
+        "() => { Object.defineProperty(document, 'hidden', "
+        "{configurable: true, get: () => false}); }"
+    )
     sheet = open_notifications(page)
-    row = sheet.locator('.notification-row').filter(has_text="alpha-one needs attention")
+    row = sheet.locator(".notification-row").filter(has_text="one needs attention")
     primary = row.locator("button.list-row-link")
-    expect(primary).to_have_accessible_name("Open: alpha-one needs attention")
+    expect(primary).to_have_accessible_name("Open: one needs attention")
     expect(primary).to_be_visible()
     primary.click()
     expect(page).to_have_url(f"{server.url}/#/repos/alpha/sessions/claude/{session_id}")

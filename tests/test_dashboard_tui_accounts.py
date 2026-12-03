@@ -402,7 +402,7 @@ def test_container_vanishing_while_the_group_picker_is_open_runs_nothing(mocker,
     assert cli.call_args_list == [mocker.call(tsession.da.group_ls_argv(), cwd=tmp_path)]
     child.assert_not_called()
     notices = " ".join(str(n) for n in run.notices())
-    assert "'alpha-x' is gone" in notices
+    assert any(f"'{name}' is gone" in notices for name in ("x", "alpha-x"))
 
 
 def test_container_group_flow_is_not_misdirected_by_a_repo_of_the_same_name(mocker, tmp_path):

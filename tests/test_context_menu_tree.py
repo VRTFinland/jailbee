@@ -102,7 +102,7 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
             MenuNode("Yesterday", "view:session:old", None, web_only=True, view="session"),
         ),
     )
-    assert [(n.label, n.key) for n in tree[:2]] == [("Files", "F"), ("Sessions", None)]
+    assert [(n.label, n.key) for n in tree[:2]] == [("Files", "F"), ("Sessions", "e")]
     assert tree[0].reason == "View unavailable"
     assert tree[0].web_only and tree[0].view == "files"
     assert tree[2].children[0].verb == "start"

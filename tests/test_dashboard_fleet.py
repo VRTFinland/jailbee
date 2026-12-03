@@ -75,7 +75,7 @@ def test_a_selected_heading_and_an_orphan_keep_their_text_and_style(tmp_path):
     assert selected.plain == "▾ alpha  (1)" and str(selected.style) == CURSOR_STYLE
     orphan = fleet.repo_heading(groups[1], None, frozenset())
     assert orphan.plain == "▾ ghost  (1)  (orphan)" and str(orphan.style) == "bold yellow"
-    assert any("ghost-x" in line for line in _new_lines(groups, 80, selected=Row("repo", "alpha")))
+    assert any("x " in line for line in _new_lines(groups, 80, selected=Row("repo", "alpha")))
 
 
 def test_a_heading_longer_than_the_table_is_cut_not_wrapped(tmp_path):

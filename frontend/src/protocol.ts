@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 46
+export const PROTOCOL_VERSION = 47
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -244,6 +244,7 @@ export interface ContainerCardData {
 
 export interface ContainerRow {
     name: string
+    short_name: string
     agent: string | null
     /** Age of a recently active idle session, independent of the compact cell width. */
     agent_recent_idle?: string | null

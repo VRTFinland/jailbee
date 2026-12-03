@@ -91,7 +91,13 @@ def remove_command(
     from jailbee.config import ConfigError, load_repo_config
     from jailbee.lifecycle import destroy_container, list_containers
     from jailbee.orphans import destroy_orphan
+    from jailbee.remote_ssh.session import is_remote_session
 
+    remote = is_remote_session()
+    if remote and (yes or force or purge):
+        raise typer.BadParameter(
+            "Remote repository removal requires confirmation without force or purge"
+        )
     incus = Incus()
 
     def sessions() -> Session:
@@ -101,6 +107,8 @@ def remove_command(
     entries = None
     path_cfg = None
     if target and ("/" in target or target.startswith((".", "~"))):
+        if remote:
+            raise typer.BadParameter("Repository paths are unavailable remotely")
         target_path = Path(target).expanduser()
         if not target_path.is_dir():
             raise typer.BadParameter("Repository directory does not exist")

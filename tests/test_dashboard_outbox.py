@@ -520,6 +520,21 @@ def test_delete_scope_lines_prefix_container_when_several():
     )
 
 
+def test_dashboard_outbox_displays_short_names_but_keeps_full_keys():
+    containers = dob.parse_outbox_listing(
+        _listing(
+            _container(_proposal("pr/a.json")), _container(_proposal("pr/b.json"), name="alpha-y")
+        )
+    )
+    state = dob.OutboxState("t", containers, prefix="alpha")
+    rows = dob.visible_rows(state, 120)
+    assert [row.text.plain.strip() for row in rows if row.role == "header"] == ["x", "y"]
+    assert rows[1].key == ("alpha-x", "pr/a.json", None, None)
+    assert dob.delete_scope_lines(state, [("alpha-x", "pr/a.json", None, None)]) == (
+        "x: pr/a.json (whole)",
+    )
+
+
 def test_has_children():
     reviewed = _action(1, kind="review", comments=[{"index": 0, "label": "c", "text": "t"}])
     state = _state(

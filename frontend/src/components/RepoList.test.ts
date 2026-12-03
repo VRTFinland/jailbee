@@ -24,8 +24,8 @@ const view: FrontPageView = {
         {
             prefix: "alpha",
             containers: [
-                {name: "alpha-1", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
-                {name: "alpha-2", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
+                {name: "alpha-1", short_name: "1", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
+                {name: "alpha-2", short_name: "2", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
             ],
         },
         {prefix: "empty", containers: []},

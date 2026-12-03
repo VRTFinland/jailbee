@@ -20,6 +20,85 @@ from tests.dashboard_fixtures import ci, wide_group
 from tests.dashboard_pilot import SyncJobs, bare_session, make_app
 
 
+def test_attention_notifications_toast_once_and_not_in_queue(mocker):
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    session, _ = bare_session(mocker, [])
+    shown = []
+    session.toast = shown.append
+    session.client.publish_notifications({})
+    session.tick()
+
+    def notice(key, kind):
+        return UserNotification(key, kind, "alpha-one", None, key, None, datetime.now(UTC))
+
+    entries = [
+        notice(k, k)
+        for k in ("questions", "waiting", "action_failed", "action_succeeded", "agent", "child")
+    ]
+    session.client.publish_notifications({n.key: n for n in entries})
+    session.tick()
+    assert shown == ["questions", "waiting", "action_failed", "action_succeeded", "agent"]
+    session.tick()
+    assert len(shown) == 5
+    session.overlay = session.queue_picker()
+    hidden = notice("hidden", "agent")
+    session.client.publish_notifications({hidden.key: hidden})
+    session.tick()
+    session.overlay = None
+    session.tick()
+    assert len(shown) == 5
+
+
+def test_attention_toast_shortens_identity_without_rewriting_paths_or_aliases(mocker):
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    one = dataclasses.replace(ci("alpha-one", "alpha"), alias="alpha-two")
+    two = ci("alpha-two", "alpha")
+    session, _ = bare_session(mocker, [dmodel.RepoGroup("alpha", "/repo", None, [one, two])])
+    shown = []
+    session.toast = shown.append
+    session.client.publish_notifications({})
+    session.tick()
+    title = "alpha-one needs attention; alpha-two is ready; /tmp/alpha-one/log; alpha-one-long"
+    notice = UserNotification("q", "questions", "alpha-one", "s", title, None, datetime.now(UTC))
+    session.client.publish_notifications({notice.key: notice})
+    session.tick()
+    assert shown == [
+        "alpha-two (one) needs attention; two is ready; /tmp/alpha-one/log; alpha-one-long"
+    ]
+    session.set_notice(title)
+    assert session.view().notice == shown[0]
+
+
+def test_queue_display_preserves_command_paths_and_raw_output(mocker):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    session, _ = bare_session(
+        mocker, [dmodel.RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])]
+    )
+    session.queue.sync_shared(
+        [
+            QueueEntry(
+                7,
+                "exec alpha-one /tmp/alpha-one/log",
+                "alpha-one",
+                output="alpha-one /tmp/alpha-one/log",
+            )
+        ]
+    )
+    label = session.queue_picker().entries[0].label
+    assert "one: exec one /tmp/alpha-one/log" in label
+    assert label.endswith("alpha-one /tmp/alpha-one/log")
+    detail = session.queue_entry_picker(7)
+    assert detail.title == "exec one /tmp/alpha-one/log"
+    assert detail.detail[-1] == "alpha-one /tmp/alpha-one/log"
+
+
 def test_keys_move_and_open_a_menu_without_any_terminal(mocker, tmp_path):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
     session, _ = bare_session(mocker, [group])

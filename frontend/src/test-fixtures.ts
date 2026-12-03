@@ -21,10 +21,10 @@ export function orchestrationView(): FrontPageView {
         seq: 1, gathered_at: "2026-11-21T12:00:00Z",
         columns: [{name: "name", header: "NAME"}],
         repos: [{prefix: "alpha", containers: [
-            {...base, name: "alpha-orch", cells: ["orch"], orchestrator: true, child_count: 2},
-            {...base, name: "alpha-task-a", cells: ["task-a"], depth: 1, 
+            {...base, name: "alpha-orch", short_name: "orch", cells: ["orch"], orchestrator: true, child_count: 2},
+            {...base, name: "alpha-task-a", short_name: "task-a", cells: ["task-a"], depth: 1, 
                 child: {orchestrator: "alpha-orch", orchestrator_short_name: "orch", state: "working", runner: "codex/opus"}},
-            {...base, name: "alpha-task-b", cells: ["task-b"], depth: 1, 
+            {...base, name: "alpha-task-b", short_name: "task-b", cells: ["task-b"], depth: 1, 
                 child: {orchestrator: "alpha-orch", orchestrator_short_name: "orch", state: "done", runner: null}},
         ]}],
     }

@@ -103,8 +103,10 @@ from jailbee.update_check import UpdateNotice
 # 68 adds CancelAction (stop a running shared action, #210)
 # 69 adds scoped Outbox/Mounts queries and the recorded session profile.
 # 70 adds AgentActivity.first_model, the bounded transcript baseline for restart.
-# 71 adds account quota snapshots.
-PROTOCOL = 71
+# 71 (#221) adds account quota snapshots.
+# 71 (#219) adds the shared repository activity ordering.
+# 72 merges both 71s: quota snapshots and repository activity ordering.
+PROTOCOL = 72
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -185,6 +187,7 @@ class Snapshot:
     resumable_repos: list[str | None] = field(default_factory=list)
     resource_history: dict[str, list[ResourceSample]] = field(default_factory=dict)
     quota: list[AccountQuota] = field(default_factory=list)
+    repository_activity_order: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -154,7 +154,7 @@ const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980
 ]}
 const METRIC_HISTORY: HistorySample[] = [10, 25, 18, 40, 55, 42].map((cpu, index) => ({at: `2026-11-27T12:00:${String(index * 10).padStart(2, '0')}Z`, cpu_percent: cpu, memory_bytes: (200 + index * 20) * 1048576}))
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
-    name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
+    name: `sample-${agent ?? 'stopped'}`, short_name: agent ?? 'stopped', agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0,
     // The busy sample is an orchestrator and the idle one a child of an unlisted orchestrator, for their title icons.
     orchestrator: agent === "busy", child_count: 0, child: agent === "idle" ? {orchestrator: null, orchestrator_short_name: "orch", state: "working", runner: null} : null,
@@ -375,7 +375,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
                                 <template #trailing><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
                             </ListRow>
-                            <ListRow title="Build finished" secondary="alpha-one">
+                            <ListRow title="Build finished" secondary="A long notification detail that wraps across multiple lines and remains fully available in its tooltip when the row is clamped." clamp-secondary>
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
                                 <template #trailing><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
                             </ListRow>
@@ -635,6 +635,7 @@ function typeStyle(token: string): Record<string, string> {
                         <Toast label="Refresh from PR head" kind="running" />
                         <Toast label="Refresh from PR head" kind="done" />
                         <Toast label="Publish" kind="question" />
+                        <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
                         <Toast label="Refresh failed" kind="failed" />
                     </div>
                     <div class="group">

@@ -700,6 +700,15 @@ class DashboardFrame(Vertical):
         self.border_subtitle = subtitle if subtitle is not None else ""
         overlay = view.overlay
         box = self._sync_native(overlay)
+        if box is not None and box.border_title:
+            title = str(box.border_title)
+            for container in sorted(
+                (c for group in view.groups for c in group.containers),
+                key=lambda c: len(c.name),
+                reverse=True,
+            ):
+                title = title.replace(container.name, container.shown_name)
+            box.border_title = title
         floating = box is not None and box.floating
         if floating != self.behind_dialog:
             self.behind_dialog = floating

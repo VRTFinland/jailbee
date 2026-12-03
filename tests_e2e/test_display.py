@@ -109,7 +109,7 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").click()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
 
     # A real websocket frame is the delivery barrier; no timer or store access.
     with page.expect_websocket() as connection:
@@ -205,7 +205,7 @@ def test_phone_pages_have_no_horizontal_scroll(
         page.get_by_role("switch", name="E-ink mode").click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_role("link", name="work", exact=True).click()
@@ -216,7 +216,7 @@ def test_phone_pages_have_no_horizontal_scroll(
     expect(panel).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     panel.get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     append_entry(server, session_path(agent_home), "```text\n" + "wide_code_" * 30 + "\n```")
     open_session(page)

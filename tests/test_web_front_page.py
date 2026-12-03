@@ -46,6 +46,19 @@ def agent(state: str) -> AgentSummary:
     )
 
 
+def test_container_rows_expose_short_names_with_aliases() -> None:
+    from jailbee.web.view import front_page_view
+
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-main"), container("alpha-dev", alias="work"))
+    )
+    rows = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers
+    assert {row.name: row.model_dump()["short_name"] for row in rows} == {
+        "alpha-main": "main",
+        "alpha-dev": "work (dev)",
+    }
+
+
 def test_repository_switcher_orders_scoped_repositories_by_latest_real_activity() -> None:
     from jailbee.web.view import front_page_view
 
@@ -72,14 +85,25 @@ def test_repository_switcher_orders_scoped_repositories_by_latest_real_activity(
         active("old", 60),
         repo_group("z-empty"),
         active("recent", 2),
+        active("recent-tie", 2),
         repo_group("session", container("session-main", agent_status=(marks,))),
         active("secret", 0),
         repo_group("a-empty"),
     )
+    assert snap.repository_activity_order == [
+        "secret",
+        "session",
+        "recent",
+        "recent-tie",
+        "old",
+        "a-empty",
+        "z-empty",
+    ]
     view = front_page_view(snap, RemoteRepoScope(frozenset({"secret"})), START)
     assert view.model_dump()["repository_activity_order"] == [
         "session",
         "recent",
+        "recent-tie",
         "old",
         "a-empty",
         "z-empty",

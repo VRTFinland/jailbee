@@ -10,7 +10,7 @@ import {PHONE_QUERY} from "./pillFit"
 const states = ["waiting", "busy", "shell", "idle"]
 function rowOf(count: number): ContainerRow {
     return {
-        name: "alpha", agent: "waiting", state: "Running", phase: null, cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
+        name: "alpha", short_name: "alpha", agent: "waiting", state: "Running", phase: null, cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
         card: {sessions: states.slice(0, count).map((state, i) => ({agent: `a${i}`, state, activity_age_seconds: 60 * (i + 1)})),
             cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, git: {ahead: null, behind: null}},
     }

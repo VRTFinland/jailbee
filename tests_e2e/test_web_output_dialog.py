@@ -27,8 +27,8 @@ def test_output_dialog_keeps_its_size_follows_output_and_closes_when_finished(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": width, "height": height})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     source = server.snapshots.only
@@ -50,9 +50,10 @@ def test_output_dialog_keeps_its_size_follows_output_and_closes_when_finished(
         server.push(snapshot("alpha-one"))
 
     show()
+    # The dialog is named by its command heading, not its fallback aria-label.
     dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
     expect(dialog).to_be_visible()
-    output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
+    output = dialog.get_by_label("Output for git diff one", exact=True)
     expect(output).to_contain_text("line 0")
     running = dialog.get_by_role("button", name="Continue in background", exact=True)
     expect(running).to_be_visible()

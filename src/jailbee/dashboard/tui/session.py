@@ -560,6 +560,8 @@ class DashboardSession:
         self.engine = startup.engine
         self.client = startup.client
         self._notices_primed = False
+        self._toast_seen: set[str] = set()
+        self.toast: Callable[[str], object] | None = None
         self.desktop_notifier = TerminalNotifier(
             settings=global_config_or_defaults().dashboard.notifications
         )
@@ -666,12 +668,26 @@ class DashboardSession:
         """
         self.jobs.poll()
         if self.client.notification_connection() is not None:
-            # The first authoritative replay is history: seen, never shown.
+            notices = self.client.notifications()
             if self._notices_primed:
-                self.desktop_notifier.update(self.client.notifications())
+                self.desktop_notifier.update(notices)
+                queue_open = isinstance(self.overlay, Picker) and self.overlay.purpose.startswith(
+                    "queue"
+                )
+                for notice in notices.values():
+                    if (
+                        notice.key not in self._toast_seen
+                        and not notice.resolved
+                        and not queue_open
+                        and notice.type
+                        in {"questions", "waiting", "action_failed", "action_succeeded", "agent"}
+                        and self.toast is not None
+                    ):
+                        self.toast(self._display_container_names(notice.title))
             else:
-                self.desktop_notifier.prime(self.client.notifications())
+                self.desktop_notifier.prime(notices)
                 self._notices_primed = True
+            self._toast_seen.update(notices)
         self._sync_shared_actions()
         snapshot = self.client.latest()
         assert snapshot is not None  # `wait_first_snapshot` returned
@@ -804,7 +820,7 @@ class DashboardSession:
             git_enabled=self.git_enabled,
             enabled=self.enabled,
             overlay=self.overlay,
-            notice=notice,
+            notice=self._display_container_names(notice) if notice else notice,
             notice_wraps=notice_wraps,
             update=self.update,
             folded=self.folded,
@@ -1141,13 +1157,21 @@ class DashboardSession:
         """The notification queue's list: one entry per action, then the clean-up."""
         entries = [
             PickerEntry(
-                _job_label(job), QUEUE_JOB_PREFIX + job.target, tone="error" if job.failed else None
+                _job_label(job).replace(job.target, self._merge_display((job.target,)), 1),
+                QUEUE_JOB_PREFIX + job.target,
+                tone="error" if job.failed else None,
             )
             for job in self.queue.jobs
         ]
         entries += [
             PickerEntry(
-                _queue_label(entry),
+                _queue_label(
+                    replace(
+                        entry,
+                        target=self._merge_display((entry.target,)),
+                        command=self._display_container_names(entry.command),
+                    )
+                ),
                 str(entry.id),
                 tone="accent"
                 if entry.state == "awaiting"
@@ -1183,10 +1207,13 @@ class DashboardSession:
             entries.append(PickerEntry("Stop", "stop", "s"))
         return Picker(
             "queue-entry",
-            entry.command,
+            self._display_container_names(entry.command),
             tuple(entries),
             carry=(str(entry.id),),
-            detail=(f"{entry.target}: {_queue_state(entry)}", *_tail(entry.output)),
+            detail=(
+                f"{self._merge_display((entry.target,))}: {_queue_state(entry)}",
+                *_tail(entry.output),
+            ),
             back=self.queue_picker(),
         )
 
@@ -1223,7 +1250,7 @@ class DashboardSession:
             entries.append(PickerEntry("Clear job", "clear", "x"))
         return Picker(
             "queue-job",
-            f"{job.target}: {job.phase}",
+            f"{self._merge_display((job.target,))}: {job.phase}",
             tuple(entries),
             carry=(job.target,),
             detail=("A background job; it goes when the job does.",),
@@ -5401,12 +5428,23 @@ class DashboardSession:
         self.notice = None  # the mode's own line takes the notice slot
         self._snap_merge_cursor()
 
+    def _display_container_names(self, text: str) -> str:
+        """Convert standalone identity tokens once, preserving paths and aliases."""
+        names = {c.name: c.shown_name for group in self.groups for c in group.containers}
+
+        def display(match: re.Match[str]) -> str:
+            token = match.group()
+            word = token.rstrip(".:")
+            return names.get(word, word) + token[len(word) :]
+
+        return re.sub(r"[\w./\\:@%+~-]+", display, text)
+
     def _merge_display(self, names: Sequence[str]) -> str:
         """``names`` as the table shows them, comma-separated."""
 
         def short(name: str) -> str:
             found = self._listed_container(name)
-            return found[1].display_name if found is not None else name
+            return found[1].shown_name if found is not None else name
 
         return ", ".join(short(n) for n in names)
 

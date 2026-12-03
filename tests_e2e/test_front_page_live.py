@@ -220,7 +220,7 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     assert abs(box["y"] + box["height"] - 844) < 2
     assert card["x"] + card["width"] <= box["x"]
     # The page stays usable beside it.
-    expect(page.get_by_role("button", name="Actions for work-main")).to_be_enabled()
+    expect(page.get_by_role("button", name="Actions for main")).to_be_enabled()
     page.reload()
     expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
@@ -447,7 +447,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     if card_width:
         row.evaluate("(el, w) => { el.style.width = w + 'px' }", card_width)
     label = row.locator(".name")
-    expect(label).to_have_attribute("title", name)
+    expect(label).to_have_attribute("title", f"work-{name}")
     assert label.evaluate("el => el.scrollWidth > el.clientWidth"), "the name is cut short"
     assert label.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
     title = row.locator(".list-row-title").bounding_box()
@@ -507,7 +507,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     )
     open_settings(logged_in)
     logged_in.get_by_role("switch", name="E-ink mode").click()
-    logged_in.get_by_role("link", name="JailBee").click()
+    logged_in.goto(f"{server.url}/#/")
 
     running = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="running", exact=True)
@@ -531,7 +531,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         )
         expect(row).to_be_visible()
         expect(row.locator(".phase.status-chip, .phase .status-chip")).to_have_attribute(
-            "aria-label", f"{label}, lifecycle of work-{name}"
+            "aria-label", f"{label}, lifecycle of {name}"
         )
         path = row.locator(".phase svg:visible path")
         assert path.evaluate("el => el.getBBox().width > 0")
@@ -688,7 +688,7 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
         route.send(message)
     menu = page.get_by_role("button", name=f"Actions for repository {repo}", exact=True)
     expect(menu).to_be_visible()
-    expect(page.get_by_role("button", name=f"Actions for {repo}-1", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for 1", exact=True)).to_be_visible()
     after, card_after = heading.bounding_box(), card.bounding_box()
     assert before is not None and after is not None
     assert card_before is not None and card_after is not None

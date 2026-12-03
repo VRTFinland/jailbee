@@ -256,7 +256,7 @@ def test_a_bulk_entry_opens_in_an_open_queue_overlay(mocker, tmp_path):
 
     _stop(session, "alpha-a")
 
-    assert any("stop alpha-a" in e.label for e in session.overlay.entries)
+    assert any("stop a" in e.label for e in session.overlay.entries)
 
 
 def test_enter_with_marks_opens_the_bulk_picker(mocker, tmp_path):

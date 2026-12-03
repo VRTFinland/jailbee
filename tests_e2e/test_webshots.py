@@ -95,7 +95,9 @@ def test_web_fixture_runs(fixture: Path, tmp_path: Path, browser: Browser) -> No
                     expect(card.locator(".answer-row").first).to_contain_text("Q1: a")
                     expect(card.locator(".answer-note")).to_have_text("Keep it friendly.")
                     expect(
-                        page.get_by_role("banner").get_by_role("button", name="● working", exact=True)
+                        page.get_by_role("banner").get_by_role(
+                            "button", name="● working", exact=True
+                        )
                     ).to_be_visible()
                 if kind == "reply":
                     expect(page.locator("section.entry.assistant").last).to_contain_text(

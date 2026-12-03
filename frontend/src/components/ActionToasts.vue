@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import {useDashboard} from '../dashboard'
 import Toast from './ui/Toast.vue'
+import {useRouter} from 'vue-router'
+import {notificationTarget} from '../browserNotifications'
 const dashboard = useDashboard()
+const router = useRouter()
+function open(entryId: number) {
+    const notice = dashboard?.state.toasts.find(toast => toast.entryId === entryId)?.notice
+    if (!notice) return dashboard?.openToast(entryId)
+    dashboard?.dismissToast(entryId)
+    void router.push(notificationTarget(notice, dashboard?.state.view))
+}
 </script>
 
 <template>
     <div v-if="dashboard?.state.toasts.length" class="toast-stack" aria-label="Action feedback">
-        <Toast v-for="toast in dashboard.state.toasts" :key="toast.entryId" :label="toast.label" :kind="toast.kind"
-            @open="dashboard.openToast(toast.entryId)" @close="dashboard.dismissToast(toast.entryId)" />
+        <Toast v-for="toast in dashboard.state.toasts" :key="toast.entryId" :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
+            @open="open(toast.entryId)" @close="dashboard.dismissToast(toast.entryId)" />
     </div>
 </template>
 

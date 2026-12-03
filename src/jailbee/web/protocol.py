@@ -91,7 +91,8 @@ from jailbee.state_service.protocol import UserNotification
 #    scoped web menu and Accounts view.
 # 46 (#222 review) removes the unused ``bodies``/``comments`` duplicates from
 #    ``structured_preview``; focused-row keyboard intents.
-PROTOCOL_VERSION = 46
+# 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
+PROTOCOL_VERSION = 47
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -716,6 +717,7 @@ class ContainerRow(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     name: str
+    short_name: str
     agent: str | None
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""

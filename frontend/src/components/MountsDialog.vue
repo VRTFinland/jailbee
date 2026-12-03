@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onBeforeUnmount, ref, watch} from 'vue'
 import {useDashboard} from '../dashboard'
+import {containerName} from '../containerNames'
 import type {ActionMenuItem} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import ListRow from './ui/ListRow.vue'
@@ -47,7 +48,7 @@ watch(open, value => { if (value) { rows.value = []; load(); finish() } else can
 onBeforeUnmount(() => cancel())
 </script>
 <template>
-    <Dialog v-model:open="open" :title="`Mounts — ${name}`" placement="drawer" close-label="Close Mounts">
+    <Dialog v-model:open="open" :title="`Mounts — ${containerName(dashboard?.state.view, name)}`" placement="drawer" close-label="Close Mounts">
         <p v-if="error" role="alert">{{ error }}</p>
         <ul v-else>
             <ListRow v-for="row in rows" :key="row.kind" :title="row.kind" :secondary="[row.description, row.path, row.reason].filter(Boolean).join(' · ')" wrap>

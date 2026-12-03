@@ -30,9 +30,10 @@ def test_grant_then_edit_the_children_limit(
     server.push(_snapshot(None, 1))
     page.set_viewport_size({"width": 1280, "height": 900})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Agent", exact=True).click()
     page.get_by_role("menuitem", name="Orchestration…", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Orchestration for alpha-one")
+    dialog = page.get_by_role("dialog", name="Orchestration for one")
     dialog.get_by_role("button", name="Grant with defaults", exact=True).click()
 
     source = server.snapshots.only

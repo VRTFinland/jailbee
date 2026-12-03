@@ -126,7 +126,9 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                 for g in allowed
             )
         ],
-        repository_activity_order=[g.prefix for g in sorted(groups, key=_repository_activity_key)],
+        repository_activity_order=[
+            prefix for prefix in snapshot.repository_activity_order if scope.allows(prefix)
+        ],
         seq=snapshot.seq,
         gathered_at=snapshot.gathered_at,
         columns=[ColumnHead(name=s.name, header=s.header) for s in specs],
@@ -165,26 +167,6 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for group in groups
         ],
     )
-
-
-def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
-    stamps = [
-        stamp
-        for container in group.containers
-        for summary in container.agent_status
-        for stamp in (
-            summary.activity.last_event_at if summary.activity else None,
-            summary.since,
-            *(
-                stamp
-                for session in summary.sessions
-                for stamp in (session.last_event_at, session.since)
-            ),
-        )
-        if stamp is not None
-    ]
-    latest = max(stamps).timestamp() if stamps else None
-    return (latest is None, -latest if latest is not None else 0.0, group.prefix)
 
 
 def _scoped_system(
@@ -492,6 +474,7 @@ def _rows(
     return [
         ContainerRow(
             name=info.name,
+            short_name=info.shown_name,
             agent=agent_state(info),
             agent_recent_idle=next(
                 (

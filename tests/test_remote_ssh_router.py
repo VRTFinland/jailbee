@@ -2075,3 +2075,80 @@ def test_agent_restart_is_container_scoped_and_allowlisted():
         )
     with pytest.raises(RouteError, match="config"):
         policy_allows((*argv, "--config", "/etc/passwd"), FULL)
+
+
+@pytest.mark.parametrize("transport", ["ssh", "web"])
+@pytest.mark.parametrize("restrict_host", [False, True])
+def test_repo_remove_remote_unlock_and_safety_flags(transport, restrict_host):
+    from jailbee.config.models_remote import RemotePolicy
+
+    policy = RemotePolicy().commands
+    with pytest.raises(RouteError, match=rf"remote\.{transport}\.repo_remove is off"):
+        policy_allows(
+            ["repo", "rm", "demo"],
+            policy,
+            restrict_host=restrict_host,
+            unlocks=RemoteUnlocks(transport=transport),
+        )
+    unlocked = RemoteUnlocks.of(RemotePolicy(repo_remove=True), transport=transport)
+    assert (
+        policy_allows(["repo", "rm", "demo"], policy, restrict_host=restrict_host, unlocks=unlocked)
+        == "repo rm"
+    )
+    for flag in ("--force", "--purge", "--yes", "--yes=true", "--force=false", "--purge="):
+        with pytest.raises(RouteError, match=r"may not set|cannot parse"):
+            policy_allows(
+                ["repo", "rm", "demo", flag],
+                policy,
+                restrict_host=restrict_host,
+                unlocks=unlocked,
+            )
+
+
+@pytest.mark.parametrize("restrict_host", [False, True])
+def test_repo_listing_stays_host_only_with_removal_unlock(restrict_host):
+    with pytest.raises(RouteError, match="repo ls"):
+        policy_allows(
+            ["repo", "ls"],
+            RemoteCommandPolicy(mode="full"),
+            restrict_host=restrict_host,
+            unlocks=RemoteUnlocks(repo_remove=True),
+        )
+
+
+@pytest.mark.parametrize(
+    "root_args",
+    [
+        ["--repo", "project"],
+        ["--repo=project"],
+        ["--pick-repo"],
+        ["--pick-repo=false"],
+    ],
+)
+def test_repo_removal_cannot_hide_unsafe_flags_behind_root_args(root_args):
+    for flag in ("--yes", "--force", "--purge"):
+        for argv in (
+            [*root_args, "repo", "rm", "project", flag],
+            ["repo", "rm", "project", *root_args, flag],
+        ):
+            with pytest.raises(RouteError):
+                policy_allows(
+                    argv,
+                    RemoteCommandPolicy(mode="full"),
+                    restrict_host=False,
+                    unlocks=RemoteUnlocks(repo_remove=True),
+                )
+
+
+@pytest.mark.parametrize("flag", ["--yes", "--force", "--purge"])
+def test_ssh_root_repo_option_does_not_bypass_removal_flag_guard(
+    flag, configured_ssh, repo, engine
+):
+    cfg = configured_ssh.model_copy(update={"repo_remove": True, "restrict_host": False})
+    for raw in (
+        f"--repo project repo rm project {flag}",
+        f"repo rm project --repo=project {flag}",
+    ):
+        with pytest.raises(RouteError, match="may not set"):
+            route(raw, cfg, engine=engine)
+    assert route("repo rm project --repo project", cfg, engine=engine).repo_root == repo

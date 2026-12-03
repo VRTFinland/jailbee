@@ -575,10 +575,15 @@ in-container path. The switch reflects gathered state, stays busy while its
 mount/unmount action runs, and shows policy refusals beside disabled rows. The
 terminal dashboard retains its Mounts submenu.
 
-Menu actions without their own view show up to three floating toasts. Running
-stays until completion; Done disappears after five seconds, while failures and
-deferred questions stay until closed or resolved. Open shows the retained log;
-Answer opens a pending question. A question opens immediately over its
+Action feedback and attention notifications share one stack of up to three
+floating toasts. New questions, waiting or finished agents, failed actions and
+explicit agent messages raise a toast once; existing notifications on connection
+do not replay. Notification toasts disappear after about six seconds, and Open
+navigates to the notification's target. No notification toast appears while the
+notification sheet is open or while its target view is already visible. Action
+feedback retains access to its log or pending question through Open or Answer.
+Notification details in the sheet and quick menu are clamped to two lines; their
+tooltips retain the full text. A question opens immediately over its
 originating surface while that surface remains on top, but waits in the queue
 after navigation elsewhere. Publish confirmations include the publication
 plan. Action logs can be maximized; that preference is remembered per browser.
@@ -745,7 +750,9 @@ Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
 card pages, arrows and `j`/`k` move focus in visual order, Enter opens that
 card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
-keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
+keycaps activate entries; arrows and Enter also work. Inside the quick menu,
+`1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
+popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
 dialog in every view. Text fields, editable content and dialogs own their keys;
 no dashboard shortcut runs behind them. Reader shortcuts apply only while no
 menu is open.
@@ -1489,14 +1496,30 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar keeps every breadcrumb level. The logo lists repositories
-by recent activity; a repository crumb lists repositories, a container crumb
-lists the repository's containers, and a session crumb lists the container's
-sessions. The current destination is highlighted. Below a separator each popup
-shows that level's own actions without ancestors. Escape or an outside press
-closes it. Siblings and activity order come from shared dashboard state, not
-frontend gathering. Compact cards keep separate PR, session and exception links
+The compact title bar keeps every breadcrumb level. Repository and container
+popups start with **Open repository view** or **Open container view**, followed by
+that level's actions without ancestors and then its siblings. The repository
+popup lists three recently active repositories, always including and marking the
+current one; **More** holds the rest in activity order. The container popup shows
+**Other containers** from the same repository as compact cards with their own
+menus and live links. Logo and session popups also put actions before siblings.
+Escape or an outside press closes a popup. Activity ordering comes from shared
+dashboard state, not frontend gathering.
+
+Container labels throughout both dashboards omit the repository prefix, retaining
+aliases as `alias (short-name)`. The full Incus name remains in the card title's
+tooltip and the container details; routes still use that full identity. The
+container menu's **Sessions** view has the key `e`. The web repository menu's
+**Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
+channel as the terminal dashboard, retaining the command's confirmation and
+refusals. Compact cards keep separate PR, session and exception links
 and a nested three-dot menu with ancestors; following a link or choosing a
 command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,
 models and session ID.
+
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.

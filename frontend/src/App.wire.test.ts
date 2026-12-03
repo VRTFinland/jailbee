@@ -69,7 +69,7 @@ describe("card actions", () => {
             snapshotOf([repoGroup("alpha", container("alpha-one"))]),
             actionMenus({"alpha-one": items("Files", "Sessions", "Restart")}, {sections: DEFAULT_MENUS.sections}),
         )
-        const restart = (await openCardMenu(wrapper, "alpha-one")).find(item => item.querySelector('.ui-menu-label')?.firstChild?.textContent?.trim() === "Restart")
+        const restart = (await openCardMenu(wrapper, "one")).find(item => item.querySelector('.ui-menu-label')?.firstChild?.textContent?.trim() === "Restart")
         restart!.click()
         await flushPromises()
         const [run] = server.sent("run_menu_item")
@@ -100,7 +100,7 @@ describe("card actions", () => {
         const {wrapper, server} = await mountApp("/")
         // The menus the server sends under the default `remote.web` policy.
         await server.deliver(snapshotOf([repoGroup("alpha", container("alpha-one"))]), DEFAULT_MENUS)
-        const menu = await openCardMenu(wrapper, "alpha-one")
+        const menu = await openCardMenu(wrapper, "one")
         // More than the Files and Sessions views a disabled policy leaves.
         expect(menu.map(item => item.getAttribute('aria-label') || item.querySelector('.ui-menu-label')?.firstChild?.textContent?.trim() || item.textContent?.trim())).toEqual(expect.arrayContaining(["Files", "Sessions", "Lifecycle"]))
         document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))

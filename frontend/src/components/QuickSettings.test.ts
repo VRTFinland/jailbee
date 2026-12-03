@@ -283,6 +283,9 @@ describe("Notification state on the menu button", () => {
             '1 running · 1 failed · 1 finisheddestroy feat-x · fork review-2 · git pull child-1',
             '1 question waitingorchestrator · Merge child-3?',
         ])
+        const detail = summaries[0]!.get('small')
+        expect(detail.attributes('title')).toBe('destroy feat-x · fork review-2 · git pull child-1')
+        expect(detail.classes()).toContain('ui-clamp-secondary')
         const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
         expect(panelRows.indexOf(summaries[1]!.element)).toBeLessThan(panelRows.indexOf(wrapper.get('.display-shortcuts').element))
         await summaries[1]!.trigger('click')
@@ -914,4 +917,18 @@ describe("Lock now (#206)", () => {
         expect(lockNow).toHaveBeenCalledTimes(1)
         expect(wrapper.find('[role="dialog"][aria-label="Quick settings"]').exists()).toBe(false)
     })
+})
+
+it.each([["1", "global"], ["2", "repository"], ["3", "container"], ["4", "session"]])("opens breadcrumb %s while the menu is open", async (digit, level) => {
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+    await router.push("/")
+    const openBreadcrumb = vi.fn(() => true)
+    const wrapper = mount(QuickSettings, {attachTo: document.body, global: {plugins: [router], provide: {"open-breadcrumb": openBreadcrumb}}})
+    mounted.push(wrapper)
+    await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+    await flushPromises()
+    wrapper.get('[role="dialog"]').element.dispatchEvent(new KeyboardEvent("keydown", {key: digit, bubbles: true}))
+    await flushPromises()
+    expect(openBreadcrumb).toHaveBeenCalledWith(level)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 })

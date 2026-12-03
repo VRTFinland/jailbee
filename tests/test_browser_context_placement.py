@@ -23,7 +23,7 @@ def test_browser_container_views_and_ancestors_are_placed() -> None:
     stopped = menus["alpha-two"]
     assert [(item["label"], item.get("hotkey")) for item in running[:2]] == [
         ("Files", "F"),
-        ("Sessions", None),
+        ("Sessions", "e"),
     ]
     assert [item["label"] for item in running[-2:]] == ["Repository", "Global"]
     files = next(item for item in stopped if item["label"] == "Files")

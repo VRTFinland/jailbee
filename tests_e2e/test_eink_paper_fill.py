@@ -47,8 +47,15 @@ def test_short_eink_page_is_paper_to_the_bottom(
     page.evaluate("document.fonts.ready")
     metrics = page.evaluate("({sh: document.documentElement.scrollHeight, ih: innerHeight})")
     assert metrics["sh"] <= metrics["ih"], metrics
-    paper = tuple(int(n) for n in re.findall(r"\d+", page.evaluate("getComputedStyle(document.body).backgroundColor"))[:3])
+    paper = tuple(
+        int(n)
+        for n in re.findall(
+            r"\d+", page.evaluate("getComputedStyle(document.body).backgroundColor")
+        )[:3]
+    )
     shot = Image.open(BytesIO(page.screenshot())).convert("RGB")
     width, height = shot.size
-    bottom = [shot.getpixel((x, y)) for y in (height - 1, height - 40) for x in (5, width // 2, width - 5)]
+    bottom = [
+        shot.getpixel((x, y)) for y in (height - 1, height - 40) for x in (5, width // 2, width - 5)
+    ]
     assert all(pixel == paper for pixel in bottom), bottom
