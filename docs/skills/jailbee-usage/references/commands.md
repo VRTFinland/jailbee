@@ -1924,9 +1924,12 @@ target second** — over the running, clone-mode containers only (mount mode and
 a stopped container are refused at both ends anyway). The source prompt is a
 checkbox that merges in the order the rows were **listed**, not the order they
 were ticked, and says so; with `-b` it is single-select, because one branch
-cannot describe several sources. A container picked as a source is still
-offered as the target: merging a container into itself means merging branch X
-into its own checked-out branch Y. Off a TTY both ends must be given.
+cannot describe several sources. Each picker excludes the other end's containers;
+a container cannot merge into itself. Off a TTY both ends must be given.
+Interactive pickers reuse state-service rows gathered within 30 seconds; reading
+that existing snapshot has a 250 ms budget and never starts or upgrades the
+service. With missing or stale state, containers are listed without git probes.
+The selected endpoints are still checked by the merge's normal preflight.
 
 ```bash
 jailbee git merge                        # pick the sources, then the target

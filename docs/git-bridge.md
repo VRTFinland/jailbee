@@ -484,6 +484,12 @@ because one branch cannot describe several sources, while the target prompt
 stays a checkbox. Off a TTY both ends must be given, and the error names the
 ones that are missing.
 
+Interactive pickers reuse state-service rows gathered within the last 30 seconds.
+The existing service is read with a 250 ms budget, never started or upgraded by
+this lookup. If it is absent or stale, the picker lists containers without
+probing their git state. The merge still checks the chosen endpoints before
+transporting anything; cached columns are display hints, not authorization.
+
 **A container cannot be named at both ends.** Merging a container into itself
 would merge a branch into that same container's checked-out branch, which says
 nothing the target's own `git merge` does not say better. Each prompt hides
