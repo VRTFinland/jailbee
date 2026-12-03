@@ -199,10 +199,15 @@ The usual broker connection retry applies; exit 4 means the broker is
 unreachable or did not answer in time (the message distinguishes them).
 Treat unavailable readings as unknown, not as free capacity.
 
-With a LiteLLM proxy configured (`claude-jb`), `jailbee litellm quota`
-(`-P PROFILE`, `--json`) shows how much of the ChatGPT subscription's limit
-windows is used and when each resets. Each check spends one 1-token request;
-exit 1 means the profile has no ChatGPT-subscription route.
+`jailbee quota` shows the current agent's subscription windows. Native Claude
+reads its local statusline observations for the active grant without a request;
+proxy sessions use the selected LiteLLM profile. `-P PROFILE` explicitly selects
+a proxy profile and `--json` emits JSON. No host account inventory crosses into
+the container. With a LiteLLM proxy configured (`claude-jb`), the existing
+`jailbee litellm quota` spelling stays available. A proxy check starts with one
+1-token request, trying another eligible tier only when no quota headers arrive;
+exit 1 means the profile has no ChatGPT-subscription quota. Unknown windows are
+not zero, and windows past their reset are omitted.
 
 Before long tests or work that depends on services, check `jailbee service ls`
 or run `jailbee service wait api --until unhealthy` in the background to watch

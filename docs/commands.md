@@ -963,5 +963,17 @@ A dashboard whose terminal is running `jailbee tmux` or
 `jailbee quota` shows live Claude and ChatGPT subscription windows on the host.
 Inside a container it shows the current agent; `-P PROFILE` selects a LiteLLM
 profile and `--json` emits JSON. `jailbee litellm quota` remains available for
-the proxy. Each ChatGPT account check uses one 1-token request; Claude readings
-come from session statuslines without additional requests.
+the proxy. A ChatGPT check probes the cheapest eligible route first with a
+1-token request, trying another route only when no quota headers arrive.
+Claude readings come from session statuslines without additional requests.
+Unknown windows are not zero; expired windows are omitted, and the host lists
+the observation time and age. Container reads never request host account inventory.
+
+The web three-dot menu (Ctrl+K / Cmd+K) shows quota above its notification
+summary: the current container or session account, or up to three accounts in
+use in a repository/global context. Each row opens Accounts, which shows every
+visible account row. The 5-hour and weekly bars show percentages, reset times
+in tooltips and observation age; a current-context window at or above 90% marks
+the menu trigger. The state service refreshes its cached readings in the
+background at most once per five minutes. Repository exclusions also remove
+private account memberships. The terminal dashboard does not show quota.
