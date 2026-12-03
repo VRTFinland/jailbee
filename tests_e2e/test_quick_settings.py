@@ -11,6 +11,16 @@ from tests_e2e.flows import (
 )
 
 
+def test_context_menu_digit_opens_logo_popup(logged_in: Page) -> None:
+    page = logged_in
+    open_quick_settings(page)
+    page.keyboard.press("4")
+    expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()
+    page.keyboard.press("1")
+    expect(page.get_by_role("dialog", name="Quick settings")).to_have_count(0)
+    expect(page.get_by_role("dialog", name="JailBee")).to_be_visible()
+
+
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
 def test_floating_trigger_has_opaque_surface_and_panel_tracks_its_target_size(
     logged_in: Page, theme: str

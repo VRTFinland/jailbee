@@ -453,8 +453,13 @@ async function close(restoreFocus = true) {
     }
 }
 watch(() => route.path, () => { if (open.value) void close(false) })
+const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
 function onKey(event: KeyboardEvent) {
     if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    const level = ({"1": "global", "2": "repository", "3": "container", "4": "session"} as Record<string, string>)[event.key]
+    if (level && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && openBreadcrumb(level)) {
+        event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
+    }
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
     const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.dataset.hotkey === event.key)

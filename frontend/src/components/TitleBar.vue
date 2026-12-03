@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import HostBar from "./ui/HostBar.vue"
@@ -61,6 +61,13 @@ const currentPopup = computed(() => {
     if (props.context === 'session' && props.session && route?.name === 'session') return crumbData({label: props.title, to: {name: 'session', params: route.params}})
     return null
 })
+const popupOpen = reactive<Record<string, boolean>>({})
+provide('open-breadcrumb', (level: string) => {
+    if (!settings.showTitleBar || (level !== 'global' && ![...trail.value.map(crumb => crumb.popup), currentPopup.value].some(popup => popup?.level === level))) return false
+    void nextTick(() => { popupOpen[level] = true })
+    return true
+})
+const shortcut = (level: string) => ({global: '1', repository: '2', container: '3', session: '4'} as Record<string, string>)[level]
 const titleTooltip = computed(() => props.session ? `${props.title}\nAgent: ${props.session.agent}\nModels: ${props.session.models.join(', ')}\nSession ID: ${props.session.id}` : props.title)
 function sessionAction(id: string) { quickSettings.value?.openContext(id) }
 let observer: ResizeObserver | null = null
@@ -97,20 +104,20 @@ onBeforeUnmount(() => {
     <header v-if="settings.showTitleBar" ref="bar" class="title-bar">
         <div class="title-row">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
-            <span class="logo-wrap"><BreadcrumbPopup label="JailBee" level="global" :repos="recentRepos" :repo="activeRepo" :items="dashboard?.state.globalActions" :sections="dashboard?.state.menuSections">
-                <button type="button" class="logo ui-focus-ring" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></button>
+            <span class="logo-wrap"><BreadcrumbPopup v-model:open="popupOpen.global" label="JailBee" level="global" :repos="recentRepos" :repo="activeRepo" :items="dashboard?.state.globalActions" :sections="dashboard?.state.menuSections">
+                <button type="button" class="logo ui-focus-ring" title="JailBee (Ctrl+K, 1)" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></button>
             </BreadcrumbPopup></span>
             <h1 v-if="home" class="visually-hidden">{{ title }}</h1>
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
-                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                        <button type="button" class="crumb-trigger ui-focus-ring" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
+                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup v-model:open="popupOpen[crumb.popup.level]" :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                        <button type="button" class="crumb-trigger ui-focus-ring" :title="`${crumb.label} (Ctrl+K, ${shortcut(crumb.popup.level)})`" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
                     </BreadcrumbPopup></span>
                     <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
-                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                    <button type="button" class="crumb-trigger ui-focus-ring" :title="titleTooltip" :aria-label="title"><span>{{ title }}</span></button>
+                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                    <button type="button" class="crumb-trigger ui-focus-ring" :title="`${titleTooltip}\nCtrl+K, ${shortcut(currentPopup.level)}`" :aria-label="title"><span>{{ title }}</span></button>
                 </BreadcrumbPopup></h1>
                 <h1 v-else :title="titleTooltip" :aria-label="title" aria-current="page">{{ title }}</h1>
             </template>

@@ -1278,6 +1278,16 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         menus = receive(ws, "action_menus")
         labels = {item["label"] for item in enabled_items(menus["repositories"]["alpha"])}
         assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
+        remove = next(
+            item
+            for item in flat_items(menus["repositories"]["alpha"])
+            if item["label"] == "Remove repo…"
+        )
+        assert remove["disabled"] is True
+        assert remove["reason"]
+        send(ws, "run_menu_item", request_id="remove", item_id=remove["id"])
+        assert receive(ws, "action_rejected")["reason"]
+        assert not factory.only.runs
         assert ("Doctor" in labels) is not excluded
         assert ("Disk usage" in labels) is not excluded
         assert not {"Config", "Shell", "Global config"} & labels

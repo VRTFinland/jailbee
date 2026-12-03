@@ -918,3 +918,17 @@ describe("Lock now (#206)", () => {
         expect(wrapper.find('[role="dialog"][aria-label="Quick settings"]').exists()).toBe(false)
     })
 })
+
+it.each([["1", "global"], ["2", "repository"], ["3", "container"], ["4", "session"]])("opens breadcrumb %s while the menu is open", async (digit, level) => {
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+    await router.push("/")
+    const openBreadcrumb = vi.fn(() => true)
+    const wrapper = mount(QuickSettings, {attachTo: document.body, global: {plugins: [router], provide: {"open-breadcrumb": openBreadcrumb}}})
+    mounted.push(wrapper)
+    await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+    await flushPromises()
+    wrapper.get('[role="dialog"]').element.dispatchEvent(new KeyboardEvent("keydown", {key: digit, bubbles: true}))
+    await flushPromises()
+    expect(openBreadcrumb).toHaveBeenCalledWith(level)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+})
