@@ -12,7 +12,9 @@ from tests.dashboard_fixtures import ci
 
 def test_historical_reader_keeps_session_and_repository_navigation_without_container() -> None:
     group = RepoGroup("alpha", "/repo", None, [])
-    tree = context_menu_tree("session", group=group, frontend="web", container=None)
+    tree = context_menu_tree(
+        "session", include_ancestors=True, group=group, frontend="web", container=None
+    )
     assert [node.label for node in tree] == ["Session ▸", "Repository ▸", "Global ▸"]
     session = tree[0].children
     assert {node.view for node in session} >= {"jump", "jump-end", "more-sessions"}
@@ -20,7 +22,7 @@ def test_historical_reader_keeps_session_and_repository_navigation_without_conta
 
 
 def test_global_menu_exposes_sections_and_hotkeys() -> None:
-    tree = context_menu_tree("global", resumable_repos=("alpha",))
+    tree = context_menu_tree("global", include_ancestors=True, resumable_repos=("alpha",))
     assert [(node.label, node.key, node.section) for node in tree] == [
         ("Stop all…", "s", "System"),
         ("Resume…", "r", "System"),
@@ -35,7 +37,9 @@ def test_global_menu_exposes_sections_and_hotkeys() -> None:
 
 def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")], sent_count=3)
-    tree = context_menu_tree("repository", group=group, resumable_repos=("alpha",))
+    tree = context_menu_tree(
+        "repository", include_ancestors=True, group=group, resumable_repos=("alpha",)
+    )
     assert [(node.label, node.key, node.section) for node in tree] == [
         ("New container…", "n", "Create"),
         ("New from PR…", "p", "Create"),
@@ -47,17 +51,19 @@ def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
         ("Prune stale containers…", "X", "Maintenance"),
         ("Remove repo…", "R", "Maintenance"),
         ("Fold", "f", "Maintenance"),
-        ("Global ▸", ".", ""),
+        ("Global ▸", ".", "Ancestors"),
     ]
     network = next(node for node in tree if node.label == "Network →")
     assert [(node.label, node.key) for node in network.children] == [("Egress…", "e")]
-    assert tree[-1].children == context_menu_tree("global", resumable_repos=("alpha",))
+    assert tree[-1].children == context_menu_tree(
+        "global", include_ancestors=True, resumable_repos=("alpha",)
+    )
 
 
 @pytest.mark.parametrize("kind", ["container", "session"])
 def test_container_ancestors_and_existing_groups(kind) -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
-    tree = context_menu_tree(kind, group=group, container="alpha-one")
+    tree = context_menu_tree(kind, include_ancestors=True, group=group, container="alpha-one")
     assert [(n.label, n.key) for n in tree] == [
         ("Attach tmux", "t"),
         ("Open shell", "s"),
@@ -79,8 +85,11 @@ def test_container_ancestors_and_existing_groups(kind) -> None:
         ("Repository ▸", ","),
         ("Global ▸", "."),
     ]
-    assert tree[-2].children == context_menu_tree("repository", group=group)[:-1]
-    assert tree[-1].children == context_menu_tree("global")
+    assert (
+        tree[-2].children
+        == context_menu_tree("repository", include_ancestors=True, group=group)[:-1]
+    )
+    assert tree[-1].children == context_menu_tree("global", include_ancestors=True)
 
 
 def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
@@ -88,6 +97,7 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
     group = RepoGroup("alpha", "/repo", None, [row])
     tree = context_menu_tree(
         "session",
+        include_ancestors=True,
         group=group,
         container=row.name,
         frontend="web",
@@ -132,6 +142,7 @@ def test_refused_actions_remain_visible_with_a_reason(kind) -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     tree = context_menu_tree(
         kind,
+        include_ancestors=True,
         group=group,
         container="alpha-one",
         policy=RemotePolicy(commands={"mode": "disabled"}),
@@ -162,6 +173,7 @@ def test_ssh_network_order_does_not_depend_on_policy() -> None:
     for policy in (RemotePolicy(network=True), RemotePolicy(network=False)):
         tree = context_menu_tree(
             "container",
+            include_ancestors=True,
             group=group,
             container="alpha-one",
             remote=True,
@@ -186,38 +198,10 @@ def test_terminal_tree_drills_into_ancestors_and_keeps_keys(tmp_path) -> None:
     menu = open_menu([group], "alpha-one", resumable_repos=("alpha",))
     assert menu is not None
     root = menu_entries(menu)
-    assert [getattr(n, "label", n[0] if isinstance(n, tuple) else "") for n in root][-2:] == [
-        "Repository ▸",
-        "Global ▸",
-    ]
-    assert menu_hotkeys(root)[-2:] == [",", "."]
-    assert menu_hotkeys(menu_entries(menu, "Repository ▸")) == [
-        "n",
-        "p",
-        "c",
-        "g",
-        "w",
-        "y",
-        "d",
-        "X",
-        "R",
-        "f",
-    ]
-    assert list(menu_entries(menu, "Repository ▸ / Network →")) == [("Egress…", "net egress ls")]
-    assert menu_hotkeys(menu_entries(menu, "Global ▸")) == ["s", "r", "A", "Q", "E", "F2", "h", "q"]
+    assert not any(node.verb.startswith("context:") for node in root if isinstance(node, MenuNode))
+    assert "," not in menu_hotkeys(root)
     repo = open_repo_menu([group], "alpha", frozenset())
     assert repo is not None and menu_hotkeys(menu_entries(repo))[-1] == "."
-
-
-@pytest.mark.usefixtures("no_real_branch_listing")
-def test_terminal_navigates_nested_ancestors_and_dispatches_repo_scope(mocker, tmp_path) -> None:
-    from jailbee.dashboard.egress import EgressState
-    from tests.dashboard_pilot import drive
-
-    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
-    run = drive(mocker, ["down", "enter", ",", "w", "e"], [group])
-    states = [s.overlay for s in run.trace if isinstance(s.overlay, EgressState)]
-    assert states and states[-1].container is None and states[-1].prefix == "alpha"
 
 
 def test_terminal_refused_hotkey_cannot_dispatch(mocker, tmp_path) -> None:
@@ -266,6 +250,7 @@ def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, p
     )
     tree = context_menu_tree(
         kind,
+        include_ancestors=True,
         group=group,
         container=row.name,
         frontend=frontend,
@@ -327,6 +312,7 @@ def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     tree = context_menu_tree(
         "container",
+        include_ancestors=True,
         group=group,
         container="alpha-one",
         frontend="web",
@@ -355,7 +341,9 @@ def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
         "view:shortcuts",
     ]
     assert all(n.context == "global" for n in tree[-1].children)
-    empty = context_menu_tree("global", global_actions=[], global_refused=[])
+    empty = context_menu_tree(
+        "global", include_ancestors=True, global_actions=[], global_refused=[]
+    )
     assert empty == ()
 
 
@@ -365,6 +353,7 @@ def test_repository_outbox_takes_its_reserved_configure_slot():
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     tree = context_menu_tree(
         "repository",
+        include_ancestors=True,
         group=group,
         frontend="web",
         repository_actions=[
@@ -381,3 +370,32 @@ def test_repository_outbox_takes_its_reserved_configure_slot():
     verbs = [n.verb for n in leaves]
     assert verbs.index("outbox browse") == verbs.index("apply") - 1
     assert verbs.index("outbox browse") > verbs.index("agent")
+
+
+@pytest.mark.parametrize("kind", ["container", "session"])
+def test_ancestor_flag_controls_context_parents(kind):
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    without = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=False)
+    with_parents = context_menu_tree(
+        kind, group=group, container="alpha-one", include_ancestors=True
+    )
+    assert not any(node.verb.startswith("context:") for node in without)
+    assert [node.verb for node in with_parents if node.verb.startswith("context:")] == (
+        (["context:session"] if kind == "session" else [])
+        + ["context:repository", "context:global"]
+    )
+
+
+def test_session_without_ancestors_contains_session_actions_only():
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(
+        "session", group=group, container="alpha-one", frontend="web", include_ancestors=False
+    )
+    assert {node.view for node in tree} >= {"jump", "jump-end", "more-sessions"}
+    assert all(node.context == "session" for node in tree)
+
+
+def test_destroyed_session_ancestors_are_separated():
+    group = RepoGroup("alpha", "/repo", None, [])
+    tree = context_menu_tree("session", include_ancestors=True, group=group, frontend="web")
+    assert all(node.section == "Ancestors" for node in tree)

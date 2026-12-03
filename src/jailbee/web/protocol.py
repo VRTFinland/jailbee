@@ -78,7 +78,8 @@ from jailbee.state_service.protocol import UserNotification
 # 37 (#213) sends complete recursive context trees, shared hotkeys and session
 #    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
 #    (The #213 branch numbered this 36 before it met #214's 36.)
-PROTOCOL_VERSION = 37
+# 38 adds card-specific context menus without ancestor submenus.
+PROTOCOL_VERSION = 38
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -284,6 +285,7 @@ class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
+    card_containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     sessions: dict[str, list[dict[str, Any]]] | None = None

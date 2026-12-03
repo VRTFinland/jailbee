@@ -68,6 +68,7 @@ export interface DashboardState {
     notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
+    cardActionMenus: Record<string, ActionMenuEntry[]>
     actionMenus: Record<string, ActionMenuEntry[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
@@ -164,6 +165,7 @@ function emptyState(): DashboardState {
         notificationSettingsPending: false,
         bulkActions: [],
         actionsDisabled: true,
+        cardActionMenus: {},
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
@@ -878,6 +880,7 @@ export class Dashboard {
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
+                this.state.cardActionMenus = message.card_containers ?? message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
                 this.state.sessionMenus = message.sessions ?? {}

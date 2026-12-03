@@ -387,6 +387,7 @@ class BrowserActions:
             policy=self.ctx.deps.action_policy.policy,
             transport="web",
             frontend="web",
+            include_ancestors=True,
             global_actions=global_allowed,
             global_refused=global_refused,
             lock_available=True,
@@ -395,6 +396,7 @@ class BrowserActions:
         repositories = {}
         sessions: dict[str, list[dict[str, Any]]] = {}
         containers = {}
+        card_containers = {}
         for group in groups:
             repo_args: dict[str, Any] = dict(
                 repository_actions=repo_leaves.get(group.prefix, []),
@@ -443,6 +445,11 @@ class BrowserActions:
                 containers[container.name] = context_wire(
                     context_menu_tree("container", **args), group, container.name
                 )
+                card_containers[container.name] = context_wire(
+                    context_menu_tree("container", **{**args, "include_ancestors": False}),
+                    group,
+                    container.name,
+                )
                 sessions[container.name] = context_wire(
                     context_menu_tree("session", **args), group, container.name
                 )
@@ -451,6 +458,7 @@ class BrowserActions:
         return ActionMenus(
             disabled=commands_disabled,
             containers=containers or None,
+            card_containers=card_containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             sessions=sessions or None,
@@ -478,7 +486,8 @@ class BrowserActions:
                     "Views",
                     "Settings",
                 )
-            ],
+            ]
+            + [{"path": "Ancestors", "label": "", "icon": "list", "kind": "group"}],
         )
 
     def orchestration_offered(self) -> set[str]:
