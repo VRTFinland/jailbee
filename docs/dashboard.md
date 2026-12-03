@@ -19,7 +19,12 @@ session: the repositories, containers and agents are made up.
 
 The table has one row per container, grouped under a header row per
 repository. An orchestrator is marked `⎈`, and its children are listed
-directly under it:
+directly under it. Container labels omit the repository prefix; an alias keeps
+its short name in parentheses. Full Incus identities remain in container details.
+New attention notifications (questions, waiting or finished agents, failed
+actions and explicit agent messages) also raise a transient terminal toast once,
+except while the notifications panel is open. Existing notifications do not
+replay when the dashboard connects:
 
 ![The dashboard with an orchestrator and its children](images/dashboard/dashboard-orchestration.png)
 
