@@ -77,11 +77,15 @@ def test_title_bar_on_every_signed_in_view(
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_hidden_title_bar_menu_and_breadcrumb_navigation(page: Page, chrome_server: E2EServer) -> None:
-    chrome_server.push(snapshot_of(
-        repo_group("work", container("work-main", "work")),
-        repo_group("other", container("other-main", "other")),
-    ))
+def test_hidden_title_bar_menu_and_breadcrumb_navigation(
+    page: Page, chrome_server: E2EServer
+) -> None:
+    chrome_server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work")),
+            repo_group("other", container("other-main", "other")),
+        )
+    )
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
@@ -158,7 +162,8 @@ def test_settings_overlay_header_stays_topmost_and_opaque_when_scrolled(
         const box = header.getBoundingClientRect();
         const dialogBox = el.getBoundingClientRect();
         const ys = [box.top + 1, box.top + box.height / 2, box.bottom - 1];
-        const xs = [box.left + 24, box.left + box.width / 2, box.right - 24]; // clear of rounded corners
+        // Clear of rounded corners.
+        const xs = [box.left + 24, box.left + box.width / 2, box.right - 24];
         const covered = ys.flatMap(y => xs.map(x => {
             const hit = document.elementFromPoint(x, y);
             return header.contains(hit) || hit === header;
