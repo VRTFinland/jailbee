@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -82,7 +80,7 @@ def test_hierarchy_links_counts_and_live_renesting(
 def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     open_settings(page)
-    page.get_by_role("group", name="Theme", exact=True).get_by_label("E-ink", exact=True).check()
+    page.get_by_role("switch", name="E-ink mode").check()
     page.get_by_role("link", name="JailBee", exact=False).last.click()
     parent = container("work-orch", repo="work")
     children = [
@@ -114,10 +112,12 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
     expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    expect(job.locator('.status-chip[data-status="job"]')).to_have_text("job")
-    expect(boot.locator('.status-chip[data-status="booting"]')).to_have_text("booting")
-    assert job.locator(".phase svg path").get_attribute("d") != boot.locator(
-        ".phase svg path"
+    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute("aria-label", "job, lifecycle of work-job")
+    expect(boot.locator('.status-chip[data-status="booting"]')).to_have_attribute(
+        "aria-label", "booting, lifecycle of work-boot"
+    )
+    assert job.locator(".phase svg:visible path").get_attribute("d") != boot.locator(
+        ".phase svg:visible path"
     ).get_attribute("d")
     family = page.locator('[data-family="work-orch"]')
     expect(family.locator(".family-heading")).to_contain_text("3 children")
@@ -131,9 +131,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page = logged_in
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_label(
-        re.compile("E-ink")
-    ).check()
+    page.get_by_role("switch", name="E-ink mode").click()
     page.get_by_role("link", name="JailBee", exact=False).last.click()
     parent = container("work-orch", repo="work")
     children = [

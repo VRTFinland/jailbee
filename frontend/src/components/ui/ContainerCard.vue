@@ -181,6 +181,11 @@ const shownPills = ref<number | null>(null)
 const rowEl = ref<{$el: HTMLElement} | null>(null)
 const pillsEl = ref<HTMLElement | null>(null)
 const statusesEl = ref<HTMLElement | null>(null)
+const scrollEdges = ref({left: false, right: false})
+function updateScrollEdges() {
+    const el = pillsEl.value
+    if (el) scrollEdges.value = {left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1}
+}
 const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
 const moreTooltip = computed(() => sessionsTooltip(sessions.value))
 function fitSessions() {
@@ -197,6 +202,7 @@ function fitSessions() {
     const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
     const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
     shownPills.value = fitPills({widths, gap, chip, budget, narrow: narrowCard(row.offsetWidth)})
+    void nextTick(updateScrollEdges)
 }
 let observer: ResizeObserver | undefined
 onMounted(() => {
@@ -222,7 +228,7 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusMenu v-if="phase" class="phase" :name="row.name" :status="phase" /><StatusMenu v-else-if="running" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><StatusMenu v-if="phase" class="phase" :name="row.name" :status="phase" icon-only /><StatusMenu v-else-if="running" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions"><ContainerActions :name="row.name" v-model:open="actionOpen" /></span></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
             <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -266,8 +272,13 @@ function bytes(value: number | null): string {
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 /* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
 .heading { min-height: var(--md-target-min); }
-/* Pills shrink and clip before the menu does; the menu never leaves the row. */
-.pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
+/* Session pills still fold, while any remaining overflow stays reachable. */
+.pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pills::-webkit-scrollbar { display: none; }
+.pills[data-scroll-right] { mask-image: linear-gradient(to right, var(--md-on-surface) calc(100% - var(--md-space-12)), transparent); }
+.pills[data-scroll-left] { mask-image: linear-gradient(to right, transparent, var(--md-on-surface) var(--md-space-12)); }
+.pills[data-scroll-left][data-scroll-right] { mask-image: linear-gradient(to right, transparent, var(--md-on-surface) var(--md-space-12), var(--md-on-surface) calc(100% - var(--md-space-12)), transparent); }
+.card-actions { display: inline-flex; flex: none; margin-right: calc(var(--md-space-16) - var(--md-space-32)); }
 .phase { flex: none; }
 /* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
 .pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }

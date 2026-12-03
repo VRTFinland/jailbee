@@ -418,7 +418,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
                             <StatusChip status="running" plain>running · 3 h</StatusChip>
-                            <StatusChip status="waiting" icon-only />
+                            <StatusChip v-for="status in STATUS_NAMES" :key="`icon-${status}`" :status="status" icon-only />
                             <StatusChip status="stopped" action aria-label="stopped, lifecycle" />
                             <StatusChip status="running" icon-only action aria-label="running, lifecycle" />
                         </div>
@@ -462,6 +462,7 @@ function typeStyle(token: string): Record<string, string> {
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
                         </div>
+                        <ContextMeter :context="{context_tokens: 100000, context_window: 200000, context_level: 'ok'}" />
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />

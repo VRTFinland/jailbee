@@ -13,6 +13,12 @@ import {clearToken, setToken} from "../api"
 
 /** Opens the actions menu of the row `title` and returns its items' labels, optionally picking one. */
 async function rowMenu(panel: () => {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, pick?: string): Promise<string[]> {
+    const direct = Array.from(document.querySelectorAll<HTMLButtonElement>('.row-controls button')).find(button => button.getAttribute('aria-label')?.endsWith(`: ${title}`))
+    if (direct) {
+        const label = direct.textContent?.trim() ?? ''
+        if (pick) { expect(label).toBe(pick); direct.click(); await flushPromises() }
+        return [label]
+    }
     await panel().get(`[aria-label="Actions for ${title}"]`).trigger('click')
     await flushPromises()
     const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
@@ -76,9 +82,9 @@ describe("Notification sheet", () => {
         const rows = panel().findAll('.notification-row')
         expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), controls(row)])).toEqual([
             // A still-waiting session cannot be dismissed, but its menu keeps the × slot's place.
-            ['alpha-one: session s1 is waiting', 'waiting', ['Actions for alpha-one: session s1 is waiting']],
-            ['Build finished', 'message', ['Actions for Build finished', 'Dismiss Build finished']],
-            ['gone-child: done', 'message', ['Actions for gone-child: done', 'Dismiss gone-child: done']],
+            ['alpha-one: session s1 is waiting', 'waiting', ['Open: alpha-one: session s1 is waiting']],
+            ['Build finished', 'message', ['Open: Build finished', 'Dismiss Build finished']],
+            ['gone-child: done', 'message', ['Open: gone-child: done', 'Dismiss gone-child: done']],
         ])
         expect(rows[1]!.text()).toContain('All green')
         await panel().get('[aria-label="Dismiss gone-child: done"]').trigger('click')
@@ -113,7 +119,7 @@ describe("Notification sheet", () => {
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
         // Menu on every row with actions; × only on finished entries (the failed one too), never on the question or running work.
         const actions = panel().findAll('.notification-row').map(controls)
-        expect(actions).toEqual([['Actions for Merge child-3?'], ['Actions for destroy feat-x'], ['Actions for fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
+        expect(actions).toEqual([['Answer: Merge child-3?'], ['Actions for destroy feat-x'], ['Show log: fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
         expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log', 'Stop'])
         // Finished entries keep Show log and Dismiss: no Stop.
@@ -276,6 +282,22 @@ describe("Notification sheet", () => {
         dashboard.state.actionEntries = []
         await chip('All').trigger('click')
         expect(panel().text()).toContain('No notifications.')
+    })
+
+    it("opens a question by activating its card without nesting the direct Answer button", async () => {
+        const {panel, dashboard} = sheet()
+        const open = vi.spyOn(dashboard, 'openQuestion')
+        await flushPromises()
+        const row = panel().findAll('.notification-row')[0]!
+        const primary = row.get('button.list-row-link')
+        expect(primary.attributes('aria-label')).toBe('Open Merge child-3?')
+        await primary.trigger('click')
+        expect(open).toHaveBeenCalledTimes(1)
+        expect(open).toHaveBeenCalledWith(question)
+        expect(primary.find('button').exists()).toBe(false)
+        await row.get('[aria-label="Answer: Merge child-3?"]').trigger('click')
+        expect(open).toHaveBeenCalledTimes(2)
+        expect(panel().findAll('.notification-row')[1]!.find('button.list-row-link').exists()).toBe(false)
     })
 
     it("answers a question from its row", async () => {

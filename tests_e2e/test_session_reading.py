@@ -161,7 +161,7 @@ def test_end_follow_and_new_messages_restore_follow(
     server, transcript = open_transcript(page, make_server, tmp_path)
     if profile == "eink":
         open_settings(page)
-        page.get_by_role("radio", name="E-ink (page turns").check()
+        page.get_by_role("switch", name="E-ink mode").check()
         page.get_by_role("switch", name="Follow new messages on e-ink").check()
         page.go_back()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
@@ -441,47 +441,39 @@ def test_content_width_quick_setting_resizes_reading_page_and_composer(
     composer_width = (
         "document.querySelector('.agent-composer .composer-input').getBoundingClientRect().width"
     )
-    scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom) || 1")
-    rem = 16.0
 
     def widths() -> tuple[float, float]:
-        return page.evaluate(page_width) / scale, page.evaluate(composer_width) / scale
+        return page.evaluate(page_width), page.evaluate(composer_width)
 
-    assert widths() == pytest.approx((48 * rem, 48 * rem), abs=2)
+    initial = widths()
     open_quick_settings(page)
-    group = page.get_by_role("group", name="Content width")
-    group.get_by_role("button", name="Wide", exact=True).click()
-    expect(group.get_by_role("button", name="Wide", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
-    )
-    assert widths() == pytest.approx((80 * rem, 80 * rem), abs=2)
-    group.get_by_role("button", name="Full", exact=True).click()
-    page_w, composer_w = widths()
-    assert page_w > 90 * rem and composer_w > 90 * rem
+    slider = page.get_by_role("slider", name="Content width")
+    slider.fill("120")
+    wide = widths()
+    assert wide[0] > initial[0] and wide[1] > initial[1]
+    slider.fill("125")
+    full = widths()
+    assert full[0] > wide[0] and full[1] > wide[1]
     page.reload()
     expect(page.locator(".page")).to_be_visible()
     assert page.evaluate("localStorage.getItem('jailbee.contentWidth')") == "full"
 
 
-def test_content_width_presets_widen_the_transcript_prose(
+def test_content_width_slider_widens_transcript_prose(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
-    # The page width is the only cap on transcript text: no `ch` limit inside it.
     open_transcript(page, make_server, tmp_path)
     page.set_viewport_size({"width": 1600, "height": 800})
     open_quick_settings(page)
-    group = page.get_by_role("group", name="Content width")
+    slider = page.get_by_role("slider", name="Content width")
     widths = []
-    for preset in ("Narrow", "Medium", "Wide", "Full"):
-        group.get_by_role("button", name=preset, exact=True).click()
-        expect(group.get_by_role("button", name=preset, exact=True)).to_have_attribute(
-            "aria-pressed", "true"
-        )
+    for value in ("50", "80", "120", "125"):
+        slider.fill(value)
         box = page.evaluate("""() => {
             const prose = document.querySelector('.entry.assistant .prose').getBoundingClientRect();
             return {left: prose.left, right: prose.right, width: prose.width,
                     client: document.documentElement.clientWidth};
         }""")
-        assert box["left"] >= 0 and box["right"] <= box["client"], (preset, box)
+        assert box["left"] >= 0 and box["right"] <= box["client"], (value, box)
         widths.append(box["width"])
     assert widths[0] < widths[1] < widths[2] < widths[3], widths

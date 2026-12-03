@@ -150,9 +150,12 @@ the inbox count only for unread messages. PR state refreshes require `pr.autofet
 metadata is available. Conflict and failed-job warnings have labelled error chips;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. Container phases retain their labelled chips, and e-ink
-carries state through icons, words and hairlines rather than colour. The terminal
-dashboard is unchanged.
+headers and cells. Container phase chips are icon-only, with their state in the
+accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
+by shape rather than colour. An overflowing state strip scrolls sideways with an
+edge fade; session pills still fold into +N. Running containers precede stopped
+ones inside each repository and orchestrator family in both dashboards; a family
+is placed by its orchestrator's state.
 
 Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
@@ -401,9 +404,14 @@ and the menu has no Notifications item), and on the
 dashboard "N agents waiting for you", which opens the first waiting container;
 the Notifications row counts unread entries. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
-All, Running, Questions and Failed. Each row has one three-dot actions menu:
-**Answer** opens a question, **Show log** opens an action's live output with its
-origin device and Dismiss, and **Open** goes to a notice's session or container.
+All, Running, Questions and Failed. Cards fill the panel's inner width. A sole
+action is a direct icon-and-label button; multiple actions use a three-dot menu
+at the card's right edge. **Answer** opens a question, **Show log** opens an
+action's live output with its origin device and Dismiss, and **Open** goes to a
+notice's session or container. Activating a question card opens its answer dialog;
+a session notification opens its transcript reader. Their own controls remain
+separate keyboard and touch targets. Side panels reach the viewport bottom,
+reserving space only for a visible transcript composer or answer panel.
 A running action's menu also has **Stop** (danger-styled), which asks first
 (**Keep running** / **Stop**) and then kills its command; the entry then reads interrupted in every dashboard and can be
 dismissed. Background jobs (create, start/restart, autostart, destroy) are
@@ -416,7 +424,7 @@ one: a finished action entry (also a failed one), the refusal and a one-shot
 notice, but not running work, an unanswered question, an agent that is still
 waiting, or an entry the web policy may not dismiss (an action a terminal
 dashboard started that `remote.web` would not let the web run, such as
-`net loose` with `network` off), whose menu keeps its place. Dismissing is instant, from a row or from
+`net loose` with `network` off). Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the connection is down; other open dashboards clear it
 when the server confirms. The sweep
@@ -1187,20 +1195,21 @@ with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
 Font sizes, content width, interface scale, theme, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
-colour scheme, including changes while the page is open. JailBee is the only palette. Choosing the E-ink
-theme also selects the E-ink display profile (page turns without animation, so a
-device whose volume keys send PageUp/PageDown turns pages), and under that profile
-only Light and E-ink are offered; Light with the E-ink profile stays valid and
-switching the profile back to Normal leaves the theme. Settings also shows the key
+colour scheme, including changes while the page is open. JailBee is the only palette.
+**E-ink mode** enables the monochrome theme and e-ink display profile together
+(page turns without animation, including hardware PageUp/PageDown keys). While
+on, the theme choice is hidden; switching it off restores the previous theme. Settings also shows the key
 and code of the last key pressed (kept in memory only) so a device's hardware
 buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
 one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
-controls; E-ink remains selectable only in Settings. **Content width** (Narrow 48rem, the default;
-Medium 64rem; Wide 80rem; Full, uncapped) sets the column of the reading page, the composer
-and the answer panel together. It is a per-device setting, also offered as a row of buttons
-in the Quick settings menu on a session page, and changes live. The dashboard keeps its own width. The desktop default scale is
+controls; E-ink mode remains selectable only in Settings. **Content width** is a
+50-120 character slider in steps of five, with Full width at its far end (80 characters
+by default). It sets the transcript, composer, answer panel and file Markdown width,
+including maximized file readers. Source code remains full-width. The same per-device
+slider is in Settings and Quick settings on session pages, and changes live. Existing
+named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for
 normal displays, opt-in for e-ink.

@@ -9,20 +9,19 @@ export const STATUS_NAMES = [
 ] as const
 export type StatusName = (typeof STATUS_NAMES)[number]
 
-const STATUSES: Record<StatusName, {icon: IconName; text: string}> = {
-    running: {icon: "running", text: "running"},
-    // Incus freezes a container by pausing it: the pause icon, worded "frozen".
-    frozen: {icon: "idle", text: "frozen"},
-    stopped: {icon: "stopped", text: "stopped"},
-    booting: {icon: "booting", text: "booting"},
-    autostart: {icon: "autostart", text: "autostart"},
-    job: {icon: "job", text: "job"},
-    failed: {icon: "failure", text: "failed"},
-    waiting: {icon: "waiting", text: "waiting for you"},
-    busy: {icon: "working", text: "working"},
-    idle: {icon: "idle", text: "idle"},
-    shell: {icon: "job", text: "shell"},
-    error: {icon: "error", text: "error"},
+const STATUSES: Record<StatusName, {icon: IconName; eink: IconName; text: string}> = {
+    running: {icon: "running", eink: "running", text: "running"},
+    frozen: {icon: "idle", eink: "idle", text: "frozen"},
+    stopped: {icon: "stopped", eink: "stopped", text: "stopped"},
+    booting: {icon: "booting", eink: "booting", text: "booting"},
+    autostart: {icon: "autostart", eink: "autostart", text: "autostart"},
+    job: {icon: "job", eink: "job", text: "job"},
+    failed: {icon: "failure", eink: "failure", text: "failed"},
+    waiting: {icon: "waiting", eink: "waiting", text: "waiting for you"},
+    busy: {icon: "working", eink: "working", text: "working"},
+    idle: {icon: "idle", eink: "history", text: "idle"},
+    shell: {icon: "job", eink: "code", text: "shell"},
+    error: {icon: "error", eink: "error", text: "error"},
 }
 </script>
 
@@ -31,7 +30,7 @@ const STATUSES: Record<StatusName, {icon: IconName; text: string}> = {
 // reads the same in e-ink, where every chip is black on white with a hairline.
 // A status this chip does not know (`unknown`, or a raw wire value that
 // slipped past `status.ts`) is a neutral chip with its words and no icon.
-import {computed} from "vue"
+import {computed, onBeforeUnmount, ref} from "vue"
 import Icon from "./Icon.vue"
 
 const props = defineProps<{
@@ -52,17 +51,54 @@ const props = defineProps<{
     action?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
-const iconOnly = computed(() => props.iconOnly && !!known.value && !props.plain)
+const iconOnly = computed(() => props.iconOnly && !props.plain)
 const text = computed(() => props.label ?? known.value?.text ?? props.status)
+const open = ref(false)
+const position = ref({top: 0, left: 0})
+let timer: ReturnType<typeof setTimeout> | undefined
+let swallow = false
+let swallowTimer: ReturnType<typeof setTimeout> | undefined
+function down(event: PointerEvent) {
+    if (!iconOnly.value || event.pointerType !== "touch") return
+    clearTimeout(timer)
+    swallow = false
+    const target = event.currentTarget as HTMLElement
+    timer = setTimeout(() => {
+        const box = target.getBoundingClientRect()
+        position.value = {top: box.bottom + 4, left: Math.max(8, Math.min(box.left, window.innerWidth - 180))}
+        open.value = true
+        swallow = true
+    }, 500)
+}
+function end() {
+    clearTimeout(timer)
+    clearTimeout(swallowTimer)
+    swallowTimer = setTimeout(() => { swallow = false }, 700)
+}
+function click(event: MouseEvent) {
+    if (swallow) { event.preventDefault(); event.stopImmediatePropagation(); swallow = false }
+}
+onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(swallowTimer) })
 </script>
 
 <template>
     <component :is="action ? 'button' : 'span'" :type="action ? 'button' : undefined" class="status-chip" :class="{'ui-focus-ring': action}" :data-action="action || undefined" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
         :role="iconOnly && !action ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
-        ><Icon v-if="known && !plain" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></component>
+        @pointerdown="down" @pointerup="end" @pointercancel="end" @click.capture="click" @pointerleave="open = false" @blur="open = false" @keydown.esc="open = false"
+        ><template v-if="!plain && (known || iconOnly)"><Icon class="status-icon-normal" :name="known?.icon ?? 'help'" size="small" /><Icon class="status-icon-eink" :name="known?.eink ?? 'help'" size="small" /></template><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span><Teleport to="body"><span v-if="open" class="status-tooltip" role="tooltip" aria-hidden="true" :style="{top: `${position.top}px`, left: `${position.left}px`}">{{ text }}</span></Teleport></component>
 </template>
 
 <style scoped>
+.status-icon-eink { display: none; }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .status-icon-normal { display: none; }
+    .status-icon-eink { display: inline-block; }
+}
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .status-icon-normal { display: none; }
+    .status-icon-eink { display: inline-block; }
+}
+.status-tooltip { position: fixed; z-index: var(--md-layer-popover); max-width: 10rem; padding: var(--md-space-4) var(--md-space-8); background: var(--md-on-surface); color: var(--md-surface); border-radius: var(--md-shape-small); pointer-events: none; }
 .status-chip {
     display: inline-flex;
     align-items: center;

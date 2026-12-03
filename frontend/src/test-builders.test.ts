@@ -28,7 +28,7 @@ describe("protocol builders match the recorded server output", () => {
     })
 
     it("front page: a stopped and a running container", () => {
-        const view = snapshotOf([repoGroup("work", container("work-main", "work", {state: "Stopped"}), container("work-next", "work"))]).view
+        const view = snapshotOf([repoGroup("work", container("work-next", "work"), container("work-main", "work", {state: "Stopped"}))]).view
         expect(view).toEqual(pages.stopped_and_running)
     })
 

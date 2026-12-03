@@ -473,7 +473,10 @@ The bottom bar offers only verbs permitted for every selected container.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows open the shared notification sheet with
-All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A **Container actions** submenu in a conversation's ⋮ menu
+All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A single
+action is shown directly; multiple actions use the card's right-edge menu.
+Question cards open the answer dialog and session cards open the transcript.
+Panels fill the viewport height except for a visible reader composer. A **Container actions** submenu in a conversation's ⋮ menu
 uses the same policy-filtered server actions, confirmation prompts and execution
 path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
@@ -611,8 +614,8 @@ The right-edge ⋮ (Quick settings) menu is available on every page. Its Setting
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
 remains available as a direct page. Both edit per-device preferences without Save,
-including fonts, content width (reading page, composer and answer panel; also a quick setting on session pages), interface scale, theme, follow, thinking and agent context.
-Choosing the e-ink theme also selects the e-ink display profile, which offers only light and e-ink; Settings shows the last key's key/code for checking hardware buttons.
+including fonts, content width (a shared 50-120 character slider, five-character steps, then Full width; transcript, composer, answers and file Markdown, including maximized readers; source code stays full-width), interface scale, theme, follow, thinking and agent context. The same width slider is in session Quick settings; old named widths migrate.
+E-ink mode enables the monochrome theme and e-ink profile together, hides theme choice while on, and restores the previous theme when off. Existing e-ink theme/profile choices migrate to this switch. Settings shows the last key's key/code for checking hardware buttons.
 Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer
 recent sessions, More sessions and Jump to; container pages offer filters. Escape
@@ -629,8 +632,10 @@ on narrower screens. Reading positions are not remembered. Show title bar hides
 the bar while leaving a floating ⋮ available. That trigger then carries the follow
 highlight and unseen-count badge; only with the bar hidden does the menu offer
 Jump to end, including its count. No separate floating jump control is shown.
-Front-page and repository container cards show a title row (agent-state ring with
-words, orchestrator icon or child icon for an unlisted orchestrator's child, name,
+Both dashboards order running containers before stopped ones within repositories
+and orchestrator families; a family follows its orchestrator's state. Front-page
+and repository container cards show a title row (icon-only phase with tooltip and
+accessible name, horizontally scrollable state strip, orchestrator icon or child icon for an unlisted orchestrator's child, name,
 activity age when known, menu) over fixed slots in a fixed order and column width:
 agent (one state icon per live session, also in e-ink, and context %), tokens,
 CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose

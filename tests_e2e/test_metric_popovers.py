@@ -83,6 +83,34 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         context.close()
 
 
+def test_status_long_press_shows_label_without_opening_card(
+    server: E2EServer, browser: Browser
+) -> None:
+    context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
+    try:
+        page = context.new_page()
+        log_in_with_pin(page, server.url, server.pin.current)
+        server.push(
+            snapshot_of(repo_group("work", container("work-main", "work", state="Stopped")))
+        )
+        trigger = _card(page).locator('.status-chip[data-status="stopped"]')
+        box = trigger.bounding_box()
+        assert box
+        cdp = context.new_cdp_session(page)
+        point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        tooltip = page.get_by_role("tooltip", include_hidden=True)
+        expect(tooltip).to_have_text("stopped")
+        expect(tooltip).to_be_visible()
+        assert tooltip.evaluate("el => el.parentElement === document.body")
+        url = page.url
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(200)
+        assert page.url == url
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("width", [1280, 390])
 def test_popover_stays_inside_viewport(server: E2EServer, logged_in: Page, width: int) -> None:
     _push_history(server)

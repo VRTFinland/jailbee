@@ -32,13 +32,15 @@ defineProps<{
     /** Supporting ancestor retained for orientation, not a primary result. */
     context?: boolean
     attention?: boolean
+    /** Compact symmetric insets for full-width notification cards. */
+    compact?: boolean
 }>()
 defineEmits<{activate: [event: MouseEvent]}>()
 </script>
 
 <template>
     <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
-        :aria-current="selected && to === undefined ? 'true' : undefined">
+        :data-compact="compact || undefined" :aria-current="selected && to === undefined ? 'true' : undefined">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
@@ -68,6 +70,14 @@ defineEmits<{activate: [event: MouseEvent]}>()
     background: var(--md-surface-container-lowest);
     color: var(--md-on-surface);
 }
+.list-row[data-compact] { padding: var(--md-space-8); }
+.list-row[data-compact] > .list-row-trailing { margin-right: calc(var(--md-space-8) - var(--md-space-16)); }
+.list-row:has(> .list-row-leading):not(.one-line, .wrap) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.list-row:has(> .list-row-leading):not(.one-line, .wrap) > .list-row-leading { grid-column: 1; grid-row: 1 / span 2; }
+.list-row:has(> .list-row-leading):not(.one-line, .wrap) > :is(.list-row-title, .list-row-secondary) { grid-column: 2; }
+.list-row:has(> .list-row-leading):not(.one-line, .wrap) > .list-row-trailing { grid-column: 3; }
 .list-row.attention {
     border-color: var(--md-primary);
     background: var(--md-primary-container);

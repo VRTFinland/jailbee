@@ -1,6 +1,6 @@
-import {describe, expect, it} from "vitest"
+import {describe, expect, it, vi} from "vitest"
 import {mount} from "@vue/test-utils"
-import StatusChip from "./StatusChip.vue"
+import StatusChip, {STATUS_NAMES} from "./StatusChip.vue"
 import {agentStatus, containerStatus, rowStatuses, sessionStatus} from "./status"
 import vocabulary from "./status-vocabulary.json"
 
@@ -79,6 +79,37 @@ describe("session status policy", () => {
     it("marks live sessions and leaves earlier sessions unmarked", () => {
         expect(sessionStatus({live: true})).toEqual({status: "running", label: "live"})
         expect(sessionStatus({live: false})).toBeNull()
+    })
+})
+
+describe("icon-only statuses", () => {
+    it("shows a tooltip on touch long-press without activating the lifecycle action", async () => {
+        vi.useFakeTimers()
+        const click = vi.fn()
+        const chip = mount(StatusChip, {attachTo: document.body, props: {status: "stopped", action: true, iconOnly: true, onClick: click}})
+        await chip.trigger("pointerdown", {pointerType: "touch"})
+        await vi.advanceTimersByTimeAsync(500)
+        expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("stopped")
+        expect(chip.find('[role="tooltip"]').exists()).toBe(false)
+        await chip.trigger("pointerup", {pointerType: "touch"})
+        await chip.trigger("click")
+        expect(click).not.toHaveBeenCalled()
+        await chip.trigger("click")
+        expect(click).toHaveBeenCalledOnce()
+        chip.unmount()
+        vi.useRealTimers()
+    })
+    it("distinguishes every state by its e-ink symbol", () => {
+        const paths = STATUS_NAMES.map(status => mount(StatusChip, {props: {status, iconOnly: true}})
+            .get('.status-icon-eink path').attributes('d'))
+        expect(new Set(paths).size).toBe(STATUS_NAMES.length)
+    })
+    it("keeps unknown states accessible without visible words", () => {
+        const chip = mount(StatusChip, {props: {status: "unknown", label: "mystery", iconOnly: true}})
+        expect(chip.attributes("aria-label")).toBe("mystery")
+        expect(chip.attributes("title")).toBe("mystery")
+        expect(chip.text()).toBe("")
+        expect(chip.find("svg").exists()).toBe(true)
     })
 })
 

@@ -92,6 +92,35 @@ _PANEL_LOOK = """
 """
 
 
+def test_eink_disabled_icon_button_remains_visible(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    button = panel.get_by_role("button", name="Settings (disabled)", exact=True)
+    expect(button).to_be_disabled()
+    expect(button).to_be_visible()
+    expect(button).to_have_css("border-top-style", "dashed")
+    expect(button).to_have_css("color", "rgb(0, 0, 0)")
+    switch = panel.get_by_role("switch", name="On, disabled")
+    expect(switch).to_have_css("opacity", "1")
+    expect(switch).to_have_css("border-top-style", "dashed")
+    select = panel.get_by_role("combobox", name="Disabled select")
+    expect(select).to_have_css("border-top-style", "dashed")
+
+
+def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, e-ink profile")
+    fill = panel.locator(".host-fill").first
+    expect(fill).to_have_css("background-color", "rgb(0, 0, 0)")
+    expect(fill).to_have_css("background-image", "none")
+    expect(panel.locator(".context-track").first).to_have_css(
+        "background-color", "rgb(255, 255, 255)"
+    )
+    expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
+
+
 def _open_gallery(page: Page) -> None:
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
@@ -196,10 +225,10 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
 # icons with a colour role (`tone`) are checked apart (_TONED_INK).
 _ICON_INK = """
 (panel) => [...panel.querySelectorAll("svg.icon:not([data-tone])")]
-.filter((svg) => getComputedStyle(svg).visibility !== "hidden")
+.filter((svg) => svg.getClientRects().length > 0 && getComputedStyle(svg).visibility !== "hidden")
 .map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
-    getComputedStyle(svg.parentElement).color,
+    getComputedStyle(svg).color,
 ])
 """
 
@@ -253,7 +282,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 ):
                     continue
                 assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr')"
+                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr, button:disabled')"
                 )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
@@ -340,7 +369,7 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
         assert page.evaluate(_PANEL_LOOK) == expected, (root_theme, root_profile)
 
 
-def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
+def test_disabled_icon_remains_visible_in_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
@@ -348,11 +377,11 @@ def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
             "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
         )
         button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
-        expect(button).to_have_css("visibility", "hidden")
-        expect(button).to_have_css("outline-style", "none")
+        expect(button).to_have_css("visibility", "visible")
+        expect(button).to_have_css("border-top-style", "dashed")
         assert button.evaluate("el => el.getBoundingClientRect().width") == 44
         assert button.evaluate("el => el.getBoundingClientRect().height") == 44
-        expect(button.locator("svg")).to_be_hidden()
+        expect(button.locator("svg")).to_be_visible()
 
 
 def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page) -> None:
@@ -440,9 +469,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     page.emulate_media(reduced_motion="no-preference")
 
     open_settings(page)
-    page.get_by_role("group", name="Display profile", exact=True).get_by_role(
-        "radio", name="E-ink", exact=False
-    ).check()
+    page.get_by_role("switch", name="E-ink mode").click()
     # The app's own page: the gallery's normal-profile panels keep their motion
     # on an e-ink page by design (see the panel test above).
     page.goto(f"{page.url.split('#')[0]}#/")

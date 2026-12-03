@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.state_service.protocol import UserNotification
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
@@ -104,3 +104,10 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     ).to_be_visible()
     # Waiting notices are cause-resolved, never acknowledged just by opening.
     assert source.user_notifications[notice.key].resolved is False
+    page.goto(f"{server.url}/#/")
+    page.evaluate("() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); }")
+    sheet = open_notifications(page)
+    row = sheet.locator('.notification-row').filter(has_text="alpha-one needs attention")
+    expect(row.get_by_role("button", name="Open: alpha-one needs attention", exact=True)).to_be_visible()
+    row.get_by_role("button", name="Open alpha-one needs attention", exact=True).click()
+    expect(page).to_have_url(f"{server.url}/#/repos/alpha/sessions/claude/{session_id}")

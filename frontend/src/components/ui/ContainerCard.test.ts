@@ -356,7 +356,7 @@ describe("ContainerCard", () => {
         const description = card.get('a').attributes('aria-describedby')
         expect(description).toBeTruthy()
         const target = card.get(`[id="${description}"]`)
-        expect(target.get('[data-status="stopped"]').text()).toBe("stopped")
+        expect(target.get('[data-status="stopped"]').attributes("aria-label")).toBe("stopped")
         expect(target.findAll(".session-pill").map(p => p.attributes("aria-label"))).toEqual(["one: waiting for you, 5m", "two: working, 10s"])
     })
     it("provides words for load states independently of their colour", () => {
@@ -723,7 +723,10 @@ describe("Session pills on the title row (protocol samples)", () => {
     })
     it("shows the phase of a stopped container but none for a running one", () => {
         const stopped = render(sample("stopped_and_running", "work-main"))
-        expect(stopped.get('.list-row-trailing [data-status="stopped"]').text()).toBe("stopped")
+        const chip = stopped.get('.list-row-trailing [data-status="stopped"]')
+        expect(chip.text()).toBe("")
+        expect(chip.attributes("aria-label")).toBe("stopped")
+        expect(chip.attributes("title")).toBe("stopped")
         const running = render(sample("stopped_and_running", "work-next"))
         expect(running.findAllComponents(StatusChip)).toHaveLength(0)
     })

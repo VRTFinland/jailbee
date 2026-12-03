@@ -121,6 +121,18 @@ describe("RepoList", () => {
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
     })
 
+    it("moves stopped roots behind running ones on live state changes without splitting families", async () => {
+        const wrapper = mountList()
+        const base = view.repos[0].containers[0]
+        const parent = {...base, name: "parent", state: "Running", depth: 0}
+        const child = {...base, name: "child", state: "Running", depth: 1}
+        const other = {...base, name: "other", state: "Running", depth: 0}
+        const snapshot = (containers: typeof base[]) => ({...view, repos: [{prefix: "alpha", containers}]})
+        await wrapper.setProps({view: snapshot([parent, child, other])})
+        await wrapper.setProps({view: snapshot([other, {...parent, state: "Stopped"}, child])})
+        expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual(["other", "parent", "child"])
+    })
+
     it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]
@@ -201,7 +213,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [stopped]}]}})
         const row = wrapper.get('[data-container="alpha-1"]')
         const phase = row.get('[data-status="booting"]')
-        expect(phase.text()).toBe("booting")
+        expect(phase.attributes("aria-label")).toBe("booting")
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
         expect(row.find('[data-status="waiting"]').exists()).toBe(false)
@@ -216,7 +228,7 @@ describe("RepoList", () => {
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
         }
-        expect(wrapper.get('.status-chip[data-status="frozen"]').text()).toBe("frozen")
+        expect(wrapper.get('.status-chip[data-status="frozen"]').attributes('aria-label')).toBe("frozen")
     })
 
     it("switches persisted filters, retains context, hides empty repos and follows live membership", async () => {
@@ -410,8 +422,8 @@ describe("RepoList", () => {
 
     it("names the phase and stopped state in text so neither relies on colour (e-ink)", () => {
         const rows = mountList().findAll("li.row")
-        expect(rows[0].get('[data-status="booting"]').text()).toBe("booting")
-        expect(rows[1].get('[data-status="stopped"]').text()).toBe("stopped")
+        expect(rows[0].get('[data-status="booting"]').attributes('aria-label')).toBe("booting")
+        expect(rows[1].get('[data-status="stopped"]').attributes('aria-label')).toBe("stopped")
     })
 
 })

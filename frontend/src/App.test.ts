@@ -63,6 +63,12 @@ async function openQueue(wrapper: VueWrapper) {
 
 /** Picks `item` from the notification row `title`'s actions menu. */
 async function chooseRowAction(scope: {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, item: string) {
+    const direct = document.querySelector<HTMLElement>(`[aria-label="${item}: ${title}"]`)
+    if (direct) {
+        direct.click()
+        await flushPromises()
+        return
+    }
     await scope.get(`[aria-label="Actions for ${title}"]`).trigger('click')
     await flushPromises()
     const row = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(el => el.textContent?.trim() === item)

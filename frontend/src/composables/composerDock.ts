@@ -22,15 +22,15 @@ export function useComposerDock(viewRoot: () => HTMLElement | null): Ref<number>
             if (composer) composerObserver?.observe(composer)
             observed = composer
         }
-        dockBottom.value = composer ? Math.max(0, (window.innerHeight - composer.getBoundingClientRect().top) / rootZoom()) : 0
+        dockBottom.value = composer && !composer.classList.contains('collapsed') ? Math.max(0, (window.innerHeight - composer.getBoundingClientRect().top) / rootZoom()) : 0
     }
     onMounted(() => {
         composerObserver = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure)
-        composerWatcher = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(() => {
-            if (current() !== observed) measure()
+        composerWatcher = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(records => {
+            if (current() !== observed || records.some(record => record.target === observed)) measure()
         })
         const root = viewRoot()
-        if (root) composerWatcher?.observe(root, {childList: true, subtree: true})
+        if (root) composerWatcher?.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']})
         window.addEventListener("resize", measure)
         measure()
     })

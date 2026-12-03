@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from jailbee.dashboard import sorting as ds
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
@@ -47,6 +49,41 @@ def test_sorts_inside_each_group_and_never_reorders_groups():
     out = ds.sort_groups([b, a], ds.SortSpec("state", False), ENABLED, now=NOW)
     assert [g.prefix for g in out] == ["b", "a"]
     assert _names(out) == [["b-2", "b-1"], ["a-2", "a-1"]]
+
+
+@pytest.mark.parametrize(
+    "sort,stopped_roots",
+    [
+        (ds.DEFAULT_SORT, ["p-stopped", "p-stopped-parent", "p-orphan-active"]),
+        (ds.SortSpec("name", True), ["p-stopped-parent", "p-orphan-active", "p-stopped"]),
+    ],
+)
+def test_running_first_inside_repositories_and_orchestrator_families(sort, stopped_roots):
+    running = _c("p-active", age_h=10)
+    stopped = _c("p-stopped", age_h=0, state="Stopped")
+    parent = _c("p-parent", age_h=4)
+    running_child = _c("p-a-child", age_h=5, child=ChildView("p-parent", "working", (), False, ()))
+    stopped_child = _c(
+        "p-z-child", age_h=0, state="Stopped", child=ChildView("p-parent", "done", (), False, ())
+    )
+    stopped_parent = _c("p-stopped-parent", age_h=2, state="Stopped")
+    active_child = _c(
+        "p-orphan-active", child=ChildView("p-stopped-parent", "working", (), False, ())
+    )
+    groups = [
+        RepoGroup(
+            "p",
+            "/p",
+            None,
+            [stopped, active_child, stopped_parent, stopped_child, running_child, parent, running],
+        ),
+        RepoGroup("q", "/q", None, [_c("q-stopped", state="Stopped"), _c("q-active", age_h=10)]),
+    ]
+    names = _names(ds.sort_groups(groups, sort, ENABLED, now=NOW))
+    assert names == [
+        ["p-parent", "p-a-child", "p-z-child", "p-active", *stopped_roots],
+        ["q-active", "q-stopped"],
+    ]
 
 
 def test_missing_values_go_last_in_both_directions():
