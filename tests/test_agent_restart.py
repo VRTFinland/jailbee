@@ -248,3 +248,85 @@ def test_named_restart_decline_on_prompt_channel_changes_nothing(mocker, channel
     assert peer.prompts[0].destructive is True
     assert "Restart session" in peer.prompts[0].question
     restarted.assert_not_called()
+
+
+def test_restart_picker_excludes_other_agents(mocker):
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(agent_input, "live_sessions", return_value=[AgentSession("other", 1, 1, "idle", None, None, None, "other"), AgentSession("claude", 42, 123, "idle", None, None, None, SID)])
+    mocker.patch.object(prompting, "is_interactive", return_value=True)
+    picker = mocker.patch.object(prompting, "_select", side_effect=lambda noun, options, **kw: options[0].value)
+    mocker.patch.object(prompting, "_confirm", return_value=False)
+    CliRunner().invoke(cli.app, ["agent", "restart", "box"])
+    assert [o.value for o in picker.call_args.args[1]] == [SID]
+
+
+def _restart_case(mocker, launcher, model, *, agent="claude", profile=None, changed=None):
+    from dataclasses import replace
+    cfg = Mock()
+    cfg.container_user.uid = 1000
+    cfg.claude.enabled = False
+    cfg.autostart.env = {}
+    cfg.agents = {}
+    session = AgentSession(agent, 42, 123, "idle", None, None, None, SID, profile)
+    incus = Mock()
+    mocker.patch.object(agent_input, "_running", return_value=True)
+    mocker.patch.object(agent_input, "_processes", return_value={})
+    mocker.patch.object(agent_input, "_sessions", side_effect=[[session], [replace(session, **changed)] if changed else [session]])
+    mocker.patch.object(agent_input, "_pane_of", return_value="%1")
+    incus.exec_capped.return_value = json.dumps({"version": 1, "source": "capture", "sessions": [{"agent": "claude", "session_id": SID, "cwd": "/repo", "launcher": launcher, "window": "claude"}]})
+    from jailbee.accounts.adapters.base import get_adapter
+    adapter = get_adapter("claude")
+    mocker.patch.object(type(adapter), "config_home", return_value=Mock())
+    mocker.patch.object(type(adapter), "locate_activity", return_value=Mock() if model else None)
+    mocker.patch.object(type(adapter), "read_activity", return_value=Mock(model=model))
+    mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
+    mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
+    mocker.patch("jailbee.tmux.ensure_session")
+    opened = mocker.patch("jailbee.tmux.open_window")
+    result = agent_input.restart_session(cfg, incus, "box", SID)
+    return result, incus, opened
+
+
+def test_restart_preserves_equivalent_alias_and_context(mocker):
+    result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-6")
+    assert result.code == "restarted"
+    assert "'opus[1m]'" in opened.call_args.args[3]
+
+
+def test_restart_switched_model_keeps_context(mocker):
+    result, _, opened = _restart_case(mocker, ["claude", "--model=opus[1m]"], "claude-sonnet-4-6")
+    assert result.code == "restarted"
+    assert "--model=claude-sonnet-4-6[1m]" in opened.call_args.args[3]
+
+
+def test_restart_default_model_without_activity(mocker):
+    result, _, opened = _restart_case(mocker, ["claude"], None)
+    assert result.code == "restarted"
+    assert "--model" not in opened.call_args.args[3]
+
+
+def test_restart_unknown_proxy_profile_refused(mocker):
+    result, incus, opened = _restart_case(mocker, ["claude-jb"], None)
+    assert result.code == "unknown_launcher"
+    incus.exec.assert_not_called()
+    opened.assert_not_called()
+
+
+def test_restart_other_agent_refused(mocker):
+    result, incus, opened = _restart_case(mocker, ["claude"], None, agent="other")
+    assert result.code == "unsupported_agent"
+    incus.exec.assert_not_called()
+    opened.assert_not_called()
+
+
+import pytest
+
+
+@pytest.mark.parametrize("changed", [{"pid": 43}, {"proc_start": 124}, {"session_id": "other"}])
+def test_restart_identity_change_never_kills(mocker, changed):
+    result, incus, opened = _restart_case(mocker, ["claude", "--model", "opus"], None, changed=changed)
+    assert result.code == "no_live_session"
+    assert "changed before restart" in result.message
+    incus.exec.assert_not_called()
+    opened.assert_not_called()
