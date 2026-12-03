@@ -52,6 +52,21 @@ it.each([' ', 'Enter'])('leaves %s on a focused caret to its native toggle actio
     expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'toggle', key: keys[1]})
 })
 
+it.each(['Tab', 'x'])('does not move the cursor for an unhandled %s on a different focused row', async key => {
+    const {views} = await openOutbox()
+    const tree = document.body.querySelector<HTMLElement>('[role="tree"]')!
+    const activeId = tree.getAttribute('aria-activedescendant')
+    const button = document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!
+    button.focus()
+    const calls = views.mock.calls.length
+    const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+    button.dispatchEvent(event)
+    await nextTick()
+    expect(tree.getAttribute('aria-activedescendant')).toBe(activeId)
+    expect(views.mock.calls).toHaveLength(calls)
+    expect(event.defaultPrevented).toBe(false)
+})
+
 it.each(['action', 'comment'] as const)('names the entire proposal when publishing a previewed %s', async child => {
     const {views, keys} = await openOutbox(child)
     document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()

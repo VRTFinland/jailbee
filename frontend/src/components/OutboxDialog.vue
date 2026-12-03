@@ -75,15 +75,20 @@ function treeKey(event: KeyboardEvent) {
     const index = rows.findIndex(row => sameKey(row.key, focusedKey ?? activeKey.value))
     const row = rows[index]
     if (!row?.key) return
-    navigationCursor.value = row.key
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
         if (next?.key) { navigationCursor.value = next.key; intent('preview', next.key, 'on') }
-    } else if (event.key === 'ArrowRight' && row.has_children) intent('expand', row.key)
-    else if (event.key === 'ArrowLeft') intent('collapse', row.key)
-    else if (event.key === ' ' && row.markable) intent('mark', row.key)
-    else if (event.key === 'Enter') show(row.key)
-    else return
+    } else {
+        let action: string
+        if (event.key === 'ArrowRight' && row.has_children) action = 'expand'
+        else if (event.key === 'ArrowLeft') action = 'collapse'
+        else if (event.key === ' ' && row.markable) action = 'mark'
+        else if (event.key === 'Enter') action = 'preview'
+        else return
+        navigationCursor.value = row.key
+        if (action === 'preview') show(row.key)
+        else intent(action, row.key)
+    }
     event.preventDefault()
     event.stopPropagation()
     if (event.key.startsWith('Arrow')) tree.value?.focus()
