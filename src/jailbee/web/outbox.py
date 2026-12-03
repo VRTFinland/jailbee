@@ -193,12 +193,24 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
                 bodies.append(f"<pre>{html.escape(text)}</pre>")
         for comment in action.comments:
             if key[3] is None or key[3] == comment.index:
-                label = f"{comment.path}:{comment.line}" if comment.path and comment.line else comment.label
-                comments.append({"label": safe_text(label), "body": render_markdown(safe_text(comment.text))})
+                label = (
+                    f"{comment.path}:{comment.line}"
+                    if comment.path and comment.line
+                    else comment.label
+                )
+                comments.append(
+                    {"label": safe_text(label), "body": render_markdown(safe_text(comment.text))}
+                )
     return {
         "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),
         "kind": safe_text(proposal.kind),
-        "target": safe_text(f"{first.repo}#{first.target}" if first and first.target else first.repo if first else proposal.id),
+        "target": safe_text(
+            f"{first.repo}#{first.target}"
+            if first and first.target
+            else first.repo
+            if first
+            else proposal.id
+        ),
         "bodies": bodies,
         "comments": comments,
     }
@@ -346,7 +358,11 @@ def _locked_view(
                     "timestamp": record.sent_at.isoformat(),
                     "publisher": safe_text(record.publisher),
                     "kind": safe_text(f"{record.outbox}/{record.kind}"),
-                    "target": safe_text(f"{record.repo}#{record.target}" if record.target is not None else record.repo),
+                    "target": safe_text(
+                        f"{record.repo}#{record.target}"
+                        if record.target is not None
+                        else record.repo
+                    ),
                     "summary": safe_text(summary(record)),
                     "withdrawn": safe_text(sent.gone) if sent.gone else None,
                     "uncertain": record.state == "uncertain",
