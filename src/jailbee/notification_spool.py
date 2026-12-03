@@ -144,6 +144,7 @@ class SpoolReader:
                     owned = isinstance(session, str) and session in sessions
                     source = record["source"]
                     hook = source == "hook" and owned
+                    refinement = hook and record["hook_kind"] != "push_notification"
                     entry = UserNotification(
                         key=source_key("agent", identity, uuid.uuid4().hex),
                         type="agent",
@@ -156,10 +157,10 @@ class SpoolReader:
                         repo_root=str(group.repo_root) if group.repo_root else None,
                         agent=sessions.get(session) if owned and session is not None else None,
                         source=f"hook:{record['hook_kind'] or 'notification'}"
-                        if hook
+                        if refinement
                         else "notify",
                     )
-                    if hook:
+                    if refinement:
                         if self._admit(self._hook_rates.setdefault(identity, _Rate())):
                             out.append(entry)
                     elif (limited := self._limit(identity, entry)) is not None:

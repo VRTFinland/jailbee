@@ -9,6 +9,9 @@
     "Notification": [
       {"hooks": [{"type": "command", "command": "jailbee hook notification"}]}
     ],
+    "PostToolUse": [
+      {"matcher": "PushNotification", "hooks": [{"type": "command", "command": "jailbee hook push-notification"}]}
+    ],
     "PermissionRequest": [
       {"hooks": [{"type": "command", "command": "jailbee inbox hook permission-request"}]}
     ],

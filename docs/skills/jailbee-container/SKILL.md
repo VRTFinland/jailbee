@@ -122,7 +122,11 @@ the host refines that session's waiting notice instead of creating a duplicate.
 A verified session's message may arrive up to 30 seconds before waiting; if no
 wait appears, that stale hook wording expires. Unknown sessions become ordinary
 rate-limited agent messages. Explicit `jailbee notify` messages never enter this
-short-lived refinement cache. Hook input and spool failures never interrupt Claude.
+short-lived refinement cache. A `PostToolUse` hook matching `PushNotification`
+also queues the tool's message through `jailbee hook push-notification`. These
+are independent agent messages, not waiting refinements: both dashboards,
+desktop notifications and web push receive them under the usual rate limits.
+Hook input and spool failures never interrupt Claude.
 
 ### Unattended Claude sessions
 

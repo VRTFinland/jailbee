@@ -784,6 +784,10 @@ notice whose count updates at most once a minute. While no dashboard consumes
 the spool, it holds at most 500 queued names; further messages exit 2.
 Use for long work finishing or a blocker, not routine progress. Existing
 containers get the spool mount with `jb apply`; no base rebuild is required.
+Claude's managed plugin also captures the `PushNotification` tool through a
+`PostToolUse` hook. These messages follow the same agent-notification delivery
+and rate limits, independently of waiting-session notices. Run `jb apply` and
+restart Claude to load the hook.
 
 ### Terminal dashboard actions
 

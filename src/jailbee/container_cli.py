@@ -177,6 +177,14 @@ def notification_hook() -> None:
     raise typer.Exit(main())
 
 
+@hook_app.command("push-notification", hidden=True)
+def push_notification_hook() -> None:
+    """Handle an agent's PushNotification tool call."""
+    from jailbee.notification_hook import main
+
+    raise typer.Exit(main(push=True))
+
+
 @hook_app.command("statusline", hidden=True)
 def statusline_hook() -> None:
     """Record Claude's live context window, then run the user's own statusline."""

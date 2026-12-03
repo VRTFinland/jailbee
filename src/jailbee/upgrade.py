@@ -729,6 +729,11 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
     ),
     UpgradeNote(
         version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason="stages the PushNotification hook; restart Claude after apply to load it",
+    ),
+    UpgradeNote(
+        version=(1, 8, 10),
         actions=frozenset({"base_build"}),
         reason="`claude-jb` records its resolved profile in launcher metadata",
     ),
