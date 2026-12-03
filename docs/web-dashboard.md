@@ -499,11 +499,18 @@ host-only under the current remote policy.
 
 **Outbox** opens a maximizable dialog, scoped to one container or to every
 container of the repository from its repository menu. Browse the proposal,
-action and inline-comment tree beside the preview; on a phone the preview
-replaces the list and Back preserves the cursor. Mark rows for deletion or
-publication (without marks, the cursor row is used), inspect the manifest, or
-switch to Sent for published text, URLs and uncertain or destroyed-container
-records. Deletion names dependent actions before it runs. Publication pins the
+action and inline-comment tree beside the Markdown preview. Kind chips,
+monospace targets and a state column distinguish proposals at a glance. Pending
+and Sent tabs show their counts. Use the leading carets to expand the tree and
+checkboxes to mark rows; arrow keys move the cursor, Right/Left expand or
+collapse, Space marks and Enter opens the preview. The footer shows the marked
+count and the publication count (without marks, the cursor row is used).
+On a phone the preview replaces the list with a Back bar that preserves the
+cursor; **Publish this** acts only on that proposal, not on other marked rows.
+Inspect the manifest, or switch to Sent for publication times, publishers,
+published text and HTTPS links; † identifies a destroyed or recreated container
+and ? an uncertain publication. E-ink uses outlined chips and selection rather
+than colour alone. Deletion names dependent actions before it runs. Publication pins the
 shown revision, warns about foreign targets, and runs in the shared action
 queue, including PR creation. Closing the dialog does not stop publication.
 

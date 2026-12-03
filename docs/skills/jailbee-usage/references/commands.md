@@ -2275,7 +2275,14 @@ The web dashboard's container **Outbox (N pending)** and repository **Outbox
 (N)** menus open a maximizable tree/preview dialog, not command output. Mark
 proposals to publish, or proposal/action/comment rows to delete after reviewing
 the dependent scope. Without marks, the cursor row is used. Manifest shows the
-raw staged text; Sent shows publication records and links. Publication runs in
+raw staged text. The web tree uses kind chips, monospace targets, a state column
+and checkbox marks; arrows navigate, Right/Left expand or collapse, Space marks
+and Enter opens the Markdown preview. Pending/Sent tabs and the publication
+footer show counts. On phones Back preserves the cursor and **Publish this**
+acts only on the previewed proposal, ignoring other marks. Sent shows time,
+publisher, target and HTTPS links, with † for destroyed/recreated containers
+and ? for uncertain records. E-ink outlines chips and the current row.
+Publication runs in
 the shared action queue with revision pinning and foreign-target consent; its
 question opens over the originating Outbox and includes the plan. Closing the
 dialog leaves publication and its retained results running. Web **Mounts** is a
