@@ -496,7 +496,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (70, "c5d3c00a5867fc9a6e502f773f8bb8f9823119721112ccee3281e6b76ecc5a2b")
+WIRE_SCHEMA = (71, "31ae1138e1cb5bb87e15bf2bf217e68be479da85204c9ffd146ae0615d69806d")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():
@@ -512,3 +512,45 @@ def test_a_wire_schema_change_bumps_the_protocol():
     else:
         assert PROTOCOL > pinned_protocol, "PROTOCOL only goes up"
         pytest.fail(f"PROTOCOL was bumped: set WIRE_SCHEMA = ({PROTOCOL}, {digest!r})")
+
+
+def test_quota_snapshot_round_trip_and_scope():
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+    from jailbee.state_service.server import _scope_quota
+
+    now = datetime.now(UTC)
+    groups = [
+        RepoGroup(
+            "public",
+            None,
+            None,
+            [ContainerInfo(name="public-one", state="Running", network="", ip="", memory_limit="")],
+        ),
+        RepoGroup(
+            "secret",
+            None,
+            None,
+            [ContainerInfo(name="secret-one", state="Running", network="", ip="", memory_limit="")],
+        ),
+    ]
+    row = AccountQuota(
+        "claude",
+        "shared",
+        None,
+        ("public", "secret"),
+        ("public-one", "secret-one", "unknown"),
+        now,
+        (QuotaWindow("five_hour", 93, now + timedelta(hours=1)),),
+    )
+    hidden = AccountQuota("claude", "private", None, ("secret",), ("secret-one",), now, row.windows)
+    snapshot = protocol.Snapshot(1, now, True, groups, quota=[row, hidden])
+    scoped = _scope_quota(snapshot, frozenset({"secret"}))
+    assert len(scoped.quota) == 1
+    assert scoped.quota[0].repos == ("public",)
+    assert scoped.quota[0].containers == ("public-one",)
+    assert protocol.decode(protocol.encode(scoped)) == scoped

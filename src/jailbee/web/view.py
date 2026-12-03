@@ -38,6 +38,7 @@ from jailbee.lifecycle import (
     sync_target_text,
 )
 from jailbee.web.protocol import (
+    AccountQuotaView,
     CardContext,
     CardCPU,
     CardExceptions,
@@ -59,6 +60,7 @@ from jailbee.web.protocol import (
     HostStatus,
     LoadLevel,
     QuietAggregate,
+    QuotaWindowView,
     RepoRow,
 )
 
@@ -95,6 +97,35 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
     specs = visible_fields(now, containers, shown)
     return FrontPageView(
+        quota=[
+            AccountQuotaView(
+                agent=row.agent,
+                account=row.account,
+                group=row.group,
+                repos=[prefix for prefix in row.repos if scope.allows(prefix)],
+                containers=[
+                    name
+                    for name in row.containers
+                    if any(
+                        g.prefix in row.repos and any(c.name == name for c in g.containers)
+                        for g in allowed
+                    )
+                ],
+                observed_at=row.observed_at,
+                windows=[
+                    QuotaWindowView(
+                        name=w.name, used_percentage=w.used_percentage, resets_at=w.resets_at
+                    )
+                    for w in row.windows
+                    if w.resets_at > now
+                ],
+            )
+            for row in snapshot.quota
+            if any(
+                g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
+                for g in allowed
+            )
+        ],
         repository_activity_order=[g.prefix for g in sorted(groups, key=_repository_activity_key)],
         seq=snapshot.seq,
         gathered_at=snapshot.gathered_at,

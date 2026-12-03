@@ -282,7 +282,7 @@ class StateServer:
                     history = await asyncio.to_thread(self._card_history, result.groups)
                     result = replace(result, resource_history=history)
                     self._latest = result
-                await self._broadcast(encode(result))
+                await self._broadcast(result)
             if self._notifications_dirty:
                 self._notifications_dirty = False
                 await self.publish_notifications()
@@ -497,7 +497,7 @@ class StateServer:
                 for drafts in self._draft_state(client):
                     writer.write(encode(drafts))
                 if self._latest is not None:
-                    writer.write(encode(self._latest))
+                    writer.write(encode(_scope_quota(self._latest, client.excluded_prefixes)))
                     await writer.drain()
             while line := await reader.readline():
                 message = decode(line)
@@ -570,7 +570,9 @@ class StateServer:
                                 message.request_id,
                                 info,
                                 self._history.samples(info.name, info.uuid) if info else [],
-                                replace(snapshot, groups=[]) if info and snapshot else None,
+                                replace(_scope_quota(snapshot, client.excluded_prefixes), groups=[])
+                                if info and snapshot
+                                else None,
                             )
                         )
                     )
@@ -1261,10 +1263,15 @@ class StateServer:
             return False
         return True
 
-    async def _broadcast(self, line: bytes) -> None:
+    async def _broadcast(self, message: Snapshot | GatherError) -> None:
         clients = list(self._clients)
         for client in clients:
-            client.writer.write(line)
+            scoped = (
+                _scope_quota(message, client.excluded_prefixes)
+                if isinstance(message, Snapshot)
+                else message
+            )
+            client.writer.write(encode(scoped))
         for client in clients:
             try:
                 await asyncio.wait_for(client.writer.drain(), DRAIN_TIMEOUT_SECONDS)
@@ -1344,3 +1351,22 @@ def run_service(incus: Incus) -> int:
             probe.shutdown()
         sock.unlink(missing_ok=True)
         os.close(lock_fd)
+
+
+def _scope_quota(snapshot: Snapshot, excluded: frozenset[str]) -> Snapshot:
+    if not excluded:
+        return snapshot
+    quota = []
+    for row in snapshot.quota:
+        groups = [g for g in snapshot.groups if g.prefix not in excluded and g.prefix in row.repos]
+        names = {c.name for g in groups for c in g.containers}
+        containers = tuple(c for c in row.containers if c in names)
+        if containers:
+            quota.append(
+                replace(
+                    row,
+                    repos=tuple(p for p in row.repos if any(g.prefix == p for g in groups)),
+                    containers=containers,
+                )
+            )
+    return replace(snapshot, quota=quota)

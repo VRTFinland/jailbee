@@ -82,7 +82,7 @@ from jailbee.state_service.protocol import UserNotification
 # 39 adds inline quick-action sections and nested menu sections.
 # 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 # 41 adds restart_agent_session and restart-session menu views.
-PROTOCOL_VERSION = 41
+PROTOCOL_VERSION = 42
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -965,10 +965,27 @@ class HostStatus(BaseModel):
     segments: list[HostSegment]
 
 
+class QuotaWindowView(BaseModel):
+    name: str
+    used_percentage: float
+    resets_at: datetime
+
+
+class AccountQuotaView(BaseModel):
+    agent: str
+    account: str
+    group: str | None
+    repos: list[str]
+    containers: list[str]
+    observed_at: datetime
+    windows: list[QuotaWindowView]
+
+
 class FrontPageView(BaseModel):
     """The whole front page, sent in full on every snapshot."""
 
     model_config = ConfigDict(frozen=True)
+    quota: list[AccountQuotaView] = Field(default_factory=list)
     seq: int
     gathered_at: datetime
     columns: list[ColumnHead]
