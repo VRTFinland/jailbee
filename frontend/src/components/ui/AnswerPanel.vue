@@ -174,7 +174,7 @@ function answerKey(event: KeyboardEvent) {
 <template>
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }} - <strong>{{ question.title }}</strong></button>
             <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">· {{ step + 1 }}/{{ set.questions.length }}</span>
             <div v-if="question && !phone && set.questions.length > 1" class="dots" role="group" aria-label="Questions">
                 <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="dot ui-focus-ring" :class="{answered: answered(index), current: index === step}" :aria-label="`Q${item.number}${answered(index) ? ' answered' : ' unanswered'}`" :aria-current="index === step ? 'step' : undefined" :title="`Q${item.number} · ${item.title}`" @click="selectStep(index)"><span /></button>
@@ -185,8 +185,7 @@ function answerKey(event: KeyboardEvent) {
         <div ref="content" class="panel-content">
             <slot name="sets" />
             <template v-if="question">
-                <fieldset v-if="hasOptions" :class="{inline}">
-                    <legend>Answer</legend>
+                <fieldset v-if="hasOptions" :class="{inline}" aria-label="Answer">
                     <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @change="choose('yes')"> <span class="recommended">yes</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
                         <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="radioName(question)" @change="choose(option.letter)">
@@ -194,7 +193,7 @@ function answerKey(event: KeyboardEvent) {
                     </label>
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="radioName(question)" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
-                <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
+                <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" hide-label multiline placeholder="Type your answer…" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
         </div>
@@ -226,10 +225,12 @@ function answerKey(event: KeyboardEvent) {
 .panel-header > strong { margin-right: auto; }
 .question-title { font: inherit; color: var(--md-on-surface); background: transparent; border: 0; cursor: pointer; text-align: left; min-height: var(--md-target-min); flex: 1; min-width: var(--md-space-32); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .question-title:hover, .question-title:focus-visible { text-decoration: underline; }
-.option input { accent-color: var(--md-primary); }
-.recommended { text-decoration: underline; }
-.option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
-.option span { overflow-wrap: anywhere; min-width: 0; }
+.option { position: relative; display: grid; place-items: center; min-width: var(--md-target-min); min-height: var(--md-target-min); cursor: pointer; }
+.option input { position: absolute; opacity: 0; }
+.option span { display: grid; place-items: center; min-width: var(--md-space-32); min-height: var(--md-space-32); padding-inline: var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-full); }
+.option input:checked + span { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.option input:focus-visible + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+.option .recommended { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .question-title :deep(code) { overflow-wrap: anywhere; }
 .progress { flex: none; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-variant-numeric: tabular-nums; }
 .dots { display: flex; flex: none; max-width: 50%; overflow-x: auto; }
@@ -242,8 +243,7 @@ function answerKey(event: KeyboardEvent) {
 fieldset.inline { display: flex; flex-wrap: wrap; gap: var(--md-space-8); margin: 0; min-width: 0; }
 fieldset.inline .option { width: auto; margin-bottom: 0; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
-.panel-content { overflow: auto; padding: var(--md-space-16); min-height: 0; }
-.option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
+.panel-content { overflow: auto; padding: var(--md-space-4) var(--md-space-8); min-height: 0; }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
 .footer-group { display: flex; align-items: center; }

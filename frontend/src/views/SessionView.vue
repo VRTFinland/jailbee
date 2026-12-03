@@ -404,6 +404,8 @@ async function showQuestion(index: number): Promise<boolean> {
     const target = blocks[0]
     if (!target) return false
     highlighted.forEach(el => el.classList.add("question-highlight"))
+    const selected = answerSequence.value?.answers[index]
+    if (selected && !selected.other) markQuestionOption(selected.value)
     following.value = false
     answerJumpSpace.value = false
     await nextTick()
@@ -412,7 +414,8 @@ async function showQuestion(index: number): Promise<boolean> {
     if (highlighted !== blocks) return false
     const top = target.getBoundingClientRect().top + window.scrollY
     const bottom = blocks[blocks.length - 1]!.getBoundingClientRect().bottom + window.scrollY
-    const visibleBottom = readableBottom()
+    const lineHeight = parseFloat(getComputedStyle(target).lineHeight) || parseFloat(getComputedStyle(target).fontSize) * 1.5
+    const visibleBottom = readableBottom() - lineHeight
     const destination = Math.max(0, bottom - top > visibleBottom - readableTop.value
         ? top - readableTop.value
         : bottom - visibleBottom)
@@ -427,6 +430,10 @@ async function showQuestion(index: number): Promise<boolean> {
 
 async function chooseQuestionOption(index: number, value: string) {
     if (!await showQuestion(index)) return
+    markQuestionOption(value)
+}
+
+function markQuestionOption(value: string) {
     for (const block of highlighted) {
         block.querySelectorAll<HTMLElement>('[data-question-option]').forEach(option => {
             option.classList.toggle('question-option-selected', option.dataset.questionOption === value)
