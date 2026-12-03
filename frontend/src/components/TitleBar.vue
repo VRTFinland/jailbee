@@ -19,7 +19,7 @@ const bar = ref<HTMLElement | null>(null)
 // Without host data the header has no host row: the root attribute collapses the row's height token.
 watch(host, value => { document.documentElement.toggleAttribute("data-no-host", !value) }, {immediate: true})
 const route = useRoute()
-const quickSettings = ref<{selectContext(id: string): void} | null>(null)
+const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])
 const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route?.params.prefix || repo.containers.some(row => row.name === props.container || row.name === route?.params.name)))
@@ -59,7 +59,7 @@ const currentPopup = computed(() => {
     return null
 })
 const titleTooltip = computed(() => props.session ? `${props.title}\nAgent: ${props.session.agent}\nModels: ${props.session.models.join(', ')}\nSession ID: ${props.session.id}` : props.title)
-function sessionAction(id: string) { quickSettings.value?.selectContext(id) }
+function sessionAction(id: string) { quickSettings.value?.openContext(id) }
 let observer: ResizeObserver | null = null
 defineExpose({element: () => bar.value})
 function publishReadableTop() {

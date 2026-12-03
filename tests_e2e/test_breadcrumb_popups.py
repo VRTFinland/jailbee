@@ -8,7 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import START, container, repo_group, snapshot_of
@@ -60,7 +60,7 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     return server
 
 
-def assert_own_context(popup, *, absent: tuple[str, ...]) -> None:
+def assert_own_context(popup: Locator, *, absent: tuple[str, ...]) -> None:
     expect(popup.locator('[data-section-start]').first).to_be_visible()
     for label in absent:
         expect(popup.get_by_role("button", name=label, exact=True)).to_have_count(0)

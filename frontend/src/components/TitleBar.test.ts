@@ -114,6 +114,30 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(dialog, 'button', {name: 'More sessions'})).toBeTruthy()
         expect(dialog.textContent).not.toContain('Close session')
     })
+    it('opens the session action view from a closed quick menu after a breadcrumb action', async () => {
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        view.repos[0]!.containers[0]!.card.sessions[0]!.session_id = 'live'
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
+        ]})
+        router.addRoute({path: '/containers/:name', name: 'container', component: {template: '<div />'}})
+        router.addRoute({path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}})
+        await router.push('/repos/work/sessions/claude/live')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
+        seedContextMenus(dashboard, {prefix: 'work', names: ['work-one']})
+        dashboard.state.ownSessionMenus['work-one'] = [{id: 'more-sessions', label: 'More sessions', view: 'more-sessions', section: '', danger: false}]
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Live task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'live', models: []}}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        const user = userEvent.setup()
+        await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
+        await user.click(getByRole(document.body, 'button', {name: 'More sessions'}))
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBeTruthy()
+        expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
+        expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
+        expect(getByRole(document.body, 'button', {name: 'claude work-one · working'})).toBeTruthy()
+    })
     it("opens a repository crumb with sibling repositories", async () => {
         const view = samples.front_page.view
         const router = createRouter({history: createMemoryHistory(), routes: [
