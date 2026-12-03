@@ -1,8 +1,8 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
 import re
-from dataclasses import replace
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -182,7 +182,10 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     pr = quick.locator('[data-container="work-1"] a.pr')
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
-    page.context.route("https://github.com/acme/widgets/pull/42", lambda route: route.fulfill(status=200, body="PR"))
+    page.context.route(
+        "https://github.com/acme/widgets/pull/42",
+        lambda route: route.fulfill(status=200, body="PR"),
+    )
     with page.expect_popup() as popup:
         pr.click()
     expect(quick).not_to_be_visible()
