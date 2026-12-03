@@ -227,7 +227,10 @@ def validate(
 
 @container_app.command("quota")
 def container_quota(
-    profile: Annotated[str | None, typer.Option("--profile", "-P")] = None,
+    profile: Annotated[
+        str | None,
+        typer.Option("--profile", "-P", help="Use this LiteLLM profile instead of the current agent."),
+    ] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")] = False,
 ) -> None:
     """Show this container's agent usage limits."""

@@ -44,6 +44,7 @@ def rig(tmp_path, mocker):
         sleep=lambda _: None,
         wall_clock=lambda: datetime(2026, 11, 28, tzinfo=UTC),
         spool=SpoolReader(root=tmp_path, clock=lambda: clock[0]),
+        quota_read=lambda _groups: [],
     )
     return gatherer, directory, clock
 
