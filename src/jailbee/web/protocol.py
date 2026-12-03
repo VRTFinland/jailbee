@@ -82,7 +82,7 @@ from jailbee.state_service.protocol import UserNotification
 # 39 adds inline quick-action sections and nested menu sections.
 # 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 # 41 adds restart_agent_session and restart-session menu views.
-PROTOCOL_VERSION = 41
+PROTOCOL_VERSION = 42
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -707,6 +707,7 @@ class ContainerRow(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     name: str
+    short_name: str
     agent: str | None
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""

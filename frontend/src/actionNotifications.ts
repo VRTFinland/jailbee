@@ -68,7 +68,7 @@ export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuI
  *  is running, a dead or failed one failed. They go when the job does. */
 export function jobRows(view: FrontPageView | null | undefined, menus: Record<string, ActionMenuEntry[]> = {}): NotificationRow[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap((container): NotificationRow[] => container.job
-        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.name, detail: container.job.label,
+        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.short_name, detail: container.job.label,
             target: container.name, job: {container: container.name, items: jobMenuItems(menus[container.name])}}]
         : []))
 }

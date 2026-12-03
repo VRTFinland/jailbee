@@ -87,7 +87,7 @@ function select(id: string) {
                     </template>
                     <template v-else-if="level === 'container'">
                         <MenuRow v-for="sibling in repo?.containers ?? []" :key="sibling.name"
-                            :to="{name: 'container', params: {name: sibling.name}}"                            :current="row?.name === sibling.name" @click="close">{{ sibling.name }}</MenuRow>
+                            :to="{name: 'container', params: {name: sibling.name}}"                            :current="row?.name === sibling.name" @click="close">{{ sibling.short_name }}</MenuRow>
                         <MenuRow v-if="!repo?.containers.length">No containers</MenuRow>
                     </template>
                     <template v-else>
