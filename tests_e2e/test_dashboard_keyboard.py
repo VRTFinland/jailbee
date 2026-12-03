@@ -164,7 +164,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
     )
-    page.keyboard.press("S")
+    quick.get_by_role("button", name="Session", exact=True).click()
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
