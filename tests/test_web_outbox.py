@@ -18,9 +18,14 @@ from tests.web_fakes import FakeSourceFactory, snapshot
 
 def test_abandoned_outbox_view_does_not_block_next_dialog():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
-                   auth_enabled=False, allow_unauthenticated_remote=True,
-                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
     entered = threading.Event()
     release = threading.Event()
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
@@ -42,11 +47,33 @@ def test_abandoned_outbox_view_does_not_block_next_dialog():
 
         source.action_view = gated
         try:
-            send(ws, "get_action_view", request_id="old", view="outbox", name="alpha-one", dialog_id="old")
+            send(
+                ws,
+                "get_action_view",
+                request_id="old",
+                view="outbox",
+                name="alpha-one",
+                dialog_id="old",
+            )
             assert entered.wait(2)
-            send(ws, "get_action_view", request_id="close", view="outbox", name="alpha-one", dialog_id="old", intent="close")
+            send(
+                ws,
+                "get_action_view",
+                request_id="close",
+                view="outbox",
+                name="alpha-one",
+                dialog_id="old",
+                intent="close",
+            )
             assert receive(ws, "action_view")["request_id"] == "close"
-            send(ws, "get_action_view", request_id="new", view="outbox", name="alpha-one", dialog_id="new")
+            send(
+                ws,
+                "get_action_view",
+                request_id="new",
+                view="outbox",
+                name="alpha-one",
+                dialog_id="new",
+            )
             reply = receive(ws, "action_view")
             assert reply["request_id"] == "new"
             assert reply["error"] is None

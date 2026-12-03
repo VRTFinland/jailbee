@@ -77,7 +77,9 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page, *, delay=None
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
     if delay is None:
-        expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
+        expect(
+            page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+        ).to_be_visible()
     return server
 
 
@@ -101,7 +103,7 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(make_server, pa
         open_outbox(make_server, page, delay=delay)
         assert started.wait(3)
         loading = page.get_by_role("status", name="Reading the Outbox")
-        expect(loading.locator('.skeleton')).to_have_count(4)
+        expect(loading.locator(".skeleton")).to_have_count(4)
         refresh = page.get_by_role("button", name="Refresh Outbox")
         expect(refresh).to_have_attribute("aria-busy", "true")
         page.wait_for_timeout(6500)
