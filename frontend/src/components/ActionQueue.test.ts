@@ -169,6 +169,16 @@ describe("Notification sheet", () => {
             expect(panel().findAll('.notification-row').map(controls)).toEqual([['Actions for alpha-live'], ['Actions for alpha-dead']])
         })
 
+        it("keeps log before cancel when container regrouping moves cancel first", async () => {
+            const {panel, dashboard} = sheet(withJobs)
+            dashboard.state.actionMenus = {...menus, 'alpha-live': [
+                item('cancel', 'Cancel…', 'cancel', true, 'cancel'),
+                item('log-f', 'Job log', 'job-log', false, 'log'),
+            ]}
+            await flushPromises()
+            expect(await rowMenu(panel, 'alpha-live')).toEqual(['Job log', 'Cancel…'])
+        })
+
         it("matches job entries by the server's job_action, not by icon", async () => {
             const lookalike = [item('log', 'Job log', 'job-log', false, 'log'), item('fake-log', 'Look-alike log', 'job-log'), item('fake-cancel', 'Look-alike cancel', 'cancel'), item('clear', 'Clear', 'job-clear', false, 'clear')]
             expect(jobMenuItems(lookalike).map(entry => entry.id)).toEqual(['log', 'clear'])

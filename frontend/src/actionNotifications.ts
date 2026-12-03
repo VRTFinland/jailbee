@@ -61,7 +61,9 @@ export interface NotificationSources {
 
 /** The container menu's entries that act on its job (the server marks them with `job_action`); a menu without any offers none. */
 export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuItem[] {
+    // Container grouping must not move the destructive cancel ahead of the log.
     return flatMenuItems(menu).filter(item => item.job_action !== undefined)
+        .sort((a, b) => Number(a.job_action === 'cancel') - Number(b.job_action === 'cancel'))
 }
 
 /** One row per container with a lifecycle job, as the terminal queue lists them: a live job
