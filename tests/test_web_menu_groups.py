@@ -128,9 +128,13 @@ def test_web_container_groups_match_the_terminal_menu(state: str) -> None:
     web = menus_for(group)["containers"]["alpha-one"]
     terminal_menu = open_menu([group], "alpha-one")
     assert terminal_menu is not None
-    terminal = _terminal_groups(menu_entries(terminal_menu))
-    assert "Autostart →" in terminal["Lifecycle"]
-    assert "Autostart" in _web_groups(web)["Lifecycle"]
+    lifecycle = next(node for node in terminal_menu.tree if node.label == "Lifecycle →")
+    autostart = next(node for node in lifecycle.children if node.label == "Autostart →")
+    web_lifecycle = next(item for item in web if item["label"] == "Lifecycle")
+    web_autostart = next(item for item in web_lifecycle["items"] if item["label"] == "Autostart")
+    assert [node.label for node in autostart.children] == [
+        item["label"] for item in web_autostart["items"]
+    ]
     # Grouping adds and drops nothing: every leaf appears exactly once.
     labels = [leaf["label"] for leaf in flat_items(web) if leaf.get("context") == "container"]
     assert len(labels) == len(set(labels))

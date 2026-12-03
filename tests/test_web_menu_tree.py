@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from jailbee.dashboard.menus import MenuGroup, MenuItem
+from jailbee.dashboard.context_menu import MenuNode
 from jailbee.dashboard.model import RepoGroup
-from jailbee.dashboard.tui.menu_state import menu_entries, open_menu
+from jailbee.dashboard.tui.menu_state import open_menu
 from jailbee.lifecycle import ServiceState
 from jailbee.orchestration.view import GrantView
 from tests.test_web_menu_layout import menus_for
@@ -74,26 +74,19 @@ STATES = {
 }
 
 
-def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
+def _terminal_skeleton(entries: tuple[MenuNode, ...]) -> list[Any]:
     out: list[Any] = []
     for entry in entries:
-        if isinstance(entry, MenuGroup):
-            if entry.label in {"Repository ▸", "Global ▸"}:
-                continue
-            label = entry.label.removesuffix(" →")
-            if label != "Launch":
-                out.append(
-                    (
-                        label,
-                        [
-                            PICKER_SUBMENUS.get(a[0], a[0].removesuffix(" →"))
-                            for a in entry.actions
-                            if a[0] not in TERMINAL_ONLY
-                        ],
-                    )
-                )
-        elif entry[0] not in TERMINAL_ONLY:
-            out.append(PICKER_SUBMENUS.get(entry[0], entry[0]))
+        if entry.label in TERMINAL_ONLY or entry.label in {"Repository ▸", "Global ▸", "Launch →"}:
+            continue
+        label = entry.label.removesuffix(" →")
+        if entry.children:
+            if label in PICKER_SUBMENUS.values() or label == "Autostart":
+                out.append(label)
+            else:
+                out.append((label, _terminal_skeleton(entry.children)))
+        else:
+            out.append(PICKER_SUBMENUS.get(entry.label, entry.label))
     return out
 
 
@@ -113,12 +106,12 @@ def _web_skeleton(items: list[dict[str, Any]]) -> list[Any]:
     return out
 
 
-def _both(state: str) -> tuple[list[dict[str, Any]], list[MenuItem]]:
+def _both(state: str) -> tuple[list[dict[str, Any]], tuple[MenuNode, ...]]:
     group = _group(STATES[state]())
     web = menus_for(group)["containers"]["alpha-one"]
     terminal = open_menu([group], "alpha-one")
     assert terminal is not None
-    return web, list(menu_entries(terminal))
+    return web, terminal.tree
 
 
 @pytest.mark.parametrize("state", list(STATES))
@@ -177,5 +170,5 @@ def test_orchestration_is_one_leaf_opening_the_grant_editor() -> None:
     leaf = next(i for i in agent["items"] if i["label"] == "Orchestration…")
     assert "items" not in leaf and leaf["view"] == "orchestration"
     assert leaf["icon"] == "orchestration"
-    terminal_agent = next(e for e in terminal if isinstance(e, MenuGroup) and e.label == "Agent →")
-    assert "Orchestration…" in [e[0] for e in terminal_agent.actions]
+    terminal_agent = next(e for e in terminal if e.label == "Agent →")
+    assert "Orchestration…" in [e.label for e in terminal_agent.children]
