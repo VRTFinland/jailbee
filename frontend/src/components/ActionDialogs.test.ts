@@ -41,6 +41,9 @@ it('renders structured proposal rows and marks by checkbox', async () => {
     expect(checkbox).not.toBeNull()
     checkbox.click()
     expect(views.mock.calls.some(call => call[3]?.intent === 'mark')).toBe(true)
+    const tree = document.body.querySelector('[aria-label="Outbox tree"]') as HTMLElement
+    tree.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))
+    expect(views.mock.calls.some(call => call[3]?.intent === 'expand')).toBe(true)
 })
 
 it('renders structured preview and sent record marks', async () => {

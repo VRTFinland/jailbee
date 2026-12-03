@@ -93,10 +93,19 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             return result["editor"]
 
         initial = intent("refresh")
+        assert (
+            initial["repo"],
+            initial["container_count"],
+            initial["pending_count"],
+            initial["sent_count"],
+            initial["marked_count"],
+            initial["publish_count"],
+        ) == ("alpha", 1, 1, 0, 0, 1)
         row = initial["rows"][0]
         assert (row["kind"], row["target"], row["state"]) == ("pr", "o/r#42", "pending")
         assert row["title"] == "Review title"
         assert row["has_children"] is True
+        assert (row["action_count"], row["comment_count"]) == (1, 0)
         key = row["key"]
         assert initial["structured_preview"]["title"] == "Review title"
         assert "Exact published text" in initial["structured_preview"]["bodies"][0]
@@ -125,7 +134,18 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         )
         state = intent("state")
         assert "Proposal changed" in "\n".join(state["status"])
-        assert intent("mark", key)["rows"][0]["marked"] is True
+        marked = intent("mark", key)
+        assert marked["rows"][0]["marked"] is True
+        assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
+        intent("publish-this", key)
+        assert factory.only.runs[-1].argv == [
+            "outbox",
+            "apply",
+            "alpha-one",
+            "pr/a.json",
+            "--revision",
+            "r1",
+        ]
         # A second dialog has independent presentation state.
         send(
             ws,

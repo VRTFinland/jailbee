@@ -35,7 +35,10 @@ def test_mixed_rows_keep_kinds_nested_targets_and_publication_states():
             name="alpha-one",
         )
     )
-    with TestClient(create_app(_deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
         send(ws, "auth", token="")
         receive(ws, "hello")
         factory.only.view_rows["outbox"] = [{"listing": listing, "sent": []}]
