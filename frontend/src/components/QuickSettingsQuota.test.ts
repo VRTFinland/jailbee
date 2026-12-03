@@ -1,5 +1,5 @@
 import {config, flushPromises, mount} from '@vue/test-utils'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
 import QuickSettings from './QuickSettings.vue'
 import {DASHBOARD, Dashboard} from '../dashboard'
@@ -9,6 +9,35 @@ config.global.stubs.DialogPortal = {template: '<slot />'}
 const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
+    it('schedules expiry only for a current warning and cancels it on removal', async () => {
+        vi.useFakeTimers()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: []} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(vi.getTimerCount()).toBe(0)
+            const row = quota('claude', 'work', 90)
+            row.windows[0]!.resets_at = new Date(Date.now() + 2000).toISOString()
+            dashboard.state.view!.quota = [row]
+            await wrapper.vm.$nextTick()
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('90%')
+            expect(vi.getTimerCount()).toBe(1)
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).not.toContain('90%')
+            expect(vi.getTimerCount()).toBe(0)
+            dashboard.state.view!.quota = [quota('claude', 'work', 90)]
+            await wrapper.vm.$nextTick()
+            expect(vi.getTimerCount()).toBe(1)
+            dashboard.state.view!.quota = []
+            await wrapper.vm.$nextTick()
+            expect(vi.getTimerCount()).toBe(0)
+        } finally {
+            wrapper.unmount()
+            vi.useRealTimers()
+        }
+    })
     it('shows the session account and marks a 90 percent window', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'other', 95), quota('codex', 'work', 90)]} as FrontPageView

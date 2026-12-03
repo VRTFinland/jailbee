@@ -121,8 +121,19 @@ const quotaAgent = computed(() => {
 })
 const quotaRows = computed(() => (props.context === 'container' || props.context === 'session') && !quotaContainer.value ? [] : quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value))
 const quotaClock = ref(Date.now())
-let quotaTimer: ReturnType<typeof setInterval>
+let quotaTimer: ReturnType<typeof setTimeout> | undefined
 const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value) })
+watch([quotaRows, quotaClock], () => {
+    clearTimeout(quotaTimer)
+    const now = Date.now()
+    const resets = quotaContainer.value ? quotaRows.value.flatMap(row => row.windows)
+        .filter(window => window.used_percentage >= 90)
+        .map(window => Date.parse(window.resets_at)).filter(reset => reset > now) : []
+    if (resets.length) {
+        const delay = Math.min(Math.min(...resets) - now, 2147483647)
+        quotaTimer = setTimeout(() => { quotaClock.value = Date.now() }, delay)
+    }
+}, {immediate: true})
 function openAccounts() { void close(false); actionView.value = 'accounts' }
 const mountsOpen = ref(false)
 const mountsTarget = ref('')
@@ -492,14 +503,13 @@ function onKey(event: KeyboardEvent) {
 
 }
 onMounted(() => {
-    quotaTimer = setInterval(() => { quotaClock.value = Date.now() }, 1000)
     jumpContext?.register(openJumpView)
     statusMenu?.register(openStatus)
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
-    clearInterval(quotaTimer)
+    clearTimeout(quotaTimer)
     jumpContext?.register(null)
     statusMenu?.register(null)
     window.removeEventListener("keydown", onKey, true)
