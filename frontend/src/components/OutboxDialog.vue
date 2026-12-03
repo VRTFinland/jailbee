@@ -134,7 +134,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                                 <label v-if="row.markable && row.key" class="outbox-check"><input class="ui-focus-ring" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"></label><span v-else></span>
                                 <button v-if="row.key" class="outbox-row-main ui-focus-ring" :aria-label="[row.kind, row.target, row.title].filter(Boolean).join(' · ')" @click="show(row.key)">
                                     <span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span>
-                                    <span class="outbox-line outbox-secondary">{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }}</template></span>
+                                    <span class="outbox-line outbox-secondary"><span class="outbox-phone-state">{{ row.state_label || row.state }} · </span>{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }}</template></span>
                                 </button><span v-else class="outbox-line">{{ row.title }}</span>
                                 <span class="outbox-state">{{ row.state_label || row.state }}</span><Icon class="outbox-phone-chevron" name="forward" size="small" />
                             </template>
@@ -176,7 +176,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
     </Dialog>
 </template>
 <style scoped>
-.outbox-title { display: block; font-size: var(--md-type-title-medium-size); }
+.outbox-title { display: block; font-size: var(--md-type-title-medium-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-crumb { color: var(--md-on-surface-variant); font-weight: var(--md-type-body-medium-weight); }
 .outbox-content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); flex: 1; min-height: 0; overflow: hidden; }
 .outbox-tree { border-right: 1px solid var(--md-outline-variant); }
@@ -207,7 +207,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--font-size-code, var(--md-type-body-medium-size)); }
 .outbox-footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md-space-8); width: 100%; }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
-.outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron { display: none; }
+.outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 .outbox-empty { padding: var(--md-space-16); color: var(--md-on-surface-variant); }
 [data-theme="eink"] .outbox-row[data-current="true"], [data-profile="eink"] .outbox-row[data-current="true"] { background: var(--md-surface); outline: 2px solid var(--md-on-surface); outline-offset: -2px; }
@@ -216,7 +216,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-content { grid-template-columns: minmax(0, 1fr); }
     .outbox-tree { border-right: 0; }
     .outbox-back, .outbox-phone-title, .outbox-phone-preview-label { display: block; }
-    .outbox-phone-title { font-size: var(--md-type-title-small-size); }
+    .outbox-phone-title { font-size: var(--md-type-title-small-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .outbox-phone-state { display: inline; }
+    .outbox-marked, .outbox-manifest { display: none; }
+    .outbox-list-publish { margin-left: auto; }
     .outbox-back { display: inline-flex; }
     .outbox-phone-chevron { display: block; grid-column: 4; grid-row: 1; }
     .outbox-state { display: none; }
