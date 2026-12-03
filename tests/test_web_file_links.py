@@ -31,9 +31,23 @@ def test_commit_links_resolve_only_safe_revisions() -> None:
         "[bad](commit:--help) [range](commit:abcd..efab) [other](unknown:abcd)",
         link_base=LinkBase("/repo", "/session", "alpha-c"),
     )
-    assert 'href="/#/containers/alpha-c/commits/a1b2c3d"' in html
-    assert 'href="/#/containers/alpha-c/commits/feature%2Ftopic"' in html
-    assert 'href="/#/containers/alpha-c/commits/abcd..efab"' in html
+    assert 'href="/#/containers/alpha-c/commits/a1b2c3d?directory=%2Frepo"' in html
+    assert 'href="/#/containers/alpha-c/commits/feature%2Ftopic?directory=%2Frepo"' in html
+    assert 'href="/#/containers/alpha-c/commits/abcd..efab?directory=%2Frepo"' in html
+
+    from jailbee.web.file_content import render_file
+
+    rendered = render_file("/outer/nested/docs/report.md", b"[change](commit:main)", "c")
+    assert 'commits/main?directory=%2Fouter%2Fnested%2Fdocs"' in rendered["html"]
+    entry = AssistantText(id="commit", timestamp=None, text="[change](commit:main)", model=None)
+    cache = RenderCache()
+    for directory in ("/outer", "/outer/nested/docs"):
+        rendered_entry = render_entries(
+            [entry], cache, link_base=LinkBase(directory, "/session", "c")
+        )[0]
+        link = ET.fromstring(rendered_entry.html).find("a")
+        assert link is not None
+        assert parse_qs(link.attrib["href"].split("?", 1)[1]) == {"directory": [directory]}
     for rev in ("..HEAD", "HEAD..", "HEAD...main", "abcd..--help", "a..b..c", "HEAD^", "HEAD@{1}"):
         assert "href=" not in render_markdown(
             f"[bad](commit:{rev})", link_base=LinkBase("/repo", "/session", "alpha-c")

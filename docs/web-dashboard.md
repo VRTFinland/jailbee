@@ -325,12 +325,18 @@ changing settings.
 ### Commits and commit ranges
 
 In an attributed transcript or a Markdown file, open a `commit:` link to review
-changes in the container's repository without leaving the dashboard:
+changes in the session's repository without leaving the dashboard:
 
 ```markdown
 [commit](commit:a1b2c3d)
 [changes](commit:a1b2c3d..e4f5a6b)
 ```
+
+Transcript links resolve from the session's working directory; Markdown file links
+resolve from the file's directory. Git finds the enclosing repository, including
+nested repositories and submodules. Range drill-down and deferred diffs retain that
+repository, and changed-file links start at its root, not the working directory.
+Older commit URLs without a directory use the container's configured repository.
 
 A commit view shows the subject, full message, author and time, followed by changed
 files with status, added/removed line counts and highlighted unified diffs. A range

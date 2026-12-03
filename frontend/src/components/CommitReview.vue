@@ -44,7 +44,7 @@ async function toggle(file: FileChange) {
     } else entry.open = !entry.open
 }
 function commitHref(sha: string): string {
-    return `/#/containers/${encodeURIComponent(props.container)}/commits/${encodeURIComponent(sha)}`
+    return `/#/containers/${encodeURIComponent(props.container)}/commits/${encodeURIComponent(sha)}?${new URLSearchParams({directory: props.commit.repo})}`
 }
 function fileHref(file: FileChange): string {
     return `/#/containers/${encodeURIComponent(props.container)}/files?${new URLSearchParams({file: `${props.commit.repo}/${file.path}`})}`

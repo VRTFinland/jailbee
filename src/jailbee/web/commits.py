@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
@@ -53,6 +53,7 @@ def resolve(value):
     data = git("rev-parse", "--verify", "--end-of-options", value + "^{commit}")
     return data.strip().decode("ascii")
 try:
+    repo = os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))
     endpoints = rev.split("..")
     sha = resolve(endpoints[-1])
     commits = []
@@ -110,7 +111,7 @@ try:
     if selected and not files:
         print(json.dumps({"error": "not_found"})); sys.exit(0)
     result = metadata(sha)
-    result.update(files=files, commits=commits, range=range_label)
+    result.update(repo=repo, files=files, commits=commits, range=range_label)
     print(json.dumps(result))
 except Limit:
     print(json.dumps({"error": "too_large"}))
@@ -152,6 +153,9 @@ def _git_path(path: Any) -> bool:
 def _valid_result(result: Any, budget: int) -> bool:
     if (
         not _metadata(result)
+        or not isinstance(result.get("repo"), str)
+        or not valid_path(result["repo"])
+        or not result["repo"].startswith("/")
         or not isinstance(result.get("files"), list)
         or not isinstance(result.get("commits"), list)
     ):
@@ -243,8 +247,8 @@ def render_commit(
         raise CommitError(code, 404 if code == "not_found" else 413)
     if not _valid_result(result, budget):
         raise CommitError("read_error")
-    result["repo"] = repo
-    for item in result["files"]:
+    validated = cast(dict[str, Any], result)
+    for item in validated["files"]:
         patch = item.pop("diff")
         item["diff_html"] = highlight(patch, DiffLexer(), HtmlFormatter()) if patch else ""
-    return result
+    return validated

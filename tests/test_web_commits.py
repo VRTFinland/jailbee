@@ -220,6 +220,42 @@ def test_invalid_container_output_fails_closed(data: bytes) -> None:
         render_commit(InvalidIncus(), "c", "/repo", "HEAD", uid=1000, gid=1000)
 
 
+@pytest.mark.parametrize("submodule", [False, True])
+def test_commit_context_resolves_actual_nested_repository_root(tmp_path: Path, submodule: bool) -> None:
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    git(outer, "init", "-qb", "main")
+    git(outer, "config", "user.name", "Tester")
+    git(outer, "config", "user.email", "test@example.invalid")
+    (outer / "outer.txt").write_text("outer\n")
+    git(outer, "add", ".")
+    git(outer, "commit", "-qm", "Outer repository")
+    nested = outer / "nested"
+    nested.mkdir()
+    git(nested, "init", "-qb", "main")
+    git(nested, "config", "user.name", "Tester")
+    git(nested, "config", "user.email", "test@example.invalid")
+    (nested / "inner.txt").write_text("inner\n")
+    git(nested, "add", ".")
+    git(nested, "commit", "-qm", "Nested repository")
+    sha = git(nested, "rev-parse", "HEAD")
+    if submodule:
+        git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "./nested", "nested")
+        git(outer, "submodule", "absorbgitdirs")
+        assert (nested / ".git").is_file()
+    cwd = nested / "docs" / "reports"
+    cwd.mkdir(parents=True)
+    result = render_commit(
+        LocalIncus(), "c", str(cwd), "main", uid=os.getuid(), gid=os.getgid()
+    )
+    assert result["sha"] == sha
+    assert result["subject"] == "Nested repository"
+    assert result["repo"] == str(nested)
+    assert [entry["path"] for entry in result["files"]] == ["inner.txt"]
+    with pytest.raises(CommitError, match="not_found"):
+        render_commit(LocalIncus(), "c", str(outer), sha, uid=os.getuid(), gid=os.getgid())
+
+
 def test_invalid_revision_is_refused_before_execution() -> None:
     with pytest.raises(CommitError, match="invalid_revision"):
         render_commit(LocalIncus(), "c", "/tmp", "--help", uid=1, gid=1)

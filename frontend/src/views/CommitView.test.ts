@@ -36,7 +36,7 @@ describe("commit view", () => {
         ], files: [{path: "a.py", status: "M", added: 1, removed: 1, binary: false, diff_html: "<pre>combined</pre>"}]}))
         expect(wrapper.text()).toContain("base..HEAD")
         const link = wrapper.findAll("a").find(a => a.text().includes("First change"))!
-        expect(link.attributes("href")).toBe("/#/containers/c/commits/abcdef123456")
+        expect(link.attributes("href")).toBe("/#/containers/c/commits/abcdef123456?directory=%2Frepo")
         expect(link.text()).toContain("abcdef1")
         expect(wrapper.text()).toContain("Alice")
         expect(wrapper.text().indexOf("First change")).toBeLessThan(wrapper.text().indexOf("combined"))
@@ -78,7 +78,7 @@ describe("commit view", () => {
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/containers/:name/commits/:rev", component: CommitView}]})
         await router.push("/containers/c/commits/oldref")
         const wrapper = mount(CommitView, {global: {plugins: [router], stubs: {TitleBar: true, FileDrawer: true}}})
-        await router.push("/containers/c/commits/first")
+        await router.push("/containers/c/commits/first?directory=%2Frepo%2Fone")
         await flushPromises()
         resolveOld(Response.json({...sample, subject: "Stale commit"}))
         await flushPromises()
@@ -86,7 +86,7 @@ describe("commit view", () => {
         expect(wrapper.text()).not.toContain("Stale commit")
         await wrapper.get('button[aria-expanded="false"]').trigger("click")
         expect(String(fetcher.mock.calls[2]![0])).toContain(`rev=${"a".repeat(40)}`)
-        await router.push("/containers/c/commits/newest")
+        await router.push("/containers/c/commits/first?directory=%2Frepo%2Ftwo")
         await flushPromises()
         resolveDiff(Response.json({...sample, files: [{...sample.files[0], deferred: false, diff_html: "<pre>stale patch</pre>"}]}))
         await flushPromises()
@@ -103,6 +103,38 @@ describe("commit view", () => {
         await flushPromises()
         expect(wrapper.get('[role="alert"]').text()).toContain("download limit")
         expect(wrapper.get('button[aria-expanded="false"]').attributes("disabled")).toBeUndefined()
+    })
+
+    it("retains repository context on load, deferred fetch and same-ref navigation", async () => {
+        const sample = {sha: "a".repeat(40), subject: "Nested", message: "Nested", author: "Tester", time: "today", repo: "/outer/nested", range: "base..main", commits: [
+            {sha: "b".repeat(40), subject: "Nested change", author: "Tester", time: "today"},
+        ], files: [{path: "large.txt", status: "M", added: 10, removed: 1, binary: false, deferred: true, diff_html: ""}]}
+        const fetcher = vi.fn()
+            .mockResolvedValueOnce(Response.json(sample))
+            .mockResolvedValueOnce(Response.json({...sample, files: [{...sample.files[0], deferred: false, diff_html: "<pre>nested patch</pre>"}]}))
+            .mockResolvedValueOnce(Response.json({...sample, repo: "/outer/other", range: null, subject: "Other repository", files: []}))
+        vi.stubGlobal("fetch", fetcher)
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/containers/:name/commits/:rev", component: CommitView}]})
+        await router.push({path: "/containers/c/commits/main", query: {directory: "/outer/nested/docs"}})
+        const wrapper = mount(CommitView, {global: {plugins: [router], stubs: {TitleBar: true, FileDrawer: true}}})
+        await flushPromises()
+        const request = (index: number) => new URL(String(fetcher.mock.calls[index]![0]), "http://localhost").searchParams
+        expect(request(0).get("directory")).toBe("/outer/nested/docs")
+        expect(wrapper.findAll("a").find(a => a.text().includes("Nested change"))!.attributes("href"))
+            .toContain("?directory=%2Fouter%2Fnested")
+        expect(wrapper.findAll("a").find(a => a.text().includes("large.txt"))!.attributes("href"))
+            .toContain("file=%2Fouter%2Fnested%2Flarge.txt")
+        await wrapper.get('button[aria-expanded="false"]').trigger("click")
+        await flushPromises()
+        expect(request(1).get("directory")).toBe("/outer/nested")
+        expect(request(1).get("rev")).toBe("base..main")
+        expect(wrapper.text()).toContain("nested patch")
+        await router.push({path: "/containers/c/commits/main", query: {directory: "/outer/other/docs"}})
+        await flushPromises()
+        expect(fetcher).toHaveBeenCalledTimes(3)
+        expect(request(2).get("directory")).toBe("/outer/other/docs")
+        expect(wrapper.text()).toContain("Other repository")
+        expect(wrapper.text()).not.toContain("nested patch")
     })
 
     it("reports an unknown commit", async () => {

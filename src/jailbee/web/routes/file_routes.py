@@ -111,8 +111,10 @@ async def commit_entry(
     _auth: RequireSession,
     rev: Annotated[str, Query(max_length=255)],
     file: Annotated[str | None, Query(max_length=4096)] = None,
+    directory: Annotated[str | None, Query(max_length=4096)] = None,
 ) -> dict[str, object]:
     from jailbee.web.commits import CommitError, render_commit
+    from jailbee.web.file_links import valid_path
 
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
@@ -124,13 +126,15 @@ async def commit_entry(
         raise HTTPException(409, detail={"code": "container_stopped"})
     if group.repo_root is None or not container.repo_dir:
         raise HTTPException(502, detail={"code": "configuration_error"})
+    if directory is not None and (not valid_path(directory) or not directory.startswith("/")):
+        raise HTTPException(422, detail={"code": "invalid_path"})
     try:
         uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
         return await run_in_threadpool(
             render_commit,
             (ctx.deps.incus_factory or Incus)(),
             name,
-            container.repo_dir,
+            directory if directory is not None else container.repo_dir,
             rev,
             uid=uid,
             gid=gid,
