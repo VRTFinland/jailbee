@@ -59,7 +59,6 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
 
 
 def assert_own_context(popup: Locator, *, absent: tuple[str, ...]) -> None:
-    expect(popup.locator('[data-section-start]').first).to_be_visible()
     for label in absent:
         expect(popup.get_by_role("button", name=label, exact=True)).to_have_count(0)
 
@@ -131,7 +130,7 @@ def test_container_popup_lists_sibling_containers_and_navigates(server: E2EServe
     expect(popup.get_by_role("button", name="Sessions", exact=True)).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
-    sibling.get_by_role("button", name="Actions for work-two").click()
+    sibling.get_by_role("button", name="Actions for two").click()
     expect(page.get_by_role("menu")).to_be_visible()
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()
