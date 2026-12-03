@@ -427,7 +427,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             "Agent for this container…": ["agent", "use", "--container", "alpha-one"],
             "Bind to PR…": ["pr", "bind", "alpha-one"],
             "Unbind PR #42": ["pr", "unbind", "alpha-one"],
-            "Refresh PR head": ["pr", "fetch", "alpha-one"],
+            "Fetch PR from GitHub": ["pr", "fetch", "alpha-one"],
         }
         labels = {item["label"] for item in items}
         assert "Mounts" in labels

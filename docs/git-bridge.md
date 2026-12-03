@@ -278,7 +278,7 @@ work flows next, chosen automatically:
   The fetch never prompts (git's terminal prompt off, `ssh -o BatchMode=yes`,
   a 30 s timeout) and a failure keeps the old head. With autofetch off, or to
   refresh at once, run `jailbee pr fetch [<name>] [--all]` (auth prompts are
-  allowed) or use the row menu's `Refresh PR head`;
+  allowed) or use the row menu's `Fetch PR from GitHub`;
 - every other container — a fork (`jailbee fork`) included, which is an
   independent line of work, not a source's child — compares with its host
   branch as described above, with no marker.

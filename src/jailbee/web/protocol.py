@@ -79,7 +79,8 @@ from jailbee.state_service.protocol import UserNotification
 #    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
 #    (The #213 branch numbered this 36 before it met #214's 36.)
 # 38 adds card-specific context menus without ancestor submenus.
-PROTOCOL_VERSION = 38
+# 39 adds inline quick-action sections and nested menu sections.
+PROTOCOL_VERSION = 39
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

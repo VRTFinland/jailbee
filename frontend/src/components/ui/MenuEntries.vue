@@ -14,7 +14,12 @@ function key(entry: MenuEntry, index: number) {
 <template>
     <template v-for="(entry, index) in entries" :key="key(entry, index)">
         <DropdownMenuSeparator v-if="index > 0 && (entry.kind === 'group' || entries[index - 1]!.kind === 'group')" class="ui-menu-divider" />
-        <DropdownMenuGroup v-if="entry.kind === 'group'">
+        <DropdownMenuGroup v-if="entry.kind === 'group' && entry.quick" class="quick-actions" aria-label="Quick actions">
+            <DropdownMenuItem v-for="item in entry.items" :key="key(item, index)" :disabled="item.kind === 'item' || !item.kind ? item.disabled : true" class="quick-chip ui-state-layer ui-focus-ring" @select="(item.kind === 'item' || !item.kind) && emit('select', item.value)">
+                <template v-if="item.kind === 'item' || !item.kind"><Icon v-if="item.icon" :name="item.icon" size="small" /><span>{{ item.label.replace(/ \(\d+ pending\)$/, '') }}</span><span v-if="item.label.match(/\((\d+) pending\)/)?.[1]">{{ item.label.match(/\((\d+) pending\)/)?.[1] }}</span></template>
+            </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuGroup v-else-if="entry.kind === 'group'">
             <DropdownMenuLabel v-if="entry.heading" class="ui-menu-heading">{{ entry.heading }}</DropdownMenuLabel>
             <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" @enter="emit('enter', $event)" />
         </DropdownMenuGroup>
@@ -26,3 +31,9 @@ function key(entry: MenuEntry, index: number) {
         </DropdownMenuItem>
     </template>
 </template>
+
+<style scoped>
+.quick-actions { display: flex; flex-wrap: wrap; gap: var(--md-space-8); padding: var(--md-space-8); }
+.quick-chip { display: flex; align-items: center; gap: var(--md-space-4); min-height: var(--md-target-min); padding: 0 var(--md-space-8); border-radius: var(--md-shape-small); background: var(--md-surface-container-highest); color: var(--md-on-surface); cursor: pointer; }
+.quick-chip[data-disabled] { opacity: var(--md-disabled-content-opacity); }
+</style>
