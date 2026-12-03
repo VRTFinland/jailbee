@@ -51,19 +51,39 @@ def test_repository_switcher_orders_scoped_repositories_by_latest_real_activity(
 
     def active(prefix: str, minutes: int):
         summary = AgentSummary(
-            "claude", "idle", START - timedelta(days=2), None, 1,
+            "claude",
+            "idle",
+            START - timedelta(days=2),
+            None,
+            1,
             activity=AgentActivity(None, None, last_event_at=START - timedelta(minutes=minutes)),
         )
         return repo_group(prefix, container(f"{prefix}-main", agent_status=(summary,)))
 
-    marks = AgentSummary("claude", "idle", None, None, 1, sessions=(
-        SessionMark("idle", last_event_at=START - timedelta(minutes=1)),
-    ))
-    snap = snapshot_of(active("old", 60), repo_group("z-empty"), active("recent", 2),
-                       repo_group("session", container("session-main", agent_status=(marks,))),
-                       active("secret", 0), repo_group("a-empty"))
+    marks = AgentSummary(
+        "claude",
+        "idle",
+        None,
+        None,
+        1,
+        sessions=(SessionMark("idle", last_event_at=START - timedelta(minutes=1)),),
+    )
+    snap = snapshot_of(
+        active("old", 60),
+        repo_group("z-empty"),
+        active("recent", 2),
+        repo_group("session", container("session-main", agent_status=(marks,))),
+        active("secret", 0),
+        repo_group("a-empty"),
+    )
     view = front_page_view(snap, RemoteRepoScope(frozenset({"secret"})), START)
-    assert view.model_dump()["repository_activity_order"] == ["session", "recent", "old", "a-empty", "z-empty"]
+    assert view.model_dump()["repository_activity_order"] == [
+        "session",
+        "recent",
+        "old",
+        "a-empty",
+        "z-empty",
+    ]
 
 
 @pytest.fixture

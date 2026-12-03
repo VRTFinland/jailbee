@@ -144,7 +144,11 @@ def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
         for stamp in (
             summary.activity.last_event_at if summary.activity else None,
             summary.since,
-            *(stamp for session in summary.sessions for stamp in (session.last_event_at, session.since)),
+            *(
+                stamp
+                for session in summary.sessions
+                for stamp in (session.last_event_at, session.since)
+            ),
         )
         if stamp is not None
     ]

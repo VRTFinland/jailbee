@@ -408,12 +408,20 @@ class BrowserActions:
                 context_menu_tree("repository", group=group, **repo_args, **shared), group
             )
             own_repositories[group.prefix] = context_wire(
-                context_menu_tree("repository", group=group, **repo_args,
-                                  **{**shared, "include_ancestors": False}), group
+                context_menu_tree(
+                    "repository", group=group, **repo_args, **{**shared, "include_ancestors": False}
+                ),
+                group,
             )
             own_sessions[f"repo:{group.prefix}"] = context_wire(
-                context_menu_tree("session", group=group, container=None, **repo_args,
-                                  **{**shared, "include_ancestors": False}), group
+                context_menu_tree(
+                    "session",
+                    group=group,
+                    container=None,
+                    **repo_args,
+                    **{**shared, "include_ancestors": False},
+                ),
+                group,
             )
             sessions[f"repo:{group.prefix}"] = context_wire(
                 context_menu_tree("session", group=group, container=None, **repo_args, **shared),
@@ -462,7 +470,8 @@ class BrowserActions:
                 )
                 own_sessions[container.name] = context_wire(
                     context_menu_tree("session", **{**args, "include_ancestors": False}),
-                    group, container.name,
+                    group,
+                    container.name,
                 )
                 sessions[container.name] = context_wire(
                     context_menu_tree("session", **args), group, container.name
