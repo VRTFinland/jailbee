@@ -101,7 +101,11 @@ def test_file_header_covers_drawer_and_ancestor_navigation(
     expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
     drawer.evaluate("el => el.scrollTop = 500")
     assert drawer.evaluate("el => el.scrollTop") > 0
-    edges = header.evaluate("el => { const h = el.getBoundingClientRect(), d = el.closest('[role=dialog]').getBoundingClientRect(); return [h.left - d.left, d.right - h.right] }")
+    edges = header.evaluate(
+        "el => { const h = el.getBoundingClientRect(), "
+        "d = el.closest('[role=dialog]').getBoundingClientRect(); "
+        "return [h.left - d.left, d.right - h.right] }"
+    )
     assert all(abs(edge) <= 2 for edge in edges)
     drawer.get_by_role("button", name="Ancestor directories").click()
     page.get_by_role("menuitem", name=f"{ROOT}/docs", exact=True).click()
