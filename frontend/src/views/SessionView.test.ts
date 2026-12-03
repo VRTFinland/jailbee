@@ -634,7 +634,8 @@ describe("SessionView", () => {
             String(input).endsWith('/summary') ? {container} : transcript,
         )))
         const links = wrapper.findAll('nav[aria-label="Breadcrumb"] a')
-        expect(links.map(link => link.text())).toEqual(["JailBee", "alpha", ...(container ? [container] : [])])
+        expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
+        expect(links.map(link => link.text())).toEqual(["alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
     })
     it("opens jump from the session menu, but not while typing", async () => {

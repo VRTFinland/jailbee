@@ -26,7 +26,7 @@ const entries = computed(() => actionMenuEntries(presentContextActions(props.ite
 const path = ref<MenuSubmenu[]>([])
 const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
 const panel = ref<HTMLElement>()
-watch(() => route.fullPath, () => { open.value = false })
+watch(() => route?.fullPath, () => { open.value = false })
 watch(open, value => { if (!value) path.value = [] })
 function navigate(event: KeyboardEvent) {
     if (event.key === 'Escape' && path.value.length) {
