@@ -110,6 +110,7 @@ async def commit_entry(
     ctx: Context,
     _auth: RequireSession,
     rev: Annotated[str, Query(max_length=255)],
+    file: Annotated[str | None, Query(max_length=4096)] = None,
 ) -> dict[str, object]:
     from jailbee.web.commits import CommitError, render_commit
 
@@ -133,6 +134,8 @@ async def commit_entry(
             rev,
             uid=uid,
             gid=gid,
+            limits=ctx.deps.files,
+            file=file,
         )
     except (files.FileError, CommitError) as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
