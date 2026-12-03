@@ -50,15 +50,24 @@ def test_notification_actions_button_meets_card_right_edge(
     expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     source = server.snapshots.only
     source.entries[77] = ActionEntry(
-        77, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id",
-        "none", "/repos/alpha", "alpha", state="running",
+        77,
+        ["restart", "alpha-one"],
+        "/repos/alpha",
+        "alpha-one",
+        "terminal-id",
+        "none",
+        "/repos/alpha",
+        "alpha",
+        state="running",
     )
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
     row = sheet.locator(".notification-row").filter(has_text="restart alpha-one")
     button = row.get_by_role("button", name="Actions for restart alpha-one", exact=True)
     expect(button).to_be_visible()
-    page.wait_for_function("() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0")
+    page.wait_for_function(
+        "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
+    )
     card_box, button_box = row.bounding_box(), button.bounding_box()
     assert card_box is not None and button_box is not None
     assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
@@ -510,29 +519,55 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     source = server.snapshots.only
-    source.entries[77] = ActionEntry(77, ["merge", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id", "none", "/repos/alpha", "alpha", state="awaiting")
-    source.questions[77] = ActionQuestion(77, 1, Prompt(1, "confirm", "Merge alpha-one?", default=False), True)
+    source.entries[77] = ActionEntry(
+        77,
+        ["merge", "alpha-one"],
+        "/repos/alpha",
+        "alpha-one",
+        "terminal-id",
+        "none",
+        "/repos/alpha",
+        "alpha",
+        state="awaiting",
+    )
+    source.questions[77] = ActionQuestion(
+        77, 1, Prompt(1, "confirm", "Merge alpha-one?", default=False), True
+    )
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page, "questions")
-    row = sheet.locator('.notification-row').filter(has_text="Merge alpha-one?")
-    expect(row.locator(".row-controls").get_by_role("button", name="Answer: Merge alpha-one?", exact=True)).to_be_visible()
-    expect(row.get_by_role("button", name="Actions for Merge alpha-one?", exact=True)).to_have_count(0)
-    page.wait_for_function("() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0")
+    row = sheet.locator(".notification-row").filter(has_text="Merge alpha-one?")
+    expect(
+        row.locator(".row-controls").get_by_role(
+            "button", name="Answer: Merge alpha-one?", exact=True
+        )
+    ).to_be_visible()
+    expect(
+        row.get_by_role("button", name="Actions for Merge alpha-one?", exact=True)
+    ).to_have_count(0)
+    page.wait_for_function(
+        "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
+    )
     box = row.bounding_box()
-    inner = sheet.locator('.notification-rows').bounding_box()
+    inner = sheet.locator(".notification-rows").bounding_box()
     assert box is not None and inner is not None
     assert abs(box["width"] - inner["width"]) <= 1
     assert abs(box["x"] - inner["x"]) <= 1
-    page.wait_for_function("() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0")
+    page.wait_for_function(
+        "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
+    )
     panel_box = sheet.bounding_box()
     assert panel_box is not None and abs(panel_box["y"] + panel_box["height"] - 800) <= 1
-    padding = row.evaluate("e => [getComputedStyle(e).paddingLeft, getComputedStyle(e).paddingRight]")
+    padding = row.evaluate(
+        "e => [getComputedStyle(e).paddingLeft, getComputedStyle(e).paddingRight]"
+    )
     assert padding[0] == padding[1]
     primary = row.locator("button.list-row-link")
     expect(primary).to_have_accessible_name("Answer: Merge alpha-one?")
     primary.focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("dialog", name="Command question", exact=True)).to_contain_text("Merge alpha-one?")
+    expect(page.get_by_role("dialog", name="Command question", exact=True)).to_contain_text(
+        "Merge alpha-one?"
+    )
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
@@ -595,7 +630,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     chips.get_by_role("button", name="Failed 0", exact=True).click()
     expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
     chips.get_by_role("button", name="All", exact=True).click()
-    # Ongoing work has a menu but no ×; a finished entry has both, side by side.
+    # Ongoing work has a menu but no dismiss button; a finished entry has both.
     expect(
         queue.get_by_role("button", name="Actions for restart alpha-one", exact=True)
     ).to_be_visible()
@@ -764,10 +799,14 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
     sheet.get_by_role("button", name="Actions for alpha-live", exact=True).click()
-    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Job log", "Cancel…"])
+    expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
+        ["Job log", "Cancel…"]
+    )
     page.keyboard.press("Escape")
     sheet.get_by_role("button", name="Actions for alpha-dead", exact=True).click()
-    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Clear failed job", "Job log"])
+    expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
+        ["Clear failed job", "Job log"]
+    )
     page.get_by_role("menuitem", name="Job log", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[0].argv == ["job", "log", "alpha-dead"]
@@ -800,7 +839,9 @@ def test_stop_a_running_entry_from_its_row_menu(
     queue = open_notifications(page)
     # A finished entry offers its sole log action directly; only running work offers Stop.
     expect(queue.get_by_role("button", name="Show log: stop alpha-one", exact=True)).to_be_visible()
-    expect(queue.get_by_role("button", name="Actions for stop alpha-one", exact=True)).to_have_count(0)
+    expect(
+        queue.get_by_role("button", name="Actions for stop alpha-one", exact=True)
+    ).to_have_count(0)
     choose_row_action(queue, "restart alpha-one", "Stop")
     # Stop asks first: cancelling sends nothing, confirming interrupts the entry.
     confirm = page.locator('[aria-label="Confirm stop"]')

@@ -115,9 +115,7 @@ def test_the_chip_is_focusable_and_its_tooltip_lists_every_session(
         assert word in title
 
 
-def test_status_strip_scrolls_at_narrow_width(
-    server: E2EServer, logged_in: Page
-) -> None:
+def test_status_strip_scrolls_at_narrow_width(server: E2EServer, logged_in: Page) -> None:
     card = _card_at(logged_in, server, 4, 180)
     strip = card.locator(".pills")
     expect(strip).to_have_css("overflow-x", "auto")
