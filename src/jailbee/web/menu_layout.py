@@ -244,6 +244,8 @@ _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
 # (labels without the terminal's " →" arrow, which the browser draws itself).
 GROUP_ICONS: dict[str, str] = {
     "Launch": "launch",
+    "Agent": "agent",
+    "Git & PR": "git",
     "Git": "git",
     "PR": "pull-request",
     "Network": "network",
