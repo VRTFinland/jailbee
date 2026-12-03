@@ -250,8 +250,13 @@ def build(
             continue
         holder = homes[prefix]
         identity = _identity_at(
-            adapter, holder, homes, by_prefix, group=None,
-            member_prefixes=[prefix], prefer=prefix,
+            adapter,
+            holder,
+            homes,
+            by_prefix,
+            group=None,
+            member_prefixes=[prefix],
+            prefer=prefix,
         )
         slot = _named(engine.live_slot_at(adapter, holder, identity), taken)
         # An empty row per registered repo would bury the table, so an

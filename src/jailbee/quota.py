@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.error import HTTPError
 from typing import TYPE_CHECKING
+from urllib.error import HTTPError
 
 from jailbee import quota_records
 
@@ -76,7 +76,10 @@ def collect(
     membership = _membership(configs, incus)
     from jailbee.accounts.models import Identity, slug_for
 
-    grouped: dict[tuple[str, Identity | str], tuple[str, str | None, set[str], set[str], list[quota_records.QuotaRecord]]] = {}
+    grouped: dict[
+        tuple[str, Identity | str],
+        tuple[str, str | None, set[str], set[str], list[quota_records.QuotaRecord]],
+    ] = {}
     for row in rows:
         if row.holder is None or row.slot is None or not row.slot.live:
             continue
@@ -110,8 +113,21 @@ def collect(
                 account = f"{identity.email}#{identity.org_uuid or 'no-org'}"
             else:
                 account = f"{account} ({identity})"
-        native.append(AccountQuota(agent, account, group, tuple(sorted(repos)), tuple(sorted(containers)), newest.observed_at, windows))
-    return sorted([*native, *_codex(configs, membership, incus, instant)], key=lambda row: (row.account, row.group or ""))
+        native.append(
+            AccountQuota(
+                agent,
+                account,
+                group,
+                tuple(sorted(repos)),
+                tuple(sorted(containers)),
+                newest.observed_at,
+                windows,
+            )
+        )
+    return sorted(
+        [*native, *_codex(configs, membership, incus, instant)],
+        key=lambda row: (row.account, row.group or ""),
+    )
 
 
 def _membership(configs: dict[str, Config], incus: Incus) -> dict[str, tuple[str, str]]:
@@ -123,23 +139,45 @@ def _membership(configs: dict[str, Config], incus: Incus) -> dict[str, tuple[str
     try:
         instances = incus.list_containers(fast=True)
         for raw in instances:
-            prefix = next((p[:-5] for p in (raw.get("profiles") or []) if p.endswith("-base") and p[:-5] in configs), None)
+            prefix = next(
+                (
+                    p[:-5]
+                    for p in (raw.get("profiles") or [])
+                    if p.endswith("-base") and p[:-5] in configs
+                ),
+                None,
+            )
             if prefix is None or not isinstance(raw.get("name"), str):
                 continue
             cfg = configs[prefix]
             runner = parse_runner_label((raw.get("config") or {}).get(RUNNER))
-            runner = effective_runner(cfg, runner, cfg.orchestration_view().default_runner, warn=False)
+            runner = effective_runner(
+                cfg, runner, cfg.orchestration_view().default_runner, warn=False
+            )
             if runner is not None:
-                profile = (runner.profile or cfg.litellm_view().config.default_profile) if runner.agent == "claude-jb" else "claude"
+                profile = (
+                    (runner.profile or cfg.litellm_view().config.default_profile)
+                    if runner.agent == "claude-jb"
+                    else "claude"
+                )
             else:
-                profile = cfg.litellm_view().config.default_profile if litellm_autostart_on(cfg) else "claude"
+                profile = (
+                    cfg.litellm_view().config.default_profile
+                    if litellm_autostart_on(cfg)
+                    else "claude"
+                )
             result[raw["name"]] = (prefix, profile)
     except Exception:
         pass
     return result
 
 
-def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], incus: Incus, instant: datetime) -> list[AccountQuota]:
+def _codex(
+    configs: dict[str, Config],
+    membership: dict[str, tuple[str, str]],
+    incus: Incus,
+    instant: datetime,
+) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
     from jailbee.litellm_render import tier_alias
     from jailbee.loose_bridge import loose_bridge_host_ip
@@ -163,7 +201,11 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
                     candidate = (rank, tier_alias(view.scope, profile.name, tier))
                     candidates.setdefault(account, set()).add(candidate)
                     repos.setdefault(account, set()).add(prefix)
-                    users.setdefault(account, set()).update(name for name, value in membership.items() if value == (prefix, profile.name))
+                    users.setdefault(account, set()).update(
+                        name
+                        for name, value in membership.items()
+                        if value == (prefix, profile.name)
+                    )
         except Exception:
             continue
     if not candidates:
@@ -209,9 +251,21 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
                     continue
                 percent = window["used_percent"]
                 if window_name and 0 <= percent <= 100 and resets_at > instant:
-                    windows.append(quota_records.QuotaWindow(window_name, float(percent), resets_at))
+                    windows.append(
+                        quota_records.QuotaWindow(window_name, float(percent), resets_at)
+                    )
             if windows:
-                results.append(AccountQuota("codex", account, None, tuple(sorted(repos[account])), tuple(sorted(users[account])), instant, tuple(windows)))
+                results.append(
+                    AccountQuota(
+                        "codex",
+                        account,
+                        None,
+                        tuple(sorted(repos[account])),
+                        tuple(sorted(users[account])),
+                        instant,
+                        tuple(windows),
+                    )
+                )
         except Exception:
             continue
     return results
