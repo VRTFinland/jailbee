@@ -169,6 +169,24 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(page.locator("button.quick-trigger")).to_be_focused()
 
 
+def test_card_menu_omits_ancestors_but_container_context_keeps_them(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for alpha-one")
+    expect(menu.get_by_text("Repository", exact=True)).to_have_count(0)
+    expect(menu.get_by_text("Global", exact=True)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.goto(f"{server.url}/#/containers/alpha-one")
+    page.keyboard.press("Control+k")
+    quick = page.get_by_role("dialog", name="Quick settings")
+    expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+
+
 def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2EServer]) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))

@@ -171,6 +171,32 @@ def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
         assert denied["error"] and denied["rows"] == []
 
 
+def test_card_menu_omits_ancestors_while_context_menu_keeps_them():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+    full = menus["containers"]["alpha-one"]
+    card = menus["card_containers"]["alpha-one"]
+    assert [item["label"] for item in full if item["label"] in {"Repository", "Global"}] == [
+        "Repository",
+        "Global",
+    ]
+    assert not any(item["label"] in {"Repository", "Global"} for item in card)
+    assert all(
+        item["section"] == "Ancestors" for item in full if item["label"] in {"Repository", "Global"}
+    )
+
+
 def test_full_context_trees_reuse_scopes_keys_and_global_items():
     from tests.test_web_menu_layout import menus_for
     from tests.web_fakes import container, repo_group
