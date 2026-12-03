@@ -148,6 +148,38 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         ]
 
 
+def test_preview_sanitizes_markdown_and_preserves_manifest():
+    from tests.test_dashboard_outbox_flow import _comment
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        proposal = _proposal(
+            raw_text='{"raw": true}',
+            actions=[
+                _action(
+                    0,
+                    body="<script>alert(1)</script> **safe**",
+                    comments=[_comment(0, "<img src=x onerror=alert(1)>")],
+                )
+            ],
+        )
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(proposal, name="alpha-one")), "sent": []}
+        ]
+        preview = _intent(ws)["editor"]["structured_preview"]
+        assert "<script>" not in preview["bodies"][0]
+        assert "<strong>safe</strong>" in preview["bodies"][0]
+        assert "<img " not in preview["comments"][0]["body"]
+        raw = _intent(ws, "raw")["editor"]
+        assert raw["structured_preview"] is None
+        assert '{"raw": true}' in "\n".join(raw["preview"])
+
+
 def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
     from jailbee.prompt_channel import Prompt
     from jailbee.state_service.protocol import ActionQuestion
