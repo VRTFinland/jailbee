@@ -128,6 +128,10 @@ session not yet waiting, wording is held for 30 seconds, then expires if no wait
 appears. Unknown sessions follow ordinary agent-message rate limits. This cache
 never consumes explicit `jailbee notify` messages. The plugin and handler ship
 through the live staged package: `jb apply`, then restart Claude; no base rebuild.
+The same plugin matches `PushNotification` in `PostToolUse` and runs
+`jailbee hook push-notification`. Its tool input's message becomes an independent,
+rate-limited agent notification in both dashboards, desktop notifications and web
+push, even when the session is not waiting. Malformed input stays silent.
 
 ## Services
 
