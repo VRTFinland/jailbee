@@ -97,6 +97,7 @@ async function toggleNote() {
 }
 async function chooseOther() {
     updateAnswer(step.value, 'value', '', true)
+    emit('choose', step.value, '')
     noteOpen.value = true
     await nextTick()
     focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))

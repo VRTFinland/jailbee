@@ -17,12 +17,27 @@ it("shows a titled compact answer with a selected recommendation", () => {
     expect((wrapper.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
 })
 
+it('names the free answer without a visible label', () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1')]}, available: true}})
+    const input = wrapper.get('textarea[placeholder="Type your answer…"]')
+    const label = wrapper.get(`label[for="${input.attributes('id')}"]`)
+    expect(label.attributes('hidden')).toBeDefined()
+    expect(label.text()).toBe('Answer')
+    expect(input.attributes('aria-labelledby')).toBe(label.attributes('id'))
+})
+
 it("shows short option pills and emits selection for the conversation", async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["Long description", "Another description"], {recommendation: "a"})]}, available: true}})
     expect(wrapper.text()).not.toContain("Long description")
     expect(wrapper.get('[value="a"]').element.closest("label")?.querySelector(".recommended")?.textContent).toBe("a")
     await wrapper.get('[value="b"]').setValue()
     expect(wrapper.emitted("choose")?.[0]).toEqual([0, "b"])
+})
+
+it("clears the conversation selection when choosing Other", async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First"], {recommendation: "a"})]}, available: true}})
+    await wrapper.get('input[value="other"]').setValue(true)
+    expect(wrapper.emitted("choose")).toEqual([[0, ""]])
 })
 
 it.each([false, true])("never repeats the question body and has no show-question control (phone: %s)", phone => {

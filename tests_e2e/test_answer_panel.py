@@ -167,9 +167,25 @@ def test_default_option_highlight_and_scroll_gap(
         const blocks = [...document.querySelectorAll('.question-highlight')];
         const last = blocks.at(-1);
         return {gap: document.querySelector('.agent-composer').getBoundingClientRect().top - last.getBoundingClientRect().bottom,
-            line: parseFloat(getComputedStyle(last).lineHeight)};
+            line: parseFloat(getComputedStyle(last).lineHeight), scroll: window.scrollY};
     }""")
-    assert geometry["gap"] >= geometry["line"] - 2, geometry
+    assert geometry["scroll"] > 0, geometry
+    assert abs(geometry["gap"] - geometry["line"]) <= 2, geometry
+
+
+def test_other_clears_the_recommended_transcript_highlight(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = "❓ **Q1** - **Deploy**: Choose.\n\na) Canary\nb) All at once\n➡️ a: Safe"
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    selected = page.locator(".question-highlight .question-option-selected")
+    expect(selected).to_contain_text("Canary")
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("radio", name="Other").check()
+    expect(selected).to_have_count(0)
 
 
 def test_keyboard_answers_send_full_round(
