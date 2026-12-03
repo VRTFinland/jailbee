@@ -20,24 +20,57 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     proposals = [
         {
-            "id": f"pr/{name}.json", "kind": "pr", "state": "pending", "revision": revision,
-            "raw_text": "{}", "deletable": True,
-            "actions": [{
-                "index": 0, "kind": "review", "repo": "example/repo", "target": str(target),
-                "title": title, "body": f"**{title}**\n\nReview the implementation.",
-                "markdown": True, "state": "pending", "delete_scope": [0],
-                "comments": [{"index": 0, "label": "src/app.py:42", "path": "src/app.py", "line": 42,
-                              "text": "Keep this **safe** and explicit."}],
-            }],
+            "id": f"pr/{name}.json",
+            "kind": "pr",
+            "state": "pending",
+            "revision": revision,
+            "raw_text": "{}",
+            "deletable": True,
+            "actions": [
+                {
+                    "index": 0,
+                    "kind": "review",
+                    "repo": "example/repo",
+                    "target": str(target),
+                    "title": title,
+                    "body": f"**{title}**\n\nReview the implementation.",
+                    "markdown": True,
+                    "state": "pending",
+                    "delete_scope": [0],
+                    "comments": [
+                        {
+                            "index": 0,
+                            "label": "src/app.py:42",
+                            "path": "src/app.py",
+                            "line": 42,
+                            "text": "Keep this **safe** and explicit.",
+                        }
+                    ],
+                }
+            ],
         }
         for name, revision, target, title in (
             ("first", "rev-first", 42, "First review"),
             ("second", "rev-second", 43, "Second review"),
         )
     ]
-    server.snapshots.only.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": [{
-        "name": "alpha-one", "available": True, "error": None, "stores": [], "proposals": proposals,
-    }]}, "sent": []}]
+    server.snapshots.only.view_rows["outbox"] = [
+        {
+            "listing": {
+                "schema": 1,
+                "containers": [
+                    {
+                        "name": "alpha-one",
+                        "available": True,
+                        "error": None,
+                        "stores": [],
+                        "proposals": proposals,
+                    }
+                ],
+            },
+            "sent": [],
+        }
+    ]
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
     expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
@@ -45,7 +78,8 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
 
 
 def test_outbox_keyboard_triage_and_counted_publication(
-    make_server: Callable[..., E2EServer], page: Page,
+    make_server: Callable[..., E2EServer],
+    page: Page,
 ) -> None:
     server = open_outbox(make_server, page)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
@@ -79,27 +113,34 @@ def test_outbox_keyboard_triage_and_counted_publication(
 
 
 def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
-    make_server: Callable[..., E2EServer], page: Page,
+    make_server: Callable[..., E2EServer],
+    page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     server = open_outbox(make_server, page)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     tree = dialog.get_by_label("Outbox tree")
     dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
-    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(
+        has_text="Second review"
+    ).click()
     expect(tree).not_to_be_visible()
     expect(dialog.get_by_label("Outbox preview")).to_be_visible()
     dialog.get_by_role("button", name="Back to list", exact=True).click()
     expect(tree).to_be_visible()
     expect(tree.locator('[data-current="true"]')).to_contain_text("Second review")
     expect(dialog.get_by_role("checkbox", name="Mark First review", exact=True)).to_be_checked()
-    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(
+        has_text="Second review"
+    ).click()
     manifest = dialog.get_by_role("button", name="Manifest", exact=True)
     expect(manifest).to_be_visible()
     manifest.click()
     expect(dialog.get_by_label("Outbox preview").locator("pre")).to_contain_text("{}")
     dialog.get_by_role("button", name="Preview", exact=True).click()
-    expect(dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")).to_be_visible()
+    expect(
+        dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")
+    ).to_be_visible()
     dialog.get_by_role("button", name="Publish this", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
@@ -110,7 +151,8 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
 
 
 def test_focused_row_activation_and_native_caret_toggle(
-    make_server: Callable[..., E2EServer], page: Page,
+    make_server: Callable[..., E2EServer],
+    page: Page,
 ) -> None:
     server = open_outbox(make_server, page)
     tree = page.get_by_role("tree", name="Outbox tree")
@@ -139,7 +181,8 @@ def test_focused_row_activation_and_native_caret_toggle(
 
 
 def test_phone_child_preview_names_publication_scope(
-    make_server: Callable[..., E2EServer], page: Page,
+    make_server: Callable[..., E2EServer],
+    page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     server = open_outbox(make_server, page)
@@ -154,20 +197,30 @@ def test_phone_child_preview_names_publication_scope(
     dialog.get_by_role("button", name="Publish proposal…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[-1].argv == [
-        "outbox", "apply", "alpha-one", "pr/second.json", "--revision", "rev-second",
+        "outbox",
+        "apply",
+        "alpha-one",
+        "pr/second.json",
+        "--revision",
+        "rev-second",
     ]
 
 
 def test_phone_delete_preview_ignores_other_marks(
-    make_server: Callable[..., E2EServer], page: Page,
+    make_server: Callable[..., E2EServer],
+    page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     server = open_outbox(make_server, page)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
-    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(
+        has_text="Second review"
+    ).click()
     dialog.get_by_role("button", name="Delete", exact=True).click()
-    question = page.get_by_role("dialog").filter(has=page.get_by_text("pr/second.json (whole)", exact=True))
+    question = page.get_by_role("dialog").filter(
+        has=page.get_by_text("pr/second.json (whole)", exact=True)
+    )
     expect(question).to_be_visible()
     expect(question).not_to_contain_text("pr/first.json")
     question.get_by_role("button", name="No", exact=True).click()

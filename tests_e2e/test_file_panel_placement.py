@@ -122,7 +122,8 @@ def test_normal_panel_spans_title_bar_to_composer_and_leaves_the_composer_usable
     near(panel.evaluate(BOX)["bottom"], grown["top"], "panel bottom vs grown composer top")
     page.get_by_role("button", name="Hide composer", exact=True).click()
     page.wait_for_function(
-        "() => getComputedStyle(document.documentElement).getPropertyValue('--dock-bottom').trim() === '0px'"
+        "() => getComputedStyle(document.documentElement)"
+        ".getPropertyValue('--dock-bottom').trim() === '0px'"
     )
     near(panel.evaluate(BOX)["bottom"], 800, "hidden composer releases panel inset")
 

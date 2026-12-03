@@ -166,7 +166,8 @@ def test_mermaid_renderer_cannot_access_dashboard_dom_or_credentials(
             frame.src = new URL('mermaid-renderer.html', document.baseURI).href;
             const timeout = setTimeout(() => reject(new Error('renderer did not load')), 10000);
             function ready(event) {
-                if (event.source !== frame.contentWindow || event.data?.type !== 'mermaid-ready') return;
+                if (event.source !== frame.contentWindow
+                    || event.data?.type !== 'mermaid-ready') return;
                 clearTimeout(timeout);
                 window.removeEventListener('message', ready);
                 resolve();
@@ -177,18 +178,24 @@ def test_mermaid_renderer_cannot_access_dashboard_dom_or_credentials(
     )
     frame = next(frame for frame in page.frames if frame.url.endswith("mermaid-renderer.html"))
     assert frame.evaluate("window.origin") == "null"
-    assert frame.evaluate(
-        """() => {
+    assert (
+        frame.evaluate(
+            """() => {
             try { return parent.document.body.textContent; }
             catch (error) { return error.name; }
         }"""
-    ) == "SecurityError"
-    assert frame.evaluate(
-        """() => {
+        )
+        == "SecurityError"
+    )
+    assert (
+        frame.evaluate(
+            """() => {
             try { return localStorage.getItem('jailbee.token'); }
             catch (error) { return error.name; }
         }"""
-    ) == "SecurityError"
+        )
+        == "SecurityError"
+    )
     page.locator("#sandbox-probe").evaluate("el => el.remove()")
 
 

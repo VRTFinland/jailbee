@@ -282,7 +282,8 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 ):
                     continue
                 assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr, button:disabled')"
+                    "el => !!el.closest('.metric[data-load], .exception.loose, "
+                    ".metric.pr, button:disabled')"
                 )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {

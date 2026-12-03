@@ -24,7 +24,8 @@ def short_server(make_server: Callable[..., E2EServer]) -> E2EServer:
 
 def stored_choices(page: Page, theme: str, profile: str) -> None:
     page.evaluate(
-        "([t, p]) => { localStorage.setItem('jailbee.theme', t); localStorage.setItem('jailbee.displayProfile', p) }",
+        "([t, p]) => { localStorage.setItem('jailbee.theme', t); "
+        "localStorage.setItem('jailbee.displayProfile', p) }",
         [theme, profile],
     )
 

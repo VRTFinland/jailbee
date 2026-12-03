@@ -218,7 +218,8 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
     page.mouse.wheel(0, distance)
     page.wait_for_function("""() => {
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
-        const bottom = composer.height > 0 ? composer.top : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+        const bottom = composer.height > 0 ? composer.top
+            : document.querySelector('.bottom-guard').getBoundingClientRect().top;
         return document.querySelector('.transcript').getBoundingClientRect().bottom <= bottom + 1;
     }""")
     wait_for_scroll_settled(page)
@@ -232,7 +233,8 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
     page.wait_for_function("""() => {
         const entries = document.querySelectorAll('.entry.assistant');
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
-        const bottom = composer.height > 0 ? composer.top : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+        const bottom = composer.height > 0 ? composer.top
+            : document.querySelector('.bottom-guard').getBoundingClientRect().top;
         return entries.length === 25 && entries[24].getBoundingClientRect().bottom <= bottom + 1;
     }""")
 
