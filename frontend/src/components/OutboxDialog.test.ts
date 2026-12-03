@@ -1,0 +1,95 @@
+import {mount} from '@vue/test-utils'
+import {afterEach, expect, it, vi} from 'vitest'
+import {nextTick} from 'vue'
+import {DASHBOARD, Dashboard} from '../dashboard'
+import type {OutboxKey, OutboxView} from '../protocol'
+import OutboxDialog from './OutboxDialog.vue'
+
+const wrappers: ReturnType<typeof mount>[] = []
+afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = '' })
+
+async function openOutbox(child?: 'action' | 'comment') {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const keys: OutboxKey[] = [['box', 'pr/a.json', null, null], ['box', 'pr/b.json', null, null]]
+    const rows = keys.map((key, index) => ({key, role: 'proposal', depth: 0, text: '', kind: 'pr', title: index ? 'Second review' : 'First review', target: 'o/r#42', state: 'pending', markable: true, marked: false, expanded: false, has_children: true}))
+    if (child) {
+        keys[1] = ['box', 'pr/b.json', 0, child === 'comment' ? 0 : null]
+        rows[1] = {...rows[1]!, key: keys[1], role: child, depth: child === 'comment' ? 2 : 1}
+    }
+    let cursor = keys[0]
+    const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive, options) => {
+        if (options?.intent === 'preview' && options.key) cursor = options.key
+        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 0, publish_count: 1, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    return {views, keys}
+}
+
+it.each([[' ', 'mark'], ['Enter', 'preview']])('uses the focused row for %s rather than a different cursor row', async (key, intent) => {
+    const {views, keys} = await openOutbox()
+    const button = document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    button.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent, key: keys[1]})
+})
+
+it.each([' ', 'Enter'])('leaves %s on a focused caret to its native toggle action', async key => {
+    const {views, keys} = await openOutbox()
+    const caret = document.body.querySelectorAll<HTMLButtonElement>('.outbox-caret')[1]!
+    caret.focus()
+    const before = views.mock.calls.length
+    const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+    caret.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(views.mock.calls).toHaveLength(before)
+    // jsdom does not synthesize the native keyboard click.
+    caret.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'toggle', key: keys[1]})
+})
+
+it.each(['Tab', 'x'])('does not move the cursor for an unhandled %s on a different focused row', async key => {
+    const {views} = await openOutbox()
+    const tree = document.body.querySelector<HTMLElement>('[role="tree"]')!
+    const activeId = tree.getAttribute('aria-activedescendant')
+    const button = document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!
+    button.focus()
+    const calls = views.mock.calls.length
+    const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+    button.dispatchEvent(event)
+    await nextTick()
+    expect(tree.getAttribute('aria-activedescendant')).toBe(activeId)
+    expect(views.mock.calls).toHaveLength(calls)
+    expect(event.defaultPrevented).toBe(false)
+})
+
+it.each(['action', 'comment'] as const)('names the entire proposal when publishing a previewed %s', async child => {
+    const {views, keys} = await openOutbox(child)
+    document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()
+    await nextTick()
+    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-phone-publish')!
+    expect(publish.textContent).toBe('Publish proposal…')
+    publish.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish-this', key: keys[1]})
+})
+
+it('announces cursor movement and expansion through the tree accessibility surface', async () => {
+    await openOutbox()
+    const tree = document.body.querySelector<HTMLElement>('[role="tree"]')!
+    expect(tree).not.toBeNull()
+    const rows = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.getAttribute('aria-selected')).toBe('true')
+    expect(rows[0]!.getAttribute('aria-expanded')).toBe('false')
+    expect(tree.getAttribute('aria-activedescendant')).toBe(rows[0]!.id)
+    tree.focus()
+    tree.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}))
+    await nextTick()
+    expect(tree.getAttribute('aria-activedescendant')).toBe(rows[1]!.id)
+    expect(rows[1]!.getAttribute('aria-selected')).toBe('true')
+    expect(rows[0]!.getAttribute('aria-selected')).toBe('false')
+})

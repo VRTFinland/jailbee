@@ -2282,8 +2282,14 @@ the dependent scope. Without marks, the cursor row is used. Manifest shows the
 raw staged text. The web tree uses kind chips, monospace targets, a state column
 and checkbox marks; arrows navigate, Right/Left expand or collapse, Space marks
 and Enter opens the Markdown preview. Pending/Sent tabs and the publication
-footer show counts. On phones Back preserves the cursor and **Publish this**
-acts only on the previewed proposal, ignoring other marks. Sent shows time,
+footer show counts. Space and Enter act on the focused row, and on a caret
+both toggle expansion; the tree announces cursor and expansion changes.
+Marks on actions or comments alone show why publication needs a whole proposal.
+On phones Back preserves the cursor, and Manifest/Preview switches between raw
+and rendered text. **Publish this** publishes the whole previewed proposal,
+ignoring other marks; it reads **Publish proposal…** when previewing an action
+or comment, whose Delete still removes only that row and its dependent scope.
+Sent shows time,
 publisher, target and HTTPS links, with † for destroyed/recreated containers
 and ? for uncertain records. E-ink outlines chips and the current row.
 Publication runs in

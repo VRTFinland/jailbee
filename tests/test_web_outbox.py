@@ -116,9 +116,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert (row["action_count"], row["comment_count"]) == (1, 0)
         key = row["key"]
         assert initial["structured_preview"]["title"] == "Review title"
-        assert "Exact published text" in initial["structured_preview"]["bodies"][0]
+        preview = initial["structured_preview"]
+        assert "Exact published text" in preview["blocks"][0]["html"]
         assert "Exact published text" in "\n".join(initial["preview"])
-        assert 'data-mermaid=""' in initial["structured_preview"]["blocks"][0]["html"]
+        assert 'data-mermaid=""' in preview["blocks"][0]["html"]
+        assert "bodies" not in preview and "comments" not in preview
         assert intent("toggle", key)["rows"][1]["role"] == "action"
         question = intent("delete", key)["question"]
         assert "pr/a.json (whole)" in question["lines"]
@@ -589,6 +591,55 @@ def test_confirmed_web_drop_is_audited(mocker):
             and event.source == "outbox drop alpha-one pr/a.json --yes --revision r1"
             for event in recent_events(deps.engine)
         )
+
+
+def test_child_only_marks_explain_why_bulk_publish_is_unavailable():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}
+        ]
+        parent = _intent(ws)["editor"]["rows"][0]["key"]
+        child = _intent(ws, "toggle", parent)["editor"]["rows"][1]["key"]
+        editor = _intent(ws, "mark", child)["editor"]
+        assert (editor["marked_count"], editor["publish_count"]) == (1, 0)
+        assert "publishing works on whole proposals: mark the proposal row" in editor["status"]
+        editor = _intent(ws, "mark", child)["editor"]
+        assert "publishing works on whole proposals: mark the proposal row" not in editor["status"]
+
+
+def test_publish_this_ignores_other_marks():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {
+                "listing": json.loads(
+                    _listing(
+                        _proposal("pr/a.json"),
+                        _proposal("pr/b.json", revision="r2"),
+                        name="alpha-one",
+                    )
+                ),
+                "sent": [],
+            }
+        ]
+        rows = _intent(ws)["editor"]["rows"]
+        a, b = rows[0]["key"], rows[1]["key"]
+        assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
+        assert _intent(ws, "publish-this", b)["error"] is None
+        assert [run.argv for run in factory.only.runs] == [
+            ["outbox", "apply", "alpha-one", "pr/b.json", "--revision", "r2"]
+        ]
 
 
 def test_delete_this_ignores_other_marks_and_pins_revision():

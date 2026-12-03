@@ -24,8 +24,10 @@ before editing `## Unreleased`.
   ([#214](https://github.com/VRTFinland/jailbee/issues/214)): container and
   repository Outbox dialogs with structured Markdown previews, review-comment
   cards, kind chips, state columns, checkbox marking and keyboard tree navigation.
-  Counted tabs and publication controls, a phone preview with Publish this, and
-  monochrome selection keep review usable across devices. Publication remains
+  Counted tabs and publication controls, an accessible keyboard tree, a phone
+  preview with Manifest and explicit whole-proposal publication, and monochrome
+  selection keep review usable across devices; child-only marks explain why
+  publication needs a whole proposal. Publication remains
   revision-pinned, with audited deletion and HTTPS Sent links; idle listings use a slower
   reload interval. Command-only menu actions show
   lifecycle toasts; confirmations open over their originating surface in both

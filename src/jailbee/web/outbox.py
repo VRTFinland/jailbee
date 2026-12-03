@@ -12,7 +12,7 @@ from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.accounts import CliResult
 from jailbee.dashboard.commands import check_dashboard_command
 from jailbee.dashboard.jobs import JobResult
-from jailbee.dashboard.outbox_flow import Intent, OutboxController
+from jailbee.dashboard.outbox_flow import _MARK_PROPOSAL, Intent, OutboxController
 from jailbee.outbox.inspect import safe_text
 from jailbee.remote_ssh.router import RouteError
 
@@ -227,8 +227,6 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
         "comment_count": sum(len(action.comments) for action in proposal.actions),
         "state": safe_text(proposal.state),
         "blocks": blocks,
-        "bodies": [block["html"] for block in blocks if block["html"]],
-        "comments": [comment for block in blocks for comment in block["comments"]],
     }
 
 
@@ -423,6 +421,10 @@ def _locked_view(
                     item["url"] = record.url
         rows.append(item)
     started, runner.started = runner.started, []
+    child_only_marks = bool(state.marks) and not any(k[2] is None for k in state.marks)
+    status = [safe_text(s) for s in state.status]
+    if child_only_marks and _MARK_PROPOSAL not in status:
+        status.append(_MARK_PROPOSAL)
     return {
         "started": started,
         "title": state.title,
@@ -446,7 +448,7 @@ def _locked_view(
         "raw": state.raw,
         "tab": state.tab,
         "busy": state.busy,
-        "status": [safe_text(s) for s in state.status],
+        "status": status,
         "abilities": asdict(state.abilities),
         "question": asdict(state.question) if state.question else None,
     }

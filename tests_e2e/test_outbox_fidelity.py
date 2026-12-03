@@ -94,6 +94,12 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
     expect(tree.locator('[data-current="true"]')).to_contain_text("Second review")
     expect(dialog.get_by_role("checkbox", name="Mark First review", exact=True)).to_be_checked()
     dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    manifest = dialog.get_by_role("button", name="Manifest", exact=True)
+    expect(manifest).to_be_visible()
+    manifest.click()
+    expect(dialog.get_by_label("Outbox preview").locator("pre")).to_contain_text("{}")
+    dialog.get_by_role("button", name="Preview", exact=True).click()
+    expect(dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")).to_be_visible()
     dialog.get_by_role("button", name="Publish this", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
@@ -101,6 +107,55 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
     assert "pr/first.json" not in request.argv
     assert request.argv[-2:] == ["--revision", "rev-second"]
     assert "--force" not in request.argv
+
+
+def test_focused_row_activation_and_native_caret_toggle(
+    make_server: Callable[..., E2EServer], page: Page,
+) -> None:
+    server = open_outbox(make_server, page)
+    tree = page.get_by_role("tree", name="Outbox tree")
+    first = tree.get_by_role("treeitem").filter(has_text="First review")
+    second = tree.get_by_role("treeitem").filter(has_text="Second review")
+    expect(first).to_have_attribute("aria-selected", "true")
+    button = second.locator(".outbox-row-main")
+    button.focus()
+    expect(button).to_be_focused()
+    button.press("Space")
+    expect(second.get_by_role("checkbox")).to_be_checked()
+    expect(first.get_by_role("checkbox")).not_to_be_checked()
+    button.press("Enter")
+    expect(second).to_have_attribute("aria-selected", "true")
+    expect(tree).to_have_attribute("aria-activedescendant", second.get_attribute("id"))
+    # The cursor stays on B while tab focus targets A's caret.
+    caret = first.get_by_role("button", name="Expand First review", exact=True)
+    caret.focus()
+    caret.press("Space")
+    expect(first).to_have_attribute("aria-expanded", "true")
+    expect(tree.locator('[data-role="action"]')).to_have_count(1)
+    first.get_by_role("button", name="Collapse First review", exact=True).press("Enter")
+    expect(first).to_have_attribute("aria-expanded", "false")
+    expect(tree.locator('[data-role="action"]')).to_have_count(0)
+    assert server.snapshots.only.runs == []
+
+
+def test_phone_child_preview_names_publication_scope(
+    make_server: Callable[..., E2EServer], page: Page,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    server = open_outbox(make_server, page)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    tree = dialog.get_by_label("Outbox tree")
+    dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
+    dialog.get_by_role("button", name="Expand Second review", exact=True).click()
+    action = tree.locator('[data-role="action"]')
+    action.locator(".outbox-caret").click()
+    tree.locator('[data-role="comment"] .outbox-row-main').click()
+    expect(dialog.get_by_role("button", name="Publish this", exact=True)).to_have_count(0)
+    dialog.get_by_role("button", name="Publish proposal…", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert server.snapshots.only.runs[-1].argv == [
+        "outbox", "apply", "alpha-one", "pr/second.json", "--revision", "rev-second",
+    ]
 
 
 def test_phone_delete_preview_ignores_other_marks(

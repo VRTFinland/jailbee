@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import type {OutboxKey, OutboxView} from '../protocol'
 import Dialog from './ui/Dialog.vue'
@@ -18,6 +18,12 @@ const preview = ref(false)
 const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
 const tree = ref<HTMLElement>()
 const navigationCursor = ref<OutboxKey | null>(null)
+const treeId = useId()
+const activeKey = computed(() => navigationCursor.value ?? view.value?.cursor)
+const activeRowId = computed(() => {
+    const index = view.value?.rows.findIndex(row => sameKey(row.key, activeKey.value)) ?? -1
+    return index >= 0 ? `${treeId}-row-${index}` : undefined
+})
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
 const tabs = computed(() => [
     {value: 'outbox', label: 'Pending', count: view.value?.pending_count ?? 0},
@@ -61,20 +67,31 @@ function treeKey(event: KeyboardEvent) {
     if (!view.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.target as HTMLElement
     if (target.closest('input, a') || (target !== event.currentTarget && !target.closest('.outbox-row-main, .outbox-caret'))) return
+    // Native caret activation must toggle, never mark or preview another row.
+    if (target.closest('.outbox-caret') && (event.key === ' ' || event.key === 'Enter')) return
     const rows = view.value.rows.filter(row => row.key)
-    const index = rows.findIndex(row => sameKey(row.key, navigationCursor.value ?? view.value?.cursor))
+    const focusedId = target.closest('[role="treeitem"]')?.id
+    const focusedKey = focusedId ? view.value.rows.find((_, index) => `${treeId}-row-${index}` === focusedId)?.key : null
+    const index = rows.findIndex(row => sameKey(row.key, focusedKey ?? activeKey.value))
     const row = rows[index]
     if (!row?.key) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
         if (next?.key) { navigationCursor.value = next.key; intent('preview', next.key, 'on') }
-    } else if (event.key === 'ArrowRight' && row.has_children) intent('expand', row.key)
-    else if (event.key === 'ArrowLeft') intent('collapse', row.key)
-    else if (event.key === ' ' && row.markable) intent('mark', row.key)
-    else if (event.key === 'Enter') show(row.key)
-    else return
+    } else {
+        let action: string
+        if (event.key === 'ArrowRight' && row.has_children) action = 'expand'
+        else if (event.key === 'ArrowLeft') action = 'collapse'
+        else if (event.key === ' ' && row.markable) action = 'mark'
+        else if (event.key === 'Enter') action = 'preview'
+        else return
+        navigationCursor.value = row.key
+        if (action === 'preview') show(row.key)
+        else intent(action, row.key)
+    }
     event.preventDefault()
     event.stopPropagation()
+    if (event.key.startsWith('Arrow')) tree.value?.focus()
 }
 function closeSession() {
     cancel(); pending = false; queued.length = 0; navigationCursor.value = null
@@ -117,10 +134,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
             <p v-if="preview" class="outbox-phone-preview-label">Preview</p>
             <p v-if="view.busy" role="status">{{ view.busy }}</p>
             <div class="outbox-content" :data-preview="preview">
-                <section ref="tree" class="outbox-tree ui-focus-ring" aria-label="Outbox tree" tabindex="0" @keydown="treeKey">
+                <section ref="tree" class="outbox-tree ui-focus-ring" role="tree" aria-label="Outbox tree" :aria-activedescendant="activeRowId" tabindex="0" @keydown="treeKey">
                     <p v-if="!view.rows.length" class="outbox-empty">{{ view.tab === 'sent' ? 'No sent records yet.' : 'Nothing pending in this Outbox.' }}</p>
-                    <ul>
-                        <li v-for="(row, index) in view.rows" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, view.cursor)">
+                    <ul role="none">
+                        <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)">
                             <template v-if="row.sent">
                                 <button v-if="row.key" class="outbox-row-main outbox-sent ui-focus-ring" @click="show(row.key)">
                                     <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><time :datetime="row.sent.timestamp">{{ row.sent.timestamp.slice(5, 16).replace('T', ' ') }}</time> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
@@ -166,7 +183,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span class="outbox-marked">{{ view.marked_count }} marked</span>
                 <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
-                <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">Publish this</Button>
+                <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
             </div>
         </template>
     </Dialog>
@@ -226,7 +243,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-footer[data-preview="true"] .outbox-phone-delete { display: inline-flex; }
     .outbox-footer[data-preview="true"] .outbox-list-delete { display: none; }
     .outbox-footer[data-preview="true"] .outbox-phone-publish { display: inline-flex; margin-left: auto; }
-    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked, .outbox-footer[data-preview="true"] .outbox-manifest { display: none; }
+    .outbox-footer[data-preview="true"] .outbox-manifest { display: inline-flex; }
+    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked { display: none; }
     .outbox-preview-tabs, .outbox-title:has(+ .outbox-phone-title) { display: none; }
     .outbox-content:not([data-preview="true"]) .outbox-preview, .outbox-content[data-preview="true"] .outbox-tree { display: none; }
 }

@@ -89,7 +89,9 @@ from jailbee.state_service.protocol import UserNotification
 #    Mermaid fences (``pre[data-mermaid]``); 42's ``preview_html`` is gone.
 # 45 (#221) adds account quota rows (Claude/Codex windows, age, reset) to the
 #    scoped web menu and Accounts view.
-PROTOCOL_VERSION = 45
+# 46 (#222 review) removes the unused ``bodies``/``comments`` duplicates from
+#    ``structured_preview``; focused-row keyboard intents.
+PROTOCOL_VERSION = 46
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
