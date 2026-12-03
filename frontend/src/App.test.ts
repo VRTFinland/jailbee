@@ -581,7 +581,7 @@ describe("App", () => {
         expect(wrapper.get('[role="dialog"][aria-label="Notifications"]').text()).toContain('No notifications.')
         await wrapper.get('[aria-label="Close notifications"]').trigger('click')
         await choose('Accounts')
-        const request = socket.sent.find(m => m.type === 'get_action_view' && m.view === 'accounts')!
+        const request = socket.sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'accounts')!
         expect(request).toMatchObject({view: 'accounts'})
         socket.handlers.onMessage({type: 'action_view', v: 19, request_id: request.request_id, rows: [{agent: 'claude', account: 'work@example.test', group: 'shared', state: 'live', repos: ['alpha'], containers: ['alpha-one'], quota: [{container: 'alpha-one', kind: 'quota', detail: 'Limit reached', resets_at: '2026-11-29T00:00:00Z'}]}], error: null, add: null})
         await flushPromises()
