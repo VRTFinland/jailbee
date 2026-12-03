@@ -32,6 +32,8 @@ import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
+import QuotaRow from './ui/QuotaRow.vue'
+import {quotaForContext, quotaWarning} from '../quota'
 
 // One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
 const nextTheme = computed<Theme>(() => effectiveTheme(settings.theme) === "dark" ? "light" : "dark")
@@ -101,7 +103,7 @@ const itemBadges = computed<Record<string, string>>(() => {
     return badges
 })
 const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
-const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabel.value}, ${notificationLabel.value}` : baseTriggerLabel.value)
+const triggerLabel = computed(() => [baseTriggerLabel.value, notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : ''].filter(Boolean).join(', '))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
@@ -109,6 +111,19 @@ const compactActions = useContextActions()
 provide('compact-context-actions', compactActions)
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
+const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
+const quotaAgent = computed(() => {
+    if (props.context === 'session') return props.session?.agent ?? null
+    const runner = containerRow.value?.child?.runner
+    if (runner) return runner
+    const agents = [...new Set((containerRow.value?.card?.sessions ?? []).map(session => session.agent))]
+    return agents.length === 1 ? agents[0]! : null
+})
+const quotaRows = computed(() => (props.context === 'container' || props.context === 'session') && !quotaContainer.value ? [] : quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value))
+const quotaClock = ref(Date.now())
+let quotaTimer: ReturnType<typeof setInterval>
+const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value) })
+function openAccounts() { void close(false); actionView.value = 'accounts' }
 const mountsOpen = ref(false)
 const mountsTarget = ref('')
 const outboxOpen = ref(false)
@@ -411,7 +426,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length + summaryRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length + summaryRows.value.length + quotaRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "main" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
@@ -477,12 +492,14 @@ function onKey(event: KeyboardEvent) {
 
 }
 onMounted(() => {
+    quotaTimer = setInterval(() => { quotaClock.value = Date.now() }, 1000)
     jumpContext?.register(openJumpView)
     statusMenu?.register(openStatus)
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
+    clearInterval(quotaTimer)
     jumpContext?.register(null)
     statusMenu?.register(null)
     window.removeEventListener("keydown", onKey, true)
@@ -495,12 +512,15 @@ onBeforeUnmount(() => {
         <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity" :running="notificationState.running > 0"
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
             <div v-if="context === 'container' && containerItems.length" role="group" aria-label="Page context" class="context-start">
                 <MenuRowList :rows="[]" />
+            </div>
+            <div v-if="quotaRows.length" role="group" aria-label="Quota">
+                <QuotaRow v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
             </div>
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
