@@ -98,7 +98,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert row["title"] == "Review title"
         assert row["has_children"] is True
         key = row["key"]
-        assert "Exact published text" in "\n".join(initial["preview"])
+        assert initial["structured_preview"]["title"] == "Review title"
+        assert "Exact published text" in initial["structured_preview"]["bodies"][0]
         assert intent("toggle", key)["rows"][1]["role"] == "action"
         question = intent("delete", key)["question"]
         assert "pr/a.json (whole)" in question["lines"]
@@ -145,6 +146,38 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             "alpha-one",
             "alpha-two",
         ]
+
+
+def test_preview_sanitizes_markdown_and_preserves_manifest():
+    from tests.test_dashboard_outbox_flow import _comment
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        proposal = _proposal(
+            raw_text='{"raw": true}',
+            actions=[
+                _action(
+                    0,
+                    body="<script>alert(1)</script> **safe**",
+                    comments=[_comment(0, "<img src=x onerror=alert(1)>")],
+                )
+            ],
+        )
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(proposal, name="alpha-one")), "sent": []}
+        ]
+        preview = _intent(ws)["editor"]["structured_preview"]
+        assert "<script>" not in preview["bodies"][0]
+        assert "<strong>safe</strong>" in preview["bodies"][0]
+        assert "<img " not in preview["comments"][0]["body"]
+        raw = _intent(ws, "raw")["editor"]
+        assert raw["structured_preview"] is None
+        assert '{"raw": true}' in "\n".join(raw["preview"])
 
 
 def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
@@ -401,6 +434,10 @@ def test_outbox_sent_only_exposes_https_links(url):
         ]
         reply = _intent(ws)
         sent = next(row for row in reply["editor"]["rows"] if row["role"] == "sent")
+        assert sent["sent"]["publisher"] == row["publisher"]
+        assert sent["sent"]["timestamp"] == row["sent_at"]
+        assert sent["sent"]["withdrawn"] is None
+        assert sent["sent"]["uncertain"] is False
         if url.startswith("https://"):
             assert sent["url"] == url
         else:
