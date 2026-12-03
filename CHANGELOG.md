@@ -43,8 +43,16 @@ before editing `## Unreleased`.
   unlock (off by default); `--force` is always refused remotely. Refused actions
   keep their place and explain their policy restriction. Repository Sent records
   are in the web Outbox dialog, not a separate terminal menu action.
-  Every web breadcrumb level switches between siblings and exposes its own
-  actions; the logo lists repositories by recent activity. Container pages
+  Every web breadcrumb level exposes its actions before siblings
+  ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository and
+  container popups start with an Open view link, repositories show three recents
+  plus More, and other containers retain compact cards with live controls.
+  Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
+  and the web repository menu offers the command's confirmed Remove repo action.
+  Both dashboards use short container names, show attention toasts once, and
+  preserve full identities in tooltips/details; web notification details clamp to
+  two lines and notification toasts share the bounded action stack.
+  The logo lists repositories by recent activity. Container pages
   show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
   menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard
   navigable ([#205](https://github.com/VRTFinland/jailbee/issues/205)). The
