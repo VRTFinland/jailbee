@@ -261,7 +261,9 @@ def command_path(argv: Sequence[str]) -> str:
 #     let it start and manage child containers; `orchestrate profile save` stores
 #     its grant under global.yaml's orchestration.profiles only. All are host
 #     commands unless `remote.ssh.orchestration` unlocks them (`RemoteUnlocks`);
-#   - host credentials shared by every container: `account` writes;
+#   - host credentials shared by every container: `account` writes; only group
+#     assignment (`account group set` / `use`) can be unlocked with
+#     `remote.<transport>.credential_groups`, never their `--force` option;
 #   - a host path or service brought into a container: `mount` (an
 #     `optional_mounts` entry) unless `remote.ssh.mount_roots` or
 #     `remote.ssh.mounts` unlocks it (`RemoteUnlocks`), `port to-container`;
@@ -317,9 +319,9 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
         "account rm",
         "account group create",
         "account group rm",
-        # Assignment of an existing group is repo-scoped, not pool management.
-        # Excluded-repository sessions still refuse it below: reconciliation
-        # can inspect other members of the shared credential holder.
+        # Assignment may expose any host group's read-write credential holder.
+        "account group set",
+        "account group use",
         "account group unset",
         "account group reset",
         "mount",
@@ -371,6 +373,15 @@ _ORCHESTRATION_COMMANDS: frozenset[str] = frozenset(
 )
 
 
+# Assignment can expose a host credential holder read-write across repositories.
+_CREDENTIAL_GROUP_COMMANDS: frozenset[str] = frozenset({"account group set", "account group use"})
+
+
+def credential_group_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.credential_groups` unlocks."""
+    return _CREDENTIAL_GROUP_COMMANDS
+
+
 def network_widening_commands() -> frozenset[str]:
     """The commands `remote.<transport>.network` turns into container commands."""
     return _NETWORK_WIDENING_COMMANDS
@@ -392,6 +403,7 @@ class RemoteUnlocks:
     gui: bool = False
     network: bool = False
     mounts: bool = False
+    credential_groups: bool = False
     orchestration: bool = False
     agent_chat: bool = False
     # Whether `remote.ssh.waypipe` is on: only worded into the GUI refusal.
@@ -430,6 +442,7 @@ class RemoteUnlocks:
             gui=config.rdp or (waypipe_on and waypipe),
             network=config.network,
             mounts=config.mounts or bool(config.mount_roots),
+            credential_groups=config.credential_groups,
             orchestration=config.orchestration != "off",
             agent_chat=config.agent_chat_enabled(),
             waypipe_available=waypipe_on,
@@ -442,6 +455,7 @@ class RemoteUnlocks:
             (_GUI_APP_COMMANDS if self.gui else frozenset())
             | (_NETWORK_WIDENING_COMMANDS if self.network else frozenset())
             | (_MOUNT_COMMANDS if self.mounts else frozenset())
+            | (_CREDENTIAL_GROUP_COMMANDS if self.credential_groups else frozenset())
             | (_ORCHESTRATION_COMMANDS if self.orchestration else frozenset())
         )
 
@@ -460,8 +474,6 @@ _CONTAINER_COMMANDS = frozenset(
         "service restart",
         "account ls",
         "account group ls",
-        "account group set",
-        "account group use",
         "orchestrate ls",
         "orchestrate revoke",
         "orchestrate release",
@@ -619,6 +631,9 @@ _REMOTE_DENIED_PARAMS: dict[str, frozenset[str]] = {
     # capability. A dashboard command inside a console must not forge it.
     "dashboard": frozenset({"remote_policy_json"}),
     "new": frozenset({"mount"}),
+    # Never bypass a live agent's credential-group swap guard remotely.
+    "account group set": frozenset({"force"}),
+    "account group use": frozenset({"force"}),
     "net egress add": frozenset({"repo"}),
     "net egress rm": frozenset({"repo"}),
     "pr push": frozenset({"web", "yes"}),
@@ -697,12 +712,14 @@ def check_arguments(argv: Sequence[str], *, unlocks: RemoteUnlocks = NO_UNLOCKS)
         return
     words = typed.split()
     try:
-        # Outbox flags must fail closed on parser errors; resilient parsing
-        # discards parameter sources for malformed equals/short-option forms.
+        # Publication and credential flags must fail closed on parser errors;
+        # resilient parsing discards sources for malformed equals/short-option forms.
         ctx = command.make_context(
             words[-1],
             list(argv[len(words) :]),
-            resilient_parsing=not canonical.startswith("outbox "),
+            resilient_parsing=not (
+                canonical.startswith("outbox ") or canonical in _CREDENTIAL_GROUP_COMMANDS
+            ),
         )
     except Exit as error:
         if error.exit_code == 0:
@@ -922,6 +939,9 @@ def policy_allows(
         raise RouteError(f"`{path}` is reserved; use the dashboard or console navigation")
     # A nested dashboard cannot claim the server-to-child transport option,
     # even when host access is deliberately unrestricted.
+    # Credential swaps must keep their live-agent guard even without host restriction.
+    if path in _CREDENTIAL_GROUP_COMMANDS:
+        check_arguments(argv, unlocks=unlocks)
     if host_restricted(restrict_host):
         if is_host_command(path, unlocks=unlocks):
             if path in _GUI_APP_COMMANDS:
@@ -934,6 +954,11 @@ def policy_allows(
                 )
                 raise RouteError(
                     f"`{path}` opens a window, which this session has no display for: {advice}"
+                )
+            if path in _CREDENTIAL_GROUP_COMMANDS:
+                raise HostCommandRouteError(
+                    f"remote.{unlocks.transport}.credential_groups is off: "
+                    f"`{path}` shares host credentials read-write"
                 )
             if path in _ORCHESTRATION_COMMANDS and not unlocks.orchestration:
                 raise RouteError(

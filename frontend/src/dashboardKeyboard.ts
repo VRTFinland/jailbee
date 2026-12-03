@@ -3,7 +3,10 @@ export function createCardFocus(root: HTMLElement) {
     return (key: string): boolean => {
         const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-container]')).filter(card => !card.closest('[hidden]'))
         if (!cards.length) return false
-        const active = document.activeElement?.closest<HTMLElement>('[data-container]')
+        const focused = document.activeElement
+        const enclosing = focused?.closest<HTMLElement>('[data-container]')
+        if (enclosing && focused !== enclosing) return false
+        const active = enclosing
         const index = active ? cards.indexOf(active) : -1
         if (key === 'Escape' && active) {
             active.removeAttribute('data-keyboard-focus')

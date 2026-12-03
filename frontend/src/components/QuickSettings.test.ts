@@ -81,6 +81,26 @@ async function globalMenu(context: "containers" | "container" | "session", setup
 }
 
 describe("Global menu", () => {
+    it('does not consume hotkeys from the focused content width input', async () => {
+        const {wrapper} = await globalMenu('session', dashboard => {
+            dashboard.state.actionMenus = {box: [{id: 'run', label: 'Run', section: '', danger: false, hotkey: 'x'}]}
+        })
+        const input = wrapper.get('input[aria-label="Content width"]').element as HTMLInputElement
+        input.focus()
+        const event = new KeyboardEvent('keydown', {key: 'x', bubbles: true, cancelable: true})
+        input.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+    })
+
+    it('does not consume disabled row hotkeys', async () => {
+        const {wrapper} = await globalMenu('session', dashboard => {
+            dashboard.state.actionMenus = {box: [{id: 'no', label: 'Refused', section: '', danger: false, disabled: true, hotkey: 'x'}]}
+        })
+        const dialog = wrapper.get('[role="dialog"]').element
+        const event = new KeyboardEvent('keydown', {key: 'x', bubbles: true, cancelable: true})
+        dialog.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+    })
     it("groups the dashboard menu: quick row, System, views, then settings to help", async () => {
         const {wrapper, rows} = await globalMenu('containers')
         expect(wrapper.find('.display-shortcuts').exists()).toBe(true)

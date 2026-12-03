@@ -6,7 +6,6 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from jailbee.dashboard import actions as dact
 from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.tui import session as tsession
 from jailbee.dashboard.tui.outbox_box import OutboxBox
@@ -78,7 +77,9 @@ def _texts(state: dob.OutboxState) -> list[str]:
 def _open_repo_sent(session) -> None:  # type: ignore[no-untyped-def]
     session.handle_key("enter")  # the repo header's menu
     assert isinstance(session.overlay, tsession.RepoMenuState)
-    session.menu_chosen(dact.REPO_SENT, None, 0)
+    # The repository menu no longer exposes Sent; exercise its retained controller seam.
+    session.outbox_parent = session.overlay
+    session.overlay = session.open_sent("alpha")
 
 
 def test_sent_rows_newest_first_with_columns_and_uncertain_mark(mocker, tmp_path):

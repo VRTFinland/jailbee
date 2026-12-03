@@ -3843,7 +3843,7 @@ def test_credentials_rejects_a_group_name_that_is_not_one_path_segment():
 
     from jailbee.config import Credentials
 
-    for bad in ("../escape", "with/slash", "Upper", "-leading", ""):
+    for bad in ("../escape", "with/slash", "Upper", "-leading", "", "work\n"):
         with pytest.raises(ValidationError):
             Credentials(group=bad)
     with pytest.raises(ValidationError):

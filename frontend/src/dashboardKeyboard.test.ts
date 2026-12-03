@@ -35,6 +35,45 @@ describe('dashboard keyboard', () => {
         move('Escape')
         expect(document.activeElement?.closest('[data-container]')).toBeNull()
     })
+    it('leaves card descendants in control, including the menu trigger', async () => {
+        document.body.innerHTML = '<li data-container="one" tabindex="0"><a href="#one">One</a><button aria-label="Actions for one">Actions</button></li>'
+        const move = createCardFocus(document.body)
+        const trigger = document.querySelector('button')!
+        const clicked = vi.fn()
+        trigger.addEventListener('click', clicked)
+        for (const target of [document.querySelector('a')!, trigger]) {
+            target.focus()
+            for (const key of ['Enter', 'ArrowDown', 'Escape']) {
+                const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+                target.dispatchEvent(event)
+                handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move})
+                expect(event.defaultPrevented).toBe(false)
+            }
+        }
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        expect(clicked).not.toHaveBeenCalled()
+    })
+    it('does not add a delayed click to native trigger activation', async () => {
+        document.body.innerHTML = '<li data-container="one" tabindex="0"><button aria-label="Actions for one">Actions</button></li>'
+        const trigger = document.querySelector('button')!
+        const clicked = vi.fn()
+        trigger.addEventListener('click', clicked)
+        trigger.focus()
+        const event = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})
+        trigger.dispatchEvent(event)
+        handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move: createCardFocus(document.body)})
+        if (!event.defaultPrevented) trigger.click()
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        expect(clicked).toHaveBeenCalledOnce()
+    })
+    it('leaves dashboard shortcuts alone when an overlay is open elsewhere', () => {
+        document.body.innerHTML = '<button>Outside</button><div role="dialog"></div>'
+        const outside = document.querySelector('button')!
+        outside.focus()
+        const {event, menu} = press('k', {ctrlKey: true}, outside)
+        expect(event.defaultPrevented).toBe(false)
+        expect(menu).not.toHaveBeenCalled()
+    })
     it('does not steal text, dialog, menu or already-handled keys', () => {
         for (const html of ['<input>', '<textarea></textarea>', '<div contenteditable="true"><span></span></div>', '<div role="dialog"><button></button></div>', '<div role="menu"><button></button></div>']) {
             document.body.innerHTML = html

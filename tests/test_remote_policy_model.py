@@ -21,6 +21,7 @@ POLICY_KEYS = {
     "excluded_repos",
     "mount_roots",
     "mounts",
+    "credential_groups",
     "orchestration",
     "network",
     "files",
@@ -57,6 +58,16 @@ def test_web_defaults_match_ssh_for_commands_and_orchestration():
     assert web.network is False
     assert web.rdp is False
     assert web.excluded_repos == []
+
+
+@pytest.mark.parametrize("transport", ["ssh", "web"])
+def test_credential_group_unlock_is_host_global_and_survives_policy_projection(tmp_path, transport):
+    path = tmp_path / "global.yaml"
+    path.write_text(yaml.safe_dump({"remote": {transport: {"credential_groups": True}}}))
+    config = getattr(load_global_config(path)[0].remote, transport)
+    assert config.credential_groups is True
+    assert config.policy.credential_groups is True
+    assert getattr(GlobalConfig().remote, transport).credential_groups is False
 
 
 def test_web_and_ssh_share_the_remote_transport_defaults():

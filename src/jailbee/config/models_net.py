@@ -182,7 +182,7 @@ _CREDENTIAL_GROUP_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 def _validated_group(value: str | None) -> str | None:
     if value is None:
         return None
-    if not _CREDENTIAL_GROUP_RE.match(value):
+    if not _CREDENTIAL_GROUP_RE.fullmatch(value):
         raise ValueError(f"invalid credential group name {value!r}: must match [a-z0-9][a-z0-9-]*")
     return value
 

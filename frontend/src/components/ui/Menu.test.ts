@@ -121,6 +121,24 @@ describe("Menu", () => {
         expect(document.querySelector('[role="menu"]')).toBeNull()
     })
 
+    it.each(['input', 'textarea'])('does not consume hotkeys typed in a focused %s', async tag => {
+        const wrapper = await open([{value: 'run', label: 'Run', hotkey: 'x'}])
+        const input = document.createElement(tag)
+        getByRole(document.body, 'menu', {name: 'Actions'}).append(input)
+        input.focus()
+        const event = new KeyboardEvent('keydown', {key: 'x', bubbles: true, cancelable: true})
+        input.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+        expect(wrapper.get('output').text()).toBe('')
+    })
+
+    it('does not consume a disabled row hotkey', async () => {
+        await open([{value: 'no', label: 'Refused', hotkey: 'x', disabled: true}])
+        const event = new KeyboardEvent('keydown', {key: 'x', bubbles: true, cancelable: true})
+        getByRole(document.body, 'menu', {name: 'Actions'}).dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+    })
+
     it("keeps a flat item list flat", async () => {
         await open([{value: "a", label: "Alpha"}, {value: "b", label: "Beta", variant: "danger"}])
         const menu = getByRole(document.body, "menu", {name: "Actions"})

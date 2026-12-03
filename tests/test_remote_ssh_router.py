@@ -695,12 +695,19 @@ def test_agent_say_requires_agent_chat_even_with_full_command_policy(restricted:
         ["account", "group", "use", "--container", "project-one"],
     ],
 )
-def test_credential_assignment_is_remote_but_requires_whole_repo_visibility(argv):
-    assert policy_allows(argv, FULL) == " ".join(argv[:3])
+def test_credential_assignment_needs_unlock_and_whole_repo_visibility(argv):
+    from jailbee.remote_ssh.router import RemoteUnlocks
+
+    with pytest.raises(RouteError, match=r"remote\.ssh\.credential_groups is off"):
+        policy_allows(argv, FULL)
+    unlocks = RemoteUnlocks.of(RemoteSSHConfig(credential_groups=True, orchestration="off"))
+    assert policy_allows(argv, FULL, unlocks=unlocks) == " ".join(argv[:3])
     with pytest.raises(RouteError, match="not allowed"):
-        policy_allows(argv, RemoteCommandPolicy(mode="allowlist", allow=["restart"]))
+        policy_allows(
+            argv, RemoteCommandPolicy(mode="allowlist", allow=["restart"]), unlocks=unlocks
+        )
     with pytest.raises(RouteError, match="repository exclusions"):
-        policy_allows(argv, FULL, scope=RemoteRepoScope(frozenset({"hidden"})))
+        policy_allows(argv, FULL, scope=RemoteRepoScope(frozenset({"hidden"})), unlocks=unlocks)
 
 
 @pytest.mark.parametrize(
@@ -718,6 +725,64 @@ def test_credential_assignment_is_remote_but_requires_whole_repo_visibility(argv
 def test_credential_assignment_does_not_unlock_other_account_mutations(argv):
     with pytest.raises(RouteError, match="manages the host"):
         policy_allows(argv, FULL)
+
+
+@pytest.mark.parametrize("command", ["set", "use"])
+@pytest.mark.parametrize("restricted", [True, False])
+@pytest.mark.parametrize("transport", ["ssh", "web"])
+def test_credential_assignment_never_allows_force_remotely(command, restricted, transport):
+    from jailbee.remote_ssh.router import RemoteUnlocks
+
+    argv = ["account", "group", command, "work", "--force"]
+    with pytest.raises(RouteError, match="may not set --force"):
+        policy_allows(
+            argv,
+            FULL,
+            restrict_host=restricted,
+            unlocks=RemoteUnlocks(credential_groups=True, transport=transport),
+        )
+
+
+@pytest.mark.parametrize("command", ["set", "use"])
+@pytest.mark.parametrize("restricted", [True, False])
+@pytest.mark.parametrize("options", [["--force=true"], ["--bogus", "--force"]])
+def test_credential_assignment_fails_closed_on_malformed_options(command, restricted, options):
+    from jailbee.remote_ssh.router import RemoteUnlocks
+
+    with pytest.raises(RouteError, match="cannot parse remote command arguments"):
+        policy_allows(
+            ["account", "group", command, "work", *options],
+            FULL,
+            restrict_host=restricted,
+            unlocks=RemoteUnlocks(credential_groups=True),
+        )
+
+
+def test_remote_unlocks_credential_groups_unlock_assignment_only():
+    from jailbee.remote_ssh import router
+
+    off = RemoteSSHConfig(orchestration="off")
+    assert off.credential_groups is False
+    assert router.RemoteUnlocks.of(off).commands() == frozenset()
+    unlocks = router.RemoteUnlocks.of(off.model_copy(update={"credential_groups": True}))
+    assert unlocks.commands() == frozenset({"account group set", "account group use"})
+    paths = {p for p in known_command_paths() if not router.is_host_command(p, unlocks=unlocks)}
+    assert {"account group set", "account group use"} <= paths
+    assert paths <= (router._CONTAINER_COMMANDS | router._CREDENTIAL_GROUP_COMMANDS)
+    assert {"account group set", "account group use"}.isdisjoint(router.allowed_command_paths(FULL))
+    assert {"account group set", "account group use"} <= router.allowed_command_paths(
+        FULL, unlocks=unlocks
+    )
+
+
+def test_route_threads_credential_group_unlock(repo, engine: Engine):
+    off = RemoteSSHConfig(exec=True)
+    with pytest.raises(RouteError, match=r"remote\.ssh\.credential_groups is off"):
+        route("--repo project account group set work", off, engine=engine)
+    on = off.model_copy(update={"credential_groups": True})
+    assert route("--repo project account group set work", on, engine=engine).kind == "command"
+    with pytest.raises(RouteError, match="may not set --force"):
+        route("--repo project account group set work --force", on, engine=engine)
 
 
 def test_mem_is_a_container_command() -> None:

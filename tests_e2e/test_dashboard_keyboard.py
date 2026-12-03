@@ -1,5 +1,6 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
+import re
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -35,6 +36,7 @@ def test_card_keys_context_chord_and_global_help(
     expect(page.get_by_role("menu", name="Actions for alpha-one", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.get_by_role("menu")).to_have_count(0)
+    page.locator('[data-container="alpha-one"]').focus()
     page.keyboard.press("Escape")
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
@@ -52,6 +54,30 @@ def test_card_keys_context_chord_and_global_help(
     expect(quick.get_by_role("button", name="New container…", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+
+
+def test_card_descendant_enter_activates_only_its_focused_control(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    card = page.locator('[data-container="alpha-one"]')
+    trigger = card.get_by_role("button", name="Actions for alpha-one", exact=True)
+    trigger.focus()
+    page.keyboard.press("Enter")
+    menu = page.get_by_role("menu", name="Actions for alpha-one", exact=True)
+    expect(menu).to_be_visible()
+    # Wait across multiple animation frames to catch a delayed second activation.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    link = card.locator('a.list-row-link')
+    link.focus()
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(r"details=alpha-one"))
+    expect(page.get_by_role("menu")).to_have_count(0)
 
 
 @pytest.mark.parametrize("chord", ["Control+k", "Meta+k"], ids=["ctrl", "cmd"])
@@ -114,7 +140,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(card.get_by_role("button")).to_have_count(0)
     expect(card.get_by_role("link")).to_have_count(1)
     expect(card.get_by_role("link")).to_have_attribute("href", "#/containers/work-1")
-    assert quick.get_by_role("group", name="Content width").evaluate(
+    assert quick.get_by_role("slider", name="Content width").evaluate(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
     )

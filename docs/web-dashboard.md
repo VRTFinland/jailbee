@@ -353,8 +353,11 @@ actions inline. Submenus drill in place at every width, with a **Back** row;
 Escape steps back, then closes. The terminal dashboard draws the same hierarchy
 and keeps its existing Enter, F10 and table letters. Terminal-only operations
 (attach, shell, app launches and host config editors) do not appear in the web.
-**Credential group…** is offered under the web command policy and asks through
-the command's prompt channel. It opens with what the container's state makes likely:
+**Credential group…** requires `remote.web.credential_groups: true` (off by
+default) as well as command-policy permission, and asks through the command's
+prompt channel. Repository exclusions still refuse it, and `--force` is always
+refused remotely. The unlock exposes host credential holders read-write to
+containers; see [Remote credential groups](security.md#remote-credential-groups). It opens with what the container's state makes likely:
 **Start** for a stopped container, the pending outbox when manifests wait, then
 **Files** and **Sessions** where the terminal has its attach and shell entries.
 The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the

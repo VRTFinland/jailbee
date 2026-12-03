@@ -15,7 +15,6 @@ from jailbee.dashboard import actions as dact
 from jailbee.dashboard.advisories import owing_repos
 from jailbee.dashboard.commands import Transport, refusal_reason
 from jailbee.dashboard.menus import (
-    ATTACH_VERBS,
     CREDENTIAL_GROUP,
     RESTART_WITH,
     MenuGroup,
@@ -361,36 +360,25 @@ def context_menu_tree(
     )
     reasons = {verb: reason for _, verb, reason in refused}
     leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
+    # Rebuild the eligible order without the caller's policy; web-only PR and
+    # picker leaves are produced only by the web builder.
+    canonical, canonical_refused = container_actions_and_refusals(
+        [group],
+        container,
+        remote=remote or is_web,
+        ssh_policy=RemotePolicy(network=True, mounts=True) if is_web else None,
+        transport="web" if is_web else "none",
+        orphans=not is_web,
+    )
+    canonical.extend((label, verb) for label, verb, _ in canonical_refused)
+    rank = {verb: index for index, (_, verb) in enumerate(canonical)}
+    positions = [index for index, (_, verb) in enumerate(leaves) if verb in rank]
+    ordered = sorted((leaves[index] for index in positions), key=lambda leaf: rank[leaf[1]])
+    for index, leaf in zip(positions, ordered, strict=True):
+        leaves[index] = leaf
     if RepoTarget.of(group) is None:
         return _nodes(leaves, reasons)
-    # Build policy-independent eligible extras, then retain refusals instead of
-    # letting their builder hide them. Eligibility still belongs to the builders.
-    if is_web and container_actions is None:
-        leaves = [
-            (label, verb)
-            for label, verb in leaves
-            if verb not in ATTACH_VERBS
-            and not verb.startswith("apps ")
-            and verb not in {"config edit", "pr open", "agent open"}
-        ]
-        commands = dact.container_prompt_commands(row, group, None, transport="none")
-        existing = {verb for _, verb in leaves}
-        for verb, (label, argv) in commands.items():
-            if verb not in existing:
-                leaves.append((label, verb))
-            reason = refusal_reason(argv, policy, transport=transport)
-            if reason:
-                reasons[verb] = reason
-        if dact.orchestration_offered(row, policy, transport=transport, rows=group.containers):
-            leaves.append(("Orchestration…", dact.ORCHESTRATION))
-        if files_enabled:
-            leaves.append(("Files", "view:files"))
-            if row.state != "Running" or not row.repo_dir:
-                reasons["view:files"] = (
-                    "Files require a running container with a repository directory"
-                )
-        leaves.append(("Sessions", "view:sessions"))
-    elif not is_web and container_actions is None:
+    if not is_web and container_actions is None:
         extras = dact.container_extras(
             row,
             group.optional_mounts,
