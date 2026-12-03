@@ -713,7 +713,7 @@ def test_a_menu_is_native_with_focus_and_its_title(mocker, tmp_path):
     assert box_type is MenuBox and focused is not None and focused.id == "native-list"
     assert "alpha-x →" in str(title)
     assert "╭─ alpha-x →" in run.screens[2]
-    assert "[t] Attach tmux" in run.screens[2]
+    assert any("Attach tmux" in line and "[t]" in line for line in run.screens[2].splitlines())
 
 
 def test_j_in_a_menu_moves_only_the_menu(mocker, tmp_path):

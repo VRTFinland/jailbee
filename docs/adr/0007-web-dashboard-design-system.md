@@ -21,8 +21,13 @@ The web decorates nodes with icons and danger marks, and supplies live session
 rows and browser-local availability (for example a configured screen lock).
 Submenus drill in place with a Back row at all widths, with the same keys in
 normal and e-ink profiles. Quick settings remain a separate block above the
-context tree. Compact container cards reuse the card primitive without nested
-action controls, rather than introducing a second card design.
+context tree. Amended by [#218](https://github.com/VRTFinland/jailbee/issues/218):
+container actions share a quick-access group and Agent, Git & PR, Network and
+Lifecycle submenus. Every caller explicitly chooses whether ancestor submenus
+are useful on its surface. Compact container cards retain live inner links and
+a nested full context menu, reusing the card primitive rather than introducing
+a second card design. Breadcrumb popovers list siblings, highlight the current
+destination and show that level's own menu without ancestors.
 
 ## Considered options
 

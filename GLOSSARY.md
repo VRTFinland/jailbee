@@ -93,10 +93,11 @@ device that can log in.
 _Avoid_: web UI, web app, web GUI
 
 **Context menu**:
-The one menu a session, container, repository or global context shows wherever
-it is opened. Container actions stay inline; Session, Repository and Global
-ancestors open as submenus. Both dashboards draw the shared core tree, including
-its per-level hotkeys, inline section headings and disabled-action reasons.
+The shared-core action tree for a session, container, repository or global
+context. Container actions are grouped into Agent, Git & PR, Network and
+Lifecycle after a quick-access group. Each surface explicitly chooses whether
+to include Session, Repository and Global ancestor submenus. Both dashboards
+draw its per-level hotkeys, section headings and disabled-action reasons.
 
 **Theme**:
 The colours and typography a dashboard frontend is drawn with. E-ink mode
@@ -129,8 +130,9 @@ checked against.
 _Avoid_: style guide, storybook
 
 **Compact card**:
-A container card variant whose entire surface links to the container view, with
-no separate action menu or other interactive controls.
+A container card variant whose surface links to the container view while its
+PR, session and exception links remain separate targets. Its action menu opens
+the full container context, including ancestor submenus, as a nested popover.
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared
