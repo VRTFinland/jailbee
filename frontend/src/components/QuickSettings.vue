@@ -505,7 +505,7 @@ onBeforeUnmount(() => {
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
                     <NotificationMark :kind="row.mark" />
-                    <span class="summary-text"><span>{{ row.title }}</span><small>{{ row.detail }}</small></span><Icon name="forward" size="small" />
+                    <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
@@ -582,6 +582,7 @@ onBeforeUnmount(() => {
     </div>
 </template>
 
+<style src="./ui/clamp-secondary.css"></style>
 <style scoped>
 .compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
@@ -599,7 +600,7 @@ onBeforeUnmount(() => {
 .submenu-label { flex: 1; min-width: 0; }
 .summary-row { gap: var(--md-space-12); }
 .summary-text { flex: 1; min-width: 0; }
-.summary-text > span, .summary-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }

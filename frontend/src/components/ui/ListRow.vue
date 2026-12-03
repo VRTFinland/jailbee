@@ -15,6 +15,8 @@ import type {RouteLocationRaw} from "vue-router"
 defineProps<{
     title?: string
     secondary?: string
+    /** Clamp secondary text to two lines and expose its full value on hover. */
+    clampSecondary?: boolean
     selected?: boolean
     to?: RouteLocationRaw
     /** Full-row activation for history-aware document navigation. */
@@ -48,7 +50,7 @@ defineEmits<{activate: [event: MouseEvent]}>()
             <button v-else-if="action" type="button" class="list-row-link" :aria-label="linkLabel" :aria-current="selected ? 'true' : undefined" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></button>
             <slot v-else name="title">{{ title }}</slot>
         </span>
-        <span v-if="secondary || $slots.secondary" class="list-row-secondary"><slot name="secondary">{{
+        <span v-if="secondary || $slots.secondary" class="list-row-secondary" :class="{'ui-clamp-secondary': clampSecondary}" :title="clampSecondary ? secondary : undefined"><slot name="secondary">{{
             secondary }}</slot></span>
         <div v-if="$slots.default" class="list-row-body"><slot /></div>
         <span v-if="$slots.trailing" class="list-row-trailing"><slot name="trailing" /></span>
@@ -56,6 +58,7 @@ defineEmits<{activate: [event: MouseEvent]}>()
 </template>
 
 <style src="./state-layer.css"></style>
+<style src="./clamp-secondary.css"></style>
 
 <style scoped>
 .list-row[data-keyboard-focus]:focus {

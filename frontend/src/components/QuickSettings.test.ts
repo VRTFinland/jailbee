@@ -283,6 +283,9 @@ describe("Notification state on the menu button", () => {
             '1 running · 1 failed · 1 finisheddestroy feat-x · fork review-2 · git pull child-1',
             '1 question waitingorchestrator · Merge child-3?',
         ])
+        const detail = summaries[0]!.get('small')
+        expect(detail.attributes('title')).toBe('destroy feat-x · fork review-2 · git pull child-1')
+        expect(detail.classes()).toContain('ui-clamp-secondary')
         const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
         expect(panelRows.indexOf(summaries[1]!.element)).toBeLessThan(panelRows.indexOf(wrapper.get('.display-shortcuts').element))
         await summaries[1]!.trigger('click')
