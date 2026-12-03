@@ -262,7 +262,6 @@ class RestartAgentSession(_Message):
     session_id: str = Field(min_length=1, max_length=128)
 
 
-
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)

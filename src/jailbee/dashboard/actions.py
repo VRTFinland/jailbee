@@ -878,7 +878,11 @@ def container_extras(
         before.append(("Agent for this container…", CONTAINER_AGENT))
     if container.state == "Running" and allowed(agent_window_argv(name)):
         before.append(("Open a new agent window now", AGENT_WINDOW))
-    if container.state == "Running" and any(a.session_ids for a in container.agent_status) and allowed(agent_restart_argv(name)):
+    if (
+        container.state == "Running"
+        and any(a.session_ids for a in container.agent_status)
+        and allowed(agent_restart_argv(name))
+    ):
         before.append(("Restart session…", AGENT_RESTART))
     if container.state == "Running" and allowed(agent_close_argv(name)):
         before.append(("Close an agent session…", AGENT_CLOSE))

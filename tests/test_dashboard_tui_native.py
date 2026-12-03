@@ -2191,7 +2191,9 @@ def test_pilot_a_mouse_click_outside_the_outbox_box_closes_it_and_selects_the_ro
     assert run.trace[-1].selected == tsession.Row("container", name)
 
 
-def test_terminal_container_menu_separates_quick_actions_without_a_visible_quick_heading(mocker, tmp_path):
+def test_terminal_container_menu_separates_quick_actions_without_a_visible_quick_heading(
+    mocker, tmp_path
+):
     run = drive(mocker, ["j", "enter"], [alpha_group(tmp_path)], screens=True, size=(120, 40))
     screen = run.screens[2]
     assert "Quick" not in screen

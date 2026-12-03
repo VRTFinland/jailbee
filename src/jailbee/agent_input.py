@@ -264,30 +264,42 @@ def restart_session(cfg: Config, incus: Incus, container: str, session_id: str) 
         pane = _pane_of(incus, container, tree, session)
         if pane is None:
             return RestartOutcome("no_pane", "No tmux window for the session")
-        script = inspect.getsource(agent_snapshot) + '''
+        script = (
+            inspect.getsource(agent_snapshot)
+            + """
 home = Path(pwd.getpwuid(os.getuid()).pw_dir)
 row = restart_entry(home, sys.argv[1], sys.argv[2], sys.argv[3])
 print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row else []}))
-'''
+"""
+        )
         raw = incus.exec_capped(
-            container, ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
-            max_bytes=65536, uid=cfg.container_user.uid, timeout=15,
+            container,
+            ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
+            max_bytes=65536,
+            uid=cfg.container_user.uid,
+            timeout=15,
         )
         entries = parse_snapshot(raw)
         if len(entries) != 1 or entries[0].session_id != session_id:
-            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's launcher")
+            return RestartOutcome(
+                "unknown_launcher", "Cannot safely recover this session's launcher"
+            )
         entry = entries[0]
         argv = replay_argv(entry.launcher)
         # claude-jb may have resolved a default profile before execing Claude.
         # Pin that recorded profile, never today's container default.
         if session.profile and session.profile != "claude":
             argv[0] = "claude-jb"
-            if not any(a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]):
+            if not any(
+                a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]
+            ):
                 argv[1:1] = ["-P", session.profile]
         elif argv[0].rsplit("/", 1)[-1] == "claude-jb" and not any(
             a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]
         ):
-            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's runner profile")
+            return RestartOutcome(
+                "unknown_launcher", "Cannot safely recover this session's runner profile"
+            )
         if not any(a == "--model" or a.startswith("--model=") for a in argv[1:]):
             import time
 
@@ -297,7 +309,9 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             paths = adapter.locate_activity(adapter.config_home(cfg), session)
             activity = adapter.read_activity(paths, now=time.time()) if paths else None
             if activity is None or not activity.model:
-                return RestartOutcome("unknown_launcher", "Cannot safely recover this session's model")
+                return RestartOutcome(
+                    "unknown_launcher", "Cannot safely recover this session's model"
+                )
             argv += ["--model", activity.model]
         new_id = str(uuid.uuid4())
         argv += ["--session-id", new_id]
@@ -305,14 +319,24 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         if cfg.claude.enabled:
             run = with_settings(run)
         spec = cfg.agents.get(session.agent)
-        env = {**cfg.autostart.env, **(dict(spec.env) if spec else {}), **child_env(cfg, incus, container), **orchestrator_env(cfg, incus, container)}
+        env = {
+            **cfg.autostart.env,
+            **(dict(spec.env) if spec else {}),
+            **child_env(cfg, incus, container),
+            **orchestrator_env(cfg, incus, container),
+        }
         # State and timestamps can change while a busy agent keeps the same identity.
         current = _processes(incus, container)
-        same = [s for s in _sessions(cfg, container, current) if
-                (s.agent, s.pid, s.proc_start, s.session_id) ==
-                (session.agent, session.pid, session.proc_start, session.session_id)]
-        if (len(same) != 1 or _pane_of(incus, container, current, same[0]) != pane):
-            return RestartOutcome("no_live_session", "Session changed before restart; nothing closed")
+        same = [
+            s
+            for s in _sessions(cfg, container, current)
+            if (s.agent, s.pid, s.proc_start, s.session_id)
+            == (session.agent, session.pid, session.proc_start, session.session_id)
+        ]
+        if len(same) != 1 or _pane_of(incus, container, current, same[0]) != pane:
+            return RestartOutcome(
+                "no_live_session", "Session changed before restart; nothing closed"
+            )
         incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
         tmux.ensure_session(incus, container, start_dir=entry.cwd)
         tmux.open_window(incus, container, "claude", run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)

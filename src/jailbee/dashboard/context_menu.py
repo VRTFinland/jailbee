@@ -193,17 +193,31 @@ def _session_nodes(
     container: str | None,
     policy: RemotePolicy | None,
     transport: Transport,
-    *, live: bool = False,
+    *,
+    live: bool = False,
 ) -> tuple[MenuNode, ...]:
     session = (
         *session_items,
         MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
-        *((MenuNode(
-            "Restart session", "view:restart-session" if transport == "web" else dact.AGENT_RESTART, "X", view="restart-session",
-            reason=refusal_reason(dact.agent_restart_argv(container), policy, transport=transport) if container else "Session is not live",
-        ),) if live else ()),
+        *(
+            (
+                MenuNode(
+                    "Restart session",
+                    "view:restart-session" if transport == "web" else dact.AGENT_RESTART,
+                    "X",
+                    view="restart-session",
+                    reason=refusal_reason(
+                        dact.agent_restart_argv(container), policy, transport=transport
+                    )
+                    if container
+                    else "Session is not live",
+                ),
+            )
+            if live
+            else ()
+        ),
         MenuNode(
             "Close session…",
             "view:close-session",
@@ -583,13 +597,28 @@ def context_menu_tree(
     nodes = _regroup_container(nodes)
     if not include_ancestors:
         return (
-            _scoped(_session_nodes(session_items, row.name, policy, transport, live=row.state == "Running" and any(a.session_ids for a in row.agent_status)), "session")
+            _scoped(
+                _session_nodes(
+                    session_items,
+                    row.name,
+                    policy,
+                    transport,
+                    live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
+                ),
+                "session",
+            )
             if kind == "session"
             else nodes
         )
     ancestors = []
     if kind == "session":
-        session = _session_nodes(session_items, row.name, policy, transport, live=row.state == "Running" and any(a.session_ids for a in row.agent_status))
+        session = _session_nodes(
+            session_items,
+            row.name,
+            policy,
+            transport,
+            live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
+        )
         ancestors.append(
             MenuNode(
                 "Session ▸",

@@ -5340,7 +5340,14 @@ def test_terminal_order_running_menu_layout(tmp_path):
         if isinstance(i, dmenus.MenuGroup) and i.label == "Lifecycle →"
     )
     assert [v for _, v in lifecycle.actions] == [
-        "restart", "restart-with", "stop", "destroy", "fork", "rename", "snapshots", "mem"
+        "restart",
+        "restart-with",
+        "stop",
+        "destroy",
+        "fork",
+        "rename",
+        "snapshots",
+        "mem",
     ]
     assert {"shell", "destroy"} <= {v for _, v in menu.actions}
 
@@ -5360,7 +5367,12 @@ def test_terminal_order_stopped_menu_groups_restart_with_and_destroy(tmp_path):
         if isinstance(item, dmenus.MenuGroup) and item.label == "Lifecycle →"
     )
     assert [verb for _, verb in lifecycle.actions] == [
-        "start", "restart-with", "destroy", "rename", "snapshots", "mem"
+        "start",
+        "restart-with",
+        "destroy",
+        "rename",
+        "snapshots",
+        "mem",
     ]
 
 

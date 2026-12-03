@@ -23,7 +23,9 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     adapter = get_adapter("claude")
     sessions = tmp_path / "sessions"
     sessions.mkdir()
-    (sessions / "42.json").write_text(json.dumps({"pid": 42, "procStart": 123, "status": "idle", "sessionId": SID}))
+    (sessions / "42.json").write_text(
+        json.dumps({"pid": 42, "procStart": 123, "status": "idle", "sessionId": SID})
+    )
     (sessions / f"jailbee-{SID}.profile").write_bytes(f"123\0{SID}\0work".encode())
     mocker.patch.object(type(adapter), "session_home", return_value=tmp_path)
     mocker.patch("jailbee.agent_input.wired_adapters", return_value=[adapter])
@@ -40,23 +42,47 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
         return ""
 
     incus.exec.side_effect = execute
-    incus.exec_capped.return_value = json.dumps({
-        "version": 1, "source": "capture", "sessions": [{
-            "agent": "claude", "session_id": SID, "cwd": "/repo with spaces",
-            "launcher": ["claude-jb", "-P", "work", "--model", "sonnet", "--resume", SID, "old prompt"],
-            "window": "claude",
-        }],
-    })
+    incus.exec_capped.return_value = json.dumps(
+        {
+            "version": 1,
+            "source": "capture",
+            "sessions": [
+                {
+                    "agent": "claude",
+                    "session_id": SID,
+                    "cwd": "/repo with spaces",
+                    "launcher": [
+                        "claude-jb",
+                        "-P",
+                        "work",
+                        "--model",
+                        "sonnet",
+                        "--resume",
+                        SID,
+                        "old prompt",
+                    ],
+                    "window": "claude",
+                }
+            ],
+        }
+    )
+
     def metadata(*args, **kwargs):
         # A normal busy/idle transition is not a changed session identity.
-        (sessions / "42.json").write_text(json.dumps({"pid": 42, "procStart": 123, "status": "busy", "updatedAt": 99, "sessionId": SID}))
+        (sessions / "42.json").write_text(
+            json.dumps(
+                {"pid": 42, "procStart": 123, "status": "busy", "updatedAt": 99, "sessionId": SID}
+            )
+        )
         return incus.exec_capped.return_value
 
     incus.exec_capped.side_effect = metadata
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     mocker.patch("jailbee.tmux.ensure_session")
-    opened = mocker.patch("jailbee.tmux.open_window", side_effect=lambda *a: commands.append(a[3]) or "claude-2")
+    opened = mocker.patch(
+        "jailbee.tmux.open_window", side_effect=lambda *a: commands.append(a[3]) or "claude-2"
+    )
     result = agent_input.restart_session(cfg, incus, "box", SID)
     assert result.code == "restarted"
     assert result.session_id != SID
@@ -82,16 +108,26 @@ sys.argv = ['restart', pid, start, sys.argv[2]]
 record = home / '.local/state/jailbee/live-agent-sessions.json'
 record.parent.mkdir(parents=True, exist_ok=True)
 import json
-record.write_text(json.dumps({'sessions': [{'pid': pid, 'procStart': start, 'session_id': sys.argv[3], 'agent': 'claude', 'cwd': '/repo', 'launcher': ['claude', '--model', 'sonnet']}]}))
+record.write_text(json.dumps({'sessions': [{
+    'pid': pid, 'procStart': start, 'session_id': sys.argv[3], 'agent': 'claude',
+    'cwd': '/repo', 'launcher': ['claude', '--model', 'sonnet'],
+}]}))
 """
-    executed = subprocess.run([sys.executable, "-c", bootstrap + script, str(tmp_path), SID], capture_output=True, text=True, check=True)
+    executed = subprocess.run(
+        [sys.executable, "-c", bootstrap + script, str(tmp_path), SID],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert json.loads(executed.stdout)["sessions"][0]["launcher"] == ["claude", "--model", "sonnet"]
     assert opened.call_args.args[4]["API_MODE"] == "configured"
     assert opened.call_args.args[-1] == "/repo with spaces"
     opened.reset_mock()
     commands.clear()
     # A recorded PID reused by another process is not this session.
-    (sessions / "42.json").write_text(json.dumps({"pid": 42, "procStart": 999, "status": "idle", "sessionId": SID}))
+    (sessions / "42.json").write_text(
+        json.dumps({"pid": 42, "procStart": 999, "status": "idle", "sessionId": SID})
+    )
     result = agent_input.restart_session(cfg, incus, "box", SID)
     assert result.code == "no_live_session"
     opened.assert_not_called()
@@ -118,8 +154,15 @@ def test_snapshot_restart_reads_recorded_launcher_with_process_identity(tmp_path
     (proc / "42/stat").write_text("42 (claude) " + " ".join(["S"] + ["0"] * 18 + ["123"]))
     path = tmp_path / REGISTRY_RELPATH
     path.parent.mkdir(parents=True)
-    row = {"agent": "claude", "pid": "42", "procStart": "123", "session_id": SID,
-           "cwd": "/repo", "launcher": ["claude-jb", "-P", "old-profile", "--model", "opus"], "window": "claude"}
+    row = {
+        "agent": "claude",
+        "pid": "42",
+        "procStart": "123",
+        "session_id": SID,
+        "cwd": "/repo",
+        "launcher": ["claude-jb", "-P", "old-profile", "--model", "opus"],
+        "window": "claude",
+    }
     path.write_text(json.dumps({"sessions": [row]}))
     assert restart_entry(tmp_path, "42", "123", SID, proc=proc) == row
     assert restart_entry(tmp_path, "42", "124", SID, proc=proc) is None
@@ -128,7 +171,11 @@ def test_snapshot_restart_reads_recorded_launcher_with_process_identity(tmp_path
     path.unlink()
     record = tmp_path / ".claude/sessions/42.json"
     record.parent.mkdir(parents=True)
-    record.write_text(json.dumps({"pid": 42, "procStart": 123, "kind": "interactive", "sessionId": SID, "cwd": "/repo"}))
+    record.write_text(
+        json.dumps(
+            {"pid": 42, "procStart": 123, "kind": "interactive", "sessionId": SID, "cwd": "/repo"}
+        )
+    )
     launcher = tmp_path / LAUNCHERS_RELPATH / "42"
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes(b"123\x00claude-jb\x00-P\x00old-profile\x00--model\x00opus\x00")
@@ -151,17 +198,29 @@ def test_named_restart_decline_never_mutates(mocker):
 def test_restart_single_candidate_still_picks_and_confirms(mocker):
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     resolve = mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
-    mocker.patch.object(agent_input, "live_sessions", return_value=[AgentSession("claude", 42, 123, "idle", None, None, None, SID)])
-    restarted = mocker.patch.object(agent_input, "restart_session", return_value=agent_input.RestartOutcome("restarted", "Restarted", "new"))
+    mocker.patch.object(
+        agent_input,
+        "live_sessions",
+        return_value=[AgentSession("claude", 42, 123, "idle", None, None, None, SID)],
+    )
+    restarted = mocker.patch.object(
+        agent_input,
+        "restart_session",
+        return_value=agent_input.RestartOutcome("restarted", "Restarted", "new"),
+    )
     mocker.patch.object(prompting, "is_interactive", return_value=True)
-    picker = mocker.patch.object(prompting, "_select", side_effect=lambda noun, options, **kw: options[0].value)
+    picker = mocker.patch.object(
+        prompting, "_select", side_effect=lambda noun, options, **kw: options[0].value
+    )
     confirm = mocker.patch.object(prompting, "_confirm", return_value=True)
     result = CliRunner().invoke(cli.app, ["agent", "restart"])
     assert result.exit_code == 0, result.output
     assert resolve.call_args.kwargs["always_prompt"] is True
     assert picker.call_count == confirm.call_count == 1
     assert restarted.call_args.args[2:] == ("box", SID)
-    assert json.loads(result.output.splitlines()[-1])["jailbee_agent_restart"]["session_id"] == "new"
+    assert (
+        json.loads(result.output.splitlines()[-1])["jailbee_agent_restart"]["session_id"] == "new"
+    )
 
 
 def test_named_restart_decline_on_prompt_channel_changes_nothing(mocker, channel):

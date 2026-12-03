@@ -30,8 +30,8 @@ if TYPE_CHECKING:
         ActionRejected,
         ActionStarted,
         CloseAgentSession,
-        RestartAgentSession,
         OpenAgentSession,
+        RestartAgentSession,
     )
 
 
@@ -202,8 +202,11 @@ def restart_agent_session(
         if group.repo_root is None:
             raise ValueError("Repository unavailable")
         return actions.start_command(
-            message.request_id, argv, target=message.container,
-            root=group.repo_root, prefix=group.prefix,
+            message.request_id,
+            argv,
+            target=message.container,
+            root=group.repo_root,
+            prefix=group.prefix,
         )
     except (ValueError, RouteError, RuntimeError, OSError) as exc:
         return actions.refused(message.request_id, exc)
