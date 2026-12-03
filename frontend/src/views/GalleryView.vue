@@ -53,6 +53,7 @@ import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
+import OutboxGallery from "../components/OutboxGallery.vue"
 import TabStrip from "../components/ui/TabStrip.vue"
 const sampleTab = ref('pending')
 import Switch from "../components/ui/Switch.vue"
@@ -451,6 +452,11 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="stopped" action aria-label="stopped, lifecycle" />
                             <StatusChip status="running" icon-only action aria-label="running, lifecycle" />
                         </div>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Outbox</h3>
+                        <OutboxGallery />
                     </div>
 
                     <div class="group">

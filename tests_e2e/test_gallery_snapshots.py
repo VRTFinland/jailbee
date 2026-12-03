@@ -243,6 +243,24 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
+    if selected is None or "outbox" in selected:
+        for state in ("pending", "sent", "preview"):
+            panel.get_by_role("button", name=f"Open Outbox {state}", exact=True).click()
+            overlay = page.get_by_role("dialog")
+            expect(overlay).to_be_visible()
+            reference = references / f"{stem}-open-outbox-{state}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, overlay),
+                    reference=reference,
+                    output=Path(output_path) / f"open-outbox-{state}",
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            overlay.get_by_role("button", name="Close Outbox", exact=True).click()
+            expect(overlay).not_to_be_visible()
     if selected is None or "overlays" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         # Open real portalled primitives rather than imitating them in gallery markup.
