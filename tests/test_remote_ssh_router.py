@@ -741,6 +741,19 @@ def test_credential_assignment_never_allows_force_remotely(command, restricted, 
         )
 
 
+@pytest.mark.parametrize("command", ["set", "use"])
+@pytest.mark.parametrize("restricted", [True, False])
+@pytest.mark.parametrize("options", [["--force=true"], ["--bogus", "--force"]])
+def test_credential_assignment_fails_closed_on_malformed_options(command, restricted, options):
+    from jailbee.remote_ssh.router import RemoteUnlocks
+
+    with pytest.raises(RouteError, match="cannot parse remote command arguments"):
+        policy_allows(
+            ["account", "group", command, "work", *options], FULL,
+            restrict_host=restricted, unlocks=RemoteUnlocks(credential_groups=True),
+        )
+
+
 def test_remote_unlocks_credential_groups_unlock_assignment_only():
     from jailbee.remote_ssh import router
 

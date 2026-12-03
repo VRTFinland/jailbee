@@ -712,12 +712,14 @@ def check_arguments(argv: Sequence[str], *, unlocks: RemoteUnlocks = NO_UNLOCKS)
         return
     words = typed.split()
     try:
-        # Outbox flags must fail closed on parser errors; resilient parsing
-        # discards parameter sources for malformed equals/short-option forms.
+        # Publication and credential flags must fail closed on parser errors;
+        # resilient parsing discards sources for malformed equals/short-option forms.
         ctx = command.make_context(
             words[-1],
             list(argv[len(words) :]),
-            resilient_parsing=not canonical.startswith("outbox "),
+            resilient_parsing=not (
+                canonical.startswith("outbox ") or canonical in _CREDENTIAL_GROUP_COMMANDS
+            ),
         )
     except Exit as error:
         if error.exit_code == 0:

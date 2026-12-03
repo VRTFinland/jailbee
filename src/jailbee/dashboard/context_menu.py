@@ -360,10 +360,19 @@ def context_menu_tree(
     )
     reasons = {verb: reason for _, verb, reason in refused}
     leaves = [*allowed, *((label, verb) for label, verb, _ in refused)]
-    # Restore the base builder's order after policy split without moving browser extras.
-    canonical, _ = container_actions_and_refusals(
-        [group], container, remote=remote or is_web, transport="none", orphans=not is_web
+    # Rebuild the eligible order without the caller's policy; web-only PR and
+    # picker leaves are produced only by the web builder.
+    canonical, canonical_refused = container_actions_and_refusals(
+        [group],
+        container,
+        remote=remote or is_web,
+        ssh_policy=RemotePolicy(network=True, mounts=True)
+        if is_web
+        else None,
+        transport="web" if is_web else "none",
+        orphans=not is_web,
     )
+    canonical.extend((label, verb) for label, verb, _ in canonical_refused)
     rank = {verb: index for index, (_, verb) in enumerate(canonical)}
     positions = [index for index, (_, verb) in enumerate(leaves) if verb in rank]
     ordered = sorted((leaves[index] for index in positions), key=lambda leaf: rank[leaf[1]])
