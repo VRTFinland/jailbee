@@ -482,10 +482,11 @@ Question cards open the answer dialog (`Answer: …` accessible name) and sessio
 cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
 the remaining controls sit at the card's right edge.
 Panels fill the viewport height except for a visible reader composer.
-One shared context tree places container actions inline on cards, container pages
-and in the reader, followed by Repository and Global submenus; the reader also
-has Session. Repository menus end with Global. Accounts and Notifications occur
-only at global level, as do Stop all and Resume in every context. Quick settings
+One shared context tree groups container actions under Agent, Git & PR, Network
+and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
+title-bar and compact-card nested menus retain Repository and Global below a
+separator, and the reader adds Session. Repository menus end with Global.
+Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
 stay above the hierarchy; the reader includes a compact container card there.
 Repository Egress opens a read-only scoped rules panel. Repository Configure →
 Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
@@ -495,8 +496,11 @@ reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view contex
 Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
-suppress dashboard keys. Breadcrumb repo/container popups navigate compact cards
-and sibling sessions from the current snapshot, without another query.
+suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
+current destination and shows its own menu without ancestors; the logo lists
+repositories by recent activity from shared state. Compact cards keep live PR,
+session and exception links and a nested full menu. Inner links and chosen
+commands close the enclosing popup without stealing the selected target.
 Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical

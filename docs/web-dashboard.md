@@ -345,9 +345,12 @@ are hidden from this session"). The server still refuses to run it.
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The card, container page and transcript reader use one context
-menu tree from the shared dashboard core: container actions are inline, followed
-by **Repository** and **Global** submenus. A reader also has **Session** for its
-recent sessions, Jump to, Jump to end and Close session. Repository menus show
+menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
+title-bar menus and compact-card nested menus retain **Repository** and **Global**
+below a separator. A reader also has **Session** for its recent sessions, Jump
+to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
+starts a fresh conversation with the recorded runner and model, and opens that
+specific new session once it is live; historical sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
 actions inline. Submenus drill in place at every width, with a **Back** row;
 Escape steps back, then closes. The terminal dashboard draws the same hierarchy
@@ -1411,12 +1414,14 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar keeps every breadcrumb level. A repository crumb opens a
-popover with **Repository view** first, then that repository's compact container
-cards. A container crumb opens its compact card (a link to the container page),
-then the container's sessions with state and age; the current session is marked.
-Escape or an outside press closes the popup. These lists use the live front-page
-snapshot, not another server query. Compact cards reuse the real card with one
-container-view link and no nested three-dot button. The container page shows its
-card and extended details inline. In a transcript, the title tooltip shows the
-agent, models and session ID.
+The compact title bar keeps every breadcrumb level. The logo lists repositories
+by recent activity; a repository crumb lists repositories, a container crumb
+lists the repository's containers, and a session crumb lists the container's
+sessions. The current destination is highlighted. Below a separator each popup
+shows that level's own actions without ancestors. Escape or an outside press
+closes it. Siblings and activity order come from shared dashboard state, not
+frontend gathering. Compact cards keep separate PR, session and exception links
+and a nested three-dot menu with ancestors; following a link or choosing a
+command closes the enclosing popup. The container page shows its card and
+extended details inline. In a transcript, the title tooltip shows the agent,
+models and session ID.
