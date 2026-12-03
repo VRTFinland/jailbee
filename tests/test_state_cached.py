@@ -9,7 +9,13 @@ from datetime import UTC, datetime
 from jailbee import __version__
 from jailbee.state_service.cached import read_snapshot
 from jailbee.state_service.protocol import (
-    PROTOCOL, ActionSyncEnd, ActionSyncStart, Hello, Snapshot, decode, encode,
+    PROTOCOL,
+    ActionSyncEnd,
+    ActionSyncStart,
+    Hello,
+    Snapshot,
+    decode,
+    encode,
 )
 
 
@@ -28,7 +34,9 @@ def test_read_existing_snapshot_skips_replay_without_requesting_gather(tmp_path,
                 observed.append(decode(reader.readline()))
                 peer.sendall(
                     encode(Hello(PROTOCOL, __version__))
-                    + encode(ActionSyncStart()) + encode(ActionSyncEnd()) + encode(snapshot)
+                    + encode(ActionSyncStart())
+                    + encode(ActionSyncEnd())
+                    + encode(snapshot)
                 )
                 observed.append(reader.read())
 

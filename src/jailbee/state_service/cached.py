@@ -38,7 +38,8 @@ def read_snapshot(root: Path, *, timeout: float = 0.25) -> Snapshot | None:
             with sock.makefile("rb") as reader:
                 hello = decode(reader.readline(MAX_WIRE_LINE_BYTES + 1))
                 if not isinstance(hello, Hello) or (hello.protocol, hello.version) != (
-                    PROTOCOL, __version__
+                    PROTOCOL,
+                    __version__,
                 ):
                     return None
                 while (remaining := deadline - time.monotonic()) > 0:

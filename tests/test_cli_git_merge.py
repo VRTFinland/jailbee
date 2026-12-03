@@ -844,7 +844,9 @@ def merge_pickers(merge_repo, mocker):
     return _Pickers(mocker)
 
 
-def test_merge_picker_uses_fresh_gathered_containers_without_listing(merge_pickers, merge_repo, mocker):
+def test_merge_picker_uses_fresh_gathered_containers_without_listing(
+    merge_pickers, merge_repo, mocker
+):
     from datetime import UTC, datetime
 
     from jailbee.dashboard.model import RepoGroup
@@ -852,7 +854,9 @@ def test_merge_picker_uses_fresh_gathered_containers_without_listing(merge_picke
 
     cfg, _incus = merge_repo
     snapshot = Snapshot(
-        1, datetime.now(UTC), True,
+        1,
+        datetime.now(UTC),
+        True,
         [RepoGroup(cfg.container_prefix, str(cfg.repo_root), None, [_info("c1"), _info("c4")])],
     )
     mocker.patch("jailbee.state_service.cached.read_snapshot", return_value=snapshot)
@@ -879,11 +883,15 @@ def test_merge_picker_falls_back_without_git_probes_for_stale_state(
 
     cfg, incus = merge_repo
     snapshot = Snapshot(
-        1, datetime.now(UTC) - timedelta(seconds=age), True,
+        1,
+        datetime.now(UTC) - timedelta(seconds=age),
+        True,
         [RepoGroup(cfg.container_prefix, str(cfg.repo_root), None, [_info("old")])],
     )
     mocker.patch("jailbee.state_service.cached.read_snapshot", return_value=snapshot)
-    listing = mocker.patch("jailbee.lifecycle.list_containers", return_value=[_info("c1"), _info("c4")])
+    listing = mocker.patch(
+        "jailbee.lifecycle.list_containers", return_value=[_info("c1"), _info("c4")]
+    )
     merge_pickers.target_answer = ["sampleapp-c4"]
     mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
 
