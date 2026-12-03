@@ -211,6 +211,31 @@ def test_unknown_scoped_disabled_and_stopped_containers(files_client):
     assert response.json()["detail"]["code"] == "container_stopped"
 
 
+@pytest.mark.parametrize("refusal", ["unauthenticated", "scoped", "disabled", "stopped", "unknown"])
+def test_commit_endpoint_refuses_before_constructing_incus(files_client, refusal):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    client, _, ctx, source = files_client
+    factory = Mock(side_effect=AssertionError("refused request constructed Incus"))
+    ctx.deps = replace(ctx.deps, incus_factory=factory)
+    status, name = 404, "alpha-c"
+    if refusal == "unauthenticated":
+        ctx.deps = replace(ctx.deps, auth_enabled=True)
+        status = 401
+    elif refusal == "scoped":
+        ctx.deps = replace(ctx.deps, repo_scope=RemoteRepoScope(frozenset({"alpha"})))
+    elif refusal == "disabled":
+        ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(enabled=False))
+    elif refusal == "stopped":
+        source.push(snapshot_of(repo_group("alpha", container("alpha-c", state="Stopped"))))
+        status = 409
+    else:
+        name = "unknown"
+    assert client.get(f"/api/containers/{name}/commits?rev=HEAD").status_code == status
+    factory.assert_not_called()
+
+
 @pytest.mark.parametrize("endpoint", ["entry", "raw"])
 @pytest.mark.parametrize("refusal", ["unauthenticated", "scoped", "disabled", "stopped", "unknown"])
 def test_refused_files_never_read_config_or_construct_incus(
