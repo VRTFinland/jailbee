@@ -91,6 +91,13 @@ def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids(
         }
 
 
+def test_regrouped_container_submenus_keep_their_semantic_icons() -> None:
+    menu = _rich_menus()["card_containers"]["alpha-one"]
+    icons = {item["label"]: item["icon"] for item in menu if "items" in item}
+    assert icons["Agent"] == "agent"
+    assert icons["Git & PR"] == "git"
+
+
 def test_every_container_repository_and_global_item_carries_a_known_icon_key() -> None:
     menus = _rich_menus()
     containers = menus["containers"]
