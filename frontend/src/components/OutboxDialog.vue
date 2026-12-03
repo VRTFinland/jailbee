@@ -68,11 +68,19 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                     <p v-if="!view.rows.length">Nothing in this Outbox.</p>
                     <ul>
                         <li v-for="(row, index) in view.rows" :key="JSON.stringify(row.key) ?? index" class="outbox-row" :data-depth="row.depth" :data-current="!!row.key && JSON.stringify(row.key) === JSON.stringify(view.cursor)">
+                            <template v-if="row.sent">
+                                <button v-if="row.key" class="outbox-row-main outbox-sent" @click="show(row.key)">
+                                    <span><time :datetime="row.sent.timestamp">{{ row.sent.timestamp }}</time> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span> <span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">†</span><span v-if="row.sent.uncertain" aria-label="Uncertain">?</span></span>
+                                    <span class="outbox-line">{{ row.sent.summary }}</span>
+                                </button>
+                                <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer" aria-label="Open published URL">↗</a>
+                            </template>
+                            <template v-else>
                             <button v-if="row.has_children && row.key" class="outbox-caret" :aria-label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.title}`" :aria-expanded="row.expanded" @click="intent('toggle', row.key)">{{ row.expanded ? '▾' : '▸' }}</button><span v-else></span>
                             <input v-if="row.markable && row.key" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"><span v-else></span>
                             <button v-if="row.key" class="outbox-row-main" @click="show(row.key)"><span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span><span class="outbox-line">{{ row.title }}</span></button><span v-else class="outbox-line">{{ row.title }}</span>
                             <span class="outbox-state">{{ row.state }}</span>
-                            <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer">Open published URL</a>
+                            </template>
                         </li>
                     </ul>
                 </section>
@@ -86,7 +94,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                             <strong>{{ comment.label }}</strong>
                             <div v-html="comment.body"></div>
                         </article>
-                        <pre>{{ view.preview.filter(line => line.startsWith('Attachment ') || line.startsWith('SHA256:') || line.startsWith('Upload ')).join('\n') }}</pre>
+                        <details><summary>Full details and attachment safety information</summary><pre>{{ view.preview.join('\n') }}</pre></details>
                     </template>
                     <pre v-else>{{ view.preview.join('\n') }}</pre>
                 </section>
@@ -117,6 +125,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-row[data-current="true"] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .outbox-caret, .outbox-row-main { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .outbox-row-main { min-width: 0; text-align: left; padding: 0; }
+.outbox-sent { grid-column: 1 / 4; }
 .outbox-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-target { font-family: var(--md-font-mono); }
 .outbox-state { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }

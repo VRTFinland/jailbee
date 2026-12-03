@@ -338,8 +338,21 @@ def _locked_view(
                     )
         if row.role == "sent":
             sent = next((item for item in state.sent if dob.sent_key(item) == row.key), None)
-            if sent and sent.row.url and sent.row.url.startswith("https://"):
-                item["url"] = sent.row.url
+            if sent:
+                from jailbee.outbox.sent_view import summary
+
+                record = sent.row
+                item["sent"] = {
+                    "timestamp": record.sent_at.isoformat(),
+                    "publisher": safe_text(record.publisher),
+                    "kind": safe_text(f"{record.outbox}/{record.kind}"),
+                    "target": safe_text(f"{record.repo}#{record.target}" if record.target is not None else record.repo),
+                    "summary": safe_text(summary(record)),
+                    "withdrawn": safe_text(sent.gone) if sent.gone else None,
+                    "uncertain": record.state == "uncertain",
+                }
+                if record.url and record.url.startswith("https://"):
+                    item["url"] = record.url
         rows.append(item)
     started, runner.started = runner.started, []
     return {

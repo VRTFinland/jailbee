@@ -402,6 +402,10 @@ def test_outbox_sent_only_exposes_https_links(url):
         ]
         reply = _intent(ws)
         sent = next(row for row in reply["editor"]["rows"] if row["role"] == "sent")
+        assert sent["sent"]["publisher"] == row["publisher"]
+        assert sent["sent"]["timestamp"] == row["sent_at"]
+        assert sent["sent"]["withdrawn"] is None
+        assert sent["sent"]["uncertain"] is False
         if url.startswith("https://"):
             assert sent["url"] == url
         else:
