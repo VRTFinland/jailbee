@@ -33,6 +33,7 @@ def test_render_real_root_and_changed_files(tmp_path: Path) -> None:
     git(tmp_path, "mv", "old name.txt", "new name.txt")
     (tmp_path / "deleted.txt").unlink()
     (tmp_path / "added.py").write_text("print('new')\n")
+    (tmp_path / "image.bin").write_bytes(b"\x00\x01binary")
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "-qm", "Second")
     result = render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid())
@@ -42,6 +43,9 @@ def test_render_real_root_and_changed_files(tmp_path: Path) -> None:
     assert files["deleted.txt"]["status"] == "D"
     assert files["added.py"]["added"] == 1
     assert "print" in files["added.py"]["diff_html"]
+    assert files["image.bin"]["binary"] is True
+    with pytest.raises(CommitError, match="not_found"):
+        render_commit(LocalIncus(), "c", str(tmp_path), "nonexistent", uid=os.getuid(), gid=os.getgid())
 
 
 def test_invalid_revision_is_refused_before_execution() -> None:
