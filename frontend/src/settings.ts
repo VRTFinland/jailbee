@@ -130,7 +130,7 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         key: "jailbee.contentWidth",
         parse: (raw) => {
             if (raw === null) return undefined
-            if (raw in LEGACY_WIDTHS) {
+            if (Object.hasOwn(LEGACY_WIDTHS, raw)) {
                 const value = LEGACY_WIDTHS[raw]
                 writeItem("jailbee.contentWidth", String(value))
                 return value

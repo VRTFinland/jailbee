@@ -355,7 +355,7 @@
     /* The host row's chips (HostBar): 12px tall inside the 16px row, a
        monospace figure written on a translucent level fill, the kind's icon
        at the left edge. Fixed px like the row itself. Theme colours come from
-       the load roles; e-ink redraws the fill as a hatch. */
+       the load roles; e-ink uses a solid black fill. */
     --host-chip-inset: 2px;
     --host-chip-gap: 3px;
     --host-chip-radius: 2px;
@@ -369,9 +369,6 @@
     --host-figure-backing-pad: 1px;
     --host-fill-ok-mix: 30%;
     --host-fill-alert-mix: 38%;
-    /* E-ink's hatched fill. */
-    --host-hatch-line: 1px;
-    --host-hatch-period: 4px;
     --host-tooltip-pad-block: 6px;
     --host-tooltip-radius: 6px;
     --title-bar-height: calc(var(--title-row-height) + var(--host-row-height));

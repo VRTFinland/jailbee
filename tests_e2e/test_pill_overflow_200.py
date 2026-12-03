@@ -122,8 +122,15 @@ def test_status_strip_scrolls_at_narrow_width(
     strip = card.locator(".pills")
     expect(strip).to_have_css("overflow-x", "auto")
     assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
+    expect(strip).to_have_attribute("data-scroll-right", "true")
+    assert "linear-gradient" in strip.evaluate("el => getComputedStyle(el).maskImage")
     strip.evaluate("el => { el.scrollLeft = el.scrollWidth }")
     assert strip.evaluate("el => el.scrollLeft") > 0
+    expect(strip).not_to_have_attribute("data-scroll-right", "true")
+    expect(strip).to_have_attribute("data-scroll-left", "true")
+    strip.evaluate("el => { el.scrollLeft = 0 }")
+    expect(strip).to_have_attribute("data-scroll-right", "true")
+    expect(strip).not_to_have_attribute("data-scroll-left", "true")
 
 
 def test_a_phone_card_wider_than_300px_still_shows_one_pill_and_the_chip(

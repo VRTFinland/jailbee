@@ -20,7 +20,7 @@ T0 = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
 
 def _group() -> RepoGroup:
     # Names whose alphabetical order is the reverse of the default (newest first).
-    old = dataclasses.replace(ci("p-a", "p", state="Stopped"), created_at=T0 - timedelta(days=1))
+    old = dataclasses.replace(ci("p-a", "p", state="Running"), created_at=T0 - timedelta(days=1))
     new = dataclasses.replace(ci("p-b", "p"), created_at=T0)
     return RepoGroup("p", "/repos/p", None, [new, old])
 
@@ -47,10 +47,10 @@ def test_keys_parse():
 
 def test_a_stored_sort_applies_from_the_first_frame(mocker):
     session, _ = _session_with(
-        mocker, ViewState(columns=("name", "state"), sort_field="state", sort_desc=True)
+        mocker, ViewState(columns=("name", "state"), sort_field="name", sort_desc=False)
     )
-    assert _names(session) == ["p-b", "p-a"]
-    assert session.view().sort == SortSpec("state", True)
+    assert _names(session) == ["p-a", "p-b"]
+    assert session.view().sort == SortSpec("name", False)
 
 
 def test_sort_keys_move_and_invert_and_persist(mocker):
@@ -58,9 +58,11 @@ def test_sort_keys_move_and_invert_and_persist(mocker):
     assert _names(session) == ["p-b", "p-a"]
     session.handle_key("sort-next")  # name ▲
     assert session.sort == SortSpec("name", False)
-    assert _names(session) == ["p-b", "p-a"]
+    assert _names(session) == ["p-a", "p-b"]
     session.handle_key("sort-invert")  # name ▼
     assert _names(session) == ["p-b", "p-a"]
+    saved = save.call_args.args[2]
+    assert (saved.sort_field, saved.sort_desc) == ("name", True)
     session.handle_key("sort-prev")  # back to the default stop
     assert session.sort == DEFAULT_SORT
     assert _names(session) == ["p-b", "p-a"]
@@ -71,17 +73,17 @@ def test_sort_keys_move_and_invert_and_persist(mocker):
 
 def test_a_header_click_sorts_and_a_second_click_flips(mocker):
     session, save = _session_with(mocker, ViewState(columns=("name", "state")))
-    session.click(dhit.Hit("sort", ("state",)))
-    assert session.sort == SortSpec("state", False)
-    session.click(dhit.Hit("sort", ("state",)))
-    assert session.sort == SortSpec("state", True)
-    assert save.call_args.args[2].sort_field == "state"
+    session.click(dhit.Hit("sort", ("name",)))
+    assert session.sort == SortSpec("name", False)
+    assert _names(session) == ["p-a", "p-b"]
+    session.click(dhit.Hit("sort", ("name",)))
+    assert session.sort == SortSpec("name", True)
+    assert _names(session) == ["p-b", "p-a"]
+    assert save.call_args.args[2].sort_field == "name"
 
 
 def test_cursor_follows_its_container_across_a_resort(mocker):
-    group = _group()
-    group.containers = [dataclasses.replace(c, state="Running") for c in group.containers]
-    session, _ = _session_with(mocker, ViewState(columns=("name", "state")), group)
+    session, _ = _session_with(mocker, ViewState(columns=("name", "state")))
     target = Row("container", "p-a")
     session.select(target)
     before = session.sel_index
@@ -97,12 +99,12 @@ def test_cursor_follows_its_container_across_a_resort(mocker):
 def test_every_tick_sorts_the_fresh_snapshot(mocker):
     session, _ = _session_with(mocker, ViewState(columns=("name", "state")))
     session.handle_key("sort-next")  # name ▲
-    assert _names(session) == ["p-b", "p-a"]
+    assert _names(session) == ["p-a", "p-b"]
     newest = dataclasses.replace(ci("p-c", "p"), created_at=T0 + timedelta(days=1))
     group = _group()
     session.client.groups = [dataclasses.replace(group, containers=[newest, *group.containers])]
     session.tick()
-    assert _names(session) == ["p-b", "p-c", "p-a"]
+    assert _names(session) == ["p-a", "p-b", "p-c"]
 
 
 def _toggle(session, key):  # type: ignore[no-untyped-def]
@@ -112,15 +114,15 @@ def _toggle(session, key):  # type: ignore[no-untyped-def]
 
 def test_disabling_the_sort_column_falls_back_at_once_and_enabling_restores(mocker):
     session, save = _session_with(
-        mocker, ViewState(columns=("name", "state"), sort_field="state", sort_desc=True)
+        mocker, ViewState(columns=("name", "created"), sort_field="created", sort_desc=False)
     )
-    assert _names(session) == ["p-b", "p-a"]
-    _toggle(session, "state")
+    assert _names(session) == ["p-a", "p-b"]
+    _toggle(session, "created")
     assert _names(session) == ["p-b", "p-a"]  # default order, no tick needed
     saved = save.call_args.args[2]
-    assert (saved.sort_field, saved.sort_desc) == ("state", True)  # the choice is kept
-    session.setting_toggled("fields", "state")
-    assert _names(session) == ["p-b", "p-a"]
+    assert (saved.sort_field, saved.sort_desc) == ("created", False)  # the choice is kept
+    session.setting_toggled("fields", "created")
+    assert _names(session) == ["p-a", "p-b"]
 
 
 def test_a_header_click_is_ignored_while_an_overlay_is_open(mocker):
@@ -179,7 +181,7 @@ def test_a_pruned_sort_column_sorts_again_once_it_is_shown(mocker):
     session.tick()  # a column that gains content is shown again on the tick itself
     assert "agent_compact" in session.shown_columns
     assert session.sort == SortSpec("agent_compact", False)  # kept, never cleared
-    assert _names(session) == ["p-b", "p-a"]
+    assert _names(session) == ["p-a", "p-b"]
 
 
 def test_the_sort_keys_cycle_through_the_shown_columns_only(mocker):

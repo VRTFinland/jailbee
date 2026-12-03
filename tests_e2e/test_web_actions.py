@@ -38,6 +38,32 @@ def test_container_actions_button_meets_card_right_edge(
     assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
 
 
+@pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
+def test_notification_actions_button_meets_card_right_edge(
+    make_server: Callable[..., E2EServer], page: Page, width: int
+) -> None:
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.set_viewport_size({"width": width, "height": 844})
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    source = server.snapshots.only
+    source.entries[77] = ActionEntry(
+        77, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id",
+        "none", "/repos/alpha", "alpha", state="running",
+    )
+    server.push(snapshot("alpha-one"))
+    sheet = open_notifications(page)
+    row = sheet.locator(".notification-row").filter(has_text="restart alpha-one")
+    button = row.get_by_role("button", name="Actions for restart alpha-one", exact=True)
+    expect(button).to_be_visible()
+    page.wait_for_function("() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0")
+    card_box, button_box = row.bounding_box(), button.bounding_box()
+    assert card_box is not None and button_box is not None
+    assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
+
+
 def test_repository_credential_group_completes_command_question(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -489,7 +515,7 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page, "questions")
     row = sheet.locator('.notification-row').filter(has_text="Merge alpha-one?")
-    expect(row.get_by_role("button", name="Answer: Merge alpha-one?", exact=True)).to_be_visible()
+    expect(row.locator(".row-controls").get_by_role("button", name="Answer: Merge alpha-one?", exact=True)).to_be_visible()
     expect(row.get_by_role("button", name="Actions for Merge alpha-one?", exact=True)).to_have_count(0)
     page.wait_for_function("() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0")
     box = row.bounding_box()
@@ -502,7 +528,9 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     assert panel_box is not None and abs(panel_box["y"] + panel_box["height"] - 800) <= 1
     padding = row.evaluate("e => [getComputedStyle(e).paddingLeft, getComputedStyle(e).paddingRight]")
     assert padding[0] == padding[1]
-    row.get_by_role("button", name="Open Merge alpha-one?", exact=True).focus()
+    primary = row.locator("button.list-row-link")
+    expect(primary).to_have_accessible_name("Answer: Merge alpha-one?")
+    primary.focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_contain_text("Merge alpha-one?")
 

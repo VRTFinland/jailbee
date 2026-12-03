@@ -475,7 +475,9 @@ The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows open the shared notification sheet with
 All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A single
 action is shown directly; multiple actions use the card's right-edge menu.
-Question cards open the answer dialog and session cards open the transcript.
+Question cards open the answer dialog (`Answer: …` accessible name) and session
+cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
+the remaining controls sit at the card's right edge.
 Panels fill the viewport height except for a visible reader composer.
 One shared context tree places container actions inline on cards, container pages
 and in the reader, followed by Repository and Global submenus; the reader also

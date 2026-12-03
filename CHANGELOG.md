@@ -14,7 +14,8 @@ before editing `## Unreleased`.
   ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
   precede stopped ones within repositories and orchestrator families in both
   dashboards. Web cards use accessible state icons, notification cards expose
-  single actions directly and open questions or sessions on activation, and side
+  single actions directly and open questions or sessions on activation with
+  action-specific accessible names, and side
   panels reserve bottom space only for a visible composer. A character-width
   slider controls every prose surface, including file Markdown. One E-ink mode
   switch restores the previous theme when turned off; solid progress fills and

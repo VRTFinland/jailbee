@@ -81,7 +81,7 @@ describe("Notification sheet", () => {
         const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
         const rows = panel().findAll('.notification-row')
         expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), controls(row)])).toEqual([
-            // A still-waiting session cannot be dismissed, but its menu keeps the × slot's place.
+            // A still-waiting session cannot be dismissed and reserves no empty control slot.
             ['alpha-one: session s1 is waiting', 'waiting', ['Open: alpha-one: session s1 is waiting']],
             ['Build finished', 'message', ['Open: Build finished', 'Dismiss Build finished']],
             ['gone-child: done', 'message', ['Open: gone-child: done', 'Dismiss gone-child: done']],
@@ -290,7 +290,7 @@ describe("Notification sheet", () => {
         await flushPromises()
         const row = panel().findAll('.notification-row')[0]!
         const primary = row.get('button.list-row-link')
-        expect(primary.attributes('aria-label')).toBe('Open Merge child-3?')
+        expect(primary.attributes('aria-label')).toBe('Answer: Merge child-3?')
         await primary.trigger('click')
         expect(open).toHaveBeenCalledTimes(1)
         expect(open).toHaveBeenCalledWith(question)
@@ -298,6 +298,28 @@ describe("Notification sheet", () => {
         await row.get('[aria-label="Answer: Merge child-3?"]').trigger('click')
         expect(open).toHaveBeenCalledTimes(2)
         expect(panel().findAll('.notification-row')[1]!.find('button.list-row-link').exists()).toBe(false)
+    })
+
+    it("opens a session by activating its notification card", async () => {
+        setToken('tok')
+        const router = createAppRouter(createMemoryHistory())
+        await router.push('/')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.start()
+        dashboard.state.notifications = [notice({type: 'waiting', session: 's1', agent: 'claude', title: 'Session waiting'})]
+        dashboard.state.questionQueueOpen = true
+        const wrapper = mount(ActionQueue, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await flushPromises()
+        const primary = wrapper.find('.notification-row button.list-row-link')
+        expect(primary.exists()).toBe(true)
+        expect(primary.attributes('aria-label')).toBe('Open: Session waiting')
+        expect(primary.find('button').exists()).toBe(false)
+        await primary.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('session')
+        expect(router.currentRoute.value.params).toEqual({prefix: 'alpha', agent: 'claude', sessionId: 's1'})
+        expect(dashboard.state.questionQueueOpen).toBe(false)
     })
 
     it("answers a question from its row", async () => {

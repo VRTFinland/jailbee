@@ -133,6 +133,15 @@ describe("settings", () => {
         expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("none")
     })
 
+    it.each(["constructor", "toString", "__proto__"])("rejects inherited width name %s", raw => {
+        startSettings()
+        localStorage.setItem("jailbee.contentWidth", raw)
+        reloadSettings()
+        expect(settings.contentWidth).toBe(80)
+        expect(document.documentElement.style.getPropertyValue("--content-width")).toBe("80ch")
+        expect(readItem("jailbee.contentWidth")).toBe(raw)
+    })
+
     it("remembers choices per device across a reload", () => {
         updateSettings({theme: "dark", bodyFontSize: 18, showThinking: true})
         reloadSettings()
