@@ -9,7 +9,7 @@ defineEmits<{select: [value: string]; dismiss: []}>()
 
 <template>
     <span class="row-controls">
-        <IconButton v-if="items.length === 1" :icon="items[0]!.icon ?? 'open-in-new'" :disabled="items[0]!.disabled" :label="`${items[0]!.label}: ${title}`" @click.stop="$emit('select', items[0]!.value)" />
+        <IconButton v-if="items.length === 1" :icon="items[0]!.icon ?? 'more-horiz'" :disabled="items[0]!.disabled" :label="`${items[0]!.label}: ${title}`" @click.stop="$emit('select', items[0]!.value)" />
         <Menu v-else-if="items.length > 1" :label="`Actions for ${title}`" :items="items" @select="value => $emit('select', value)">
             <template #trigger><IconButton icon="more-horiz" :label="`Actions for ${title}`" /></template>
         </Menu>

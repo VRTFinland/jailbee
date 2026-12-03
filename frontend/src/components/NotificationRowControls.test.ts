@@ -1,6 +1,7 @@
 import {mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 import NotificationRowControls from './NotificationRowControls.vue'
+import {ICON_PATHS} from './ui/material-symbols/paths'
 
 describe('Notification row controls', () => {
     it('offers a sole action directly, without a menu or an empty dismiss slot', async () => {
@@ -8,11 +9,22 @@ describe('Notification row controls', () => {
         const button = row.get('button[aria-label="Show log: Build"]')
         expect(button.text()).toBe('')
         expect(button.attributes('title')).toBe('Show log: Build')
-        expect(button.find('svg').exists()).toBe(true)
+        expect(button.get('svg path').attributes('d')).toBe(ICON_PATHS.article)
         expect(row.find('[aria-haspopup="menu"]').exists()).toBe(false)
         expect(row.find('.row-slot').exists()).toBe(false)
         await button.trigger('click')
         expect(row.emitted('select')).toEqual([['log']])
+    })
+
+    it('uses a neutral symbol for a sole action without a known icon', async () => {
+        const row = mount(NotificationRowControls, {props: {title: 'Build', items: [{value: 'retry', label: 'Retry'}], dismissable: false}})
+        const button = row.get('button[aria-label="Retry: Build"]')
+        expect(button.text()).toBe('')
+        expect(button.attributes('title')).toBe('Retry: Build')
+        expect(button.get('svg path').attributes('d')).toBe(ICON_PATHS['more-horiz'])
+        expect(button.attributes('aria-haspopup')).toBeUndefined()
+        await button.trigger('click')
+        expect(row.emitted('select')).toEqual([['retry']])
     })
 
     it('keeps disabled actions inert and dismiss after the action', async () => {

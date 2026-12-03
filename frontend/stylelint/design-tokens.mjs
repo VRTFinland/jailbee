@@ -36,7 +36,15 @@ function* words(nodes) {
                 const comma = node.nodes.findIndex((part) => part.type === "div" && part.value === ",")
                 if (comma !== -1) yield* words(node.nodes.slice(comma + 1))
             } else {
-                yield* words(node.nodes)
+                const parts = node.nodes.filter(part => part.type !== "space" && part.type !== "comment")
+                // A sign inversion is not a new spacing value; allow only -1 * one design token.
+                const negatedToken = name === "calc" && parts.length === 3
+                    && parts[0].type === "word" && parts[0].value === "-1"
+                    && parts[1].type === "word" && parts[1].value === "*"
+                    && parts[2].type === "function" && parts[2].value === "var"
+                    && parts[2].nodes.length === 1 && parts[2].nodes[0].type === "word"
+                    && /^--md-[a-z0-9-]+$/.test(parts[2].nodes[0].value)
+                yield* words(negatedToken ? parts.slice(2) : node.nodes)
             }
         } else if (node.type === "word") {
             yield node.value

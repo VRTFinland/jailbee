@@ -135,7 +135,8 @@ function action(value: string) {
     background: var(--md-surface-container-high);
     border-bottom: 1px solid var(--md-outline-variant);
     padding: 0 var(--md-space-24) var(--md-space-8);
-    margin: 0 calc(0 * var(--md-space-24) - var(--md-space-24)) var(--md-space-16);
+    /* Cover the dialog's side gutters so scrolled file text cannot show through. */
+    margin: 0 calc(-1 * var(--md-space-24)) var(--md-space-16);
 }
 .file-heading, .file-details, .file-window-controls, .file-actions {
     display: flex;

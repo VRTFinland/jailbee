@@ -17,7 +17,7 @@ const current = computed(() => crumbs.value[crumbs.value.length - 1])
 <template>
     <nav aria-label="File breadcrumb" class="file-breadcrumb">
         <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="emit('navigate', $event)">
-            <template #trigger><Button variant="text" narrow aria-label="Ancestor directories">…</Button></template>
+            <template #trigger><Button variant="text" narrow aria-label="Ancestor directories" title="Ancestor directories">…</Button></template>
         </Menu>
         <template v-if="parent"><span aria-hidden="true">/</span><span class="file-parent" :title="parent.path">{{ parent.label }}</span></template>
         <span v-if="ancestors.length" aria-hidden="true">/</span>

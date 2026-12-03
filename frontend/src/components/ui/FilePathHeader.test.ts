@@ -7,11 +7,36 @@ import FilePathHeader from "./FilePathHeader.vue"
 afterEach(() => { document.body.innerHTML = "" })
 
 describe("FilePathHeader", () => {
+    it('shows root once without a parent or ancestor menu', () => {
+        const header = mount(FilePathHeader, {props: {path: '/'}})
+        expect(header.text()).toBe('/')
+        expect(header.get('.file-current').attributes('title')).toBe('/')
+        expect(header.find('.file-parent').exists()).toBe(false)
+        expect(header.find('button').exists()).toBe(false)
+        header.unmount()
+    })
+
+    it('shows a root-level file without a parent and navigates to root', async () => {
+        const header = mount(FilePathHeader, {attachTo: document.body, props: {path: '/notes.md'}})
+        expect(header.get('.file-current').text()).toBe('notes.md')
+        expect(header.find('.file-parent').exists()).toBe(false)
+        expect(header.findAll('[aria-hidden="true"]').map(item => item.text())).toEqual(['/'])
+        getByRole(header.element, 'button', {name: 'Ancestor directories'}).click()
+        await nextTick()
+        expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent?.trim())).toEqual(['/'])
+        getByRole(document.body, 'menuitem', {name: '/'}).click()
+        await nextTick()
+        expect(header.emitted('navigate')).toEqual([['/']])
+        header.unmount()
+    })
+
     it("shows the current title and navigates to an ancestor", async () => {
         const header = mount(FilePathHeader, {attachTo: document.body, props: {path: "/repo/docs/one.md"}})
         expect(header.get('[title="one.md"]').text()).toBe("one.md")
         expect(header.get('[title="/repo/docs"]').text()).toBe("docs")
-        getByRole(header.element, "button", {name: "Ancestor directories"}).click()
+        const trigger = getByRole(header.element, "button", {name: "Ancestor directories"})
+        expect(trigger.getAttribute("title")).toBe("Ancestor directories")
+        trigger.click()
         await nextTick()
         getByRole(document.body, "menuitem", {name: "/repo/docs"}).click()
         await nextTick()

@@ -109,7 +109,7 @@ describe("answer sets from real assistant records", () => {
 describe("answering", () => {
     it("sends a long e-ink question's recommendation with its note", async () => {
         const {panel, posts} = await openAnswers("long_question", {"jailbee.displayProfile": "eink", "jailbee.theme": "eink"})
-        expect(panel().querySelector(".question-title")!.getAttribute("title")).toBe("Q50 · Long question")
+        expect(panel().querySelector(".question-title")!.getAttribute("title")).toBe("Q50 - Long question")
         await user().click(getByRole(panel(), "button", {name: "Optional note"}))
         await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "An exact note.")
         await user().click(getByRole(panel(), "button", {name: "Send (Enter)"}))

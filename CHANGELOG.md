@@ -160,8 +160,10 @@ before editing `## Unreleased`.
   run to the bottom of the page and end above the composer only where one shows.
 - Web dashboard: the answer panel stands out from the transcript with a
   higher tonal surface in every theme, a compact bold question title and round
-  letter chips. Recommended answers highlight immediately in the transcript;
-  question jumps leave a one-line gap above the panel.
+  letter chips. Recommendation borders remain distinct from focus rings;
+  e-ink selections invert to white on black, and busy chips show a disabled state.
+  Recommended answers highlight immediately in the transcript; question jumps
+  leave a one-line gap above the panel.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
   page turns work without animation on a device (such as a Boox) whose volume
   keys send PageUp/PageDown; under that profile only the light and e-ink themes

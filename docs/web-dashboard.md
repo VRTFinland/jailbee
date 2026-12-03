@@ -741,7 +741,7 @@ one text line above the composer so earlier context stays visible; a question ta
 reading area starts below the title bar instead. E-ink turns to the question's page.
 Use the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected and highlighted in the transcript immediately; a recommendation-only question offers **Yes (recommended)** and
-**Other**; every lettered question also ends with **Other**. Other opens and focuses a text field whose text becomes the answer, and the note icon stays available beside a chosen letter. Options use round letter chips, with a ring on the recommended chip and a wider **Other** chip.
+**Other**; every lettered question also ends with **Other**. Other opens and focuses a text field whose text becomes the answer, and the note icon stays available beside a chosen letter. Options use round letter chips, with a dashed inner border on the recommended chip, a separate solid focus ring and a wider **Other** chip. E-ink inverts the selected chip to white text on black. While sending, disabled chips fade normally or use a strike-through in e-ink.
 Questions without options or a recommendation keep a visible answer field with
 **Type your answer…** as its placeholder and an accessible name, without an Answer label. Question
 bodies and option text render as sanitised Markdown; raw HTML is neutralised using
