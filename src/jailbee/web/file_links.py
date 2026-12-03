@@ -31,8 +31,7 @@ def valid_revision(rev: str) -> bool:
     if rev.endswith(("/", ".", ".lock")) or ".." in rev or "//" in rev or "@{" in rev:
         return False
     return bool(re.fullmatch(r"[A-Za-z0-9_/-]+(?:\.[A-Za-z0-9_/-]+)*", rev)) and all(
-        not part.startswith((".", "-")) and not part.endswith(".lock")
-        for part in rev.split("/")
+        not part.startswith((".", "-")) and not part.endswith(".lock") for part in rev.split("/")
     )
 
 

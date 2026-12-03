@@ -106,7 +106,9 @@ async def file_entry(
 
 @router.get("/api/containers/{name}/commits")
 async def commit_entry(
-    name: str, ctx: Context, _auth: RequireSession,
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
     rev: Annotated[str, Query(max_length=255)],
 ) -> dict[str, object]:
     from jailbee.web.commits import CommitError, render_commit
@@ -124,8 +126,13 @@ async def commit_entry(
     try:
         uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
         return await run_in_threadpool(
-            render_commit, (ctx.deps.incus_factory or Incus)(), name, container.repo_dir,
-            rev, uid=uid, gid=gid,
+            render_commit,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            container.repo_dir,
+            rev,
+            uid=uid,
+            gid=gid,
         )
     except (files.FileError, CommitError) as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
