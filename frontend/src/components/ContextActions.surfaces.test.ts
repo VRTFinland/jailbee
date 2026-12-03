@@ -118,8 +118,8 @@ describe('Outbox and Mounts in the shared context tree', () => {
     }
 
     it.each([
-        ['Actions for repository alpha', /^Outbox \(2\)/, 'outbox', 'alpha', 'Outbox — alpha'],
-        ['Actions for box', /^Outbox/, 'outbox', 'box', 'Outbox — box'],
+        ['Actions for repository alpha', /^Outbox \(2\)/, 'outbox', 'alpha', 'Outbox'],
+        ['Actions for box', /^Outbox/, 'outbox', 'box', 'Outbox'],
         ['Actions for box', /^Mounts/, 'mounts', 'box', 'Mounts — box'],
     ] as const)('%s %s opens its dialog for the scoped target, running no command', async (trigger, label, kind, name, title) => {
         const {user, views, command} = await openMenu(trigger)

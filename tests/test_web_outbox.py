@@ -575,3 +575,42 @@ def test_confirmed_web_drop_is_audited(mocker):
             and event.source == "outbox drop alpha-one pr/a.json --yes --revision r1"
             for event in recent_events(deps.engine)
         )
+
+
+def test_delete_this_ignores_other_marks_and_pins_revision():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {
+                "listing": json.loads(
+                    _listing(
+                        _proposal("pr/a.json"),
+                        _proposal("pr/b.json", revision="r2"),
+                        name="alpha-one",
+                    )
+                ),
+                "sent": [],
+            }
+        ]
+        rows = _intent(ws)["editor"]["rows"]
+        a, b = rows[0]["key"], rows[1]["key"]
+        _intent(ws, "mark", a)
+        _intent(ws, "preview", b, "on")
+        assert _intent(ws, "delete-this")["error"] == "An Outbox row is required"
+        assert (
+            _intent(ws, "delete-this", ["alpha-one", "pr/missing.json", None, None])["error"]
+            == "Outbox row is no longer visible"
+        )
+        result = _intent(ws, "delete-this", b)
+        assert result["error"] is None
+        question = result["editor"]["question"]
+        assert "pr/b.json (whole)" in question["lines"]
+        assert "pr/a.json (whole)" not in question["lines"]
+        result = _intent(ws, "answer", value="yes")
+        assert any(row["key"] == a and row["marked"] for row in result["editor"]["rows"])
+        assert any("pr/b.json" in str(q) and "r2" in str(q) for q in factory.only.view_queries)
