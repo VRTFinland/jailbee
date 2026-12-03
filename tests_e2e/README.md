@@ -80,6 +80,11 @@ captured content; a six-case regression checks this across themes and widths.
 No application stylesheet, screenshot tolerance or CSP is changed.
 Portalled overlays are cropped from a viewport screenshot, not a document-space
 CDP clip: at large scroll offsets that clip can capture the underlying gallery.
+During a portal capture, the underlying gallery has zero opacity (restored in
+`finally`), so its changing text cannot leak through rounded corners. Opacity
+preserves focus on gallery triggers, including the metric popover; visibility
+would blur them and dismiss that popover. A phone/desktop regression changes
+the gallery background and requires identical portal pixels and restored opacity.
 Switching capture paths can change Chrome's text rasterization (LCD subpixel
 versus grayscale) on composited sticky headers and focused controls. Review
 those localized pixel differences before regenerating affected references;

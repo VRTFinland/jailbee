@@ -37,7 +37,15 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
         # A document-space CDP clip with captureBeyondViewport can capture the
         # underlying gallery instead of its fixed portal at large scroll offsets.
         # Capture the actual viewport first, then crop its pixels without scrolling.
-        screenshot = page.screenshot(full_page=False, scale="css")
+        # Rounded corners expose whatever gallery group happens to sit beneath
+        # the portal. Hide only that content, preserving layout and the portal.
+        gallery = page.locator(".gallery")
+        opacity = gallery.evaluate("el => el.style.opacity")
+        try:
+            gallery.evaluate("el => el.style.opacity = '0'")
+            screenshot = page.screenshot(full_page=False, scale="css")
+        finally:
+            gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
         after = overlay.bounding_box()
         if after is None or any(
             abs(box[key] - after[key]) >= 1 for key in ("x", "y", "width", "height")
@@ -492,12 +500,44 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     assert box is not None
     # The independent viewport screenshot must show the same pixels as the
     # helper, not a document group at an equally sized but unrelated clip.
-    with Image.open(BytesIO(page.screenshot(full_page=False, scale="css"))) as viewport:
+    gallery = page.locator(".gallery")
+    opacity = gallery.evaluate("el => el.style.opacity")
+    try:
+        gallery.evaluate("el => el.style.opacity = '0'")
+        screenshot = page.screenshot(full_page=False, scale="css")
+    finally:
+        gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
+    with Image.open(BytesIO(screenshot)) as viewport:
         x, y = round(box["x"]), round(box["y"])
         expected = viewport.crop((x, y, x + round(box["width"]), y + round(box["height"])))
         with Image.open(BytesIO(captured)) as actual:
             assert actual.size == expected.size
             assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_overlay_capture_excludes_changing_gallery_content(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
+    panel.get_by_role("button", name="Open centred dialog", exact=True).click()
+    overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
+    expect(overlay).to_be_visible()
+    gallery = page.locator(".gallery")
+    original = gallery.evaluate("el => el.style.backgroundColor")
+    try:
+        gallery.evaluate("el => el.style.backgroundColor = 'rgb(255, 0, 0)'")
+        first = capture_overlay(page, overlay)
+        gallery.evaluate("el => el.style.backgroundColor = 'rgb(0, 0, 255)'")
+        assert capture_overlay(page, overlay) == first
+        assert gallery.evaluate("el => getComputedStyle(el).opacity") == "1"
+    finally:
+        gallery.evaluate("(el, value) => el.style.backgroundColor = value", original)
 
 
 @pytest.mark.parametrize("width", [1280, 390])
