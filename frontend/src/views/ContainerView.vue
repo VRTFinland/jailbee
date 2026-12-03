@@ -236,9 +236,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
             <p v-if="live !== null && !liveOnly && history?.total === 0 && historyQuery" class="muted" role="status">No matches.</p>
             <ul v-if="live !== null && sessions.length" class="sessions">
                 <ListRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
-                    class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" wrap
+                    class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" one-line
                     :to="{name: 'session', params: {prefix: live.repo, agent: s.agent, sessionId: s.session_id}}">
-                    <template #title><span class="title">{{ s.title || "Untitled session" }}</span></template>
+                    <template #title><span class="title" :title="s.title || 'Untitled session'">{{ s.title || "Untitled session" }}</span></template>
                     <template #trailing v-if="sessionStatus(s) || canResume(s)">
                         <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
                         <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />

@@ -68,6 +68,31 @@ def assert_no_horizontal_scroll(page: Page) -> None:
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
+@pytest.mark.parametrize("history", [False, True], ids=["container", "repository"])
+def test_long_session_titles_stay_on_one_line(session_page: Page, server: E2EServer, history: bool) -> None:
+    page = session_page
+    title = "Investigate a very long session title with many detailed follow-up questions " * 4
+    payload = {"container": "work-main", "repo": "work", "total": 0, "limit": 20, "offset": 0,
+        "sessions": [{"session_id": SESSION_ID, "agent": "claude", "live": True,
+            "title": title, "last_activity": None, "models": []}]}
+    page.route("**/api/**/sessions", lambda route: route.fulfill(json=payload))
+    page.route("**/api/**/sessions/history?*", lambda route: route.fulfill(json={**payload, "sessions": []}))
+    path = "/repos/work/sessions" if history else "/containers/work-main"
+    page.goto(f"{server.url}/#{path}")
+    row = page.locator("li.session").first
+    expect(row).to_be_visible()
+    expect(row.locator(".title")).to_have_attribute("title", title)
+    dimensions = row.locator(".list-row-title").evaluate("""el => {
+        const style = getComputedStyle(el);
+        return {height: el.getBoundingClientRect().height, line: parseFloat(style.lineHeight),
+            overflow: style.textOverflow, width: el.clientWidth, full: el.scrollWidth};
+    }""")
+    assert dimensions["height"] <= dimensions["line"] + 1
+    assert dimensions["overflow"] == "ellipsis"
+    assert dimensions["full"] > dimensions["width"]
+    assert_no_horizontal_scroll(page)
+
+
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
 def test_container_rows_search_and_paging_match_the_gallery(
     session_page: Page, server: E2EServer, tmp_path: Path, theme: str

@@ -81,9 +81,10 @@ watch(prefix, async (selected, _previous, onCleanup) => {
             </div>
             <p v-else-if="sessions.length === 0" class="muted">No sessions.</p>
             <ul v-else class="sessions">
-                <ListRow v-for="s in filteredSessions" :key="`${s.agent}/${s.session_id}`" class="session" wrap
+                <ListRow v-for="s in filteredSessions" :key="`${s.agent}/${s.session_id}`" class="session" one-line
                     :link-label="sessionLinkLabel(s)" :title="s.title || 'Untitled session'"
                     :to="{name: 'session', params: {prefix, agent: s.agent, sessionId: s.session_id}}">
+                    <template #title><span class="title" :title="s.title || 'Untitled session'">{{ s.title || 'Untitled session' }}</span></template>
                     <template #trailing v-if="sessionStatus(s)"><StatusChip v-bind="sessionStatus(s)!" /></template>
                     <template #secondary>
                         <span class="meta">

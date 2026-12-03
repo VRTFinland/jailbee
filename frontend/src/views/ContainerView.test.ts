@@ -103,6 +103,13 @@ it('shows the container card and live details inline', async () => {
     dashboard.stop()
 })
 
+it('keeps the complete session title in its tooltip', async () => {
+    const title = 'Investigate the long running session with several detailed follow-up questions'
+    const {wrapper} = await mountContainer(serve({...liveList, sessions: [{...liveList.sessions[0], title}]}))
+    expect(wrapper.get('li.session .title').attributes('title')).toBe(title)
+    wrapper.unmount()
+})
+
 describe("ContainerView", () => {
     it("includes the known repository between the root and container", async () => {
         const {wrapper} = await mountContainer(serve())

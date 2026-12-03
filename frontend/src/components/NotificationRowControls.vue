@@ -1,6 +1,5 @@
 <script setup lang="ts">
 // A sole action is immediate; multiple actions share a menu. Dismiss stays separate.
-import Button from './ui/Button.vue'
 import IconButton from './ui/IconButton.vue'
 import Menu, {type MenuItem} from './ui/Menu.vue'
 
@@ -10,7 +9,7 @@ defineEmits<{select: [value: string]; dismiss: []}>()
 
 <template>
     <span class="row-controls">
-        <Button v-if="items.length === 1" variant="text" narrow :icon="items[0]!.icon" :disabled="items[0]!.disabled" :aria-label="`${items[0]!.label}: ${title}`" @click.stop="$emit('select', items[0]!.value)">{{ items[0]!.label }}</Button>
+        <IconButton v-if="items.length === 1" :icon="items[0]!.icon ?? 'open-in-new'" :disabled="items[0]!.disabled" :label="`${items[0]!.label}: ${title}`" @click.stop="$emit('select', items[0]!.value)" />
         <Menu v-else-if="items.length > 1" :label="`Actions for ${title}`" :items="items" @select="value => $emit('select', value)">
             <template #trigger><IconButton icon="more-horiz" :label="`Actions for ${title}`" /></template>
         </Menu>
