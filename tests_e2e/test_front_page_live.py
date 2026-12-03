@@ -507,7 +507,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     )
     open_settings(logged_in)
     logged_in.get_by_role("switch", name="E-ink mode").click()
-    logged_in.get_by_role("link", name="JailBee").click()
+    logged_in.go_back()
 
     running = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="running", exact=True)

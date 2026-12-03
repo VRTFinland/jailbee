@@ -55,7 +55,7 @@ def test_title_bar_on_every_signed_in_view(
         expect(bar.get_by_role("heading", name=title, exact=True)).to_be_visible()
         trigger = bar.get_by_role("button", name="Quick settings", exact=True)
         expect(trigger).to_be_visible()
-        logo = bar.locator("a.logo img")
+        logo = bar.locator("button.logo img")
         expect(logo).to_be_visible()
         # The reload may still be fetching the image; settle on load or error.
         loaded = logo.evaluate(
@@ -100,7 +100,7 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
     for path, label, target in [
         (f"{base}/subagents/{SUBAGENT_ID}", SESSION_TITLE, base),
         (base, "work", "/repos/work"),
-        ("/repos/work", "JailBee", "/"),
+        ("/repos/work", "JailBee", "/repos/work"),
     ]:
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
@@ -117,8 +117,16 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
                 "link", name="Repository view", exact=True
             ).click()
+        elif label == SESSION_TITLE:
+            breadcrumb.get_by_role("button", name=label, exact=True).click()
+            page.get_by_role("dialog", name=label, exact=True).get_by_role(
+                "link", name=label, exact=True
+            ).click()
         else:
-            breadcrumb.get_by_role("link", name=label, exact=True).click()
+            breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
+            page.get_by_role("dialog", name="JailBee").get_by_role(
+                "link", name="work", exact=True
+            ).click()
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()
