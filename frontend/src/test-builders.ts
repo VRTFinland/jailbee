@@ -105,6 +105,7 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
         },
         gathered_at: START,
         host: null,
+        quota: [],
         repos: groups,
         repository_activity_order: groups.map(group => group.prefix).sort(),
         seq,

@@ -41,4 +41,5 @@ button.quota-row { cursor: pointer; min-height: var(--md-target-row); }
 .quota-track { flex: 1; height: var(--md-space-4); background: var(--md-surface-container-highest); }
 .quota-fill { display: block; height: 100%; background: var(--md-indicator-load-ok); }
 .quota-fill.high { background: var(--md-indicator-load-hi); }
+[data-profile="eink"] .quota-track, [data-theme="eink"] .quota-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
 </style>
