@@ -130,11 +130,9 @@ def record_payload(
     if not isinstance(session_id, str) or SESSION_ID.fullmatch(session_id) is None:
         return None
     limits = data.get("rate_limits")
-    if not isinstance(limits, dict):
-        return None
     windows: list[dict[str, object]] = []
     for name in WINDOW_NAMES:
-        window = limits.get(name)
+        window = limits.get(name) if isinstance(limits, dict) else None
         if window is None:
             continue
         if not isinstance(window, dict):

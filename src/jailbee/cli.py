@@ -2201,6 +2201,14 @@ def quota_cmd() -> None:
     from jailbee import quota
     from jailbee.incus import Incus
 
+    from jailbee.remote_ssh.repo_scope import scope_for_session
+
+    scope = scope_for_session()
+    if scope.excluded:
+        error_plain(
+            "`jailbee quota` is unavailable when remote repository exclusions are active."
+        )
+        raise typer.Exit(2)
     cfg = _load_or_exit(None)
     results = quota.collect(cfg, _load_global(), Incus())
     if not results:

@@ -9,8 +9,35 @@ from jailbee import quota_records
 from jailbee import cli_context
 from jailbee.container_cli import container_app
 from typer.testing import CliRunner
+from pathlib import Path
+
+from jailbee import quota
+from jailbee.accounts import groups
+from jailbee.accounts.adapters.claude import CREDENTIAL_FILE
+from jailbee.global_config import GlobalConfig
+from tests.conftest import make_cfg
 
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+ACCOUNT = {
+    "emailAddress": "work@corp.com",
+    "organizationUuid": "ccccdddd-1111",
+}
+
+
+def _grant(token: str) -> str:
+    return json.dumps({"claudeAiOauth": {"accessToken": "a", "refreshToken": token}})
+
+
+def test_host_quota_cli_refuses_remote_repo_exclusions(mocker) -> None:
+    from jailbee.cli import app
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+
+    mocker.patch("jailbee.remote_ssh.repo_scope.scope_for_session", return_value=RemoteRepoScope(frozenset({"hidden"})))
+
+    result = CliRunner().invoke(app, ["quota"])
+
+    assert result.exit_code == 2
+    assert "unavailable when remote repository exclusions are active" in result.output
 
 
 def test_host_quota_cli_lists_current_account_windows(mocker) -> None:
@@ -50,6 +77,54 @@ def test_container_command_rejects_host_quota(mocker) -> None:
 
     assert error == "`jailbee quota` runs on the host, not inside a container."
     assert "quota" in HOST_COMMANDS
+
+
+def test_collect_uses_latest_account_record_then_drops_expired_windows(tmp_path: Path, mocker) -> None:
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
+    gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
+    holder = groups.group_dir("claude", "work")
+    holder.mkdir(parents=True)
+    (holder / CREDENTIAL_FILE).write_text(_grant("refresh-token"))
+    home = cfg.shared_dir / "claude"
+    fingerprint = quota_records.fingerprint_token("refresh-token")
+    assert fingerprint is not None
+    old = {
+        "session_id": SID,
+        "observed_at": "2026-12-02T00:00:00+00:00",
+        "grant_fingerprint": fingerprint,
+        "windows": [
+            {"name": "five_hour", "used_percentage": 82, "resets_at": 1796400000},
+            {"name": "seven_day", "used_percentage": 55, "resets_at": 1797000000},
+        ],
+    }
+    newest = {**old, "observed_at": "2026-12-03T00:00:00+00:00", "windows": [old["windows"][1]]}
+    directory = home.joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    (directory / f"{SID}.json").write_text(json.dumps(old))
+    (directory / f"{SID[:-1]}0.json").write_text(json.dumps(newest))
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = [
+        type(
+            "OverviewRow",
+            (),
+            {
+                "holder": holder,
+                "slot": type("Slot", (), {"live": True, "email": "work@corp.com", "name": "work@corp.com"})(),
+                "group": "work",
+                "agent": "claude",
+                "repos": ("repo",),
+                "containers": ("repo-a",),
+                "account": "work@corp.com",
+            },
+        )()
+    ]
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+
+    records = quota.collect(cfg, gcfg, mocker.MagicMock(), now=datetime(2026, 12, 3, tzinfo=UTC))
+
+    assert len(records) == 1
+    assert records[0].windows == (
+        quota_records.QuotaWindow("seven_day", 55.0, datetime.fromtimestamp(1797000000, UTC)),
+    )
 
 
 def test_parse_record_converts_epoch_resets_and_keeps_unknown_window_absent() -> None:
