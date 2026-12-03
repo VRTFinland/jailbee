@@ -283,7 +283,9 @@ class Gatherer:
                 self._quota_pending = True
                 self._quota_last = now
                 threading.Thread(
-                    target=self._read_quota, args=(list(groups), self._quota_generation), daemon=True
+                    target=self._read_quota,
+                    args=(list(groups), self._quota_generation),
+                    daemon=True,
                 ).start()
             rows = self._quota_rows
         instant = self._wall_clock().astimezone(UTC)
