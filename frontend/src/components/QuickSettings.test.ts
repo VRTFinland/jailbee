@@ -547,7 +547,7 @@ describe("Quick settings", () => {
         outbox!.click()
         await flushPromises()
         expect(wrapper.find('.compact-context').exists()).toBe(false)
-        expect(document.body.textContent).toContain('Outbox — box')
+        expect(document.body.textContent).toContain('Outbox')
         expect(dashboard.state.actionMenus.box).toBeTruthy()
     })
 

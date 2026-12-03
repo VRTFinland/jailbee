@@ -62,8 +62,8 @@ it('renders structured preview and sent record marks', async () => {
     expect(document.body.textContent).toContain('from box')
     expect(document.body.textContent).toContain('Comment text')
     expect(document.body.textContent).toContain('Sent summary')
-    expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent).toBe('?')
-    expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent).toBe('†')
+    expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent?.trim()).toBe('?')
+    expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent?.trim()).toBe('†')
     expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
 })
 
@@ -102,4 +102,43 @@ it('keeps a mount disabled until its own started action finishes', async () => {
     dashboard.state.view.repos[0].containers[0].card!.exceptions!.mounts[0].attached = true
     await nextTick()
     expect(views).toHaveBeenCalledTimes(before + 1)
+})
+
+
+it('queues rapid navigation and marks the latest intended row after replies', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const keys = ['a', 'b', 'c'].map(x => ['box', `pr/${x}.json`, null, null])
+    const rows = keys.map(key => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], target: '', markable: true, marked: false, expanded: false, has_children: false}))
+    const callbacks: ((reply: never) => void)[] = []
+    const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => { callbacks.push(receive as (reply: never) => void); return () => {} })
+    const reply = (index: number, cursor: unknown) => callbacks[index]({error: null, editor: {busy: null, question: null, rows, cursor, preview: [], status: [], abilities: {}, tab: 'outbox'}} as never)
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true}); reply(0, keys[0]); await nextTick()
+    const tree = document.body.querySelector('[aria-label="Outbox tree"]') as HTMLElement
+    const scroll = vi.fn(); HTMLElement.prototype.scrollIntoView = scroll
+    for (const key of ['ArrowDown', 'ArrowDown', ' ']) tree.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}))
+    expect(scroll).not.toHaveBeenCalled()
+    expect(views.mock.calls[1][3]?.key).toEqual(keys[1])
+    reply(1, keys[1]); await nextTick(); await nextTick()
+    expect(scroll).toHaveBeenCalled()
+    expect(views.mock.calls[2][3]?.key).toEqual(keys[2])
+    reply(2, keys[2]); await nextTick()
+    expect(views.mock.calls[3][3]).toMatchObject({intent: 'mark', key: keys[2]})
+})
+
+it('phone preview deletes the previewed row while desktop keeps marked delete', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const a = ['box', 'pr/a.json', null, null], b = ['box', 'pr/b.json', null, null]
+    const rows = [a, b].map((key, i) => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], target: '', markable: true, marked: i === 0, expanded: false, has_children: false}))
+    const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive, options) => {
+        receive({error: null, editor: {busy: null, question: null, rows, cursor: options?.key ?? a, preview: [], status: [], abilities: {delete: true}, tab: 'outbox'}} as never); return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper); await wrapper.setProps({open: true})
+    ;(document.body.querySelectorAll('.outbox-row-main')[1] as HTMLElement).click(); await nextTick()
+    ;(document.body.querySelector('.outbox-phone-delete') as HTMLElement).click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'delete-this', key: b})
+    ;(document.body.querySelector('.outbox-list-delete') as HTMLElement).click()
+    expect(views.mock.calls.at(-1)?.[3]?.intent).toBe('delete')
 })

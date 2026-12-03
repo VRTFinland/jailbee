@@ -17,6 +17,7 @@ const error = ref<string | null>(null)
 const preview = ref(false)
 const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
 const tree = ref<HTMLElement>()
+const navigationCursor = ref<OutboxKey | null>(null)
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
 const tabs = computed(() => [
     {value: 'outbox', label: 'Pending', count: view.value?.pending_count ?? 0},
@@ -44,7 +45,10 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string) 
         if (dialogId !== id || !open.value) return
         pending = false
         error.value = reply.error
-        if (!reply.error) view.value = reply.editor as unknown as OutboxView
+        if (!reply.error) {
+            view.value = reply.editor as unknown as OutboxView
+            if (!queued.length) navigationCursor.value = view.value.cursor
+        } else if (!queued.length) navigationCursor.value = view.value?.cursor ?? null
         const next = queued.shift()
         if (next) dispatchQueued(next)
     }, {dialog_id: id, intent, key, value})
@@ -58,12 +62,12 @@ function treeKey(event: KeyboardEvent) {
     const target = event.target as HTMLElement
     if (target.closest('input, a') || (target !== event.currentTarget && !target.closest('.outbox-row-main, .outbox-caret'))) return
     const rows = view.value.rows.filter(row => row.key)
-    const index = rows.findIndex(row => sameKey(row.key, view.value?.cursor))
+    const index = rows.findIndex(row => sameKey(row.key, navigationCursor.value ?? view.value?.cursor))
     const row = rows[index]
     if (!row?.key) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
-        if (next?.key) intent('preview', next.key, 'on')
+        if (next?.key) { navigationCursor.value = next.key; intent('preview', next.key, 'on') }
     } else if (event.key === 'ArrowRight' && row.has_children) intent('expand', row.key)
     else if (event.key === 'ArrowLeft') intent('collapse', row.key)
     else if (event.key === ' ' && row.markable) intent('mark', row.key)
@@ -71,13 +75,18 @@ function treeKey(event: KeyboardEvent) {
     else return
     event.preventDefault()
     event.stopPropagation()
-    void nextTick(() => tree.value?.querySelector('[data-current="true"]')?.scrollIntoView?.({block: 'nearest'}))
 }
 function closeSession() {
-    cancel(); pending = false; queued.length = 0
+    cancel(); pending = false; queued.length = 0; navigationCursor.value = null
     if (id && !props.sample) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'})
     id = ''
 }
+watch(() => view.value?.cursor, async (cursor, previous) => {
+    if (!sameKey(cursor, previous)) {
+        await nextTick()
+        tree.value?.querySelector('[data-current="true"]')?.scrollIntoView?.({block: 'nearest'})
+    }
+})
 watch(open, value => {
     if (timer) clearInterval(timer)
     closeSession()
@@ -152,7 +161,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
         </template>
         <template #actions>
             <div v-if="view?.tab === 'outbox'" class="outbox-footer" :data-preview="preview">
-                <Button v-if="view.abilities.delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
+                <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
+                <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span class="outbox-marked">{{ view.marked_count }} marked</span>
                 <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
@@ -197,7 +207,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--font-size-code, var(--md-type-body-medium-size)); }
 .outbox-footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md-space-8); width: 100%; }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
-.outbox-back, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron { display: none; }
+.outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 .outbox-empty { padding: var(--md-space-16); color: var(--md-on-surface-variant); }
 [data-theme="eink"] .outbox-row[data-current="true"], [data-profile="eink"] .outbox-row[data-current="true"] { background: var(--md-surface); outline: 2px solid var(--md-on-surface); outline-offset: -2px; }
@@ -210,6 +220,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-back { display: inline-flex; }
     .outbox-phone-chevron { display: block; grid-column: 4; grid-row: 1; }
     .outbox-state { display: none; }
+    .outbox-footer[data-preview="true"] .outbox-phone-delete { display: inline-flex; }
+    .outbox-footer[data-preview="true"] .outbox-list-delete { display: none; }
     .outbox-footer[data-preview="true"] .outbox-phone-publish { display: inline-flex; margin-left: auto; }
     .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked, .outbox-footer[data-preview="true"] .outbox-manifest { display: none; }
     .outbox-preview-tabs, .outbox-title:has(+ .outbox-phone-title) { display: none; }

@@ -291,6 +291,7 @@ def _locked_view(
                 "toggle",
                 "mark",
                 "delete",
+                "delete-this",
                 "publish",
                 "publish-this",
                 "preview",
@@ -300,7 +301,7 @@ def _locked_view(
                 "tab",
             }:
                 raise ValueError("Unknown Outbox intent")
-            if message.intent == "publish-this" and message.key is None:
+            if message.intent in ("publish-this", "delete-this") and message.key is None:
                 raise ValueError("An Outbox row is required")
             allowed = {row.key for row in dob.visible_rows(controller.state, 2000)}
             if message.key is not None and message.key not in allowed:

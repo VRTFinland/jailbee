@@ -43,6 +43,7 @@ Intent = Literal[
     "toggle",
     "mark",
     "delete",
+    "delete-this",
     "publish",
     "publish-this",
     "clear",
@@ -742,7 +743,10 @@ class OutboxController:
                 self._status(f"{name} must wait for the delete queue to finish")
             return
         if self.state.busy and (
-            (name in ("delete", "publish", "publish-this", "clear") and not self._delete_running)
+            (
+                name in ("delete", "delete-this", "publish", "publish-this", "clear")
+                and not self._delete_running
+            )
             or (name == "scope" and self.state.busy != _LOADING)
         ):
             self._status(f"busy: {self.state.busy}")
@@ -753,6 +757,7 @@ class OutboxController:
             "toggle": self._toggle,
             "mark": self._mark,
             "delete": self._delete,
+            "delete-this": self._delete_one,
             "publish": self._publish,
             "publish-this": self._publish_one,
             "clear": self._clear,
@@ -818,11 +823,18 @@ class OutboxController:
 
     # -- delete -------------------------------------------------------------
 
-    def _delete(self, key: dob.RowKey | None) -> None:
+    def _delete_one(self, key: dob.RowKey | None) -> None:
+        self._delete(key, this_only=True)
+
+    def _delete(self, key: dob.RowKey | None, *, this_only: bool = False) -> None:
         if not self.state.abilities.delete:
             self._status("deleting is not available here")
             return
-        keys = _covered(self.state.marks) or ({key} if key is not None else set())
+        keys = (
+            ({key} if key is not None else set())
+            if this_only
+            else (_covered(self.state.marks) or ({key} if key is not None else set()))
+        )
         if not keys:
             self._status("Nothing to delete.")
             return
