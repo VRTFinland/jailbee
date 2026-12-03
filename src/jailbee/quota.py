@@ -36,6 +36,7 @@ def collect(
     *,
     now: datetime | None = None,
     probe_codex: bool = True,
+    prefixes: set[str] | None = None,
 ) -> list[AccountQuota]:
     """Return current live Claude accounts' newest unexpired quota windows.
 
@@ -52,7 +53,7 @@ def collect(
     configs = {cfg.container_prefix: cfg}
     homes: dict[str, Path] = {cfg.container_prefix: CLAUDE.config_home(cfg)}
     for prefix, root in engine.registered_repos():
-        if prefix == cfg.container_prefix or not root.is_dir():
+        if prefix == cfg.container_prefix or (prefixes is not None and prefix not in prefixes) or not root.is_dir():
             continue
         try:
             configs[prefix] = load_repo_config(root)
@@ -230,7 +231,7 @@ def _codex(
             parsed = cached[1] if cached else None
             if parsed is None and probe_codex and ip:
                 with litellm_quota.cache_lock(cache):
-                    cached = litellm_quota.read_cache(cache, instant.timestamp())
+                    cached = litellm_quota.read_cache(cache, instant.timestamp(), concurrent=True)
                     if cached:
                         observed = datetime.fromtimestamp(cached[0], UTC)
                         parsed = cached[1]

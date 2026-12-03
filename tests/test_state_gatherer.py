@@ -913,7 +913,9 @@ def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
     group = repo_group("alpha")
     group.repo_root = str(tmp_path)
     assert _collect_quota([group], incus) == []
-    collect.assert_called_once_with(cfg, config.return_value, incus, probe_codex=False)
+    collect.assert_called_once_with(
+        cfg, config.return_value, incus, probe_codex=False, prefixes={"alpha"}
+    )
 
 
 def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):

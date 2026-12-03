@@ -398,7 +398,10 @@ def _collect_quota(
         if group.repo_root is not None:
             try:
                 cfg = load_repo_config(Path(group.repo_root))
-                return collect(cfg, global_config_or_defaults(), incus, probe_codex=probe_codex)
+                return collect(
+                    cfg, global_config_or_defaults(), incus, probe_codex=probe_codex,
+                    prefixes={g.prefix for g in groups},
+                )
             except Exception:
                 log.debug("quota repo unavailable", exc_info=True)
     return []

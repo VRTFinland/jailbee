@@ -27,6 +27,15 @@ CODEX_HEADERS = {
 }
 
 
+def test_cache_recheck_accepts_a_concurrent_refresh_started_after_this_request(tmp_path):
+    path = tmp_path / "quota.json"
+    result = litellm_quota.parse_headers(CODEX_HEADERS)
+    assert result is not None
+    litellm_quota.write_cache(path, 1001, result)
+    assert litellm_quota.read_cache(path, 1000, concurrent=True) == (1001, result)
+    assert litellm_quota.read_cache(path, 1000) is None
+
+
 @pytest.fixture
 def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     key = tmp_path / "key"

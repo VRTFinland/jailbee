@@ -35,7 +35,7 @@ CACHE_SECONDS = 900
 
 
 def read_cache(
-    path: Path, now: float, *, fresh: bool = True
+    path: Path, now: float, *, fresh: bool = True, concurrent: bool = False
 ) -> tuple[float, dict[str, Any]] | None:
     """Read an account-local snapshot, preserving its original observation time."""
     try:
@@ -43,7 +43,7 @@ def read_cache(
         observed, result = data["observed_at"], data["result"]
         if not isinstance(observed, (int, float)) or isinstance(observed, bool):
             return None
-        if not 0 <= now - observed or (fresh and now - observed >= CACHE_SECONDS):
+        if (not concurrent and observed > now) or (fresh and now - observed >= CACHE_SECONDS):
             return None
         if not isinstance(result, dict) or not isinstance(result.get("credits"), dict):
             return None
@@ -257,7 +257,7 @@ def quota(
     instant = time.time() if now is None else now
     cache = local_cache_path(base_url, key)
     with cache_lock(cache):
-        cached = read_cache(cache, instant)
+        cached = read_cache(cache, instant, concurrent=True)
         if cached is not None:
             result = {**countdown(cached[1], cached[0], instant), "profile": name}
             if as_json:

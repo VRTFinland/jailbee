@@ -189,6 +189,21 @@ def test_parse_record_refuses_unsafe_or_malformed_records() -> None:
         assert quota_records.parse_record(value) is None
 
 
+def test_scoped_collection_does_not_load_or_probe_other_repositories(tmp_path, mocker):
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    other = tmp_path / "other"
+    other.mkdir()
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = []
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[("hidden", other)])
+    load = mocker.patch("jailbee.config.load_repo_config")
+    fetch = mocker.patch("jailbee.litellm_quota.http_fetch")
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    assert quota.collect(cfg, GlobalConfig(), incus, prefixes={cfg.container_prefix}) == []
+    load.assert_not_called()
+    fetch.assert_not_called()
+
+
 def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path, mocker):
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 
