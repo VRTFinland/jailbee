@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
 import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {useContainerViews} from "../composables/containerViews"
@@ -8,6 +8,8 @@ import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
 import ContainerCard from './ui/ContainerCard.vue'
+import ContextActionViews from './ContextActionViews.vue'
+import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
@@ -103,6 +105,8 @@ const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabe
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const compactActions = useContextActions()
+provide('compact-context-actions', compactActions)
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const mountsOpen = ref(false)
@@ -360,7 +364,7 @@ let pages: HTMLElement[][] = []
 function paginate() {
     const element = panel()
     if (!element) return
-    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
+    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row, .ui-menu-quick-actions"))
     const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
@@ -450,7 +454,7 @@ watch(() => route.path, () => { if (open.value) void close(false) })
 function onKey(event: KeyboardEvent) {
     if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row') ?? []).filter(row => !row.hidden && row.matches('button:not(:disabled), a[href]'))
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -488,6 +492,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="quick-settings">
+        <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity" :running="notificationState.running > 0"

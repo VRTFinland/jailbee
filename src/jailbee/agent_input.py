@@ -300,19 +300,30 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             return RestartOutcome(
                 "unknown_launcher", "Cannot safely recover this session's runner profile"
             )
-        if not any(a == "--model" or a.startswith("--model=") for a in argv[1:]):
-            import time
+        import time
 
-            from jailbee.accounts.adapters.base import get_adapter
+        from jailbee.accounts.adapters.base import get_adapter
 
-            adapter = get_adapter(session.agent)
-            paths = adapter.locate_activity(adapter.config_home(cfg), session)
-            activity = adapter.read_activity(paths, now=time.time()) if paths else None
-            if activity is None or not activity.model:
-                return RestartOutcome(
-                    "unknown_launcher", "Cannot safely recover this session's model"
-                )
-            argv += ["--model", activity.model]
+        adapter = get_adapter(session.agent)
+        paths = adapter.locate_activity(adapter.config_home(cfg), session)
+        activity = adapter.read_activity(paths, now=time.time()) if paths else None
+        model = activity.model if activity else None
+        proxy = argv[0].rsplit("/", 1)[-1] == "claude-jb"
+        # Proxy response model IDs may be provider IDs, not usable proxy routes.
+        if proxy and model and not model.startswith(("jb.", "jb-")):
+            model = None
+        if model:
+            for i, arg in enumerate(argv):
+                if arg == "--model" and i + 1 < len(argv):
+                    argv[i + 1] = model
+                    break
+                if arg.startswith("--model="):
+                    argv[i] = f"--model={model}"
+                    break
+            else:
+                argv += ["--model", model]
+        elif not any(a == "--model" or a.startswith("--model=") for a in argv[1:]):
+            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's model")
         new_id = str(uuid.uuid4())
         argv += ["--session-id", new_id]
         run = shlex.join(argv)
@@ -338,8 +349,15 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 "no_live_session", "Session changed before restart; nothing closed"
             )
         incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
-        tmux.ensure_session(incus, container, start_dir=entry.cwd)
-        tmux.open_window(incus, container, "claude", run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
+        try:
+            tmux.ensure_session(incus, container, start_dir=entry.cwd)
+            tmux.open_window(incus, container, "claude", run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
+        except (IncusError, OSError, ValueError) as exc:
+            return RestartOutcome(
+                "restart_error",
+                f"The original session was closed, but the replacement failed to start: {exc}. "
+                "Start a new session or resume the original session manually.",
+            )
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except (IncusError, OSError, ValueError) as exc:
         return RestartOutcome("restart_error", f"Could not restart the session: {exc}")

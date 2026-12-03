@@ -88,44 +88,63 @@ export function useAgentSessionStart(container: () => string) {
         notice.value = null
         starting.value = true
         followingRestart = true
-        const reply = options.sessionId
-            ? await dashboard.restartAgentSession(name, options.sessionId)
-            : await dashboard.runMenuItemTracked(options.menuId!)
-        if (current !== generation) return
-        if ("reason" in reply) { followingRestart = false; starting.value = false; notice.value = reply.reason; return }
-        // Confirmation may be deferred in the shared action queue indefinitely.
-        // Do not mistake a different newly opened session for this restart.
-        while (current === generation) {
-            await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
+        try {
+            const reply = options.sessionId
+                ? await dashboard.restartAgentSession(name, options.sessionId)
+                : await dashboard.runMenuItemTracked(options.menuId!)
             if (current !== generation) return
-            const run = dashboard.state.actionEntries.find(entry => entry.entry_id === reply.entryId)
-            if (!run?.finished) continue
-            starting.value = false
-            if (run.status !== 0) { followingRestart = false; notice.value = run.refused || run.error || "The session was not restarted."; return }
-            for (const line of (run.output ?? '').split('\n')) {
-                try {
-                    const result = JSON.parse(line).jailbee_agent_restart
-                    if (result?.container !== name || typeof result.session_id !== 'string' || !/^[0-9a-f-]{36}$/.test(result.session_id)) continue
-                    const deadline = Date.now() + SESSION_WAIT_MS
-                    while (Date.now() < deadline) {
-                        try {
-                            const list = await sessionsOf(name)
-                            const exact = list.sessions.find(s => s.live && s.session_id === result.session_id)
-                            if (exact) {
-                                followingRestart = false
-                                await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
-                                return
-                            }
-                        } catch { /* Startup and state-service registration can lag the launch. */ }
-                        await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
-                    }
-                    followingRestart = false
-                    notice.value = "The restarted session has not appeared yet; check the container's sessions."
+            if ("reason" in reply) { followingRestart = false; starting.value = false; notice.value = reply.reason; return }
+            // Confirmation may be deferred in the shared action queue indefinitely.
+            // Do not mistake a different newly opened session for this restart.
+            let missingSince: number | null = null
+            while (current === generation) {
+                await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
+                if (current !== generation) return
+                if (!dashboard.state.connected || (prefix && dashboard.state.view && !dashboard.state.view.repos.some(repo => repo.prefix === prefix))) {
+                    notice.value = "Connection or repository unavailable; check the container's sessions."
                     return
-                } catch { /* Ordinary command output is not a result record. */ }
+                }
+                const run = dashboard.state.actionEntries.find(entry => entry.entry_id === reply.entryId)
+                if (!run) {
+                    missingSince ??= Date.now()
+                    if (Date.now() - missingSince >= 10_000) {
+                        notice.value = "Restart action is no longer available; check the container's sessions."
+                        return
+                    }
+                    continue
+                }
+                missingSince = null
+                if (!run.finished) continue
+                starting.value = false
+                if (run.status !== 0) { followingRestart = false; notice.value = run.refused || run.error || "The session was not restarted."; return }
+                for (const line of (run.output ?? '').split('\n')) {
+                    try {
+                        const result = JSON.parse(line).jailbee_agent_restart
+                        if (result?.container !== name || typeof result.session_id !== 'string' || !/^[0-9a-f-]{36}$/.test(result.session_id)) continue
+                        const deadline = Date.now() + SESSION_WAIT_MS
+                        while (Date.now() < deadline) {
+                            try {
+                                const list = await sessionsOf(name)
+                                const exact = list.sessions.find(s => s.live && s.session_id === result.session_id)
+                                if (exact) {
+                                    followingRestart = false
+                                    await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
+                                    return
+                                }
+                            } catch { /* Startup and state-service registration can lag the launch. */ }
+                            await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
+                        }
+                        followingRestart = false
+                        notice.value = "The restarted session has not appeared yet; check the container's sessions."
+                        return
+                    } catch { /* Ordinary command output is not a result record. */ }
+                }
+                notice.value = "Restart finished; open the container's sessions to continue."
+                return
             }
-            notice.value = "Restart finished; open the container's sessions to continue."
-            return
+        } finally {
+            followingRestart = false
+            starting.value = false
         }
     }
 

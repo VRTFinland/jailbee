@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue"
+import {computed, inject} from "vue"
 import {useDashboard} from "../dashboard"
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
@@ -9,7 +9,9 @@ const props = defineProps<{name: string; includeAncestors?: boolean}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const items = computed(() => presentContextActions((props.includeAncestors ? dashboard?.state.actionMenus[props.name] : dashboard?.state.cardActionMenus?.[props.name] ?? dashboard?.state.actionMenus[props.name]) ?? []))
-const actions = useContextActions()
+const ownActions = useContextActions()
+const parentActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
+const actions = props.includeAncestors && parentActions ? parentActions : ownActions
 const emit = defineEmits<{select: []}>()
 function select(id: string) {
     const item = flatMenuItems(items.value).find(entry => entry.id === id)
@@ -22,5 +24,5 @@ function select(id: string) {
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
         :label="`Actions for ${name}`" :items="items" :sections="dashboard.state.menuSections" @select="select" />
-    <ContextActionViews :actions="actions" />
+    <ContextActionViews v-if="actions === ownActions" :actions="ownActions" />
 </template>

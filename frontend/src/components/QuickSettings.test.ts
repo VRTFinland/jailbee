@@ -82,6 +82,21 @@ async function globalMenu(context: "containers" | "container" | "session", setup
 }
 
 describe("Global menu", () => {
+    it('navigates and activates quick chips with the keyboard', async () => {
+        const {wrapper} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.actionMenus.box = [{id: 'files', label: 'Files', section: 'Quick', danger: false, hotkey: 'f'}]
+        })
+        const chips = wrapper.findAll<HTMLButtonElement>('.ui-menu-quick-chip:not(:disabled)')
+        expect(chips.length).toBeGreaterThan(0)
+        const first = chips[0]!.element
+        first.focus()
+        const hotkey = first.dataset.hotkey!
+        expect(hotkey).toBeTruthy()
+        const event = new KeyboardEvent('keydown', {key: hotkey, bubbles: true, cancelable: true})
+        first.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+    })
     it('does not consume hotkeys from the focused content width input', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.actionMenus = {box: [{id: 'run', label: 'Run', section: '', danger: false, hotkey: 'x'}]}
@@ -518,6 +533,22 @@ describe("Quick settings", () => {
             expect((await openSessionMenu("gone")).wrapper.find('[data-action="close-session"]').exists()).toBe(false)
             expect((await openSessionMenu("one", true)).wrapper.find('[data-action="close-session"]').exists()).toBe(false)
         })
+    })
+
+    it('keeps the compact card Outbox dialog after quick settings closes', async () => {
+        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', state: 'Running', phase: null, cells: ['box'], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, sessions: []}}]}]} as never
+            dashboard.state.actionMenus.box = [{id: 'outbox', label: 'Outbox', section: '', danger: false, view: 'outbox', target: 'box'}]
+        })
+        await wrapper.get('button[aria-label="Actions for box"]').trigger('click')
+        await flushPromises()
+        const outbox = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Outbox')
+        expect(outbox).toBeTruthy()
+        outbox!.click()
+        await flushPromises()
+        expect(wrapper.find('.compact-context').exists()).toBe(false)
+        expect(document.body.textContent).toContain('Outbox — box')
+        expect(dashboard.state.actionMenus.box).toBeTruthy()
     })
 
     it("shows live sessions and groups all sessions by state", async () => {

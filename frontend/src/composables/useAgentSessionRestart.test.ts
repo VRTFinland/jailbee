@@ -15,6 +15,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 it('waits for successful restart and opens only the exact reported id, not another new session', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const restart = vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 7})
     const router = createAppRouter(createMemoryHistory())
     await router.push('/repos/alpha/sessions/claude/old')
@@ -41,9 +42,32 @@ it('waits for successful restart and opens only the exact reported id, not anoth
     wrapper.unmount()
 })
 
+it.each(['disappeared', 'disconnected'])('stops following when the action %s', async (cause) => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 9})
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{starting}} {{notice}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    dashboard.state.actionEntries = [{entry_id: 9, argv: [], target: 'alpha-1', origin: '', state: 'running', finished: false}]
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(wrapper.text()).toContain('true')
+    if (cause === 'disappeared') dashboard.state.actionEntries = []
+    else dashboard.state.connected = false
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(wrapper.text()).toContain('false')
+    expect(wrapper.text()).toMatch(/check|connection/i)
+    expect(router.currentRoute.value.params.sessionId).toBe('old')
+    wrapper.unmount()
+})
+
 it('does not navigate on a declined or failed action even if it has result-like output', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 8})
     const router = createAppRouter(createMemoryHistory())
     await router.push('/repos/alpha/sessions/claude/old')

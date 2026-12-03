@@ -14,6 +14,7 @@ SID = "11111111-1111-4111-8111-111111111111"
 
 def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     cfg = Mock()
+    cfg.shared_dir = tmp_path
     cfg.container_user.uid = 1000
     cfg.claude.enabled = False
     cfg.autostart.env = {}
@@ -122,6 +123,18 @@ record.write_text(json.dumps({'sessions': [{
     assert json.loads(executed.stdout)["sessions"][0]["launcher"] == ["claude", "--model", "sonnet"]
     assert opened.call_args.args[4]["API_MODE"] == "configured"
     assert opened.call_args.args[-1] == "/repo with spaces"
+    mocker.patch.object(type(adapter), "locate_activity", return_value=Mock())
+    mocker.patch.object(type(adapter), "read_activity", return_value=Mock(model="jb.work.opus"))
+    result = agent_input.restart_session(cfg, incus, "box", SID)
+    assert result.code == "restarted"
+    assert "--model jb.work.opus" in opened.call_args.args[3]
+    assert "--model sonnet" not in opened.call_args.args[3]
+    opened.side_effect = OSError("launch failed")
+    failed = agent_input.restart_session(cfg, incus, "box", SID)
+    assert failed.code == "restart_error"
+    assert failed.session_id is None
+    assert "closed" in failed.message and "launch failed" in failed.message
+    assert "start" in failed.message.lower()
     opened.reset_mock()
     commands.clear()
     # A recorded PID reused by another process is not this session.
