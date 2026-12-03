@@ -64,6 +64,8 @@ class WebOutboxRunner:
 
     def run_quiet(self, argv: Sequence[str]) -> CliResult:
         self.group()
+        if list(argv[:2]) == ["outbox", "drop"]:
+            self.actions.audit("action_run", " ".join(argv))
         reply = self.actions.ctx.hub.source.action_view(
             "outbox",
             self.name,
@@ -176,7 +178,8 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
     if message.intent == "close":
         existing = actions.outboxes.pop(dialog_id, None)
         if existing:
-            existing[0].closed = True
+            with existing[0].lock:
+                existing[0].closed = True
         return {}
     existing = actions.outboxes.get(dialog_id)
     if existing is None:
@@ -196,9 +199,23 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             run_publish=lambda argv, done: runner.start("publish", "Publishing", argv, done),
         )
         actions.outboxes[dialog_id] = (runner, controller)
-        controller.load()
     else:
         runner, controller = existing
+    # Completion callbacks reload the same single-threaded controller.
+    with runner.lock:
+        return _locked_view(runner, controller, message, initial=existing is None)
+
+
+def _locked_view(
+    runner: WebOutboxRunner,
+    controller: OutboxController,
+    message: GetActionView,
+    *,
+    initial: bool,
+) -> dict[str, Any]:
+    if initial:
+        controller.load()
+    else:
         if runner.name != message.name:
             raise ValueError("Outbox scope changed; reopen the dialog")
         runner.group()

@@ -22,7 +22,8 @@ before editing `## Unreleased`.
 - Web dashboard action feedback, Outbox management and reader refinements
   ([#214](https://github.com/VRTFinland/jailbee/issues/214)): container and
   repository Outbox dialogs with tree previews, marking, revision-pinned
-  publication, deletion and Sent records; command-only menu actions show
+  publication, audited deletion and HTTPS Sent links; idle listings use a slower
+  reload interval. Command-only menu actions show
   lifecycle toasts; confirmations open over their originating surface in both
   dashboards and publication questions include the plan. Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded

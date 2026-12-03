@@ -42,7 +42,12 @@ watch(open, value => {
     if (value) {
         id = crypto.randomUUID(); view.value = null; preview.value = false
         intent('refresh')
-        timer = setInterval(() => intent(view.value?.busy || view.value?.question ? 'state' : 'refresh'), 2000)
+        let ticks = 0
+        timer = setInterval(() => {
+            ticks++
+            if (view.value?.busy || view.value?.question) intent('state')
+            else if (ticks % 15 === 0) intent('refresh')
+        }, 2000)
     } else if (id) intent('close')
 })
 onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'}) })

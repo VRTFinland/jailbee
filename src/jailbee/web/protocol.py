@@ -71,6 +71,7 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
+# 35 (#210) adds explicit ``job_action`` on menu items for job lifecycle feedback.
 # 36 (#214) adds scoped Outbox and Mounts views to ``GetActionView`` (``dialog_id``,
 #    ``intent``, ``key``, ``value``), ``QuestionAttention.top_surface`` and
 #    ``TranscriptView.profile``.
