@@ -54,7 +54,7 @@ function globalAction(id: string) {
     else dashboard?.runMenuItem(item.id)
 }
 
-const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue as notifications: the trigger's dot and ring, the
@@ -113,7 +113,7 @@ const containerItems = computed(() => props.container ? dashboard?.state.actionM
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
 const quotaAgent = computed(() => {
-    if (props.context === 'session') return props.session?.agent ?? null
+    if (props.context === 'session') return props.session?.profile ? 'codex' : props.session?.agent ?? null
     // Account membership is resolved on the host; runner descriptions are display text.
     return null
 })
