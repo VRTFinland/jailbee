@@ -101,7 +101,8 @@ from jailbee.update_check import UpdateNotice
 #    (the prompt-cache TTL the transcript recorded).
 # 68 adds CancelAction (stop a running shared action, #210)
 # 69 adds scoped Outbox/Mounts queries and the recorded session profile.
-PROTOCOL = 69
+# 70 adds AgentActivity.first_model, the bounded transcript baseline for restart.
+PROTOCOL = 70
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

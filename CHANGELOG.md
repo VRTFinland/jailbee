@@ -72,8 +72,8 @@ before editing `## Unreleased`.
   left out is picked from a list, and a picked session is confirmed.
   `jailbee agent restart [CONTAINER] [SESSION]` always confirms, then starts a
   fresh Claude session with the recorded runner and recoverable model. An
-  unchanged first/latest response model keeps the launch argument verbatim;
-  switched models keep its context suffix. An unknown baseline uses the latest
+  unchanged explicit ID or alias with matching first/latest response models keeps
+  the launch argument verbatim; switched models keep its context suffix. An unknown baseline uses the latest
   model, and plain Claude without a recorded model uses its default. Both
   dashboards offer restart (`X`) and close actions under the transport's command
   policy; historical sessions retain Resume instead of Restart. The web opens

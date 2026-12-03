@@ -386,6 +386,30 @@ def test_restart_preserves_full_launch_id(mocker):
     assert "claude-opus-4-6[1m]" in opened.call_args.args[3]
 
 
+def test_restart_switch_before_first_reply_overrides_different_family_alias(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "opus[1m]"],
+        "claude-sonnet-4-6",
+        first_model="claude-sonnet-4-6",
+    )
+    assert result.code == "restarted"
+    assert "claude-sonnet-4-6[1m]" in opened.call_args.args[3]
+    assert "'opus[1m]'" not in opened.call_args.args[3]
+
+
+def test_restart_switch_before_first_reply_overrides_full_launch_id(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "claude-opus-4-6[1m]"],
+        "claude-opus-4-5",
+        first_model="claude-opus-4-5",
+    )
+    assert result.code == "restarted"
+    assert "claude-opus-4-5[1m]" in opened.call_args.args[3]
+    assert "claude-opus-4-6" not in opened.call_args.args[3]
+
+
 def test_restart_unknown_baseline_uses_latest(mocker):
     result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5")
     assert result.code == "restarted"

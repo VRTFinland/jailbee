@@ -1034,9 +1034,11 @@ A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1
 
 `jailbee agent restart [NAME] [SESSION_ID]` closes a live Claude session and starts a
 fresh conversation with its recorded runner profile and recoverable model, without
-changing container defaults. Equivalent launch model arguments stay verbatim (including
-`[1m]`) when the first and latest observed response models match; a model switch
-keeps the launch context suffix. If the bounded transcript prefix cannot establish
+changing container defaults. Explicit launch model IDs stay verbatim when unchanged. Built-in aliases stay
+verbatim (including `[1m]`) when the first and latest observed response models match
+the alias's family; a model switch keeps the launch context suffix. A same-family
+switch before the first recorded response cannot be distinguished from the alias's
+initial resolution. If the bounded transcript prefix cannot establish
 the first model, restart pins the latest observed model instead. Plain Claude with
 no recorded model restarts with its default. It always confirms (default no), also through a
 dashboard prompt channel. Missing values use destructive pickers even for one candidate;
