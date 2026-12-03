@@ -38,6 +38,22 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
     assert disabled.evaluate("el => getComputedStyle(el, '::before').opacity") == "0"
 
 
+def test_disabled_menu_tap_shows_reason_without_selecting(logged_in: Page) -> None:
+    page = logged_in
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    panel.get_by_role("button", name="Container actions", exact=True).click()
+    row = page.get_by_role("menuitem", name="Network: loose", exact=True)
+    reason = "disabled for remote use: remote.web.network is off"
+    expect(row).to_have_attribute("title", reason)
+    expect(row.locator("[data-hint]")).to_have_count(0)
+    row.tap(force=True)
+    expect(page.get_by_role("status", name="Action feedback")).to_contain_text(reason)
+    expect(page.get_by_role("menu")).to_be_visible()
+
+
 def test_select_checked_and_highlighted_rows_are_distinct(logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{page.url.split('#')[0]}#/ui")
