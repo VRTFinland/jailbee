@@ -723,7 +723,9 @@ def check_arguments(argv: Sequence[str], *, unlocks: RemoteUnlocks = NO_UNLOCKS)
             words[-1],
             list(argv[len(words) :]),
             resilient_parsing=not (
-                canonical.startswith("outbox ") or canonical in _CREDENTIAL_GROUP_COMMANDS or canonical == "repo rm"
+                canonical.startswith("outbox ")
+                or canonical in _CREDENTIAL_GROUP_COMMANDS
+                or canonical == "repo rm"
             ),
         )
     except Exit as error:

@@ -12,7 +12,9 @@ from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
-def test_remove_repo_with_command_confirmation(make_server: Callable[..., E2EServer], page: Page) -> None:
+def test_remove_repo_with_command_confirmation(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
     server = make_server(action_policy=RemoteWebConfig(repo_remove=True))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
@@ -24,11 +26,21 @@ def test_remove_repo_with_command_confirmation(make_server: Callable[..., E2ESer
     request = source.runs[-1]
     assert request.argv == ["repo", "rm", "alpha"]
     source.entries[request.entry_id] = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin,
-        "web", request.repo_root, request.prefix, state="awaiting",
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
     )
     source.questions[request.entry_id] = ActionQuestion(
-        request.entry_id, 1, Prompt(1, "confirm", "Remove repository alpha?", default=False, destructive=True), True,
+        request.entry_id,
+        1,
+        Prompt(1, "confirm", "Remove repository alpha?", default=False, destructive=True),
+        True,
     )
     server.push(snapshot("alpha-one", seq=2))
     question = page.get_by_role("dialog", name="Command question", exact=True)

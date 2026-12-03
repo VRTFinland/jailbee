@@ -186,7 +186,10 @@ class _RemotePolicyBase(BaseModel):
     )
     repo_remove: bool = Field(
         default=False,
-        description="Allow scoped repository removal remotely with confirmation; force and purge are refused.",
+        description=(
+            "Allow scoped repository removal remotely with confirmation; "
+            "force and purge are refused."
+        ),
     )
     credential_groups: bool = Field(
         default=False,

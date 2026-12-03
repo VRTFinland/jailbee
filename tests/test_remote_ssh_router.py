@@ -2072,8 +2072,8 @@ def test_agent_restart_is_container_scoped_and_allowlisted():
 
 
 def test_repo_remove_remote_unlock_and_safety_flags():
-    from jailbee.remote_ssh.router import RemoteUnlocks, RouteError, policy_allows
     from jailbee.config.models_remote import RemotePolicy
+    from jailbee.remote_ssh.router import RemoteUnlocks, RouteError, policy_allows
 
     policy = RemotePolicy().commands
     with pytest.raises(RouteError):
@@ -2082,4 +2082,6 @@ def test_repo_remove_remote_unlock_and_safety_flags():
     policy_allows(["repo", "rm", "demo"], policy, unlocks=unlocked)
     for flag in ("--force", "--purge", "--yes"):
         with pytest.raises(RouteError):
-            policy_allows(["repo", "rm", "demo", flag], policy, restrict_host=False, unlocks=unlocked)
+            policy_allows(
+                ["repo", "rm", "demo", flag], policy, restrict_host=False, unlocks=unlocked
+            )
