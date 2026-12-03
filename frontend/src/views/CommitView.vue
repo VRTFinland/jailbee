@@ -24,7 +24,7 @@ watch([name, rev, directory], async ([container, revision, cwd], _old, onCleanup
         if (active) commit.value = result
     } catch (reason) {
         if (active) error.value = reason instanceof Error && reason.message.startsWith("API error 413:")
-            ? "Commit exceeds the review limits (at most 100 commits per range). Open a smaller range or an individual commit."
+            ? "Commit or range exceeds the review limits (at most 100 commits per range). Try a smaller range; review an oversized individual commit locally."
             : "Commit not found or unavailable."
     }
 }, {immediate: true})
