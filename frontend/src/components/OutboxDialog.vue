@@ -88,12 +88,17 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                     <Button class="outbox-back" variant="text" @click="preview = false">Back to list</Button>
                     <template v-if="view.structured_preview && !view.raw">
                         <h2>{{ view.structured_preview.title }}</h2>
-                        <p>{{ view.structured_preview.kind }} · {{ view.structured_preview.target }}</p>
-                        <div v-for="(body, index) in view.structured_preview.bodies" :key="index" v-html="body"></div>
-                        <article v-for="(comment, index) in view.structured_preview.comments" :key="index" class="outbox-comment">
-                            <strong>{{ comment.label }}</strong>
-                            <div v-html="comment.body"></div>
-                        </article>
+                        <p>{{ view.structured_preview.kind }} · {{ view.structured_preview.target }} · {{ view.structured_preview.state }}</p>
+                        <p>{{ view.structured_preview.proposal_id }} · from {{ view.structured_preview.source }} · {{ view.structured_preview.action_count }} actions · {{ view.structured_preview.comment_count }} comments</p>
+                        <section v-for="(block, index) in view.structured_preview.blocks" :key="index">
+                            <strong>{{ block.label }}</strong>
+                            <p v-if="block.title && block.title !== view.structured_preview.title">{{ block.title }}</p>
+                            <div v-if="block.html" v-html="block.html"></div>
+                            <article v-for="(comment, commentIndex) in block.comments" :key="commentIndex" class="outbox-comment">
+                                <strong>{{ comment.label }}</strong>
+                                <div v-html="comment.body"></div>
+                            </article>
+                        </section>
                         <details><summary>Full details and attachment safety information</summary><pre>{{ view.preview.join('\n') }}</pre></details>
                     </template>
                     <pre v-else>{{ view.preview.join('\n') }}</pre>

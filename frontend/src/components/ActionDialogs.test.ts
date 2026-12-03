@@ -47,14 +47,16 @@ it('renders structured preview and sent record marks', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const key = ['', 'sent', 1, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
-        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: [], structured_preview: {title: 'Preview title', kind: 'issue', target: 'o/r', bodies: ['<p>Body <strong>bold</strong></p>'], comments: [{label: 'file.py:4', body: '<p>Comment text</p>'}]}, status: [], abilities: {}, tab: 'sent'} as never})
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: [], structured_preview: {title: 'Preview title', kind: 'issue', target: 'o/r', proposal_id: 'issue/a', source: 'box', action_count: 1, comment_count: 1, state: 'pending', blocks: [{kind: 'comment', label: 'Action 0: comment', title: '', html: '<p>Body <strong>bold</strong></p>', comments: [{label: 'file.py:4', body: '<p>Comment text</p>'}]}]}, status: [], abilities: {}, tab: 'sent'} as never})
         return () => {}
     })
     const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
     wrappers.push(wrapper)
     await wrapper.setProps({open: true})
     expect(document.body.textContent).toContain('Preview title')
-    expect(document.body.querySelector('.outbox-preview strong')?.textContent).toBe('bold')
+    expect(document.body.querySelector('.outbox-preview section div strong')?.textContent).toBe('bold')
+    expect(document.body.textContent).toContain('Action 0: comment')
+    expect(document.body.textContent).toContain('from box')
     expect(document.body.textContent).toContain('Comment text')
     expect(document.body.textContent).toContain('Sent summary')
     expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent).toBe('?')
