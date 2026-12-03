@@ -22,11 +22,12 @@ it("reserves matching key and chevron slots for items and submenus", () => {
 it("renders quick actions together and emits their opaque id", async () => {
     const wrapper = mount(MenuRowList, {props: {rows: [
         {kind: "quick", label: "Quick actions", divider: false, items: [
-            {value: "files-id", label: "Files", icon: "folder-open"},
+            {value: "files-id", label: "Files", icon: "folder-open", hotkey: "F"},
             {value: "outbox-id", label: "Outbox (3 pending)", icon: "outbox"},
         ]},
     ]}})
     expect(wrapper.get('[role="group"]').text()).toContain("Outbox3")
+    expect(wrapper.get('button[title="Files"] kbd').text()).toBe("F")
     await wrapper.get('button[title="Files"]').trigger("click")
     expect(wrapper.emitted("select")).toEqual([["files-id"]])
 })
