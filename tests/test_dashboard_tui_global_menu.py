@@ -45,7 +45,7 @@ def test_g_on_container_row_opens_git_submenu(mocker, tmp_path):
     group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
     run = drive(mocker, ["j", "g"], [group])
     assert run.last.selected == Row("container", "alpha-x")
-    assert run.natives[2].level == "Git →"
+    assert run.natives[2].level == "Git & PR →"
 
 
 def test_g_on_repo_row_runs_the_agent_picker(mocker, tmp_path):
@@ -67,7 +67,7 @@ def test_git_accelerator_still_works_inside_container_menu(mocker, tmp_path):
 
     group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
     run = drive(mocker, ["j", "enter", "g"], [group])
-    assert run.natives[3].level == "Git →"
+    assert run.natives[3].level == "Git & PR →"
 
 
 @pytest.mark.parametrize(("index", "shortcut"), [(1, "A"), (2, "Q"), (3, "E"), (4, "f2"), (5, "h")])
@@ -134,9 +134,11 @@ def test_restrictive_ssh_menu_disables_disallowed_commands_on_the_pilot(mocker):
         "Quit",
     ]
     assert all(n.reason for n in run.trace[1].overlay.tree[:2])
-    assert "[Q] Notifications" in run.screens[1]
-    assert "[F2] Settings" in run.screens[1]
-    assert "Stop all" in run.screens[1]
+    assert [
+        (n.label, n.key)
+        for n in run.trace[1].overlay.tree
+        if n.label in {"Notifications", "Settings"}
+    ] == [("Notifications", "Q"), ("Settings", "F2")]
 
 
 def test_ssh_menu_omits_terminal_config_editor_even_when_command_policy_allows_it(mocker):

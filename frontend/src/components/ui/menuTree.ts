@@ -14,7 +14,7 @@ export type {MenuSection}
 export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
 export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
-export interface MenuGroup {kind: "group"; heading?: string; items: MenuEntry[]}
+export interface MenuGroup {kind: "group"; heading?: string; quick?: boolean; items: MenuEntry[]}
 export type MenuEntry = MenuItem | MenuSubmenu | MenuGroup
 
 const ICONS: Record<string, string> = MENU_ICONS
@@ -67,7 +67,7 @@ export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: M
             const label = spec?.label ?? entry.path.split("/").at(-1)!
             const children = level(entry.members, entry.path)
             return spec?.kind === "group"
-                ? {kind: "group", ...(label ? {heading: label} : {}), items: children}
+                ? {kind: "group", ...(label ? {heading: label} : {}), ...(entry.path === "Quick" ? {quick: true} : {}), items: children}
                 : {kind: "submenu", label, icon: menuIcon(spec?.icon), items: children}
         })
         // Where a level has groups, wrap the rows between them so dividers fall
@@ -89,6 +89,7 @@ export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: M
 
 /** One row of a menu drawn as a flat list (a drill-in panel rather than popups). */
 export type FlatMenuRow =
+    | {kind: "quick"; label: string; divider: boolean; items: MenuItem[]}
     | {kind: "heading"; label: string; divider: boolean}
     | {kind: "item"; label: string; divider: boolean; entry: MenuItem}
     | {kind: "submenu"; label: string; divider: boolean; entry: MenuSubmenu}
@@ -100,6 +101,10 @@ export function menuRows(entries: MenuEntry[]): FlatMenuRow[] {
         level.forEach((entry, index) => {
             let pending = (index === 0 && divider) || (index > 0 && (entry.kind === "group" || level[index - 1]!.kind === "group"))
             if (entry.kind === "group") {
+                if (entry.quick) {
+                    rows.push({kind: "quick", label: "Quick actions", divider: pending, items: entry.items.filter((item): item is MenuItem => !item.kind || item.kind === "item")})
+                    return
+                }
                 if (entry.heading) {
                     rows.push({kind: "heading", label: entry.heading, divider: pending})
                     pending = false

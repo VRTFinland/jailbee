@@ -6,7 +6,7 @@ verb is presentation-only; command authorization remains at dispatch time.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -26,6 +26,7 @@ from jailbee.dashboard.menus import (
     group_repository_actions,
     menu_hotkeys,
     repository_actions_and_refusals,
+    terminal_slot,
 )
 from jailbee.dashboard.model import RepoGroup, RepoTarget
 
@@ -212,6 +213,118 @@ def _session_nodes(
     return _scoped(session, "session")
 
 
+def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
+    """Place eligible actions into shared, frontend-independent sections."""
+    flat = list(nodes)
+    by_label = {n.label: n for n in flat if n.children}
+
+    def take(predicate: Callable[[MenuNode], bool]) -> list[MenuNode]:
+        selected = [n for n in flat if predicate(n)]
+        for n in selected:
+            flat.remove(n)
+        return selected
+
+    def slot(n: MenuNode) -> str:
+        return terminal_slot(n.verb)
+
+    quick = take(
+        lambda n: (
+            slot(n) in {"tmux", "shell", "outbox browse", "view:files", "view:sessions", "mounts"}
+        )
+    )
+    quick.sort(
+        key=lambda n: {
+            "view:files": 0,
+            "view:sessions": 1,
+            "tmux": 0,
+            "shell": 1,
+            "outbox browse": 2,
+            "mounts": 3,
+        }.get(slot(n), 4)
+    )
+    quick = [
+        replace(n, section="Quick", key=None if n.verb == "view:sessions" else n.key) for n in quick
+    ]
+    agent_order = [
+        "agent-window",
+        "agent-close",
+        "container-agent",
+        "credential-group",
+        "orchestration",
+    ]
+    agent = take(lambda n: slot(n) in agent_order)
+    agent.sort(key=lambda n: agent_order.index(slot(n)))
+    agent = [replace(n, key=None if slot(n) == "container-agent" else n.key) for n in agent]
+    git = by_label.get("Git →")
+    pr = by_label.get("PR →")
+    take(lambda n: n is git or n is pr)
+    git_order = [
+        "merge",
+        "git push",
+        "git push --merge",
+        "git pull",
+        "git push --pr",
+        "git retarget",
+        "git diff",
+    ]
+    git_nodes = sorted(git.children if git else (), key=lambda n: git_order.index(n.verb))
+    git_nodes = [replace(n, section="Git") for n in git_nodes]
+    pr_nodes = [replace(n, section="Pull request") for n in (pr.children if pr else ())]
+    network = by_label.get("Network →")
+    take(lambda n: n is network)
+    lifecycle_group = by_label.get("Lifecycle →")
+    take(lambda n: n is lifecycle_group)
+    lifecycle = list(lifecycle_group.children if lifecycle_group else ())
+    life_order = [
+        "start",
+        "restart",
+        "restart-with",
+        "stop",
+        "destroy",
+        "fork",
+        "rename",
+        "rename --clear",
+        "snapshots",
+        "autostart",
+        "mem",
+    ]
+    lifecycle.extend(
+        take(lambda n: slot(n) in life_order or n.label in {"Snapshots →", "Autostart →"})
+    )
+
+    def life_slot(n: MenuNode) -> str:
+        return {"Snapshots →": "snapshots", "Autostart →": "autostart"}.get(n.label, slot(n))
+
+    lifecycle.sort(key=lambda n: life_order.index(life_slot(n)))
+    lifecycle = [
+        replace(n, section="Housekeeping" if life_order.index(life_slot(n)) >= 5 else "")
+        for n in lifecycle
+    ]
+
+    def group(label: str, verb: str, key: str, children: Sequence[MenuNode]) -> MenuNode:
+        return MenuNode(
+            label,
+            verb,
+            key,
+            children=tuple(children),
+            context="container",
+            reason="All actions are unavailable"
+            if children and all(n.reason for n in children)
+            else None,
+        )
+
+    result = list(quick)
+    for label, verb, key, children in (
+        ("Agent →", "group:agent", "i", agent),
+        ("Git & PR →", "group:git & pr", "g", [*git_nodes, *pr_nodes]),
+        ("Network →", "group:network", "w", network.children if network else ()),
+        ("Lifecycle →", "group:lifecycle", "l", lifecycle),
+    ):
+        if children:
+            result.append(group(label, verb, key, children))
+    return tuple([*result, *flat])
+
+
 def context_menu_tree(
     kind: ContextKind,
     *,
@@ -340,7 +453,7 @@ def context_menu_tree(
             MenuNode(
                 "Session ▸",
                 "context:session",
-                "S",
+                None,
                 section="Ancestors",
                 web_only=True,
                 children=_session_nodes(session_items, None, policy, transport),
@@ -458,6 +571,7 @@ def context_menu_tree(
             else n
             for n in nodes
         )
+    nodes = _regroup_container(nodes)
     if not include_ancestors:
         return (
             _scoped(_session_nodes(session_items, row.name, policy, transport), "session")
@@ -471,7 +585,7 @@ def context_menu_tree(
             MenuNode(
                 "Session ▸",
                 "context:session",
-                "S",
+                None,
                 web_only=True,
                 children=_scoped(session, "session"),
                 context="session",

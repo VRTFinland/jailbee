@@ -68,20 +68,11 @@ def test_container_ancestors_and_existing_groups(kind) -> None:
         ("Attach tmux", "t"),
         ("Open shell", "s"),
         ("Outbox", "o"),
-        ("Git →", "g"),
-        ("PR →", "p"),
-        ("Lifecycle →", "l"),
+        ("Agent →", "i"),
+        ("Git & PR →", "g"),
         ("Network →", "w"),
-        ("Fork…", "f"),
-        ("Rename…", "R"),
-        ("Memory: unknown…", "z"),
-        ("Snapshots…", "N"),
-        ("Orchestration…", "G"),
-        ("Agent for this container…", "i"),
-        ("Open a new agent window now", "Y"),
-        ("Close an agent session…", "K"),
-        ("Credential group…", "c"),
-        *([("Session ▸", "S")] if kind == "session" else []),
+        ("Lifecycle →", "l"),
+        *([("Session ▸", None)] if kind == "session" else []),
         ("Repository ▸", ","),
         ("Global ▸", "."),
     ]
@@ -111,13 +102,10 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
             MenuNode("Yesterday", "view:session:old", None, web_only=True, view="session"),
         ),
     )
-    assert [(n.label, n.key) for n in tree[:3]] == [
-        ("Start", "s"),
-        ("Sessions", None),
-        ("Files", "F"),
-    ]
-    assert tree[2].reason == "View unavailable"
-    assert tree[2].web_only and tree[2].view == "files"
+    assert [(n.label, n.key) for n in tree[:2]] == [("Files", "F"), ("Sessions", None)]
+    assert tree[0].reason == "View unavailable"
+    assert tree[0].web_only and tree[0].view == "files"
+    assert tree[2].children[0].verb == "start"
     session = next(n for n in tree if n.label == "Session ▸")
     assert [(n.label, n.key) for n in session.children] == [
         ("Yesterday", None),
@@ -296,16 +284,13 @@ def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, p
             if state == "Running":
                 assert next(n.key for n in tree if n.label == "Services →") == "V"
         else:
-            assert by_verb["snapshots"] == ((), "N")
+            assert by_verb["snapshots"] == (("Lifecycle →",), "N")
         assert ("git push" in by_verb) == (state == "Running" and mode == "clone")
         assert ("git push --pr" in by_verb) == (
             state == "Running" and mode == "clone" and pr is not None
         )
         if pending:
-            assert [(n.label, n.key) for n in tree[:2]] == [
-                ("Outbox (3 pending)", "o"),
-                ("Clear outbox…", "X"),
-            ]
+            assert next(n.key for n in tree if n.verb == "outbox browse") == "o"
 
 
 def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
@@ -323,13 +308,12 @@ def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
         global_actions=[("Notifications", "global-queue")],
         global_refused=[],
     )
-    assert [(n.verb, n.hotkey, n.context) for n in tree[:3]] == [
-        ("rename", "R", "container"),
-        ("credential-group", "c", "container"),
-        ("stop", "H", "container"),
-    ]
-    assert tree[2].reason == "policy forbids stop"
-    assert tree[0].kind == "action" and tree[-1].kind == "submenu"
+    agent, lifecycle = tree[:2]
+    assert [(n.verb, n.key) for n in agent.children] == [("credential-group", "c")]
+    assert [(n.verb, n.key) for n in lifecycle.children] == [("stop", "H"), ("rename", "R")]
+    assert lifecycle.children[0].reason == "policy forbids stop"
+    assert all(n.context == "container" for n in (*agent.children, *lifecycle.children))
+    assert tree[-1].kind == "submenu"
     assert [(n.verb, n.hotkey, n.context) for n in tree[-2].children] == [
         ("credential-group", "c", "repository"),
         ("apply", "y", "repository"),
@@ -399,3 +383,32 @@ def test_destroyed_session_ancestors_are_separated():
     group = RepoGroup("alpha", "/repo", None, [])
     tree = context_menu_tree("session", include_ancestors=True, group=group, frontend="web")
     assert all(node.section == "Ancestors" for node in tree)
+
+
+def test_container_menu_groups_related_actions():
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(
+        "container", include_ancestors=False, group=group, container="alpha-one"
+    )
+    assert [(n.label, n.key) for n in tree if n.children] == [
+        ("Agent →", "i"),
+        ("Git & PR →", "g"),
+        ("Network →", "w"),
+        ("Lifecycle →", "l"),
+    ]
+
+
+def test_container_menu_keys_unique_and_not_reserved():
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha", pr_number=42)])
+    tree = context_menu_tree(
+        "container", include_ancestors=False, group=group, container="alpha-one"
+    )
+
+    def check(nodes):
+        keys = [node.key for node in nodes if node.key]
+        assert len(keys) == len(set(keys))
+        assert not set(keys) & {"j", "k", "q", "h", "S"}
+        for node in nodes:
+            check(node.children)
+
+    check(tree)

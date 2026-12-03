@@ -185,23 +185,12 @@ def _runs(paths: list[str]) -> list[str]:
     return [p for i, p in enumerate(paths) if i == 0 or paths[i - 1] != p]
 
 
-def test_container_menus_name_no_section_and_none_is_described() -> None:
-    # The container menu's tree is its groups (see test_web_menu_tree); only
-    # the repository and global menus are sectioned.
+def test_container_menu_sections_are_described() -> None:
     menus = _rich_menus()
+    paths = {s["path"] for s in menus["sections"]}
+    assert {"Quick", "Git", "Pull request", "Housekeeping", "Ancestors"} <= paths
     for items in menus["containers"].values():
-        assert {i.get("section", "") for i in items} == {""}
-        assert {i["section"] for i in flat_items(items) if i.get("context") == "container"} == {""}
-    paths = {s["path"].split("/")[0] for s in menus["sections"]}
-    assert paths == {
-        "Create",
-        "Configure",
-        "Maintenance",
-        "Base image",
-        "System",
-        "Views",
-        "Settings",
-    }
+        assert all(not item.get("section") or item["section"] in paths for item in items)
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:

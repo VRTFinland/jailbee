@@ -165,7 +165,7 @@ entry appears only when it would do something.
 | Row | Entries |
 |---|---|
 | Global (`F10` / `☰`) | `Stop all…`, `Resume…`, `Accounts` (`A`), `Notifications` (`Q`), `Global config` (`E`), `Settings` (`F2`), `Help` (`h` / `?`), `Quit` (`q`) |
-| Container | `Attach tmux`, `Open shell`, `Launch →`, `Outbox` (`Outbox (N pending)` first while something is staged), `Git →`, `PR →`, `Lifecycle →` (restart, stop, destroy), `Network →`, `Fork…`, `Rename…`, `Memory…`, `Snapshots…`, `Mounts…`, `Orchestration…`, `Autostart →`, `Services…`, `Credential group…` |
+| Container | `Attach tmux`, `Open shell`, `Launch →`, `Outbox` (`Outbox (N pending)` first while something is staged), `Agent →` (`i`), `Git & PR →` (`g`), `Network →` (`w`), `Lifecycle →` (`l`, including snapshots, autostart and memory), `Mounts…`, `Services…` |
 | Repo header | `New container…`, `New from PR…`, `Credential group…`, `Accounts…`, `Agent…`, `Network →` (Egress), `Apply config…`, `Diagnostics →`, `Prune stale containers…`, `Fold`/`Unfold`, and while an upgrade is owed `Run base build`, `Dismiss notice…`, `Upgrade all repos…`; `Sent…` lists everything published for the repo |
 | Orphan repo | `Fold`/`Unfold` only |
 | Orphan container (no repo) | running: `Attach tmux`, `Open shell`, `Stop`, `Destroy`; stopped: `Start`, `Destroy`; marked orphans offer `Destroy orphans…` (`O`) |
@@ -254,7 +254,7 @@ Live, auto-refreshing TUI of containers across all repos; the Outbox box has a S
 ### The container menu
 
 - The container action menu carries workflow commands too — `merge`, `pr`, `git push`, `git push --pr` ("refresh from PR head", review containers only), `git retarget` ("change base branch": type the branch inline — Tab completes from the host's other branches, ↑/↓ pick one, a name that is not a host branch is refused), `git pull`, `git diff`, `job log` — each shown only when it would do something.
-- The menu leads with `Attach tmux`, `Launch →` and `Outbox` — `Outbox (N pending)` moves to the very top while the PR or issue outbox holds staged manifests, and the entry is left out while both are empty — then `Git →`, `PR →` (including "Create/update submodule PR…" when the container has submodule changes), `Lifecycle →` (restart, stop, destroy) and `Network →`; branch and PR creation end with an **Autostart** choice of `none`, `all`, configured profiles or **Custom services…**.
+- The menu starts with `Attach tmux`, `Open shell` and `Outbox`, then groups actions under `Agent →` (`i`), `Git & PR →` (`g`), `Network →` (`w`) and `Lifecycle →` (`l`). Outbox shows its pending count; branch and PR creation end with an **Autostart** choice of `none`, `all`, configured profiles or **Custom services…**.
 - The default create choice adds no profile argument.
 - **Restart with…** opens the same choice for a running or stopped container before rebooting it; choosing any profile, including the default, stores that profile and resets explicit services so the profile's service selection applies.
 - **Custom services…** preserves the stored stage profile on restart and uses default stages on create.
@@ -279,8 +279,8 @@ Live, auto-refreshing TUI of containers across all repos; the Outbox box has a S
 
 ### Menu letters
 
-- Every menu entry shows its own key in brackets (`[g] Git →`), scoped to the level that is open: pressing it is Enter on that entry, so `g` `u` updates from base and `l` `D` destroys.
-- Most letters work in the table without Enter: `g` opens `Git →` on a container row or the Agent picker on a repo row. `F10` or the title's `☰` opens Global.
+- Every menu entry shows its own key in brackets (`[g] Git & PR →`), scoped to the level that is open: pressing it is Enter on that entry, so `g` `u` updates from base and `l` `D` destroys.
+- Most letters work in the table without Enter: `g` opens `Git & PR →` on a container row or the Agent picker on a repo row. `F10` or the title's `☰` opens Global.
 - Every entry has a fixed letter, so a key never moves when another entry comes or goes; only `Launch →` apps take a free letter of their label.
 
 ### The command line
