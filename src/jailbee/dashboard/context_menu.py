@@ -325,7 +325,11 @@ def context_menu_tree(
         "Global ▸", "context:global", ".", children=global_nodes, context="global"
     )
     if kind == "repository":
-        return (*repository, replace(global_parent, section="Ancestors")) if include_ancestors else repository
+        return (
+            (*repository, replace(global_parent, section="Ancestors"))
+            if include_ancestors
+            else repository
+        )
     if kind not in ("container", "session"):
         raise ValueError(f"Unsupported context: {kind}")
     row = next((row for row in group.containers if row.name == container), None)
@@ -343,7 +347,12 @@ def context_menu_tree(
                 context="session",
             ),
             MenuNode(
-                "Repository ▸", "context:repository", ",", section="Ancestors", children=repository, context="repository"
+                "Repository ▸",
+                "context:repository",
+                ",",
+                section="Ancestors",
+                children=repository,
+                context="repository",
             ),
             replace(global_parent, section="Ancestors"),
         )
@@ -450,7 +459,11 @@ def context_menu_tree(
             for n in nodes
         )
     if not include_ancestors:
-        return _scoped(_session_nodes(session_items, row.name, policy, transport), "session") if kind == "session" else nodes
+        return (
+            _scoped(_session_nodes(session_items, row.name, policy, transport), "session")
+            if kind == "session"
+            else nodes
+        )
     ancestors = []
     if kind == "session":
         session = _session_nodes(session_items, row.name, policy, transport)
