@@ -16,6 +16,7 @@ from jailbee.container_cli import container_app
 from jailbee.global_config import GlobalConfig
 from tests.conftest import make_cfg
 
+
 @pytest.fixture(autouse=True)
 def isolate_quota_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -671,7 +672,9 @@ def test_codex_collect_cache_and_passive_reads(tmp_path, mocker, monkeypatch):
     fetch.assert_not_called()
     first = quota.collect(cfg, GlobalConfig(), incus, now=instant)
     second = quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=5))
-    passive = quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20), probe_codex=False)
+    passive = quota.collect(
+        cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20), probe_codex=False
+    )
     assert first == second == passive
     assert first[0].agent == "codex"
     fetch.assert_called_once()

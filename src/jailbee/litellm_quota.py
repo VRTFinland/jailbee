@@ -32,7 +32,9 @@ Fetch = Callable[[str, str, str], Mapping[str, str] | None]
 CACHE_SECONDS = 900
 
 
-def read_cache(path: Path, now: float, *, fresh: bool = True) -> tuple[float, dict[str, Any]] | None:
+def read_cache(
+    path: Path, now: float, *, fresh: bool = True
+) -> tuple[float, dict[str, Any]] | None:
     """Read an account-local snapshot, preserving its original observation time."""
     try:
         data = json.loads(path.read_text())
@@ -43,7 +45,10 @@ def read_cache(path: Path, now: float, *, fresh: bool = True) -> tuple[float, di
             return None
         if not isinstance(result, dict) or not isinstance(result.get("credits"), dict):
             return None
-        if not all(result.get(k) is None or isinstance(result.get(k), dict) for k in ("primary", "secondary")):
+        if not all(
+            result.get(k) is None or isinstance(result.get(k), dict)
+            for k in ("primary", "secondary")
+        ):
             return None
         return float(observed), result
     except (OSError, ValueError, TypeError, KeyError):
