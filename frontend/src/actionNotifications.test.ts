@@ -17,6 +17,15 @@ describe('action notifications', () => {
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'running', {target: 'alpha-dev', argv: ['restart', 'alpha-dev']})]})
         expect(rows[0]).toMatchObject({title: 'restart work (dev)', detail: 'running · work (dev)', target: 'alpha-dev'})
     })
+    it('shortens only whole target tokens, never paths, other identities or replacement labels', () => {
+        const view = {repos: [{containers: [{name: 'alpha-dev', short_name: 'work (dev)', job: null}]}]} as never
+        const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'failed', {
+            target: 'alpha-dev', argv: ['exec', 'alpha-dev', '/home/alpha-dev/log', 'alpha-dev-long'],
+            error: 'alpha-dev: failed reading /home/alpha-dev/log; alpha-dev-long is fine',
+        })]})
+        expect(rows[0]?.title).toBe('exec work (dev) /home/alpha-dev/log alpha-dev-long')
+        expect(rows[0]?.detail).toBe('work (dev): failed reading /home/alpha-dev/log; alpha-dev-long is fine')
+    })
     it('is quiet with no actions, questions or refusal', () => {
         const summary = notificationSummary(notificationRows([], [], null))
         expect(summary).toMatchObject({severity: null, running: 0, questions: 0, failed: 0, finished: 0, total: 0})

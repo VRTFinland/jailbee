@@ -683,7 +683,7 @@ class DashboardSession:
                         in {"questions", "waiting", "action_failed", "action_succeeded", "agent"}
                         and self.toast is not None
                     ):
-                        self.toast(notice.title)
+                        self.toast(self._display_container_names(notice.title))
             else:
                 self.desktop_notifier.prime(notices)
                 self._notices_primed = True
@@ -1165,7 +1165,13 @@ class DashboardSession:
         ]
         entries += [
             PickerEntry(
-                _queue_label(entry).replace(entry.target, self._merge_display((entry.target,))),
+                _queue_label(
+                    replace(
+                        entry,
+                        target=self._merge_display((entry.target,)),
+                        command=self._display_container_names(entry.command),
+                    )
+                ),
                 str(entry.id),
                 tone="accent"
                 if entry.state == "awaiting"
@@ -1201,7 +1207,7 @@ class DashboardSession:
             entries.append(PickerEntry("Stop", "stop", "s"))
         return Picker(
             "queue-entry",
-            entry.command.replace(entry.target, self._merge_display((entry.target,))),
+            self._display_container_names(entry.command),
             tuple(entries),
             carry=(str(entry.id),),
             detail=(
@@ -5423,15 +5429,15 @@ class DashboardSession:
         self._snap_merge_cursor()
 
     def _display_container_names(self, text: str) -> str:
-        """Replace known identities only in presentation text, longest first."""
-        containers = sorted(
-            (c for group in self.groups for c in group.containers),
-            key=lambda c: len(c.name),
-            reverse=True,
-        )
-        for container in containers:
-            text = text.replace(container.name, container.shown_name)
-        return text
+        """Convert standalone identity tokens once, preserving paths and aliases."""
+        names = {c.name: c.shown_name for group in self.groups for c in group.containers}
+
+        def display(match: re.Match[str]) -> str:
+            token = match.group()
+            word = token.rstrip(".:")
+            return names.get(word, word) + token[len(word) :]
+
+        return re.sub(r"[\w./\\:@%+~-]+", display, text)
 
     def _merge_display(self, names: Sequence[str]) -> str:
         """``names`` as the table shows them, comma-separated."""

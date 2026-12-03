@@ -1,5 +1,6 @@
+import {displayNotification} from './containerNames'
 import type {RouteLocationRaw} from 'vue-router'
-import type {UserNotification, UserNotificationType} from './protocol'
+import type {FrontPageView, UserNotification, UserNotificationType} from './protocol'
 
 export interface NotificationSettings {
     browser_enabled: boolean
@@ -14,11 +15,18 @@ export const notificationTypes: {type: UserNotificationType; label: string}[] = 
 export function defaultNotificationSettings(): NotificationSettings {
     return {browser_enabled: false, enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed']}
 }
-export function notificationTarget(notice: UserNotification): RouteLocationRaw {
+export function notificationTarget(notice: UserNotification, view?: FrontPageView | null): RouteLocationRaw {
     if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent', 'cache_cooling'].includes(notice.type)) {
         return {name: 'session', params: {prefix: notice.prefix, agent: notice.agent, sessionId: notice.session}, query: notice.type === 'questions' ? {answers: '1'} : {}}
     }
-    // A repo-free action names no container: its notice opens the dashboard root.
+    const action = notice.type === 'action_failed' || notice.type === 'action_succeeded'
+    const container = view?.repos.some(repo => repo.containers.some(row => row.name === notice.container))
+    if (action && !container) {
+        if (!notice.prefix && !notice.repo_root) return {name: 'front'}
+        if (notice.container === notice.prefix || view?.repos.some(repo => repo.prefix === notice.container)) {
+            return {name: 'repo', params: {prefix: notice.prefix || notice.container}}
+        }
+    }
     return notice.container ? {name: 'container', params: {name: notice.container}} : {name: 'front'}
 }
 
@@ -40,7 +48,8 @@ export class BrowserNotifications {
     private seen = new Map<string, string>()
     private shown = new Map<string, Notification>()
     constructor(private open: (target: RouteLocationRaw) => unknown, private resolve: (key: string) => void,
-        private displayName: (name: string) => string = name => name) {}
+        private displayName: (name: string) => string = name => name,
+        private view: () => FrontPageView | null | undefined = () => undefined) {}
 
     /** History present at the first replay after page load: seen, never shown. */
     prime(notices: UserNotification[]): void {
@@ -67,11 +76,11 @@ export class BrowserNotifications {
                 || !document.hidden || !globalThis.isSecureContext || typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
             try {
                 this.shown.get(notice.key)?.close()
-                const display = (text: string) => notice.container ? text.replaceAll(notice.container, this.displayName(notice.container)) : text
-                const notification = new Notification(display(notice.title), {body: display(notice.body ?? ''), tag: notice.key})
+                const display = displayNotification(notice, this.displayName)
+                const notification = new Notification(display.title, {body: display.body ?? '', tag: notice.key})
                 notification.onclick = () => {
                     window.focus()
-                    void this.open(notificationTarget(notice))
+                    void this.open(notificationTarget(notice, this.view()))
                     if (oneShotTypes.includes(notice.type)) this.resolve(notice.key)
                     notification.close()
                     this.shown.delete(notice.key)

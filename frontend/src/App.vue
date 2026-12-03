@@ -10,7 +10,7 @@ import Dialog from "./components/ui/Dialog.vue"
 import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
-import {containerName} from './containerNames'
+import {containerName, displayNotification} from './containerNames'
 import {rememberResumePath, takeResumePath} from "./router"
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
@@ -63,7 +63,7 @@ function publishVisibility() { dashboard?.notificationVisibility(!document.hidde
 watch(() => dashboard?.state.connected, connected => { if (connected) publishVisibility() })
 onMounted(() => document.addEventListener('visibilitychange', publishVisibility))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', publishVisibility))
-const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key), name => containerName(dashboard?.state.view, name))
+const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key), name => containerName(dashboard?.state.view, name), () => dashboard?.state.view)
 let notificationsPrimed = false
 watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([synced, notices, prefs, active]) => {
     if (!synced) return
@@ -74,15 +74,16 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
     } else if (prefs) browserNotifications.update(notices ?? [], prefs, active)
 }, {deep: true})
 // Retain observed ids across reconnects, including notices suppressed at arrival.
+watch(() => [route.name, route.params, dashboard?.state.questionQueueOpen] as const, () => dashboard?.setToastRoute({name: route.name, params: {...route.params}}), {immediate: true, deep: true})
 const toastHistory = new Map<string, UserNotification>()
 let toastPrimed = false
 watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications] as const, ([synced, notices]) => {
     if (!synced || !dashboard) return
     const current = notices ?? []
     if (toastPrimed) {
-        for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.state.questionQueueOpen, route)) {
-            const label = notice.container ? notice.title.replaceAll(notice.container, containerName(dashboard.state.view, notice.container)) : notice.title
-            dashboard.addNotificationToast(notice, label)
+        for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.state.questionQueueOpen, route, dashboard.state.view)) {
+            const display = displayNotification(notice, name => containerName(dashboard.state.view, name))
+            dashboard.addNotificationToast(display, display.title)
         }
     }
     for (const notice of current) toastHistory.set(notice.key, notice)
