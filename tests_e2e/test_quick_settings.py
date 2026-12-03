@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -29,7 +29,12 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
         observed_at=now,
         windows=(QuotaWindow("five_hour", 91, now + timedelta(hours=2)),),
     )
-    server.push(replace(snapshot("alpha-one"), quota=[row]))
+    server.push(snapshot("alpha-one"))
+    data = asdict(row)
+    data["observed_at"] = now.isoformat()
+    data["windows"] = [{"name": "five_hour", "used_percentage": 91,
+                        "resets_at": (now + timedelta(hours=2)).isoformat()}]
+    server.snapshots.only.view_rows["quota"] = [data]
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
     quota = panel.get_by_role("button", name="Quota for claude example@example.test")
@@ -58,6 +63,9 @@ def test_repository_quota_only_shows_accounts_used_by_its_containers(
         repo_group("beta", container("beta-one", repo="beta")),
     )
     server.push(replace(view, quota=[other, local]))
+    server.snapshots.only.view_rows["quota"] = [
+        {**asdict(row), "observed_at": now.isoformat()} for row in (other, local)
+    ]
     logged_in.goto(server.url + "/#/repos/alpha")
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")

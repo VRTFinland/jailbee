@@ -47,6 +47,27 @@ function setup() {
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", subagent_id: null}
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
 
+describe('Dashboard quota refresh', () => {
+    it('keeps fresh scoped quota when an older gather arrives after the request', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const old = {seq: 1, gathered_at: '2026-12-01T00:00:00Z', repos: [{prefix: 'alpha', containers: [{name: 'box'}]}], quota: []} as never
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})
+        dashboard.refreshQuota()
+        const request = socket.sent.find(m => m.type === 'get_action_view' && m.view === 'quota')!
+        const row = {agent: 'codex', account: 'work', group: null, repos: ['alpha'], containers: ['box'], observed_at: '2026-12-03T00:00:00Z', windows: []}
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, rows: [row] as never, error: null, add: null})
+        expect(dashboard.state.view?.quota).toEqual([row])
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})
+        expect(dashboard.state.view?.quota).toEqual([row])
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '2026-12-03T00:00:00Z', repos: [], quota: []} as never})
+        expect(dashboard.state.view?.quota).toEqual([])
+        dashboard.stop()
+    })
+})
+
 describe("Dashboard file roots", () => {
     it("discards pending roots and queued refreshes after stop, then fetches fresh roots on restart", async () => {
         let finish!: (response: Response) => void

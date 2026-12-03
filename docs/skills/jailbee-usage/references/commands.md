@@ -2826,8 +2826,10 @@ from the host for the task that needs it. See SKILL.md, "Lending a credential".
 ### Agent quota
 
 `jailbee quota` reports agent subscription windows. On the host it collects live
-Claude records and probes each ChatGPT account's cheapest eligible proxy route
-with a 1-token request (another route only when no headers arrive). In a container
+Claude records and, on demand, probes each ChatGPT account's cheapest eligible
+proxy route with a 1-token request (another route only when no headers arrive).
+Successful results are cached per account for 15 minutes. Host CLI and web share
+one cache; each container keeps a separate local proxy-identity cache. In a container
 it reports the current agent; `-P PROFILE` selects LiteLLM and `--json` emits
 JSON. `jailbee litellm quota` remains the proxy-only command. Claude collection
 uses the managed statusline, costs no requests and binds each observation to
@@ -2839,7 +2841,9 @@ Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
 up to three accounts used by the current repository's containers, or up to three
 accounts in use globally, before notifications. Rows show 5-hour
 and weekly percentages, reset tooltips and age; click one for the full Accounts
-view. A current-context window at least 90% marks the trigger. The state service
-refreshes cached quota in a bounded background job every five minutes; web
-repository scope removes excluded accounts and memberships before delivery.
+view. A current-context window at least 90% marks the trigger. Opening the menu
+or Accounts requests quota on demand. Periodic state-service gathers never probe
+ChatGPT; they only serve cached windows. Claude statusline collection continues
+in the background. Web repository scope removes excluded accounts and memberships
+before delivery.
 Quota is not shown in the terminal dashboard.

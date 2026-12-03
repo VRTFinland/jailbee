@@ -1002,7 +1002,14 @@ export class Dashboard {
                 this.lockChange(false)
                 break
             case "front_page": {
-                this.state.view = message.view
+                const incoming = message.view
+                const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
+                const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
+                const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)
+                    && row.repos.some(prefix => prefixes.has(prefix)) && row.containers.some(name => names.has(name)))
+                    .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
+                const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
+                this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
                     const changed = this.rootsSignature !== ""
