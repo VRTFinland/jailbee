@@ -6,7 +6,6 @@ import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
 import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
-import Icon from "./ui/Icon.vue"
 import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
 import type {FileEntry} from "../fileTypes"
@@ -85,7 +84,9 @@ const crumbs = computed(() => {
     const parts = path.value.split("/").filter(Boolean)
     return [{label: "/", path: "/"}, ...parts.map((label, index) => ({label, path: "/" + parts.slice(0, index + 1).join("/")}))]
 })
-const folder = computed(() => path.value.slice(0, path.value.lastIndexOf("/")) || "/")
+const ancestors = computed(() => crumbs.value.slice(0, -1).map(crumb => ({value: crumb.path, label: crumb.path})))
+const parent = computed(() => crumbs.value.length > 2 ? crumbs.value[crumbs.value.length - 2] : null)
+const current = computed(() => crumbs.value[crumbs.value.length - 1])
 const menuItems = computed(() => [
     {value: "refresh", label: "Refresh file"},
     ...(metadata.value?.kind !== "directory" ? [{value: "download", label: "Download file", disabled: !metadata.value}] : []),
@@ -103,11 +104,12 @@ function action(value: string) {
         <header class="file-header">
             <div class="file-heading">
                 <nav aria-label="File breadcrumb" class="file-breadcrumb">
-                    <template v-for="(crumb, index) in crumbs" :key="crumb.path">
-                        <Icon v-if="index" name="forward" size="extra-small" />
-                        <span v-if="index === crumbs.length - 1" class="file-current" :title="crumb.label">{{ crumb.label }}</span>
-                        <Button v-else variant="text" narrow truncate :title="crumb.path" :aria-label="`Open ${crumb.path}`" @click="navigate(crumb.path)">{{ crumb.label }}</Button>
-                    </template>
+                    <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="navigate">
+                        <template #trigger><Button variant="text" narrow aria-label="Ancestor directories">…</Button></template>
+                    </Menu>
+                    <template v-if="parent"><span aria-hidden="true">/</span><span class="file-parent" :title="parent.path">{{ parent.label }}</span></template>
+                    <span v-if="ancestors.length" aria-hidden="true">/</span>
+                    <span class="file-current" :title="current.label">{{ current.label }}</span>
                 </nav>
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
@@ -117,7 +119,7 @@ function action(value: string) {
                 </div>
             </div>
             <div class="file-details">
-                <span class="file-subtitle">{{ folder }}<template v-if="metadata"> · {{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
+                <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
                 <div class="file-actions">
                     <template v-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
@@ -146,8 +148,8 @@ function action(value: string) {
     z-index: var(--md-layer-raised);
     background: var(--md-surface-container-high);
     border-bottom: 1px solid var(--md-outline-variant);
-    padding-bottom: var(--md-space-8);
-    margin-bottom: var(--md-space-16);
+    padding: 0 var(--md-space-24) var(--md-space-8);
+    margin: 0 calc(0 * var(--md-space-24) - var(--md-space-24)) var(--md-space-16);
 }
 .file-heading, .file-details, .file-window-controls, .file-actions {
     display: flex;
@@ -159,14 +161,13 @@ function action(value: string) {
 .file-window-controls { flex: none; }
 .file-breadcrumb {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--md-space-4);
     min-width: 0;
     flex: 1;
     font-size: var(--md-type-body-medium-size);
 }
-.file-current {
+.file-current, .file-parent {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

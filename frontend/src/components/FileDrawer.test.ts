@@ -179,7 +179,12 @@ describe("FileDrawer navigation", () => {
 
     it("navigates breadcrumbs as file history and closes without losing unrelated query parameters", async () => {
         const {router} = await render("/session?keep=yes&file=%2Frepo%2Fdocs%2Fone.md&line=7")
-        getByRole(document.body, "button", {name: "Open /repo/docs"}).click()
+        const breadcrumb = getByRole(document.body, "navigation", {name: "File breadcrumb"})
+        expect(breadcrumb.textContent).toContain("docs")
+        expect(breadcrumb.textContent?.match(/one\.md/g)).toHaveLength(1)
+        getByRole(breadcrumb, "button", {name: "Ancestor directories"}).click()
+        await settle()
+        getByRole(document.body, "menuitem", {name: "/repo/docs"}).click()
         await settle()
         expect(router.currentRoute.value.query).toEqual({keep: "yes", file: "/repo/docs"})
         router.back()
