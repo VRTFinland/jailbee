@@ -429,6 +429,7 @@ class StateServer:
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         client: _Client | None = None
+        view_tasks: set[asyncio.Task[None]] = set()
         self._writers.add(writer)
         try:
             hello = decode(await reader.readline())
@@ -538,9 +539,9 @@ class StateServer:
                     else:
                         await self._drafts_changed([draft], evicted)
                 elif isinstance(message, ActionViewQuery):
-                    reply = await asyncio.to_thread(self._read_action_view, client, message)
-                    writer.write(encode(reply))
-                    await writer.drain()
+                    task = asyncio.create_task(self._send_view(client, message))
+                    view_tasks.add(task)
+                    task.add_done_callback(view_tasks.discard)
                 elif isinstance(message, ContainerDetailsQuery):
                     snapshot = self._latest
                     info = (
@@ -599,11 +600,23 @@ class StateServer:
             # ValueError: a line over the reader's limit (LimitOverrunError's base).
             log.info("dropping a client: %s", exc)
         finally:
+            for task in view_tasks:
+                task.cancel()
             self._writers.discard(writer)
             if client is not None:
                 self._drop(client)
             else:
                 writer.close()
+
+    async def _send_view(self, client: _Client, query: ActionViewQuery) -> None:
+        reply = await asyncio.to_thread(self._read_action_view, client, query)
+        if client.writer.is_closing():
+            return
+        try:
+            client.writer.write(encode(reply))
+            await client.writer.drain()
+        except (ConnectionError, OSError):
+            pass
 
     def _view_groups(self, client: _Client, query: ActionViewQuery) -> list[RepoGroup]:
         from jailbee.global_config import default_global_config_path, load_global_config
