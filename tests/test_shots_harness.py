@@ -72,7 +72,7 @@ def test_docs_shots_show_their_content(tmp_path: Path, monkeypatch: pytest.Monke
     assert "Notifications" in queue
     # A running badge may be captured at any refresh frame: one running, one failed.
     assert any(f"{glyph} 1" in queue for glyph in "⟳◷◶◵") and "✗ 1" in queue
-    for line in ("✓ storefront-theme-dark", "✗ invoicer-csv-import", "⟳ invoicer"):
+    for line in ("✓ theme-dark", "✗ csv-import", "⟳ invoicer"):
         assert line in queue
     entry = texts["dashboard-queue-entry"]
     assert "failed (exit 1)" in entry and "Merge conflict" in entry and "Dismiss" in entry

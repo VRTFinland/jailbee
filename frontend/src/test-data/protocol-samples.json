@@ -18,6 +18,7 @@
     {
      "context": "container",
      "danger": false,
+     "hotkey": "e",
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
@@ -366,6 +367,7 @@
     {
      "context": "container",
      "danger": false,
+     "hotkey": "e",
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
@@ -822,6 +824,18 @@
        "icon": "prune",
        "id": "Prune stale containers…",
        "label": "Prune stale containers…",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": true,
+       "disabled": true,
+       "hotkey": "R",
+       "icon": "delete",
+       "id": "Remove repo…",
+       "label": "Remove repo…",
+       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
        "section": "Maintenance",
        "target": "repo:alpha"
       },
@@ -1134,6 +1148,18 @@
     },
     {
      "context": "repository",
+     "danger": true,
+     "disabled": true,
+     "hotkey": "R",
+     "icon": "delete",
+     "id": "Remove repo…",
+     "label": "Remove repo…",
+     "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+     "section": "Maintenance",
+     "target": "repo:alpha"
+    },
+    {
+     "context": "repository",
      "danger": false,
      "hotkey": "v",
      "icon": "sessions",
@@ -1367,6 +1393,18 @@
     },
     {
      "context": "repository",
+     "danger": true,
+     "disabled": true,
+     "hotkey": "R",
+     "icon": "delete",
+     "id": "Remove repo…",
+     "label": "Remove repo…",
+     "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+     "section": "Maintenance",
+     "target": "repo:alpha"
+    },
+    {
+     "context": "repository",
      "danger": false,
      "hotkey": "v",
      "icon": "sessions",
@@ -1554,6 +1592,7 @@
     {
      "context": "container",
      "danger": false,
+     "hotkey": "e",
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
@@ -2065,6 +2104,18 @@
       },
       {
        "context": "repository",
+       "danger": true,
+       "disabled": true,
+       "hotkey": "R",
+       "icon": "delete",
+       "id": "Remove repo…",
+       "label": "Remove repo…",
+       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
        "danger": false,
        "hotkey": "v",
        "icon": "sessions",
@@ -2344,6 +2395,18 @@
        "icon": "prune",
        "id": "Prune stale containers…",
        "label": "Prune stale containers…",
+       "section": "Maintenance",
+       "target": "repo:alpha"
+      },
+      {
+       "context": "repository",
+       "danger": true,
+       "disabled": true,
+       "hotkey": "R",
+       "icon": "delete",
+       "id": "Remove repo…",
+       "label": "Remove repo…",
+       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
        "section": "Maintenance",
        "target": "repo:alpha"
       },
