@@ -293,8 +293,14 @@ class BrowserActions:
             # command policy; the row explains why it cannot be selected.
             _, denied_containers = self.container_leaves()
             _, denied_repositories = self.repository_leaves()
-            refused = {name: [entry for entry in entries if entry[1] == "credential-group"] for name, entries in denied_containers.items()}
-            repo_refused = {name: [entry for entry in entries if entry[1] == "credential-group"] for name, entries in denied_repositories.items()}
+            refused = {
+                name: [entry for entry in entries if entry[1] == "credential-group"]
+                for name, entries in denied_containers.items()
+            }
+            repo_refused = {
+                name: [entry for entry in entries if entry[1] == "credential-group"]
+                for name, entries in denied_repositories.items()
+            }
         from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
 
         def context_wire(
