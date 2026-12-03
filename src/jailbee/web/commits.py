@@ -59,7 +59,8 @@ try:
     commits = []
     if len(endpoints) == 2:
         start = resolve(endpoints[0])
-        entries = git("rev-list", "--max-count=101", start + ".." + sha).decode("ascii").splitlines()
+        entries = git("rev-list", "--max-count=101", start + ".." + sha)
+        entries = entries.decode("ascii").splitlines()
         if len(entries) > 100: raise Limit()
         for entry in entries:
             commits.append(metadata(entry))

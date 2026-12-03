@@ -29,7 +29,8 @@ class RecordingIncus:
             "import sys, json\n"
             "def audit(event, args):\n"
             "    if event == 'subprocess.Popen':\n"
-            f"        with open({str(self.calls)!r}, 'a') as log: log.write(json.dumps(args[1]) + '\\n')\n"
+            f"        with open({str(self.calls)!r}, 'a') as log:\n"
+            "            log.write(json.dumps(args[1]) + '\\n')\n"
             "sys.addaudithook(audit)\n"
         )
         return subprocess.check_output([sys.executable, *cmd[1:3], audit + cmd[3], *cmd[4:]])
@@ -159,7 +160,12 @@ def test_many_files_defer_without_spawning_after_diff_budget_is_spent(tmp_path: 
     incus = RecordingIncus(tmp_path / "git-calls.jsonl")
     try:
         result = render_commit(
-            incus, "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid(),
+            incus,
+            "c",
+            str(tmp_path),
+            "HEAD",
+            uid=os.getuid(),
+            gid=os.getgid(),
             limits=RemoteWebFilesConfig(max_view_mib=1),
         )
     finally:
@@ -189,9 +195,7 @@ def test_long_range_is_refused_before_reading_commit_metadata(tmp_path: Path) ->
         tip = git(tmp_path, "commit-tree", tree, "-p", tip, "-m", f"Change {index}")
     incus = RecordingIncus(tmp_path / "git-calls.jsonl")
     with pytest.raises(CommitError, match="too_large") as error:
-        render_commit(
-            incus, "c", str(tmp_path), f"{base}..{tip}", uid=os.getuid(), gid=os.getgid()
-        )
+        render_commit(incus, "c", str(tmp_path), f"{base}..{tip}", uid=os.getuid(), gid=os.getgid())
     assert error.value.status == 413
     commands = incus.commands()
     listings = [command for command in commands if "rev-list" in command]
@@ -208,7 +212,9 @@ def test_undecodable_filename_does_not_hide_other_changed_files(tmp_path: Path) 
     (tmp_path / os.fsdecode(b"bad-\xff.txt")).write_text("undecodable path\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "Mixed filenames")
-    result = render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid())
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
     assert [entry["path"] for entry in result["files"]] == ["readable.txt"]
     assert "visible change" in result["files"][0]["diff_html"]
 
