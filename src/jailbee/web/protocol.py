@@ -79,7 +79,8 @@ from jailbee.state_service.protocol import UserNotification
 #    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
 #    (The #213 branch numbered this 36 before it met #214's 36.)
 # 38 adds card-specific context menus without ancestor submenus.
-PROTOCOL_VERSION = 38
+# 40 adds server-owned repository activity order and breadcrumb own-menu trees.
+PROTOCOL_VERSION = 40
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -289,6 +290,8 @@ class ActionMenus(_Message):
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     sessions: dict[str, list[dict[str, Any]]] | None = None
+    own_repositories: dict[str, list[dict[str, Any]]] | None = None
+    own_sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
 
 
@@ -956,6 +959,8 @@ class FrontPageView(BaseModel):
     gathered_at: datetime
     columns: list[ColumnHead]
     repos: list[RepoRow]
+    repository_activity_order: list[str] = Field(default_factory=list)
+    """Scoped repository prefixes, most recent agent activity first; unknowns last."""
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
     host: HostStatus | None = None
     """None when the state service could not read the host."""

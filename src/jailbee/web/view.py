@@ -95,6 +95,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
     specs = visible_fields(now, containers, shown)
     return FrontPageView(
+        repository_activity_order=[g.prefix for g in sorted(groups, key=_repository_activity_key)],
         seq=snapshot.seq,
         gathered_at=snapshot.gathered_at,
         columns=[ColumnHead(name=s.name, header=s.header) for s in specs],
@@ -133,6 +134,22 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for group in groups
         ],
     )
+
+
+def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
+    stamps = [
+        stamp
+        for container in group.containers
+        for summary in container.agent_status
+        for stamp in (
+            summary.activity.last_event_at if summary.activity else None,
+            summary.since,
+            *(stamp for session in summary.sessions for stamp in (session.last_event_at, session.since)),
+        )
+        if stamp is not None
+    ]
+    latest = max(stamps).timestamp() if stamps else None
+    return (latest is None, -latest if latest is not None else 0.0, group.prefix)
 
 
 def _scoped_system(
