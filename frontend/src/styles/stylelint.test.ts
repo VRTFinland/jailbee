@@ -38,6 +38,13 @@ it("allows the shared menu elevation token but not raw shadow fallbacks", async 
     expect((await lintStyle('box-shadow: var(--md-elevation-level-2, 0 3px 6px currentColor);')).errored).toBe(true)
 })
 
+it('allows negating a design token in calc without admitting raw spacing', async () => {
+    expect((await lintStyle('margin: 0 calc(-1 * var(--md-space-24));')).errored).toBe(false)
+    for (const value of ['-1', 'calc(-1 * 24px)', 'calc(-1 * var(--md-space-24, 24px))', 'calc(-1 * var(--local-space))', 'calc(-2 * var(--md-space-24))']) {
+        expect((await lintStyle(`margin: ${value};`)).errored, value).toBe(true)
+    }
+})
+
 it("exempts only token declarations in tokens.css; any other rule there fails", async () => {
     const lint = (code: string) => stylelint.lint({
         cwd: frontend, configFile, code, codeFilename: path.join(frontend, "src/styles/tokens.css"),

@@ -15,6 +15,8 @@ it("shows a titled compact answer with a selected recommendation", () => {
     expect(wrapper.get('.question-title strong').text()).toBe('Title 1')
     expect(wrapper.find('legend').exists()).toBe(false)
     expect((wrapper.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.get('input[value="a"] + span').classes()).toContain('recommended')
+    expect(wrapper.findAll('fieldset label span').map(chip => chip.text())).toEqual(['a', 'b', 'Other'])
 })
 
 it('names the free answer without a visible label', () => {
@@ -32,6 +34,17 @@ it("shows short option pills and emits selection for the conversation", async ()
     expect(wrapper.get('[value="a"]').element.closest("label")?.querySelector(".recommended")?.textContent).toBe("a")
     await wrapper.get('[value="b"]').setValue()
     expect(wrapper.emitted("choose")?.[0]).toEqual([0, "b"])
+})
+
+it('keeps the selection while busy and disables every answer chip', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First', 'Second'], {recommendation: 'a'})]}, available: true}})
+    await wrapper.get('input[value="b"]').setValue()
+    expect((wrapper.get('input[value="a"]').element as HTMLInputElement).checked).toBe(false)
+    await wrapper.setProps({busy: true})
+    expect(wrapper.findAll('input[type="radio"]').every(input => (input.element as HTMLInputElement).disabled)).toBe(true)
+    expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.get('input[value="a"]').trigger('keydown', {key: 'a'})
+    expect(wrapper.emitted('choose')).toEqual([[0, 'b']])
 })
 
 it("clears the conversation selection when choosing Other", async () => {
@@ -135,7 +148,7 @@ it("keeps the question title and actions in one compact header with a discard fo
     expect(header.text()).not.toContain('Choose the safest route')
     expect(header.find('[aria-label="Answer steps"]').exists()).toBe(false)
     expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(false)
-    expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toBe('Q1 · Deploy')
+    expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toBe('Q1 - Deploy')
     expect(wrapper.get('.panel-content').element.contains(wrapper.get('textarea').element)).toBe(true)
     expect(wrapper.get('.panel-content').element.contains(wrapper.get('footer').element)).toBe(false)
     expect(wrapper.get('button[aria-label="Discard answers"] path').attributes('d')).toBe(ICON_PATHS.delete)

@@ -173,6 +173,62 @@ def test_default_option_highlight_and_scroll_gap(
     assert abs(geometry["gap"] - geometry["line"]) <= 2, geometry
 
 
+@pytest.mark.parametrize(
+    ("theme", "profile"),
+    [("Light", "normal"), ("Dark", "normal"), ("E-ink", "normal"), ("Dark", "e-ink")],
+)
+def test_answer_chips_distinguish_selection_recommendation_focus_and_disabled(
+    logged_in: Page, theme: str, profile: str
+) -> None:
+    page = logged_in
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    scope = page.get_by_role(
+        "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
+    )
+    group = scope.locator(".group").filter(has=page.get_by_role("heading", name="Answer open", exact=True))
+    panel = group.get_by_role("complementary", name="Answer questions")
+    recommended = panel.locator('input[value="a"] + span')
+    other = panel.locator('input[value="b"] + span')
+    expect(recommended).to_have_class("recommended")
+    expect(recommended).to_have_text("a")
+    expect(other).to_have_text("b")
+    expect(panel.locator('input[value="a"]')).to_be_checked()
+
+    def look(chip: Locator) -> dict[str, str]:
+        result: dict[str, str] = chip.evaluate("""el => {
+            const s = getComputedStyle(el);
+            return {background: s.backgroundColor, color: s.color, border: s.borderStyle, borderColor: s.borderColor,
+                outline: s.outlineStyle, opacity: s.opacity, decoration: s.textDecorationLine};
+        }""")
+        return result
+
+    recommended_look = look(recommended)
+    assert recommended_look["border"] == "dashed", recommended_look
+    assert recommended_look["borderColor"] != recommended_look["background"], recommended_look
+    # Keyboard focus must add a separate solid ring, without replacing the recommendation.
+    panel.locator('input[value="a"]').focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    focused = look(recommended)
+    assert focused["outline"] == "solid", focused
+    assert focused["border"] == "dashed", focused
+    panel.locator('input[value="b"]').check()
+    expect(panel.locator('input[value="a"]')).not_to_be_checked()
+    selected, unselected = look(other), look(recommended)
+    assert selected["background"] != unselected["background"], (selected, unselected)
+    if theme == "E-ink" or profile == "e-ink":
+        assert selected["background"] == "rgb(0, 0, 0)", selected
+        assert selected["color"] == "rgb(255, 255, 255)", selected
+    # Exercise native disabled styling independently of request timing. Vitest covers busy -> disabled.
+    panel.locator('input[type="radio"]').evaluate_all("els => els.forEach(el => el.disabled = true)")
+    disabled = look(other)
+    if theme == "E-ink" or profile == "e-ink":
+        assert disabled["decoration"] == "line-through", disabled
+        assert disabled["background"] == selected["background"], disabled
+    else:
+        assert float(disabled["opacity"]) < 1, disabled
+
+
 def test_other_clears_the_recommended_transcript_highlight(
     page: Page,
     make_server: Callable[..., E2EServer],

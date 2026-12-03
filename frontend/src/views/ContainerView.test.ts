@@ -103,10 +103,12 @@ it('shows the container card and live details inline', async () => {
     dashboard.stop()
 })
 
-it('keeps the complete session title in its tooltip', async () => {
+it('keeps the session on one line and the complete title in its tooltip', async () => {
     const title = 'Investigate the long running session with several detailed follow-up questions'
     const {wrapper} = await mountContainer(serve({...liveList, sessions: [{...liveList.sessions[0], title}]}))
     expect(wrapper.get('li.session .title').attributes('title')).toBe(title)
+    expect(wrapper.get('li.session').classes()).toContain('one-line')
+    expect(wrapper.get('li.session').classes()).not.toContain('wrap')
     wrapper.unmount()
 })
 

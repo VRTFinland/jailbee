@@ -175,7 +175,7 @@ function answerKey(event: KeyboardEvent) {
 <template>
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }} - <strong>{{ question.title }}</strong></button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} - ${question.title}`" @click="emit('show', step)">Q{{ question.number }} - <strong>{{ question.title }}</strong></button>
             <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">· {{ step + 1 }}/{{ set.questions.length }}</span>
             <div v-if="question && !phone && set.questions.length > 1" class="dots" role="group" aria-label="Questions">
                 <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="dot ui-focus-ring" :class="{answered: answered(index), current: index === step}" :aria-label="`Q${item.number}${answered(index) ? ' answered' : ' unanswered'}`" :aria-current="index === step ? 'step' : undefined" :title="`Q${item.number} · ${item.title}`" @click="selectStep(index)"><span /></button>
@@ -231,7 +231,16 @@ function answerKey(event: KeyboardEvent) {
 .option span { display: grid; place-items: center; min-width: var(--md-space-32); min-height: var(--md-space-32); padding-inline: var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-full); }
 .option input:checked + span { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .option input:focus-visible + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
-.option .recommended { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.option .recommended { border: var(--md-focus-ring-width) dashed var(--md-primary); }
+.option:has(input:disabled) { cursor: default; }
+.option input:disabled + span { opacity: var(--md-disabled-content-opacity); }
+/* Selection stays inverted on paper; disabled chips keep ink instead of fading. */
+[data-theme="eink"] .option input:checked + span,
+[data-profile="eink"] .option input:checked + span { background: var(--md-indicator-load-ok); color: var(--md-indicator-surface); }
+[data-theme="eink"] .option .recommended,
+[data-profile="eink"] .option .recommended { border-color: currentColor; }
+[data-theme="eink"] .option input:disabled + span,
+[data-profile="eink"] .option input:disabled + span { opacity: 1; text-decoration: line-through; }
 .question-title :deep(code) { overflow-wrap: anywhere; }
 .progress { flex: none; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-variant-numeric: tabular-nums; }
 .dots { display: flex; flex: none; max-width: 50%; overflow-x: auto; }

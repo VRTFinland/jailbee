@@ -599,8 +599,10 @@ Explicit opening, title activation and step changes also place and highlight the
 question: short blocks end one transcript line above the composer, tall blocks
 start below the title bar, and e-ink turns to the question's page. The compact
 header reads Q<n> - title, with a bold title, ellipsis and full tooltip. Round
-letter chips mark the recommendation with a ring; its selected line highlights
-in the transcript as soon as answers open. Free answers have no visible Answer
+letter chips mark the recommendation with a dashed inner border, distinct from
+the solid outer focus ring; its selected line highlights in the transcript as
+soon as answers open. E-ink inverts selected chips to white on black; disabled
+chips fade normally or strike through in e-ink. Free answers have no visible Answer
 label and use the Type your answer… placeholder with an accessible name. Recommendation-only questions offer Yes (recommended) and Other;
 Other opens and focuses the note and uses its text as the answer. Optional notes
 otherwise stay behind an active-when-filled icon. Open questions retain a visible
