@@ -9,6 +9,24 @@ config.global.stubs.DialogPortal = {template: '<slot />'}
 const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
+    it('requests quota only when the menu opens', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const request = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+            receive({type: 'action_view', v: 46, request_id: 'quota', rows: [quota('codex', 'fresh', 42)] as never, error: null, add: null})
+            return () => {}
+        })
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: []} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(request).not.toHaveBeenCalled()
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            expect(request).toHaveBeenCalledWith('quota', undefined, expect.any(Function))
+            expect(document.querySelector('[aria-label="Quota for codex fresh"]')).not.toBeNull()
+        } finally { wrapper.unmount() }
+    })
     it('schedules expiry only for a current warning and cancels it on removal', async () => {
         vi.useFakeTimers()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

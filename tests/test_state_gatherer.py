@@ -901,6 +901,21 @@ def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]
 
 
+def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
+    from jailbee.state_service.gatherer import _collect_quota
+    from tests.web_fakes import repo_group
+
+    cfg = mocker.Mock()
+    mocker.patch("jailbee.config.load_repo_config", return_value=cfg)
+    config = mocker.patch("jailbee.dashboard.model.global_config_or_defaults")
+    collect = mocker.patch("jailbee.quota.collect", return_value=[])
+    incus = mocker.Mock()
+    group = repo_group("alpha")
+    group.repo_root = str(tmp_path)
+    assert _collect_quota([group], incus) == []
+    collect.assert_called_once_with(cfg, config.return_value, incus, probe_codex=False)
+
+
 def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     import threading
 

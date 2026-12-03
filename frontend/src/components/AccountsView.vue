@@ -10,8 +10,11 @@ const rows = ref<AccountRow[]>([])
 const error = ref<string | null>(null)
 const loading = ref(false)
 let cancel = () => {}
+let cancelQuota = () => {}
 const scope = computed(() => dashboard?.state.view?.repos.map(repo => `${repo.prefix}:${repo.containers.map(c => c.name).join(',')}`).join('|'))
 function load() {
+    cancelQuota()
+    cancelQuota = dashboard?.refreshQuota() ?? (() => {})
     cancel()
     rows.value = []
     error.value = null
@@ -26,7 +29,7 @@ watch([scope, () => dashboard?.state.connected, () => dashboard?.state.actionsDi
     if (dashboard?.state.actionsDisabled) { cancel(); rows.value = []; error.value = 'Accounts unavailable: commands disabled'; loading.value = false }
     else load()
 }, {immediate: true})
-onBeforeUnmount(() => cancel())
+onBeforeUnmount(() => { cancel(); cancelQuota() })
 </script>
 <template>
     <section aria-label="Account overview">

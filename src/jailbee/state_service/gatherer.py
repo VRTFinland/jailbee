@@ -373,7 +373,9 @@ class Gatherer:
             return None
 
 
-def _collect_quota(groups: list[RepoGroup], incus: Incus) -> list[AccountQuota]:
+def _collect_quota(
+    groups: list[RepoGroup], incus: Incus, *, probe_codex: bool = False
+) -> list[AccountQuota]:
     from pathlib import Path
 
     from jailbee.config import load_repo_config
@@ -384,7 +386,7 @@ def _collect_quota(groups: list[RepoGroup], incus: Incus) -> list[AccountQuota]:
         if group.repo_root is not None:
             try:
                 cfg = load_repo_config(Path(group.repo_root))
-                return collect(cfg, global_config_or_defaults(), incus)
+                return collect(cfg, global_config_or_defaults(), incus, probe_codex=probe_codex)
             except Exception:
                 log.debug("quota repo unavailable", exc_info=True)
     return []

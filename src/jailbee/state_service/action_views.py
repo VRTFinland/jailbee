@@ -20,7 +20,7 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
     # This dedicated query exposes only scoped holders and sanitised usage.
     check_dashboard_command(
         ["account", "ls"]
-        if view == "accounts"
+        if view in {"accounts", "quota"}
         else ["outbox", "ls"]
         if view == "outbox"
         # The mount overview is inventory, not an attach: `ls --fields mounts`
@@ -124,6 +124,29 @@ def outbox_rows(
         row["sent_at"] = item.row.sent_at.isoformat()
         records.append({"row": row, "gone": item.gone})
     return [{"listing": listing, "sent": records}]
+
+
+def quota_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
+    """Refresh subscription windows on explicit request, returning scoped data only."""
+    from jailbee.state_service.gatherer import _collect_quota
+
+    prefixes = {group.prefix for group in groups}
+    containers = {c.name for group in groups for c in group.containers}
+    result = []
+    for row in _collect_quota(groups, incus, probe_codex=True):
+        repos = sorted(set(row.repos) & prefixes)
+        names = sorted(set(row.containers) & containers)
+        if repos or names:
+            result.append({
+                "agent": row.agent, "account": row.account, "group": row.group,
+                "repos": repos, "containers": names, "observed_at": row.observed_at.isoformat(),
+                "windows": [
+                    {"name": w.name, "used_percentage": w.used_percentage,
+                     "resets_at": w.resets_at.isoformat()}
+                    for w in row.windows
+                ],
+            })
+    return result
 
 
 def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:

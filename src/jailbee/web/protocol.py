@@ -89,7 +89,8 @@ from jailbee.state_service.protocol import UserNotification
 #    Mermaid fences (``pre[data-mermaid]``); 42's ``preview_html`` is gone.
 # 45 (#221) adds account quota rows (Claude/Codex windows, age, reset) to the
 #    scoped web menu and Accounts view.
-PROTOCOL_VERSION = 45
+# 46 adds the on-demand quota action view.
+PROTOCOL_VERSION = 46
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -192,7 +193,7 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts"]
+    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts", "quota"]
     name: str | None = Field(default=None, max_length=256)
     dialog_id: str = Field(default="", max_length=128)
     intent: str = Field(default="refresh", max_length=32)

@@ -465,6 +465,7 @@ function returnFocus(event: Event) {
 }
 watch(open, async value => {
     if (!value) { view.value = "main"; statusHeader.value = ''; submenu.value.path = []; return }
+    dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
     await nextTick()

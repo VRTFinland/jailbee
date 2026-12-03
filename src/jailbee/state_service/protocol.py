@@ -104,7 +104,8 @@ from jailbee.update_check import UpdateNotice
 # 69 adds scoped Outbox/Mounts queries and the recorded session profile.
 # 70 adds AgentActivity.first_model, the bounded transcript baseline for restart.
 # 71 adds account quota snapshots.
-PROTOCOL = 71
+# 72 adds the on-demand quota action view.
+PROTOCOL = 72
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -214,7 +215,7 @@ class ContainerDetailsReply:
 @dataclass(frozen=True)
 class ActionViewQuery:
     request_id: str
-    view: Literal["accounts", "egress", "outbox", "mounts"]
+    view: Literal["accounts", "egress", "outbox", "mounts", "quota"]
     name: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     argv: list[str] = field(default_factory=list)

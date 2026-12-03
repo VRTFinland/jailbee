@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 45
+export const PROTOCOL_VERSION = 46
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -120,7 +120,7 @@ export interface QuestionRefused {type: 'question_refused'; v: number; entry_id:
 export type OutboxKey = [string, string, number | null, number | null]
 export interface OutboxPreview {title: string; kind: string; target: string; proposal_id: string; source: string; action_count: number; comment_count: number; state: string; blocks: {kind: string; label: string; title: string; html: string; comments: {label: string; body: string}[]}[]}
 export interface OutboxView {structured_preview: OutboxPreview | null; title: string; repo: string; container_count: number; pending_count: number; sent_count: number; marked_count: number; publish_count: number; rows: {key: OutboxKey | null; text: string; role: string; kind: string; title: string; target: string; state: string; state_label?: string; action_count?: number; comment_count?: number; has_children: boolean; depth: number; marked: boolean; markable: boolean; expanded: boolean; url?: string; sent?: {timestamp: string; publisher: string; kind: string; target: string; summary: string; withdrawn: string | null; uncertain: boolean}}[]; cursor: OutboxKey | null; preview: string[]; raw: boolean; tab: string; busy: string | null; status: string[]; abilities: {delete: boolean; publish: boolean; create_pr: boolean}; question: {title: string; lines: string[]; choices: [string, string][]; default: string} | null}
-export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
+export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
