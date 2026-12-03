@@ -399,7 +399,10 @@ def _collect_quota(
             try:
                 cfg = load_repo_config(Path(group.repo_root))
                 return collect(
-                    cfg, global_config_or_defaults(), incus, probe_codex=probe_codex,
+                    cfg,
+                    global_config_or_defaults(),
+                    incus,
+                    probe_codex=probe_codex,
                     prefixes={g.prefix for g in groups},
                 )
             except Exception:

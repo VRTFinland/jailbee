@@ -53,7 +53,11 @@ def collect(
     configs = {cfg.container_prefix: cfg}
     homes: dict[str, Path] = {cfg.container_prefix: CLAUDE.config_home(cfg)}
     for prefix, root in engine.registered_repos():
-        if prefix == cfg.container_prefix or (prefixes is not None and prefix not in prefixes) or not root.is_dir():
+        if (
+            prefix == cfg.container_prefix
+            or (prefixes is not None and prefix not in prefixes)
+            or not root.is_dir()
+        ):
             continue
         try:
             configs[prefix] = load_repo_config(root)
