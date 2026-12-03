@@ -86,6 +86,29 @@ def open_files(
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+def test_file_header_covers_drawer_and_ancestor_navigation(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    width: int,
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    open_files(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("link", name="First file", exact=True).click()
+    drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
+    header = drawer.locator(".file-header")
+    expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
+    drawer.evaluate("el => el.scrollTop = 500")
+    assert drawer.evaluate("el => el.scrollTop") > 0
+    edges = header.evaluate("el => { const h = el.getBoundingClientRect(), d = el.closest('[role=dialog]').getBoundingClientRect(); return [h.left - d.left, d.right - h.right] }")
+    assert all(abs(edge) <= 2 for edge in edges)
+    drawer.get_by_role("button", name="Ancestor directories").click()
+    page.get_by_role("menuitem", name=f"{ROOT}/docs", exact=True).click()
+    expect(page.get_by_role("dialog", name=f"{ROOT}/docs", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 def test_minimize_next_link_history_and_deep_link(
     page: Page,
     make_server: Callable[..., E2EServer],
