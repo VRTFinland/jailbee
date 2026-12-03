@@ -359,7 +359,9 @@ def test_repository_outbox_takes_its_reserved_configure_slot():
 def test_ancestor_flag_controls_context_parents(kind):
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     without = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=False)
-    with_parents = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=True)
+    with_parents = context_menu_tree(
+        kind, group=group, container="alpha-one", include_ancestors=True
+    )
     assert not any(node.verb.startswith("context:") for node in without)
     assert [node.verb for node in with_parents if node.verb.startswith("context:")] == (
         (["context:session"] if kind == "session" else [])

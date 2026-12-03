@@ -21,7 +21,7 @@ def test_card_keys_context_chord_and_global_help(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one", "alpha-two"))
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role('button', name='Actions for alpha-one', exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
@@ -69,11 +69,13 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     menu = page.get_by_role("menu", name="Actions for alpha-one", exact=True)
     expect(menu).to_be_visible()
     # Wait across multiple animation frames to catch a delayed second activation.
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")
     expect(menu).to_have_count(0)
-    link = card.locator('a.list-row-link')
+    link = card.locator("a.list-row-link")
     link.focus()
     page.keyboard.press("Enter")
     expect(page).to_have_url(re.compile(r"details=alpha-one"))
@@ -123,7 +125,15 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     from tests.web_fakes import container, repo_group, snapshot_of
     from tests_e2e.test_session_reading import SESSION
 
-    summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,), sessions=(SessionMark("busy", session_id=SESSION),))
+    summary = AgentSummary(
+        "claude",
+        "busy",
+        None,
+        None,
+        1,
+        session_ids=(SESSION,),
+        sessions=(SessionMark("busy", session_id=SESSION),),
+    )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     page.get_by_role("button", name="Hide composer").click()
     page.locator("body").click(position={"x": 1, "y": 100})

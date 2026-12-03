@@ -445,7 +445,9 @@ class BrowserActions:
                     context_menu_tree("container", **args), group, container.name
                 )
                 card_containers[container.name] = context_wire(
-                    context_menu_tree("container", include_ancestors=False, **args), group, container.name
+                    context_menu_tree("container", include_ancestors=False, **args),
+                    group,
+                    container.name,
                 )
                 sessions[container.name] = context_wire(
                     context_menu_tree("session", **args), group, container.name
@@ -483,7 +485,8 @@ class BrowserActions:
                     "Views",
                     "Settings",
                 )
-            ] + [{"path": "Ancestors", "label": "", "icon": "list", "kind": "group"}],
+            ]
+            + [{"path": "Ancestors", "label": "", "icon": "list", "kind": "group"}],
         )
 
     def orchestration_offered(self) -> set[str]:
