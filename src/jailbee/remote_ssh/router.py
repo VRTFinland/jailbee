@@ -294,6 +294,7 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
         "base prune",
         "repo ls",
         "repo rm",
+        "quota",
         "net migrate",
         "net refresh",
         "net egress add",

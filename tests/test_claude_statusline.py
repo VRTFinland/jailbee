@@ -63,6 +63,7 @@ def test_records_the_window_and_runs_the_users_own_line_with_the_same_input(
     tmp_path: Path,
 ) -> None:
     from jailbee.accounts.adapters.claude_activity import recorded_window
+    from jailbee.quota_records import quota_path
 
     seen = tmp_path / "seen.json"
     user_line(
@@ -77,7 +78,42 @@ def test_records_the_window_and_runs_the_users_own_line_with_the_same_input(
     assert result.returncode == 0, result.stderr
     assert result.stdout == b"user-line\n"
     assert seen.read_bytes() == sent
-    assert recorded_window(tmp_path / "home" / ".claude", SID) == 1_000_000
+    home = tmp_path / "home" / ".claude"
+    assert recorded_window(home, SID) == 1_000_000
+    record_path = quota_path(home, SID)
+    assert record_path is not None
+    recorded = json.loads(record_path.read_text())
+    assert recorded["session_id"] == SID
+    assert recorded["grant_fingerprint"] is None
+    assert recorded["windows"] == [
+        {
+            "name": "five_hour",
+            "used_percentage": 16.0,
+            "resets_at": "2026-11-29T10:40:00+00:00",
+        },
+        {
+            "name": "seven_day",
+            "used_percentage": 56.0,
+            "resets_at": "2026-12-01T19:00:00+00:00",
+        },
+    ]
+    assert recorded["observed_at"]
+
+
+def test_records_independently_present_quota_windows(tmp_path: Path) -> None:
+    from jailbee.quota_records import quota_path
+
+    data = json.loads(payload())
+    del data["rate_limits"]["seven_day"]
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo still")
+
+    result = run_hook(tmp_path, json.dumps(data).encode())
+
+    assert (result.returncode, result.stdout) == (0, b"still\n")
+    path = quota_path(tmp_path / "home" / ".claude", SID)
+    assert path is not None
+    record = json.loads(path.read_text())
+    assert [window["name"] for window in record["windows"]] == ["five_hour"]
 
 
 def test_project_settings_override_user_and_local_overrides_project(tmp_path: Path) -> None:

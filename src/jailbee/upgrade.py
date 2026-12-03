@@ -732,6 +732,14 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"base_build"}),
         reason="`claude-jb` records its resolved profile in launcher metadata",
     ),
+    UpgradeNote(
+        version=(1, 8, 11),
+        actions=frozenset({"apply"}),
+        reason=(
+            "`jailbee apply` stages Claude statusline quota collection; restart Claude "
+            "to start recording quota windows"
+        ),
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 

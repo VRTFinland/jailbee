@@ -651,6 +651,12 @@ def test_hosted_action_messages_are_not_remote_cli_commands() -> None:
         policy_allows(("orphan", "destroy", "box"), FULL)
 
 
+def test_quota_is_classified_as_host_read_command() -> None:
+    from jailbee.remote_ssh.router import is_host_command
+
+    assert is_host_command("quota")
+
+
 @pytest.mark.parametrize("command", ["up", "down", "login", "logout", "logs"])
 def test_litellm_host_actions_are_denied_remotely(command: str) -> None:
     with pytest.raises(RouteError, match="manages the host"):

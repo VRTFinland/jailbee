@@ -2195,6 +2195,29 @@ def upgrade_cmd(
 # ---- Lifecycle commands ----
 
 
+@app.command("quota")
+def quota_cmd() -> None:
+    """Show current quota windows for live Claude accounts."""
+    from jailbee import quota
+    from jailbee.incus import Incus
+
+    cfg = _load_or_exit(None)
+    results = quota.collect(cfg, _load_global(), Incus())
+    if not results:
+        typer.echo("No current agent quota data.")
+        return
+    for account in results:
+        typer.echo(
+            f"{account.agent} {account.account} "
+            f"(observed {account.observed_at:%Y-%m-%d %H:%M UTC})"
+        )
+        for window in account.windows:
+            reset = window.resets_at.strftime("%Y-%m-%d %H:%M UTC")
+            typer.echo(
+                f"  {window.name}: {window.used_percentage:g}% used, resets {reset}"
+            )
+
+
 @app.command("ls")
 def list_cmd(
     all_repos: Annotated[
