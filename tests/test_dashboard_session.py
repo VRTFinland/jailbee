@@ -20,6 +20,38 @@ from tests.dashboard_fixtures import ci, wide_group
 from tests.dashboard_pilot import SyncJobs, bare_session, make_app
 
 
+def test_attention_notifications_toast_once_and_not_in_queue(mocker):
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    session, _ = bare_session(mocker, [])
+    shown = []
+    session.toast = shown.append
+    session.client.publish_notifications({})
+    session.tick()
+
+    def notice(key, kind):
+        return UserNotification(key, kind, "alpha-one", None, key, None, datetime.now(UTC))
+
+    entries = [
+        notice(k, k)
+        for k in ("questions", "waiting", "action_failed", "action_succeeded", "agent", "child")
+    ]
+    session.client.publish_notifications({n.key: n for n in entries})
+    session.tick()
+    assert shown == ["questions", "waiting", "action_failed", "action_succeeded", "agent"]
+    session.tick()
+    assert len(shown) == 5
+    session.overlay = session.queue_picker()
+    hidden = notice("hidden", "agent")
+    session.client.publish_notifications({hidden.key: hidden})
+    session.tick()
+    session.overlay = None
+    session.tick()
+    assert len(shown) == 5
+
+
 def test_keys_move_and_open_a_menu_without_any_terminal(mocker, tmp_path):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
     session, _ = bare_session(mocker, [group])
