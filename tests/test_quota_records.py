@@ -46,6 +46,23 @@ def test_invalid_percentages_are_not_recorded(value: object, tmp_path: Path) -> 
     assert not list(tmp_path.rglob("*.json"))
 
 
+@pytest.mark.parametrize("field", ["observed_at", "used_percentage", "resets_at"])
+def test_record_reader_rejects_unrepresentable_numbers(field: str, tmp_path: Path) -> None:
+    record = {
+        "session_id": SID,
+        "observed_at": "2026-12-03T00:00:00+00:00",
+        "grant_fingerprint": "a" * 64,
+        "windows": [{"name": "five_hour", "used_percentage": 91, "resets_at": 1999999999}],
+    }
+    if field == "observed_at":
+        record[field] = 10 ** 400
+    else:
+        record["windows"][0][field] = 10 ** 400
+    path = tmp_path / "huge.json"
+    path.write_text(json.dumps(record))
+    assert quota_records.read_record(path) is None
+
+
 def test_reader_rejects_symlink_without_reading_its_target(tmp_path: Path) -> None:
     target = tmp_path / "other.json"
     target.write_text(json.dumps({
