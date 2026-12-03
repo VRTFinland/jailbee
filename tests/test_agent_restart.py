@@ -271,7 +271,9 @@ def test_restart_picker_excludes_other_agents(mocker):
     assert [o.value for o in picker.call_args.args[1]] == [SID]
 
 
-def _restart_case(mocker, launcher, model, *, first_model=None, agent="claude", profile=None, changed=None):
+def _restart_case(
+    mocker, launcher, model, *, first_model=None, agent="claude", profile=None, changed=None
+):
     from dataclasses import replace
 
     cfg = Mock()
@@ -309,7 +311,9 @@ def _restart_case(mocker, launcher, model, *, first_model=None, agent="claude", 
     adapter = get_adapter("claude")
     mocker.patch.object(type(adapter), "config_home", return_value=Mock())
     mocker.patch.object(type(adapter), "locate_activity", return_value=Mock() if model else None)
-    mocker.patch.object(type(adapter), "read_activity", return_value=Mock(model=model, first_model=first_model))
+    mocker.patch.object(
+        type(adapter), "read_activity", return_value=Mock(model=model, first_model=first_model)
+    )
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     mocker.patch("jailbee.tmux.ensure_session")
@@ -319,7 +323,9 @@ def _restart_case(mocker, launcher, model, *, first_model=None, agent="claude", 
 
 
 def test_restart_preserves_equivalent_alias_and_context(mocker):
-    result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-6", first_model="claude-opus-4-6")
+    result, _, opened = _restart_case(
+        mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-6", first_model="claude-opus-4-6"
+    )
     assert result.code == "restarted"
     assert "'opus[1m]'" in opened.call_args.args[3]
 
@@ -362,13 +368,20 @@ def test_restart_identity_change_never_kills(mocker, changed):
 
 
 def test_restart_same_family_switch_uses_latest(mocker):
-    result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5", first_model="claude-opus-4-6")
+    result, _, opened = _restart_case(
+        mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5", first_model="claude-opus-4-6"
+    )
     assert result.code == "restarted"
     assert "claude-opus-4-5[1m]" in opened.call_args.args[3]
 
 
 def test_restart_preserves_full_launch_id(mocker):
-    result, _, opened = _restart_case(mocker, ["claude", "--model", "claude-opus-4-6[1m]"], "claude-opus-4-6", first_model="claude-opus-4-6")
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "claude-opus-4-6[1m]"],
+        "claude-opus-4-6",
+        first_model="claude-opus-4-6",
+    )
     assert result.code == "restarted"
     assert "claude-opus-4-6[1m]" in opened.call_args.args[3]
 
