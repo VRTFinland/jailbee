@@ -64,6 +64,36 @@ it.each(['disappeared', 'disconnected'])('stops following when the action %s', a
     wrapper.unmount()
 })
 
+it.each(['confirmation', 'registration'])('does not navigate after leaving the source view during %s, even if it is revisited', async (phase) => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 7})
+    const router = createAppRouter(createMemoryHistory())
+    const source = '/repos/alpha/sessions/claude/old'
+    await router.push(source)
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{notice}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'alpha-1', origin: '', state: 'running', finished: false}]
+    const output = JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})
+    if (phase === 'registration') {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: []}), {status: 200})))
+        Object.assign(dashboard.state.actionEntries[0]!, {finished: true, status: 0, output})
+        await vi.advanceTimersByTimeAsync(1500)
+    }
+    await router.push('/repos/alpha')
+    await router.push(source)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
+    Object.assign(dashboard.state.actionEntries[0]!, {finished: true, status: 0, output})
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(source)
+    expect(wrapper.text()).toContain('Session restarted')
+    expect(wrapper.vm.starting).toBe(false)
+    wrapper.unmount()
+})
+
 it('does not navigate on a declined or failed action even if it has result-like output', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

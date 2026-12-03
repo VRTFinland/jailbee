@@ -71,9 +71,14 @@ before editing `## Unreleased`.
   killing its tmux window; the transcript stays readable. A container or session
   left out is picked from a list, and a picked session is confirmed.
   `jailbee agent restart [CONTAINER] [SESSION]` always confirms, then starts a
-  fresh session with the same agent, runner and model. Both dashboards offer
-  restart (`X`) and close actions under the transport's command policy;
-  historical sessions retain Resume instead of Restart.
+  fresh Claude session with the recorded runner and recoverable model. An
+  unchanged explicit ID or alias with matching first/latest response models keeps
+  the launch argument verbatim; switched models keep its context suffix. An unknown baseline uses the latest
+  model, and plain Claude without a recorded model uses its default. Both
+  dashboards offer restart (`X`) and close actions under the transport's command
+  policy; historical sessions retain Resume instead of Restart. The web opens
+  the replacement only while the user stays in the source view and keeps the
+  result in the action queue otherwise.
 - The web dashboard edits orchestration grants: **Orchestration…** opens an
   editor with the terminal dashboard's Orchestration menu rows (grant with
   defaults or a profile, children limit, operations, loose, mounts, egress,

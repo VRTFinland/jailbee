@@ -12200,10 +12200,10 @@ def agent_restart_cmd(
             [
                 prompting.Option(s.session_id, f"{s.session_id} ({s.agent})", str(s.session_id))
                 for s in sessions
-                if s.session_id
+                if s.session_id and s.agent == "claude"
             ],
             destructive=True,
-            empty_reason="no live session",
+            empty_reason="no live Claude session",
             alternative="the session argument",
         )
     if not prompting.ask_confirm(

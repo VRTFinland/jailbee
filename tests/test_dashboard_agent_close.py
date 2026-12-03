@@ -49,3 +49,21 @@ def test_restart_entry_runs_through_shared_action_runner(mocker, tmp_path):
     session, terminal = bare_session(mocker, [group])
     session.open_container_entry("alpha-x", "agent-restart")
     assert [r.argv[:3] for r in terminal.ran] == [["agent", "restart", "alpha-x"]]
+
+
+def test_restart_menu_requires_live_session_and_restart_permission(tmp_path):
+    from jailbee.agent_status import AgentSummary
+
+    live = AgentSummary("claude", "idle", None, None, 1, session_ids=("live",))
+    empty = AgentSummary("claude", "idle", None, None, 1, session_ids=())
+
+    def offered(status, allow):
+        group = _running(tmp_path, agent_status=status)
+        policy = RemoteSSHConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=allow))
+        return "agent-restart" in _verbs(
+            tmenu.open_menu([group], "alpha-x", ssh_policy=policy, transport="ssh")
+        )
+
+    assert offered((empty, live), ["agent restart"])
+    assert not offered((empty,), ["agent restart"])
+    assert not offered((live,), ["agent close"])

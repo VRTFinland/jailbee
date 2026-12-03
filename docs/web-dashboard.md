@@ -354,8 +354,14 @@ menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
 title-bar menus and compact-card nested menus retain **Repository** and **Global**
 below a separator. A reader also has **Session** for its recent sessions, Jump
 to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
-starts a fresh conversation with the recorded runner and model, and opens that
-specific new session once it is live; historical sessions retain Resume instead. Repository menus show
+starts a fresh Claude conversation with the recorded runner and recoverable model,
+and opens that specific new session once it is live, unless the user has left the
+source view. The action queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
+when the first and latest observed response models match the alias's family. Model
+switches keep the launch context suffix; an unreadable baseline uses the latest model,
+and plain Claude without a recorded model uses its default. A same-family switch
+before the first response cannot be distinguished from an alias's initial resolution. Historical
+sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
 actions inline. Submenus drill in place at every width, with a **Back** row;
 Escape steps back, then closes. The terminal dashboard draws the same hierarchy

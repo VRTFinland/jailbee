@@ -315,15 +315,32 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         if model:
             for i, arg in enumerate(argv):
                 if arg == "--model" and i + 1 < len(argv):
-                    argv[i + 1] = model
-                    break
-                if arg.startswith("--model="):
-                    argv[i] = f"--model={model}"
-                    break
+                    value_index, prefix, launch_model = i + 1, "", argv[i + 1]
+                elif arg.startswith("--model="):
+                    value_index, prefix, launch_model = i, "--model=", arg[len("--model=") :]
+                else:
+                    continue
+                base = launch_model.removesuffix("[1m]")
+                # Explicit IDs need no inferred alias baseline. A model can be
+                # switched before the transcript's first response is written.
+                if base in {"opus", "sonnet", "haiku"}:
+                    equivalent = bool(
+                        activity
+                        and activity.first_model == model
+                        and model.startswith(f"claude-{base}-")
+                    )
+                else:
+                    equivalent = base == model
+                if not equivalent:
+                    suffix = (
+                        "[1m]"
+                        if launch_model.endswith("[1m]") and not model.endswith("[1m]")
+                        else ""
+                    )
+                    argv[value_index] = f"{prefix}{model}{suffix}"
+                break
             else:
                 argv += ["--model", model]
-        elif not any(a == "--model" or a.startswith("--model=") for a in argv[1:]):
-            return RestartOutcome("unknown_launcher", "Cannot safely recover this session's model")
         new_id = str(uuid.uuid4())
         argv += ["--session-id", new_id]
         run = shlex.join(argv)

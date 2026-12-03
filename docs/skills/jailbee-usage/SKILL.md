@@ -1032,13 +1032,22 @@ effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). 
 A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
 `orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
 
-`jailbee agent restart [NAME] [SESSION_ID]` closes a live session and starts a fresh
-conversation with the same recorded agent, runner profile and model, without changing
-container defaults. It always confirms (default no), also through a dashboard prompt
-channel. Missing values use destructive pickers even for one candidate. The `X` action
-is under Agent and in the web session menu; closed sessions do not offer it. The web
-opens the exact new session reported by the successful command. If the original launch
-cannot be recovered safely, restart refuses without closing it. Resume is unchanged.
+`jailbee agent restart [NAME] [SESSION_ID]` closes a live Claude session and starts a
+fresh conversation with its recorded runner profile and recoverable model, without
+changing container defaults. Explicit launch model IDs stay verbatim when unchanged. Built-in aliases stay
+verbatim (including `[1m]`) when the first and latest observed response models match
+the alias's family; a model switch keeps the launch context suffix. A same-family
+switch before the first recorded response cannot be distinguished from the alias's
+initial resolution. If the bounded transcript prefix cannot establish
+the first model, restart pins the latest observed model instead. Plain Claude with
+no recorded model restarts with its default. It always confirms (default no), also through a
+dashboard prompt channel. Missing values use destructive pickers even for one candidate;
+the session picker lists only live Claude sessions. The `X` action is under Agent and
+in the web session menu; closed sessions do not offer it. The web opens the exact new
+session reported by the successful command only if the user has not left the source
+view; the result remains in the action queue either way. If the original launch cannot
+be recovered safely (including a missing `claude-jb` profile), restart refuses without
+closing it. Resume is unchanged.
 
 `jailbee agent close [NAME] [SESSION_ID]` closes a live agent session by killing its tmux window: the agent
 ends, its transcript stays readable. Missing values are always picked from a list (even one candidate), and a

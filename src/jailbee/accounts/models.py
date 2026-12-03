@@ -343,6 +343,8 @@ class AgentActivity:
     """The model id of the latest real reply; None when unknown (TTL falls back)."""
     cache_write_ttl_seconds: float | None = None
     """Cache TTL the latest cache-writing turn recorded (300 or 3600); None when none did."""
+    first_model: str | None = None
+    """The first main-session response model, when its transcript prefix is readable."""
 
 
 @dataclass(frozen=True)
