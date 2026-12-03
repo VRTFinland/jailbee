@@ -202,6 +202,26 @@ def test_gallery_snapshot(
     groups = panel.locator(".group")
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
+    raw_groups = pytestconfig.getoption("--gallery-groups")
+    selected = (
+        None
+        if raw_groups is None
+        else {
+            re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            for name in raw_groups.split(",")
+            if name.strip()
+        }
+    )
+    if selected is None or "mermaid-diagrams" in selected:
+        diagram = panel.locator('[data-group="mermaid-diagrams"] pre[data-mermaid]')
+        page.wait_for_function(
+            """el => {
+                const code = el.querySelector('code');
+                const image = el.querySelector('img[data-mermaid-image]');
+                return code && code.hidden && image && image.complete && image.naturalWidth > 0;
+            }""",
+            arg=diagram.element_handle(),
+        )
     # A group of fractional height moves every later group off the pixel grid,
     # and its rounded borders then antialias differently in every later group
     # (e.g. a viewport-relative max-height: 45dvh of 844 px is 379.8 px).
@@ -214,16 +234,6 @@ def test_gallery_snapshot(
     stem = f"{width}-{palette.lower()}-{theme.lower()}-{profile}"
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))
     failures: list[str] = []
-    raw_groups = pytestconfig.getoption("--gallery-groups")
-    selected = (
-        None
-        if raw_groups is None
-        else {
-            re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-            for name in raw_groups.split(",")
-            if name.strip()
-        }
-    )
     expected: set[Path] = set()
     for index, title in enumerate(titles):
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")

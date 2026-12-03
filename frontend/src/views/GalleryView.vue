@@ -396,7 +396,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group" data-group="mermaid-diagrams">
                         <h3 class="group-title">Mermaid diagrams</h3>
-                        <pre data-mermaid><code>graph LR
+                        <pre class="diagram-sample" data-mermaid><code>graph LR
     A[Plan] --&gt; B[Build]</code></pre>
                     </div>
                     <div class="group" data-group="syntax-highlighting">
@@ -772,6 +772,7 @@ function typeStyle(token: string): Record<string, string> {
 
 <style scoped>
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {
