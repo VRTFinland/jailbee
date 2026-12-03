@@ -107,6 +107,29 @@ def measured_width(locator: Locator) -> float:
     return box["width"]
 
 
+def test_file_markdown_mermaid_diagram(page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            path = cmd[4]
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00" + path.encode() + b"\x00file\x005\x001\x00"
+            return b"```mermaid\ngraph LR\nA[Start] --> B[End]\n```"
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/alpha-c/files/home/dev/repo/readme.md")
+    image = page.get_by_role("img", name="Mermaid diagram")
+    expect(image).to_be_visible()
+    expect(image).to_have_js_property("complete", True)
+    assert image.evaluate("el => el.naturalWidth") > 0
+
+
 def test_file_markdown_width_and_source_full_width(
     page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
 ) -> None:

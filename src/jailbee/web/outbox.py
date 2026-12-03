@@ -21,6 +21,32 @@ if TYPE_CHECKING:
     from jailbee.web.protocol import GetActionView
 
 
+def _preview_html(state: dob.OutboxState, cursor: dob.RowKey | None) -> str | None:
+    if state.raw or state.tab != "outbox" or state.question is not None or cursor is None:
+        return None
+    found = dob.find_proposal(state, cursor)
+    if found is None:
+        return None
+    from jailbee.web.markdown_render import render_markdown
+
+    proposal = found[1]
+    parts = []
+    for action in proposal.actions:
+        if cursor[2] is not None and action.index != cursor[2]:
+            continue
+        if cursor[3] is None:
+            parts.append(f"Action {action.index}: {action.kind} {action.repo} {action.target}")
+            if action.title:
+                parts.append(action.title)
+            if action.body:
+                parts.append(action.body if action.markdown else "```\n" + action.body + "\n```")
+        for comment in action.comments:
+            if cursor[3] is None or comment.index == cursor[3]:
+                parts.append(f"Comment {comment.index}: {comment.label}\n\n{comment.text}")
+    rendered = render_markdown("\n\n".join(parts)) if parts else ""
+    return rendered if 'data-mermaid=""' in rendered else None
+
+
 class WebOutboxRunner:
     def __init__(self, actions: BrowserActions, name: str, dialog_id: str) -> None:
         self.actions = actions
@@ -267,6 +293,7 @@ def _locked_view(
         "rows": rows,
         "cursor": cursor,
         "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],
+        "preview_html": _preview_html(state, cursor),
         "raw": state.raw,
         "tab": state.tab,
         "busy": state.busy,

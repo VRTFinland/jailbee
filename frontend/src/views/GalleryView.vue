@@ -379,6 +379,11 @@ function typeStyle(token: string): Record<string, string> {
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
                         <QueueEntry :entry="{entry_id: 6, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
                     </div>
+                    <div class="group" data-group="mermaid-diagrams">
+                        <h3 class="group-title">Mermaid diagrams</h3>
+                        <pre data-mermaid><code>graph LR
+    A[Plan] --&gt; B[Build]</code></pre>
+                    </div>
                     <div class="group" data-group="syntax-highlighting">
                         <h3 class="group-title">Syntax highlighting</h3>
                         <pre class="highlight"><code><span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
