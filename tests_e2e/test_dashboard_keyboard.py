@@ -20,6 +20,7 @@ def test_card_keys_context_chord_and_global_help(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one", "alpha-two"))
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role('button', name='Actions for alpha-one', exact=True)).to_be_visible()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
