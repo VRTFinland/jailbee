@@ -484,8 +484,9 @@ and in the reader, followed by Repository and Global submenus; the reader also
 has Session. Repository menus end with Global. Accounts and Notifications occur
 only at global level, as do Stop all and Resume in every context. Quick settings
 stay above the hierarchy; the reader includes a compact container card there.
-Repository Egress opens a read-only scoped rules panel; the repository's Outbox (N)
-and the container's Outbox and Mounts open their dialogs. Credential group uses the
+Repository Egress opens a read-only scoped rules panel. Repository Configure →
+Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
+Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
 reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
 Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
@@ -501,14 +502,17 @@ dialog with inline command questions. Output actions (`git diff`, `mem`, `job lo
 `service logs`, `outbox browse`, snapshot/service listings and autostart status)
 also open expanded. The Memory limit entry retains its CLI picker. Running job logs follow live;
 service selection uses the command's question. ANSI colours use theme tokens,
-diffs are highlighted, and outbox proposals are a read-only list. Continue in
+diffs are highlighted, and the Outbox dialog supports previews, marking,
+revision-pinned publication and deletion, and Sent links. It reloads idle listings
+at a slower fallback interval, not on every snapshot. Continue in
 background leaves work running in the state service, even after the browser
 disconnects, and defers a visible question only in this tab.
 E-ink suppresses completion notices and live output repaint, with a new-output
 notice instead. Accounts is read-only. Container egress add requires `network`,
 remove does not widen access, and repository rules stay read-only. Mount and
 orchestration widening requires its unlock; mounts also support exact permitted
-`mount_roots`. Independently allowed unmount/revoke actions remain available.
+`mount_roots`. Reading the Mounts overview follows `ls` (mount inventory) policy,
+not the mount-widening unlock. Independently allowed unmount/revoke actions remain available.
 More groups snapshots, services, mounts, orchestration and autostart; their missing
 values use CLI questions. Per-container Agent is available when allowed, while
 Credential group permits only `account group set` and `account group use`

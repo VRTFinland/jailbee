@@ -4302,6 +4302,16 @@ _PINNED_PLAN = (
 )
 
 
+def test_terminal_publication_does_not_fetch_unused_description_detail(mocker, make_cfg, tmp_path):
+    cfg, incus, _ = _draft_offer_setup(mocker, make_cfg, tmp_path)
+    from jailbee import pr_outbox
+
+    mocker.stop(pr_outbox._current_pr_body)
+    body = mocker.patch("jailbee.pr.pr_body", return_value="old")
+    assert _selected_offer(cfg, incus, confirm=lambda _: False) == 0
+    body.assert_not_called()
+
+
 def test_text_plan_unchanged_after_refactor(mocker, make_cfg, tmp_path, capsys):
     cfg, incus, _ = _draft_offer_setup(mocker, make_cfg, tmp_path)
     assert _selected_offer(cfg, incus, choose_mode=lambda *_: None) == 0

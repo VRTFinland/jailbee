@@ -489,6 +489,12 @@ export class Dashboard {
         for (const settle of [...this.runReplies.values()]) settle(reply)
     }
 
+    runMenuItemTracked(item_id: string): Promise<RunReply> {
+        return this.requestRun('action', 'check the action and try again.', request_id => ({
+            type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id,
+        }), () => {})
+    }
+
     runMenuItem(item_id: string): void {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)

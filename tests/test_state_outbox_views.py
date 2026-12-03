@@ -75,5 +75,44 @@ def test_quiet_drop_passes_the_shown_revision_and_dependent_scope(mocker):
         "--revision",
         "r1",
     ]
-    assert outbox_rows([group], "alpha-one", command, Mock())[0]["ok"]
+    check = Mock()
+    assert outbox_rows([group], "alpha-one", command, check)[0]["ok"]
+    check.assert_called_once_with(command)
     assert run.call_args.args[0] == command
+
+
+def test_quiet_drop_policy_refusal_prevents_any_child(mocker):
+    group = repo_group("alpha", container("alpha-one"))
+    run = mocker.patch("jailbee.dashboard.accounts.run_cli_quiet")
+    command = ["outbox", "drop", "alpha-one", "pr/a.json", "--yes", "--revision", "r1"]
+    check = Mock(side_effect=ValueError("Deletion forbidden"))
+    with pytest.raises(ValueError, match="Deletion forbidden"):
+        outbox_rows([group], "alpha-one", command, check)
+    run.assert_not_called()
+
+
+def test_container_dialog_refuses_sibling_proposal_deletion(mocker):
+    group = repo_group("alpha", container("alpha-one"), container("alpha-two"))
+    run = mocker.patch("jailbee.dashboard.accounts.run_cli_quiet")
+    command = ["outbox", "drop", "alpha-two", "pr/a.json", "--yes", "--revision", "r1"]
+    with pytest.raises(ValueError, match="Invalid Outbox deletion scope"):
+        outbox_rows([group], "alpha-one", command, Mock())
+    run.assert_not_called()
+
+
+def test_mount_view_uses_mount_inventory_read_policy():
+    from jailbee.config.models_remote import RemotePolicy
+    from jailbee.remote_ssh.router import RouteError
+    from jailbee.state_service.action_views import check_view_policy
+
+    def allowed(command):
+        try:
+            check_view_policy(
+                RemotePolicy(commands={"mode": "allowlist", "allow": [command]}), "mounts"
+            )
+        except RouteError:
+            return False
+        return True
+
+    assert allowed("ls")
+    assert not allowed("net egress ls")

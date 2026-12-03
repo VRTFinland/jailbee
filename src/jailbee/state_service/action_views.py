@@ -23,6 +23,10 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
         if view == "accounts"
         else ["outbox", "ls"]
         if view == "outbox"
+        # The mount overview is inventory, not an attach: `ls --fields mounts`
+        # exposes attachment state without requiring the mount-widening unlock.
+        else ["ls", "--fields", "mounts"]
+        if view == "mounts"
         else ["net", "egress", "ls"],
         policy.model_copy(update={"excluded_repos": []}),
         transport=transport,

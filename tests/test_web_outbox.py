@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig
@@ -237,4 +238,196 @@ def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
             finished=True,
             state="done",
             status=0,
+        )
+
+
+def test_outbox_intent_serializes_publication_completion(mocker):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from jailbee.web.outbox import outbox_view
+    from jailbee.web.protocol import GetActionView
+    from tests.web_fakes import container, repo_group
+
+    actions = Mock()
+    actions.outboxes = {}
+    actions.ctx.scope.excluded = frozenset()
+    actions.view_groups.return_value = [repo_group("alpha", container("alpha-one"))]
+    actions.ctx.deps.action_policy = RemoteWebConfig(commands={"mode": "full"})
+    actions.ctx.hub.source.action_view.return_value = SimpleNamespace(
+        error=None, rows=[{"listing": {"schema": 1, "containers": []}, "sent": []}]
+    )
+    message = GetActionView(request_id="one", view="outbox", name="alpha-one", dialog_id="one")
+    outbox_view(actions, message)
+    runner, controller = actions.outboxes["one"]
+    entered, release, completed, polling = (threading.Event() for _ in range(4))
+
+    def intent(*args):
+        def can_enter_from_another_thread():
+            acquired = runner.lock.acquire(blocking=False)
+            if acquired:
+                runner.lock.release()
+            return acquired
+
+        with ThreadPoolExecutor(max_workers=1) as probe:
+            assert not probe.submit(can_enter_from_another_thread).result(timeout=5), (
+                "Publication completion can enter during an active intent"
+            )
+        entered.set()
+        assert release.wait(5), "Test failed to release the intent"
+
+    mocker.patch.object(controller, "intent", side_effect=intent)
+    runner.pending[1] = lambda result: completed.set()
+    actions.ctx.hub.source.action_entries.return_value = {
+        1: SimpleNamespace(finished=True, status=0, error=None, output="")
+    }
+    actions.ctx.hub.source.action_rejection.return_value = None
+    # The request first polls; only inject completion once its intent has begun.
+    saved = runner.pending.pop(1)
+
+    def poll():
+        polling.set()
+        runner.poll()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        request = pool.submit(outbox_view, actions, message.model_copy(update={"intent": "mark"}))
+        try:
+            assert entered.wait(5)
+            runner.pending[1] = saved
+            finish = pool.submit(poll)
+            assert polling.wait(5)
+            assert not completed.wait(0.1), "Completion raced with the active intent"
+        finally:
+            release.set()
+        request.result(timeout=5)
+        finish.result(timeout=5)
+    assert completed.is_set()
+
+
+def _deps(factory, mode="full"):
+    return WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": mode}),
+    )
+
+
+def _intent(ws, intent="refresh", key=None, value=None):
+    send(
+        ws,
+        "get_action_view",
+        request_id=intent,
+        view="outbox",
+        name="alpha-one",
+        dialog_id="one",
+        intent=intent,
+        key=key,
+        value=value,
+    )
+    return receive(ws, "action_view")
+
+
+@pytest.mark.parametrize("mode", ["full", "disabled"])
+def test_outbox_disabled_commands_refuse_listing(mode):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory, mode))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {"listing": {"schema": 1, "containers": []}, "sent": []}
+        ]
+        reply = _intent(ws)
+        if mode == "disabled":
+            assert reply["error"] is not None
+            assert "commands disabled" in reply["error"]
+            assert factory.only.view_queries == []
+        else:
+            assert reply["error"] is None
+            assert len(factory.only.view_queries) == 1
+
+
+def test_outbox_refuses_a_key_removed_since_the_shown_listing():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}
+        ]
+        key = _intent(ws)["editor"]["rows"][0]["key"]
+        factory.only.view_rows["outbox"] = [
+            {"listing": {"schema": 1, "containers": []}, "sent": []}
+        ]
+        assert _intent(ws)["editor"]["rows"] == []
+        reply = _intent(ws, "delete", key)
+        assert reply["error"] == "Outbox row is no longer visible"
+        assert factory.only.runs == []
+
+
+@pytest.mark.parametrize(
+    "url", ["https://github.com/o/r/issues/5", "http://unsafe", "javascript:alert(1)"]
+)
+def test_outbox_sent_only_exposes_https_links(url):
+    from dataclasses import asdict
+
+    from tests.test_dashboard_outbox_sent import _item
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        row = asdict(_item(url=url).row)
+        row["sent_at"] = row["sent_at"].isoformat()
+        factory.only.view_rows["outbox"] = [
+            {"listing": {"schema": 1, "containers": []}, "sent": [{"row": row, "gone": None}]}
+        ]
+        reply = _intent(ws)
+        sent = next(row for row in reply["editor"]["rows"] if row["role"] == "sent")
+        if url.startswith("https://"):
+            assert sent["url"] == url
+        else:
+            assert "url" not in sent
+
+
+def test_confirmed_web_drop_is_audited(mocker):
+    from jailbee.state_service.protocol import ActionViewReply
+    from jailbee.web.auth_admin import recent_events
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = _deps(factory)
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        source = factory.only
+        listing = {"listing": json.loads(_listing(_proposal(), name="alpha-one")), "sent": []}
+        source.view_rows["outbox"] = [listing]
+        key = _intent(ws)["editor"]["rows"][0]["key"]
+        original = source.action_view
+
+        def action_view(view, name, excluded, **kwargs):
+            if kwargs.get("argv", [])[:2] == ["outbox", "drop"]:
+                return ActionViewReply("drop", [{"ok": True, "message": "Deleted"}])
+            return original(view, name, excluded, **kwargs)
+
+        mocker.patch.object(source, "action_view", side_effect=action_view)
+        assert _intent(ws, "delete", key)["editor"]["question"]
+        assert _intent(ws, "answer", value="yes")["error"] is None
+        assert any(
+            event.event == "action_run"
+            and event.source == "outbox drop alpha-one pr/a.json --yes --revision r1"
+            for event in recent_events(deps.engine)
         )

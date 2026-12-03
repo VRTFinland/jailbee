@@ -2731,14 +2731,17 @@ def _offer_locked(
         info("Every action here has already been published; finishing the bookkeeping.")
     else:
         detail_lines: list[str] = []
-        for planned in plan.manifests:
-            target = planned.target
-            detail_lines.append(f"PR #{target.pr.number if target.pr else target.manifest.pr}")
-            detail_lines.extend(
-                plan_lines(
-                    target, _current_pr_body(cfg, target, planned.indices), indices=planned.indices
+        if isinstance(prompting.select_backend(), prompting.ChannelBackend):
+            for planned in plan.manifests:
+                target = planned.target
+                detail_lines.append(f"PR #{target.pr.number if target.pr else target.manifest.pr}")
+                detail_lines.extend(
+                    plan_lines(
+                        target,
+                        _current_pr_body(cfg, target, planned.indices),
+                        indices=planned.indices,
+                    )
                 )
-            )
         with prompting.publication_detail("\n".join(safe_text(line) for line in detail_lines)):
             if draft:
                 accepted = confirm(total_draft)
