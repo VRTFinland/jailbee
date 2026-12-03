@@ -17,7 +17,7 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
     initial.groups[0].containers[0].outbox_issue = 0
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     proposals = [
         {
             "id": f"pr/{name}.json", "kind": "pr", "state": "pending", "revision": revision,
@@ -38,7 +38,7 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
     server.snapshots.only.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": [{
         "name": "alpha-one", "available": True, "error": None, "stores": [], "proposals": proposals,
     }]}, "sent": []}]
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
     expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
     return server

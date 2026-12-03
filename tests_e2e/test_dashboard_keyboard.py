@@ -198,7 +198,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
         "menuitem", name="Outbox", exact=True
     ).click()
     expect(quick).not_to_be_visible()
-    outbox = page.get_by_role("dialog", name="Outbox — 1", exact=True)
+    outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
     expect(outbox).to_be_visible()
     page.keyboard.press("Escape")
     expect(outbox).not_to_be_visible()
