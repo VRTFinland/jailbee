@@ -186,38 +186,10 @@ def test_terminal_tree_drills_into_ancestors_and_keeps_keys(tmp_path) -> None:
     menu = open_menu([group], "alpha-one", resumable_repos=("alpha",))
     assert menu is not None
     root = menu_entries(menu)
-    assert [getattr(n, "label", n[0] if isinstance(n, tuple) else "") for n in root][-2:] == [
-        "Repository ▸",
-        "Global ▸",
-    ]
-    assert menu_hotkeys(root)[-2:] == [",", "."]
-    assert menu_hotkeys(menu_entries(menu, "Repository ▸")) == [
-        "n",
-        "p",
-        "c",
-        "g",
-        "w",
-        "y",
-        "d",
-        "X",
-        "R",
-        "f",
-    ]
-    assert list(menu_entries(menu, "Repository ▸ / Network →")) == [("Egress…", "net egress ls")]
-    assert menu_hotkeys(menu_entries(menu, "Global ▸")) == ["s", "r", "A", "Q", "E", "F2", "h", "q"]
+    assert not any(node.verb.startswith("context:") for node in root if isinstance(node, MenuNode))
+    assert "," not in menu_hotkeys(root)
     repo = open_repo_menu([group], "alpha", frozenset())
     assert repo is not None and menu_hotkeys(menu_entries(repo))[-1] == "."
-
-
-@pytest.mark.usefixtures("no_real_branch_listing")
-def test_terminal_navigates_nested_ancestors_and_dispatches_repo_scope(mocker, tmp_path) -> None:
-    from jailbee.dashboard.egress import EgressState
-    from tests.dashboard_pilot import drive
-
-    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
-    run = drive(mocker, ["down", "enter", ",", "w", "e"], [group])
-    states = [s.overlay for s in run.trace if isinstance(s.overlay, EgressState)]
-    assert states and states[-1].container is None and states[-1].prefix == "alpha"
 
 
 def test_terminal_refused_hotkey_cannot_dispatch(mocker, tmp_path) -> None:
@@ -381,3 +353,15 @@ def test_repository_outbox_takes_its_reserved_configure_slot():
     verbs = [n.verb for n in leaves]
     assert verbs.index("outbox browse") == verbs.index("apply") - 1
     assert verbs.index("outbox browse") > verbs.index("agent")
+
+
+@pytest.mark.parametrize("kind", ["container", "session"])
+def test_ancestor_flag_controls_context_parents(kind):
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    without = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=False)
+    with_parents = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=True)
+    assert not any(node.verb.startswith("context:") for node in without)
+    assert [node.verb for node in with_parents if node.verb.startswith("context:")] == (
+        (["context:session"] if kind == "session" else [])
+        + ["context:repository", "context:global"]
+    )

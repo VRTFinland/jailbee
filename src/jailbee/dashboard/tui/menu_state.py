@@ -103,6 +103,7 @@ def open_menu(
         return None
     tree = context_menu_tree(
         "container",
+        include_ancestors=False,
         group=group,
         container=name,
         policy=ssh_policy,
