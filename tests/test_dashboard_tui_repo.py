@@ -69,7 +69,9 @@ def test_remove_repo_menu_respects_ssh_policy(tmp_path, allowed, restrict_host):
     policy = RemoteSSHConfig(restrict_host=restrict_host, repo_remove=allowed)
     menu = tmenu.open_repo_menu([group], "alpha", frozenset(), ssh_policy=policy, transport="ssh")
     node = next(n for n in tmenu.menu_nodes(menu) if n.verb == "repo-remove")
-    assert (node.reason is None) is allowed
+    assert node.reason == (
+        None if allowed else "disabled for remote use: remote.ssh.repo_remove is off"
+    )
 
 
 def test_remove_repo_menu_uses_actual_ssh_permission(tmp_path):

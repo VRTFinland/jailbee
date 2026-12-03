@@ -40,16 +40,16 @@ def test_attention_notifications_toast_once_and_not_in_queue(mocker):
     ]
     session.client.publish_notifications({n.key: n for n in entries})
     session.tick()
-    assert shown == ["questions", "waiting", "action_failed", "action_succeeded", "agent"]
+    assert shown == ["questions", "waiting", "action_failed", "agent"]
     session.tick()
-    assert len(shown) == 5
+    assert len(shown) == 4
     session.overlay = session.queue_picker()
     hidden = notice("hidden", "agent")
     session.client.publish_notifications({hidden.key: hidden})
     session.tick()
     session.overlay = None
     session.tick()
-    assert len(shown) == 5
+    assert len(shown) == 4
 
 
 def test_attention_toast_shortens_identity_without_rewriting_paths_or_aliases(mocker):
@@ -73,6 +73,35 @@ def test_attention_toast_shortens_identity_without_rewriting_paths_or_aliases(mo
     ]
     session.set_notice(title)
     assert session.view().notice == shown[0]
+
+
+def test_attention_toast_qualifies_colliding_names(mocker):
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    groups = [
+        dmodel.RepoGroup(repo, f"/{repo}", None, [ci(f"{repo}-main", repo)])
+        for repo in ("alpha", "beta")
+    ]
+    session, _ = bare_session(mocker, groups)
+    shown = []
+    session.toast = shown.append
+    session.client.publish_notifications({})
+    session.tick()
+    notice = UserNotification(
+        "q", "questions", "alpha-main", None, "alpha-main and beta-main", None, datetime.now(UTC)
+    )
+    session.client.publish_notifications({notice.key: notice})
+    session.tick()
+    assert shown == ["alpha/main and beta/main"]
+
+
+def test_notice_preserves_quoted_commands(mocker):
+    one = dataclasses.replace(ci("alpha-one", "alpha"), alias="work")
+    session, _ = bare_session(mocker, [dmodel.RepoGroup("alpha", "/repo", None, [one])])
+    session.set_notice("'jailbee destroy alpha-one' failed for alpha-one")
+    assert session.view().notice == "'jailbee destroy alpha-one' failed for work (one)"
 
 
 def test_queue_display_preserves_command_paths_and_raw_output(mocker):

@@ -716,6 +716,20 @@ def test_a_menu_is_native_with_focus_and_its_title(mocker, tmp_path):
     assert any("Attach tmux" in line and "[t]" in line for line in run.screens[2].splitlines())
 
 
+def test_native_title_preserves_paths(mocker, tmp_path):
+    from jailbee.dashboard.overlays import TextPrompt
+
+    seen = []
+
+    def show(app):
+        app.session.overlay = TextPrompt("test", "alpha-x in /home/u/alpha-x/src", "Value")
+        app.refresh_frame()
+        seen.append(str(app.frame.native_box.border_title))
+
+    drive(mocker, [show], [alpha_group(tmp_path)])
+    assert seen == ["[bold]x in /home/u/alpha-x/src[/bold]"]
+
+
 def test_j_in_a_menu_moves_only_the_menu(mocker, tmp_path):
     run = drive(mocker, ["j", "enter", "j"], [alpha_group(tmp_path)])
     assert run.natives[3] == NativeState("menu", 1, level=None)
