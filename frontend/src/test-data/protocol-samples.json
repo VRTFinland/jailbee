@@ -8,7 +8,7 @@
      "disabled": true,
      "hotkey": "F",
      "icon": "files",
-     "id": "juLaqZviqlLuq1lKSNWEzaa_",
+     "id": "qIeFUfcLD242NpxODLpjkkwx",
      "label": "Files",
      "reason": "View unavailable",
      "section": "Quick",
@@ -19,7 +19,7 @@
      "context": "container",
      "danger": false,
      "icon": "sessions",
-     "id": "59VAl4Cl0v62l36AW2WQv8J_",
+     "id": "Q0qolCbe9gZg_k-kobfjeT_r",
      "label": "Sessions",
      "section": "Quick",
      "target": "alpha-one",
@@ -30,7 +30,7 @@
      "danger": false,
      "hotkey": "o",
      "icon": "outbox",
-     "id": "NYL-4ltGkmG88HtsE8I8brwr",
+     "id": "ci8urVzQj0E-Jo10omXmoqow",
      "label": "Outbox",
      "section": "Quick",
      "target": "alpha-one",
@@ -39,14 +39,14 @@
     {
      "context": "container",
      "hotkey": "i",
-     "icon": "list",
+     "icon": "agent",
      "items": [
       {
        "context": "container",
        "danger": false,
        "hotkey": "Y",
        "icon": "agent",
-       "id": "8mWeUe-aBLnaZ-ihW-2KsGbK",
+       "id": "lEqnLhxygZ837Szs89XJiKnS",
        "label": "Open a new agent window now",
        "section": "",
        "target": "alpha-one"
@@ -56,7 +56,7 @@
        "danger": false,
        "hotkey": "K",
        "icon": "cancel",
-       "id": "WUzuGXXkaGp6MctGNsHX9UJY",
+       "id": "Qm3Nj7heLXqumLcCKycq5sf4",
        "label": "Close an agent session…",
        "section": "",
        "target": "alpha-one"
@@ -65,7 +65,7 @@
        "context": "container",
        "danger": false,
        "icon": "agent",
-       "id": "J5kp1BkdlQQf44JByA6wCBKV",
+       "id": "BTB4uUomJAjw3EY2bGbbA8DJ",
        "label": "Agent for this container…",
        "section": "",
        "target": "alpha-one"
@@ -76,7 +76,7 @@
        "disabled": true,
        "hotkey": "c",
        "icon": "credential-group",
-       "id": "8Q6ScZFqZmEgu1HV8wzU_2NW",
+       "id": "rG36dBTIjEuLNnY_evJBp-Jc",
        "label": "Credential group…",
        "reason": "disabled for remote use: remote.web.credential_groups is off",
        "section": "",
@@ -87,7 +87,7 @@
        "danger": false,
        "hotkey": "G",
        "icon": "orchestration",
-       "id": "9F8oM_4NJe4BiipctihfNyxt",
+       "id": "EJk-piyM-uKfY-jn2m4l7I2s",
        "label": "Orchestration…",
        "section": "",
        "target": "alpha-one",
@@ -100,14 +100,14 @@
     {
      "context": "container",
      "hotkey": "g",
-     "icon": "list",
+     "icon": "git",
      "items": [
       {
        "context": "container",
        "danger": false,
        "hotkey": "m",
        "icon": "git-merge",
-       "id": "KBvaEM-4scZzUIz7XY_3Ha6L",
+       "id": "y0yQUa-JhEsP1Fib5HrCr6Ki",
        "label": "Merge into…",
        "section": "Git",
        "target": "alpha-one"
@@ -117,7 +117,7 @@
        "danger": false,
        "hotkey": "u",
        "icon": "git-update",
-       "id": "82_mTknnKPBz7kGG-MCkw10Y",
+       "id": "QYYepjT2TEeHpE7pMT0ugjBv",
        "label": "Update from base (git push)",
        "section": "Git",
        "target": "alpha-one"
@@ -127,7 +127,7 @@
        "danger": false,
        "hotkey": "M",
        "icon": "git-merge",
-       "id": "HarX65hM5TxpGRvgrEpxr7z0",
+       "id": "BtAEzA7yLRHN5DOuciMerwT_",
        "label": "Update and merge from base (git push --merge)",
        "section": "Git",
        "target": "alpha-one"
@@ -137,7 +137,7 @@
        "danger": false,
        "hotkey": "l",
        "icon": "git-pull",
-       "id": "yPA-RM4PWktpCGdWUJS9laib",
+       "id": "PcG2zDWox6ie43h3jv9kV1g7",
        "label": "Send commits to host (git pull)",
        "section": "Git",
        "target": "alpha-one"
@@ -147,7 +147,7 @@
        "danger": false,
        "hotkey": "b",
        "icon": "git-retarget",
-       "id": "lM3XOZaHDWRQrPyiQ6Rp-kxG",
+       "id": "QbpkKGeoZx8GBaLavsbbDovN",
        "label": "Change base branch (git retarget)",
        "section": "Git",
        "target": "alpha-one"
@@ -157,7 +157,7 @@
        "danger": false,
        "hotkey": "d",
        "icon": "git-diff",
-       "id": "awC6DpOgNQaRdX_7p6wvL7v8",
+       "id": "czsIcUJmPhwzzdw31fDmkjwl",
        "label": "Show diff (git diff)",
        "section": "Git",
        "target": "alpha-one"
@@ -167,7 +167,7 @@
        "danger": false,
        "hotkey": "P",
        "icon": "pr-push",
-       "id": "KqOkn-yDG008uOuKKum04rgc",
+       "id": "_gO71zZlF5ibK777zQ6OuVO-",
        "label": "Create/update PR",
        "section": "Pull request",
        "target": "alpha-one"
@@ -177,7 +177,7 @@
        "danger": false,
        "hotkey": "B",
        "icon": "pr-bind",
-       "id": "ry3pJd4Hrjp2RmTtoNkCkz25",
+       "id": "Jftu7BKrB5x69yN6XLJ8DwAk",
        "label": "Bind to PR…",
        "section": "Pull request",
        "target": "alpha-one"
@@ -197,7 +197,7 @@
        "disabled": true,
        "hotkey": "l",
        "icon": "network-loose",
-       "id": "FEWpe7VjWcqimpgUi6LKgFvg",
+       "id": "Nif6OaRkexf9MVQf0KWBS_tk",
        "label": "Network: loose",
        "reason": "disabled for remote use: remote.web.network is off",
        "section": "",
@@ -208,7 +208,7 @@
        "danger": false,
        "hotkey": "e",
        "icon": "egress",
-       "id": "iXE86VooPXiY7-NHw7hD_KPc",
+       "id": "Wf5LX47wlGyEqLRYWk5lakEa",
        "label": "Egress…",
        "section": "",
        "target": "alpha-one",
@@ -228,7 +228,7 @@
        "danger": false,
        "hotkey": "r",
        "icon": "restart",
-       "id": "pFf3360aNoJJTSY-ylobGZ-x",
+       "id": "CFZVNk84cyRGCBN2LJEPMS56",
        "label": "Restart",
        "section": "",
        "target": "alpha-one"
@@ -238,7 +238,7 @@
        "danger": false,
        "hotkey": "W",
        "icon": "restart",
-       "id": "7HYpaYbC9TdUAzqsPykZ8vxh",
+       "id": "5aXqw9a05Lr-96MbSaxjClwj",
        "label": "Restart with…",
        "section": "",
        "target": "alpha-one"
@@ -248,7 +248,7 @@
        "danger": false,
        "hotkey": "H",
        "icon": "stop",
-       "id": "dRHVcrVB7A_zbMoqjSOlG-7J",
+       "id": "JuUh6KX7h0ThkCUIL3dNH5gQ",
        "label": "Stop",
        "section": "",
        "target": "alpha-one"
@@ -258,7 +258,7 @@
        "danger": true,
        "hotkey": "D",
        "icon": "destroy",
-       "id": "u1h5FVEbXM0zcz2SQ9DMSGQI",
+       "id": "O8jOIHFD_uUeN3dVjhtRXrF8",
        "label": "Destroy",
        "section": "",
        "target": "alpha-one"
@@ -268,7 +268,7 @@
        "danger": false,
        "hotkey": "f",
        "icon": "fork",
-       "id": "J_SoOSLtIMVSd0Uoz8Xl9jcB",
+       "id": "B1q-H-R5ASQ1FaTonK2_2i19",
        "label": "Fork…",
        "section": "Housekeeping",
        "target": "alpha-one"
@@ -278,7 +278,7 @@
        "danger": false,
        "hotkey": "R",
        "icon": "rename",
-       "id": "qNe0SbbZCQZyEgbMkr41rpFC",
+       "id": "5qbB-mnruw5BJjUClXFBo-Ce",
        "label": "Rename…",
        "section": "Housekeeping",
        "target": "alpha-one"
@@ -293,7 +293,7 @@
          "danger": false,
          "hotkey": "N",
          "icon": "list",
-         "id": "GLZqOLcpkUUs2yZdYKm8-CSn",
+         "id": "2z0ObRMBdqqUOyR5NQy55V1m",
          "label": "List snapshots",
          "section": "",
          "target": "alpha-one"
@@ -303,7 +303,7 @@
          "danger": false,
          "hotkey": "c",
          "icon": "create",
-         "id": "2yHFFh9cpHZmZPLghB7LyFS2",
+         "id": "KXlMv2FPvEWKCT1xn7F68EEO",
          "label": "Create snapshot",
          "section": "",
          "target": "alpha-one"
@@ -313,7 +313,7 @@
          "danger": true,
          "hotkey": "r",
          "icon": "restore",
-         "id": "NgNgcU0AGbnandoFcM_KqaEj",
+         "id": "kO2wQF4NhcMWNbEOCJb3wdR9",
          "label": "Restore snapshot…",
          "section": "",
          "target": "alpha-one"
@@ -323,7 +323,7 @@
          "danger": true,
          "hotkey": "d",
          "icon": "delete",
-         "id": "1lABMcp8BVc19-hlaf4t_bCu",
+         "id": "oNarsv_rdI6Jpvyts7diUu2g",
          "label": "Delete snapshot…",
          "section": "",
          "target": "alpha-one"
@@ -337,7 +337,7 @@
        "danger": false,
        "hotkey": "z",
        "icon": "memory",
-       "id": "yMKJAXZx-1TmH6sbS9KANOOj",
+       "id": "_bvg5NEAjM4RCXrE3zyHPiL1",
        "label": "Memory: unknown…",
        "section": "Housekeeping",
        "target": "alpha-one"
@@ -387,7 +387,7 @@
     {
      "context": "container",
      "hotkey": "i",
-     "icon": "list",
+     "icon": "agent",
      "items": [
       {
        "context": "container",
@@ -448,7 +448,7 @@
     {
      "context": "container",
      "hotkey": "g",
-     "icon": "list",
+     "icon": "git",
      "items": [
       {
        "context": "container",
@@ -1011,7 +1011,7 @@
      "danger": false,
      "hotkey": "n",
      "icon": "new",
-     "id": "kNdkGWiQ7e0dj7O6aXiWy9kS",
+     "id": "3xTlOt721JBha_lCkNFCWNNu",
      "label": "New container…",
      "section": "Create",
      "target": "repo:alpha"
@@ -1021,7 +1021,7 @@
      "danger": false,
      "hotkey": "p",
      "icon": "new-pr",
-     "id": "8CX2KurTyG3rMp807j3odzB7",
+     "id": "EmvA80hJXtlqkWRFmY_sFcaB",
      "label": "New from PR…",
      "section": "Create",
      "target": "repo:alpha"
@@ -1032,7 +1032,7 @@
      "disabled": true,
      "hotkey": "c",
      "icon": "credential-group",
-     "id": "vdHIIxYE2S-ypHx8glS-k4Af",
+     "id": "3EDhQuYYfp6tnO_6PCTmgrtm",
      "label": "Credential group…",
      "reason": "disabled for remote use: remote.web.credential_groups is off",
      "section": "Configure",
@@ -1043,7 +1043,7 @@
      "danger": false,
      "hotkey": "g",
      "icon": "agent",
-     "id": "YVZDSQxAmtUL9vSt_IriJPHR",
+     "id": "vXYCNfj70qcZ475SngNNGkHF",
      "label": "Agent…",
      "section": "Configure",
      "target": "repo:alpha"
@@ -1058,7 +1058,7 @@
        "danger": false,
        "hotkey": "e",
        "icon": "egress",
-       "id": "-45KQC1KOAXQPOk5Mo2eb7p3",
+       "id": "V6TV7qwTr7xymmRIUTaI5pDy",
        "label": "Egress…",
        "section": "",
        "target": "repo:alpha",
@@ -1073,7 +1073,7 @@
      "danger": false,
      "hotkey": "o",
      "icon": "outbox",
-     "id": "kikvhv6njlCe56MAaWqF36QA",
+     "id": "CLIOkB36bEZO1JFO3AAmYiXG",
      "label": "Outbox (0)",
      "section": "Configure",
      "target": "repo:alpha",
@@ -1085,7 +1085,7 @@
      "disabled": true,
      "hotkey": "y",
      "icon": "apply",
-     "id": "ZEpViYyXy1EuGD-xiRIr4_dB",
+     "id": "ErIss2Bz_sgfEKwQgCOHkUMF",
      "label": "Apply config…",
      "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
      "section": "Configure",
@@ -1101,7 +1101,7 @@
        "danger": false,
        "hotkey": "d",
        "icon": "doctor",
-       "id": "JxLFzrURFDqJwlcMUK-w1meg",
+       "id": "cQcqtdZST6e2G2yurXuHODkX",
        "label": "Doctor",
        "section": "",
        "show_output": true,
@@ -1112,7 +1112,7 @@
        "danger": false,
        "hotkey": "u",
        "icon": "disk-usage",
-       "id": "Imj5RxXZPNMw6NFJ0OkK3U6A",
+       "id": "ZMFlKBWBrPnjq6yNKBBopU-3",
        "label": "Disk usage",
        "section": "",
        "show_output": true,
@@ -1127,7 +1127,7 @@
      "danger": true,
      "hotkey": "X",
      "icon": "prune",
-     "id": "I0Ifo00y6hYTsUOY_-NAS3U6",
+     "id": "x1-NwqSW7gm0H_hMVGuGseFS",
      "label": "Prune stale containers…",
      "section": "Maintenance",
      "target": "repo:alpha"
@@ -1137,7 +1137,7 @@
      "danger": false,
      "hotkey": "v",
      "icon": "sessions",
-     "id": "Ff_TnsWBaygrkfZUXbWZfuBm",
+     "id": "-ZWh9-Ecj5xRZXXPx3dE-a7T",
      "label": "Session history",
      "section": "Maintenance",
      "target": "repo:alpha",
@@ -1151,7 +1151,7 @@
      "context": "session",
      "danger": false,
      "icon": "sessions",
-     "id": "Uo9ZApN7wKY6sEGps7Fl7wGP",
+     "id": "XhLleIyvM2xjM3VcHZhtlI9T",
      "label": "More sessions",
      "section": "",
      "target": "alpha-one",
@@ -1162,7 +1162,7 @@
      "danger": false,
      "hotkey": "j",
      "icon": "list",
-     "id": "0cyfmxq38q-eSP6-k4pUkdt8",
+     "id": "qynpf6dGt8llz8hoGq0jIGeu",
      "label": "Jump to…",
      "section": "",
      "target": "alpha-one",
@@ -1172,7 +1172,7 @@
      "context": "session",
      "danger": false,
      "icon": "list",
-     "id": "vDy36gFttWsVvJCfbYci9tGU",
+     "id": "Y-1zvW4H8rNTniWlmtecouC0",
      "label": "Jump to end",
      "section": "",
      "target": "alpha-one",
@@ -1183,7 +1183,7 @@
      "danger": false,
      "hotkey": "K",
      "icon": "cancel",
-     "id": "4TRk9lY4SdN5ztCkEkopWhy6",
+     "id": "_tRPvWRlLRZc9miYvB5gA3pn",
      "label": "Close session…",
      "section": "",
      "target": "alpha-one",
@@ -1195,7 +1195,7 @@
      "context": "session",
      "danger": false,
      "icon": "sessions",
-     "id": "EGVHwSjQsu_9sX8HowxoMBAJ",
+     "id": "sMD6h0FJawOTvVJXFN4KFLUB",
      "label": "More sessions",
      "section": "",
      "target": "",
@@ -1206,7 +1206,7 @@
      "danger": false,
      "hotkey": "j",
      "icon": "list",
-     "id": "svUG6b7Zu8GPNdHfCd1U3mEh",
+     "id": "iJOaiOZZhfixwbgD86vzWPMs",
      "label": "Jump to…",
      "section": "",
      "target": "",
@@ -1216,7 +1216,7 @@
      "context": "session",
      "danger": false,
      "icon": "list",
-     "id": "y1gl7sN5uIP7YDAemoI-P_dl",
+     "id": "xijjdy-UvUrmfw56ZcKk0_ss",
      "label": "Jump to end",
      "section": "",
      "target": "",
@@ -1228,7 +1228,7 @@
      "disabled": true,
      "hotkey": "K",
      "icon": "cancel",
-     "id": "eBcv7aI9zvSLc1LPE2Rer7mM",
+     "id": "g8vrWZp38Y9FVEgSkHc4Kicr",
      "label": "Close session…",
      "reason": "Session is not live",
      "section": "",
@@ -1581,7 +1581,7 @@
     {
      "context": "container",
      "hotkey": "i",
-     "icon": "list",
+     "icon": "agent",
      "items": [
       {
        "context": "container",
@@ -1642,7 +1642,7 @@
     {
      "context": "container",
      "hotkey": "g",
-     "icon": "list",
+     "icon": "git",
      "items": [
       {
        "context": "container",
@@ -2455,7 +2455,7 @@
    ]
   },
   "type": "action_menus",
-  "v": 40
+  "v": 41
  },
  "action_state": {
   "entries": [
@@ -2478,7 +2478,7 @@
    }
   ],
   "type": "action_state",
-  "v": 40
+  "v": 41
  },
  "answers": {
   "content_blocks": {
@@ -3019,7 +3019,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 40,
+  "v": 41,
   "view": {
    "columns": [
     {
@@ -4563,7 +4563,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 40
+  "v": 41
  },
  "orchestration_editor": {
   "add": null,
@@ -4780,7 +4780,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 40
+  "v": 41
  },
  "transcript": {
   "agent": "claude",
