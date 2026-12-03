@@ -177,7 +177,7 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    # A top-level submenu, as the terminal's Snapshots… entry: no "More".
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -276,7 +276,7 @@ def test_action_log_maximize_is_remembered(
     page.set_viewport_size({"width": 1000, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -323,7 +323,7 @@ def test_show_diff_opens_expanded_safe_output(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -383,7 +383,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -761,8 +761,8 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
     box = menu.bounding_box()
     assert box is not None and box["y"] + box["height"] <= 480
-    # The terminal's last entry, out of sight until the menu scrolls.
-    last = menu.get_by_role("menuitem", name="Autostart", exact=True)
+    # The last container group is out of sight until the menu scrolls.
+    last = menu.get_by_role("menuitem", name="Lifecycle", exact=True)
     last.scroll_into_view_if_needed()
     expect(last).to_be_in_viewport()
     assert menu.evaluate("el => el.scrollTop > 0")
