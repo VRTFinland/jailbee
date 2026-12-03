@@ -9,6 +9,14 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
+it("shows a titled compact answer with a selected recommendation", () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First", "Second"], {recommendation: "a"})]}, available: true}})
+    expect(wrapper.get('.question-title').text()).toBe('Q1 - Title 1')
+    expect(wrapper.get('.question-title strong').text()).toBe('Title 1')
+    expect(wrapper.find('legend').exists()).toBe(false)
+    expect((wrapper.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
+})
+
 it("shows short option pills and emits selection for the conversation", async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["Long description", "Another description"], {recommendation: "a"})]}, available: true}})
     expect(wrapper.text()).not.toContain("Long description")
@@ -136,7 +144,7 @@ it("marks merged steps with their source and sends the entire sequence", async (
         {number: '12', title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true}})
-    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toBe("Q2")
+    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toBe("Q2 - Old")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])

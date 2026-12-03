@@ -152,6 +152,26 @@ def open_questions(
     return server, transcript, incus
 
 
+def test_default_option_highlight_and_scroll_gap(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1000, "height": 800})
+    latest = "❓ **Q1** - **Deploy**: Choose.\n\na) Canary\nb) All at once\n➡️ a: Safe"
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    selected = page.locator(".question-highlight .question-option-selected")
+    expect(selected).to_contain_text("Canary")
+    geometry = page.evaluate("""() => {
+        const blocks = [...document.querySelectorAll('.question-highlight')];
+        const last = blocks.at(-1);
+        return {gap: document.querySelector('.agent-composer').getBoundingClientRect().top - last.getBoundingClientRect().bottom,
+            line: parseFloat(getComputedStyle(last).lineHeight)};
+    }""")
+    assert geometry["gap"] >= geometry["line"] - 2, geometry
+
+
 def test_keyboard_answers_send_full_round(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -502,13 +522,13 @@ def test_dots_show_progress_and_navigate(
     open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     expect(panel.locator(".progress")).to_have_text("· 1/2")
-    expect(panel.locator(".question-title")).to_have_text("Q1")
+    expect(panel.locator(".question-title")).to_have_text("Q1 - Owner")
     expect(panel.get_by_text("Who should own this?")).to_have_count(0)
     panel.get_by_role("button", name="Q12 unanswered").or_(
         panel.get_by_role("button", name="Q12 answered")
     ).click()
     expect(panel.locator(".progress")).to_have_text("· 2/2")
-    expect(panel.locator(".question-title")).to_have_text("Q12")
+    expect(panel.locator(".question-title")).to_have_text("Q12 - Deployment")
     expect(panel.get_by_role("radio", name="Other")).to_be_visible()
 
 
