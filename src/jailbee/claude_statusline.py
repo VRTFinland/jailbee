@@ -86,6 +86,8 @@ def record(data: dict[str, Any], home: Path) -> None:
     target = window_path(home, session_id)
     if window is None or target is None:
         return
+    secure_home = Path(os.environ.get("CLAUDE_SECURESTORAGE_CONFIG_DIR", home))
+    write_record(home, data, grant_fingerprint=_grant_fingerprint(secure_home))
     content = json.dumps({"context_window_size": window}) + "\n"
     try:
         if target.read_bytes() == content.encode():
@@ -93,8 +95,6 @@ def record(data: dict[str, Any], home: Path) -> None:
     except OSError:
         pass
     target.parent.mkdir(parents=True, exist_ok=True)
-    secure_home = Path(os.environ.get("CLAUDE_SECURESTORAGE_CONFIG_DIR", home))
-    write_record(home, data, grant_fingerprint=_grant_fingerprint(secure_home))
     fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".window-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
