@@ -35,6 +35,7 @@ def send(ws, kind, **fields):
         ("full", [], [], None),
         ("allowlist", ["account group set", "account group use"], [], None),
         ("allowlist", ["restart"], [], "not allowed"),
+        ("disabled", [], [], "disabled"),
         ("full", [], ["hidden"], "repositories are hidden"),
     ],
 )
@@ -629,7 +630,9 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         assert menus["disabled"] is True
         assert set(menus["repositories"]) == {"alpha"}
         assert {i["view"] for i in menus["global_actions"]} == {"settings", "lock", "shortcuts"}
-        items = [i for i in menus["containers"]["alpha-one"] if "id" in i]
+        items = [i for i in menus["containers"]["alpha-one"] if "view" in i]
+        credential = next(i for i in menus["containers"]["alpha-one"] if i["label"] == "Credential group…")
+        assert credential["disabled"] and credential["reason"]
         assert [(i["label"], i["view"]) for i in items] == [
             ("Sessions", "sessions"),
             ("Files", "files"),

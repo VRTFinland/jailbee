@@ -288,6 +288,13 @@ class BrowserActions:
         editors = set() if commands_disabled else self.orchestration_offered()
         repo_leaves, repo_refused = ({}, {}) if commands_disabled else self.repository_leaves()
         global_allowed, global_refused = ([], []) if commands_disabled else self.global_leaves()
+        if commands_disabled:
+            # Credential assignment keeps its placement even under a read-only
+            # command policy; the row explains why it cannot be selected.
+            _, denied_containers = self.container_leaves()
+            _, denied_repositories = self.repository_leaves()
+            refused = {name: [entry for entry in entries if entry[1] == "credential-group"] for name, entries in denied_containers.items()}
+            repo_refused = {name: [entry for entry in entries if entry[1] == "credential-group"] for name, entries in denied_repositories.items()}
         from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
 
         def context_wire(
