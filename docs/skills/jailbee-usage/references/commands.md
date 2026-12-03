@@ -2831,7 +2831,9 @@ with a 1-token request (another route only when no headers arrive). In a contain
 it reports the current agent; `-P PROFILE` selects LiteLLM and `--json` emits
 JSON. `jailbee litellm quota` remains the proxy-only command. Claude collection
 uses the managed statusline, costs no requests and binds each observation to
-the current account grant; absent windows are unknown and expired ones omitted.
+the current account grant. Unchanged renders keep their observation time; sessions
+without windows do not hide known readings for the same grant. Absent windows
+are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
 or up to three accounts in use elsewhere, before notifications. Rows show 5-hour

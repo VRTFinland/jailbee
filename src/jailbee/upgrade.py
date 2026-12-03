@@ -652,7 +652,8 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"apply"}),
         reason=(
             "`jailbee apply` stages the managed Claude statusline that records the live "
-            "context window (and still runs your own statusline); restart Claude to load it"
+            "context window and quota windows (and still runs your own statusline); "
+            "restart Claude to load it"
         ),
     ),
     UpgradeNote(
@@ -736,14 +737,6 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         version=(1, 8, 10),
         actions=frozenset({"base_build"}),
         reason="`claude-jb` records and exports its resolved profile for session quota",
-    ),
-    UpgradeNote(
-        version=(1, 8, 10),
-        actions=frozenset({"apply"}),
-        reason=(
-            "`jailbee apply` stages Claude statusline quota collection; restart Claude "
-            "to start recording quota windows"
-        ),
     ),
 )
 """What each release requires, ascending by version. Maintained by hand.

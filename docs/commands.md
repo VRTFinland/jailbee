@@ -966,7 +966,9 @@ profile and `--json` emits JSON. `jailbee litellm quota` remains available for
 the proxy. A ChatGPT check probes the cheapest eligible route first with a
 1-token request, trying another route only when no quota headers arrive.
 Claude readings come from session statuslines without additional requests.
-Unknown windows are not zero; expired windows are omitted, and the host lists
+Unchanged statusline renders retain their original observation time, and sessions
+without windows do not hide known readings for the same grant. Unknown windows
+are not zero; expired windows are omitted, and the host lists
 the observation time and age. Container reads never request host account inventory.
 
 The web three-dot menu (Ctrl+K / Cmd+K) shows quota above its notification

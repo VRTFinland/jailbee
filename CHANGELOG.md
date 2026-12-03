@@ -416,7 +416,8 @@ before editing `## Unreleased`.
 - `jailbee quota` reports Claude and ChatGPT subscription windows per account
   on the host and the current agent inside a container
   ([#221](https://github.com/VRTFinland/jailbee/issues/221)). Claude readings
-  piggyback on the managed statusline; ChatGPT checks probe eligible routes
+  piggyback on the managed statusline, preserving the age of unchanged readings
+  and known windows when a session has none; ChatGPT checks probe eligible routes
   with 1-token requests. The web three-dot menu shows the current account, or
   up to three accounts in use, with 5-hour/weekly percentages, reset tooltips,
   observation age and a warning at 90%; Accounts shows every visible row.

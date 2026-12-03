@@ -35,9 +35,8 @@ def quota(*, profile: str | None = None, as_json: bool = False) -> int:
     now = datetime.now(UTC)
     records = []
     if fingerprint is not None:
-        for path in home.joinpath(*quota_records.QUOTA_DIR).glob("*.json"):
-            record = quota_records.read_record(path)
-            if record and record.grant_fingerprint == fingerprint and record.observed_at <= now:
+        for record in quota_records.read_records(home):
+            if record.grant_fingerprint == fingerprint and record.observed_at <= now and record.windows:
                 records.append(record)
     newest = max(records, key=lambda record: record.observed_at, default=None)
     windows = [window for window in newest.windows if window.resets_at > now] if newest else []

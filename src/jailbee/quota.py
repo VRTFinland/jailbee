@@ -61,14 +61,8 @@ def collect(
 
     by_fingerprint: dict[str, list[quota_records.QuotaRecord]] = {}
     for home in set(homes.values()):
-        directory = home.joinpath(*quota_records.QUOTA_DIR)
-        try:
-            paths = list(directory.glob("*.json"))
-        except OSError:
-            continue
-        for path in paths:
-            record = quota_records.read_record(path)
-            if record is None or record.grant_fingerprint is None or record.observed_at > instant:
+        for record in quota_records.read_records(home):
+            if record.grant_fingerprint is None or record.observed_at > instant:
                 continue
             previous = by_fingerprint.setdefault(record.grant_fingerprint, [])
             previous.append(record)
@@ -97,7 +91,16 @@ def collect(
         account, group, all_repos, all_containers, records = grouped[key]
         all_repos.update(repos)
         all_containers.update(containers)
-        records.extend(by_fingerprint.get(fingerprint, []))
+        observations = by_fingerprint.get(fingerprint, [])
+        latest = max(
+            (record for record in observations if record.windows),
+            key=lambda record: record.observed_at,
+            default=None,
+        )
+        if latest is None:
+            latest = max(observations, key=lambda record: record.observed_at, default=None)
+        if latest is not None:
+            records.append(latest)
 
     native = []
     for (agent, identity), (account, group, repos, containers, records) in grouped.items():
