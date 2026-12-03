@@ -29,14 +29,14 @@ describe("GalleryView", {timeout: 30_000}, () => {
         const wrapper = mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}, attachTo: document.body})
         try {
             for (const panel of [wrapper.findAll('section[data-palette][aria-label]')[0]!, wrapper.findAll('section[data-palette][aria-label]')[3]!]) {
-                for (const [state, expected] of [['pending', 'Partial'], ['sent', 'Uncertain'], ['preview', 'Review comment']]) {
+                for (const [state, expected] of [['pending', 'applied 1/2'], ['sent', 'Uncertain'], ['preview', 'frontend/src/components/ui/Dialog.vue:42']]) {
                     const button = panel.findAll('button').find(item => item.text() === `Open Outbox ${state}`)!
                     await button.trigger('click')
                     await flushPromises()
                     const dialog = document.querySelector('[role="dialog"]')!
                     expect(dialog.textContent).toContain(expected)
                     if (state === 'pending') {
-                        for (const text of ['PR', 'Issue', 'Failed']) expect(dialog.textContent).toContain(text)
+                        for (const text of ['PR', 'ISS', 'failed', 'uncertain']) expect(dialog.textContent).toContain(text)
                     }
                     if (state === 'sent') expect(dialog.querySelector('[aria-label="Container destroyed or recreated"]')).not.toBeNull()
                     ;(dialog.querySelector('button[aria-label="Close Outbox"]') as HTMLButtonElement).click()
