@@ -105,7 +105,8 @@ onBeforeUnmount(() => viewportListeners(place, false))
                         @interact-outside="nonModal && $event.preventDefault()"
                         @after-leave="focusMinimizedBar">
                         <header class="ui-dialog-header" :class="{'ui-dialog-hidden-header': hideHeader}">
-                            <DialogTitle class="ui-dialog-title">{{ title }}</DialogTitle>
+                            <slot name="leading" />
+                            <DialogTitle class="ui-dialog-title"><slot name="title">{{ title }}</slot></DialogTitle>
                             <div v-if="!hideHeader" class="ui-dialog-controls">
                                 <IconButton v-if="sizable && placement !== 'dialog' && minimizable" icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                                 <IconButton v-if="sizable && maximizable" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"

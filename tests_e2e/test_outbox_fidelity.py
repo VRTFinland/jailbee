@@ -17,6 +17,7 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
     initial.groups[0].containers[0].outbox_issue = 0
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     proposals = [
         {
             "id": f"pr/{name}.json", "kind": "pr", "state": "pending", "revision": revision,
@@ -57,12 +58,15 @@ def test_outbox_keyboard_triage_and_counted_publication(
     expect(dialog.get_by_role("checkbox", name="Mark Second review", exact=True)).to_be_checked()
     expect(dialog).to_contain_text("1 marked")
     page.keyboard.press("ArrowRight")
-    expect(tree).to_contain_text("review")
+    expect(tree.locator('[data-role="action"]')).to_have_count(1)
     page.keyboard.press("ArrowDown")
+    expect(tree.locator('[data-current="true"]')).to_have_attribute("data-role", "action")
     page.keyboard.press("ArrowRight")
     expect(tree).to_contain_text("src/app.py:42")
     page.keyboard.press("ArrowLeft")
+    expect(tree.locator('[data-role="comment"]')).to_have_count(0)
     page.keyboard.press("ArrowUp")
+    expect(tree.locator('[data-current="true"]')).to_have_attribute("data-role", "proposal")
     page.keyboard.press("Enter")
     preview = dialog.get_by_label("Outbox preview")
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
