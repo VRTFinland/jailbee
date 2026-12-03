@@ -171,12 +171,12 @@ def test_running_waits_until_socket_listens(sock_path, monkeypatch):
 
 
 class Conn:
-    def __init__(self, path, *, version="v1", cwd=None, transport="none"):
+    def __init__(self, path, *, version="v1", cwd=None, transport="none", excluded_prefixes=()):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(5)
         self.sock.connect(str(path))
         self.reader = self.sock.makefile("rb")
-        self.send(Hello(PROTOCOL, version, cwd, transport=transport))
+        self.send(Hello(PROTOCOL, version, cwd, excluded_prefixes=list(excluded_prefixes), transport=transport))
         _LIVE_CONNS.append(self)
         self.hello = self.recv()
         if version == "v1":
@@ -263,6 +263,39 @@ def test_a_late_joiner_gets_the_cached_latest_snapshot(sock_path):
     first = a.recv()
     b = Conn(sock_path)
     assert b.recv() == first  # no further broadcast will ever come: only the cache
+
+
+def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monkeypatch):
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+
+    policy = GlobalConfig(remote={"web": {"excluded_repos": ["hidden"]}})
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (policy, None))
+    public = RepoGroup("public", None, None, [ContainerInfo("public-one", "Running", None, None, None)])
+    hidden = RepoGroup("hidden", None, None, [ContainerInfo("hidden-one", "Running", None, None, None)])
+    row = AccountQuota("claude", "shared@example.test", "shared", ("public", "hidden"),
+                       ("public-one", "hidden-one"), T0, (QuotaWindow("five_hour", 91, T0),))
+    private = AccountQuota("claude", "private@example.test", "secret-group", ("hidden",),
+                           ("hidden-one",), T0, ())
+
+    class QuotaGatherer(FakeGatherer):
+        def tick(self, **kw):
+            snapshot = super().tick(**kw)
+            if snapshot is None:
+                return None
+            return Snapshot(snapshot.seq, T0, True, [public, hidden], quota=[row, private])
+
+    Running(QuotaGatherer(once=True), sock_path)
+    first = Conn(sock_path, transport="web", excluded_prefixes=("hidden",)).recv()
+    second = Conn(sock_path, transport="web", excluded_prefixes=("hidden",)).recv()
+    for result in (first, second):
+        assert isinstance(result, Snapshot)
+        assert len(result.quota) == 1
+        assert result.quota[0].account == "shared@example.test"
+        assert result.quota[0].repos == ("public",)
+        assert result.quota[0].containers == ("public-one",)
+        assert b"private@example.test" not in encode(result)
 
 
 def test_a_client_that_never_reads_cannot_keep_the_server_alive(sock_path, mocker):

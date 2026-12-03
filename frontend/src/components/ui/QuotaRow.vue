@@ -36,8 +36,8 @@ const age = computed(() => {
 .quota-row { display: flex; flex-direction: column; gap: var(--md-space-4); width: 100%; min-width: 0; padding: var(--md-space-8) var(--md-space-16); border: 0; background: transparent; color: var(--md-on-surface); text-align: left; font: inherit; }
 button.quota-row { cursor: pointer; min-height: var(--md-target-row); }
 .quota-heading { display: flex; justify-content: space-between; gap: var(--md-space-8); overflow-wrap: anywhere; }
-.quota-heading span, small { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
-.quota-window { display: flex; align-items: center; gap: var(--md-space-8); font-size: var(--md-type-label-small-size); }
+.quota-heading span, small { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
+.quota-window { display: flex; align-items: center; gap: var(--md-space-8); font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
 .quota-track { flex: 1; height: var(--md-space-4); background: var(--md-surface-container-highest); }
 .quota-fill { display: block; height: 100%; background: var(--md-indicator-load-ok); }
 .quota-fill.high { background: var(--md-indicator-load-hi); }
