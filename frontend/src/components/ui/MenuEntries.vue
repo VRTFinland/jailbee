@@ -19,10 +19,10 @@ function key(entry: MenuEntry, index: number) {
             <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" @enter="emit('enter', $event)" />
         </DropdownMenuGroup>
         <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" @select.prevent="emit('enter', entry)">
-            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd><Icon name="forward" size="small" />
+            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </DropdownMenuItem>
         <DropdownMenuItem v-else :disabled="entry.disabled" class="ui-option ui-state-layer ui-focus-ring" :data-hotkey="entry.hotkey" :data-variant="entry.variant" @select="emit('select', entry.value)">
-            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}<span v-if="entry.hint" class="ui-menu-hint" data-hint>{{ entry.hint }}</span></span><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd>
+            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}<span v-if="entry.hint" class="ui-menu-hint" data-hint>{{ entry.hint }}</span></span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron" />
         </DropdownMenuItem>
     </template>
 </template>

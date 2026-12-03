@@ -185,3 +185,25 @@ def test_card_menu_omits_ancestors_but_container_context_keeps_them(
     quick = page.get_by_role("dialog", name="Quick settings")
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
     expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+
+
+def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2EServer]) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+
+    def assert_aligned(selector: str) -> None:
+        keys = page.locator(selector)
+        assert keys.count() >= 2
+        edges = [
+            keys.nth(i).bounding_box()["x"] + keys.nth(i).bounding_box()["width"]
+            for i in range(keys.count())
+        ]
+        assert max(edges) - min(edges) < 1
+
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    assert_aligned('[role="menu"] kbd')
+    page.keyboard.press("Escape")
+    page.goto(f"{server.url}/#/containers/alpha-one")
+    page.get_by_role("button", name="Quick settings").click()
+    assert_aligned('[role="dialog"][aria-label="Quick settings"] kbd')
