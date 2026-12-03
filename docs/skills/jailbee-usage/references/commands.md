@@ -2836,7 +2836,8 @@ without windows do not hide known readings for the same grant. Absent windows
 are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
-or up to three accounts in use elsewhere, before notifications. Rows show 5-hour
+up to three accounts used by the current repository's containers, or up to three
+accounts in use globally, before notifications. Rows show 5-hour
 and weekly percentages, reset tooltips and age; click one for the full Accounts
 view. A current-context window at least 90% marks the trigger. The state service
 refreshes cached quota in a bounded background job every five minutes; web

@@ -972,8 +972,8 @@ are not zero; expired windows are omitted, and the host lists
 the observation time and age. Container reads never request host account inventory.
 
 The web three-dot menu (Ctrl+K / Cmd+K) shows quota above its notification
-summary: the current container or session account, or up to three accounts in
-use in a repository/global context. Each row opens Accounts, which shows every
+summary: the current container or session account, up to three accounts used by
+the current repository's containers, or up to three accounts in use globally. Each row opens Accounts, which shows every
 visible account row. The 5-hour and weekly bars show percentages, reset times
 in tooltips and observation age; a current-context window at or above 90% marks
 the menu trigger. The state service refreshes its cached readings in the
