@@ -82,6 +82,9 @@ any other policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
 `mounts`, `credential_groups` and `orchestration` unlocks. Browser requests never supply argv or a
 working directory. Attach-style commands and config editors remain unavailable.
+Session restart uses `agent restart` under the same command policy, always
+confirms through the command prompt channel, and preserves the selected live
+session's recorded agent, runner and model rather than current repo defaults.
 Restart the web server after policy changes. Critical actions open expanded with
 inline command questions; output actions show retained output with theme-token
 ANSI colours and diff highlighting. Running job logs follow through the shared
