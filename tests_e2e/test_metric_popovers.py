@@ -64,6 +64,7 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         log_in_with_pin(page, server.url, server.pin.current)
         _push_history(server)
         trigger = _card(page).locator("[data-metric-trigger]").first
+        expect(trigger).to_be_visible()
         box = trigger.bounding_box()
         assert box
         cdp = context.new_cdp_session(page)
@@ -94,6 +95,7 @@ def test_status_long_press_shows_label_without_opening_card(
             snapshot_of(repo_group("work", container("work-main", "work", state="Stopped")))
         )
         trigger = _card(page).locator('.status-chip[data-status="stopped"]')
+        expect(trigger).to_be_visible()
         box = trigger.bounding_box()
         assert box
         cdp = context.new_cdp_session(page)
