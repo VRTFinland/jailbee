@@ -171,6 +171,39 @@ class WebOutboxRunner:
         pass
 
 
+def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[str, Any] | None:
+    from jailbee.web.markdown_render import render_markdown
+
+    found = dob.find_proposal(state, key)
+    if not found or key is None or state.raw or state.tab != "outbox":
+        return None
+    proposal = found[1]
+    actions = [a for a in proposal.actions if key[2] is None or a.index == key[2]]
+    first = actions[0] if actions else None
+    bodies = []
+    comments = []
+    for action in actions:
+        if key[3] is None and action.body:
+            text = safe_text(action.body)
+            if action.markdown:
+                bodies.append(render_markdown(text))
+            else:
+                import html
+
+                bodies.append(f"<pre>{html.escape(text)}</pre>")
+        for comment in action.comments:
+            if key[3] is None or key[3] == comment.index:
+                label = f"{comment.path}:{comment.line}" if comment.path and comment.line else comment.label
+                comments.append({"label": safe_text(label), "body": render_markdown(safe_text(comment.text))})
+    return {
+        "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),
+        "kind": safe_text(proposal.kind),
+        "target": safe_text(f"{first.repo}#{first.target}" if first and first.target else first.repo if first else proposal.id),
+        "bodies": bodies,
+        "comments": comments,
+    }
+
+
 def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, Any]:
     dialog_id = message.dialog_id
     if not dialog_id or not message.name:
@@ -315,6 +348,7 @@ def _locked_view(
         "rows": rows,
         "cursor": cursor,
         "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],
+        "structured_preview": _structured_preview(state, cursor),
         "raw": state.raw,
         "tab": state.tab,
         "busy": state.busy,

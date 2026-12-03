@@ -98,7 +98,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert row["title"] == "Review title"
         assert row["has_children"] is True
         key = row["key"]
-        assert "Exact published text" in "\n".join(initial["preview"])
+        assert initial["structured_preview"]["title"] == "Review title"
+        assert "Exact published text" in initial["structured_preview"]["bodies"][0]
         assert intent("toggle", key)["rows"][1]["role"] == "action"
         question = intent("delete", key)["question"]
         assert "pr/a.json (whole)" in question["lines"]

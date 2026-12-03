@@ -78,7 +78,17 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
                     <Button class="outbox-back" variant="text" @click="preview = false">Back to list</Button>
-                    <pre>{{ view.preview.join('\n') }}</pre>
+                    <template v-if="view.structured_preview && !view.raw">
+                        <h2>{{ view.structured_preview.title }}</h2>
+                        <p>{{ view.structured_preview.kind }} · {{ view.structured_preview.target }}</p>
+                        <div v-for="(body, index) in view.structured_preview.bodies" :key="index" v-html="body"></div>
+                        <article v-for="(comment, index) in view.structured_preview.comments" :key="index" class="outbox-comment">
+                            <strong>{{ comment.label }}</strong>
+                            <div v-html="comment.body"></div>
+                        </article>
+                        <pre>{{ view.preview.filter(line => line.startsWith('Attachment ') || line.startsWith('SHA256:') || line.startsWith('Upload ')).join('\n') }}</pre>
+                    </template>
+                    <pre v-else>{{ view.preview.join('\n') }}</pre>
                 </section>
             </div>
             <p v-for="line in view.status" :key="line" role="status">{{ line }}</p>
@@ -112,6 +122,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-state { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--code-font-size, var(--md-type-body-medium-size)); }
+.outbox-comment { border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); padding: var(--md-space-12); margin: var(--md-space-8) 0; }
 .outbox-back { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 @media (max-width: 699px) {
