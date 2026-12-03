@@ -49,10 +49,13 @@ def agent(state: str) -> AgentSummary:
 def test_container_rows_expose_short_names_with_aliases() -> None:
     from jailbee.web.view import front_page_view
 
-    snap = snapshot_of(repo_group("alpha", container("alpha-main"), container("alpha-dev", alias="work")))
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-main"), container("alpha-dev", alias="work"))
+    )
     rows = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers
     assert {row.name: row.model_dump()["short_name"] for row in rows} == {
-        "alpha-main": "main", "alpha-dev": "work (dev)"
+        "alpha-main": "main",
+        "alpha-dev": "work (dev)",
     }
 
 
