@@ -50,10 +50,10 @@ def quota_path(config_home: Path, session_id: str) -> Path | None:
 
 
 def _timestamp(value: object) -> datetime | None:
-    if type(value) in (int, float):
-        if not math.isfinite(value):
-            return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
         try:
+            if not math.isfinite(value):
+                return None
             return datetime.fromtimestamp(value, UTC)
         except (ValueError, OverflowError, OSError):
             return None
@@ -108,8 +108,8 @@ def parse_record(raw: bytes | str) -> QuotaRecord | None:
         if (
             name not in WINDOW_NAMES
             or name in seen
-            or type(percent) not in (int, float)
-            or not math.isfinite(percent)
+            or not isinstance(percent, (int, float))
+            or isinstance(percent, bool)
             or not 0 <= percent <= MAX_PERCENTAGE
             or resets_at is None
         ):
@@ -130,6 +130,8 @@ def record_payload(
     if not isinstance(session_id, str) or SESSION_ID.fullmatch(session_id) is None:
         return None
     limits = data.get("rate_limits")
+    if limits is not None and not isinstance(limits, dict):
+        return None
     windows: list[dict[str, object]] = []
     for name in WINDOW_NAMES:
         window = limits.get(name) if isinstance(limits, dict) else None
@@ -141,8 +143,8 @@ def record_payload(
         resets_at = window.get("resets_at")
         parsed_reset = _timestamp(resets_at)
         if (
-            type(percent) not in (int, float)
-            or not math.isfinite(percent)
+            not isinstance(percent, (int, float))
+            or isinstance(percent, bool)
             or not 0 <= percent <= MAX_PERCENTAGE
             or parsed_reset is None
         ):
@@ -154,8 +156,6 @@ def record_payload(
                 "resets_at": parsed_reset.isoformat(),
             }
         )
-    if not windows:
-        return None
     return {
         "session_id": session_id,
         "observed_at": observed_at.astimezone(UTC).isoformat(),
@@ -175,9 +175,6 @@ def write_record(config_home: Path, data: dict[str, Any], *, grant_fingerprint: 
             data, observed_at=datetime.now(UTC), grant_fingerprint=grant_fingerprint
         )
         if payload is None:
-            limits = data.get("rate_limits")
-            if isinstance(limits, dict) and all(limits.get(name) is None for name in WINDOW_NAMES):
-                target.unlink(missing_ok=True)
             return
         content = json.dumps(payload, separators=(",", ":")) + "\n"
         target.parent.mkdir(parents=True, exist_ok=True)
