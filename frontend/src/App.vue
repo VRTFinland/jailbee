@@ -24,6 +24,8 @@ import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
 import {createCardFocus, handleDashboardKey} from './dashboardKeyboard'
 import ReaderShortcuts from './components/ReaderShortcuts.vue'
+import {attentionToasts} from './toastPolicy'
+import type {UserNotification} from './protocol'
 
 const shortcutsOpen = ref(false)
 provide('open-shortcuts', () => { shortcutsOpen.value = true })
@@ -70,6 +72,21 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
         browserNotifications.prime(notices ?? [])
         notificationsPrimed = true
     } else if (prefs) browserNotifications.update(notices ?? [], prefs, active)
+}, {deep: true})
+// Retain observed ids across reconnects, including notices suppressed at arrival.
+const toastHistory = new Map<string, UserNotification>()
+let toastPrimed = false
+watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications] as const, ([synced, notices]) => {
+    if (!synced || !dashboard) return
+    const current = notices ?? []
+    if (toastPrimed) {
+        for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.state.questionQueueOpen, route)) {
+            const label = notice.container ? notice.title.replaceAll(notice.container, containerName(dashboard.state.view, notice.container)) : notice.title
+            dashboard.addNotificationToast(notice, label)
+        }
+    }
+    for (const notice of current) toastHistory.set(notice.key, notice)
+    toastPrimed = true
 }, {deep: true})
 // Opening an item acknowledges its one-shot notices; a push click names its notice.
 const pageVisible = ref(!document.hidden)

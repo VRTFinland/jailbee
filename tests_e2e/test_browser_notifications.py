@@ -49,6 +49,27 @@ def test_long_notification_detail_is_clamped_with_full_tooltip(
     }""")
 
 
+def test_attention_toast_opens_notification_target(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-one")))
+    server.push(snapshot)
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    notice = UserNotification(
+        key="agent:toast-test", type="agent", container="alpha-one", session=None,
+        title="Agent message", body="Ready for review", created_at=datetime.now(UTC),
+        prefix="alpha", agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    toast = page.locator('.toast').filter(has_text="Agent message")
+    expect(toast).to_be_visible()
+    toast.get_by_role("button", name="Open", exact=True).click()
+    expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
+
+
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
