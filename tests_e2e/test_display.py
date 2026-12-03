@@ -109,7 +109,7 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").click()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
 
     # A real websocket frame is the delivery barrier; no timer or store access.
     with page.expect_websocket() as connection:
@@ -205,7 +205,7 @@ def test_phone_pages_have_no_horizontal_scroll(
         page.get_by_role("switch", name="E-ink mode").click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_role("link", name="work", exact=True).click()

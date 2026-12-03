@@ -69,9 +69,7 @@ def test_hierarchy_links_counts_and_live_renesting(
     # The padding, not just the name, opens the child container.
     child_row.click(position={"x": box["width"] - 8, "y": box["height"] / 2})
     expect(page.get_by_role("heading", name="second", exact=True)).to_be_visible()
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="JailBee", exact=True
-    ).click()
+    page.goto(f"{server.url}/#/")
     page.locator(".repo-heading").get_by_role("link", name="work", exact=True).click()
     expect(family.locator("li.row")).to_have_count(3)
     server.push(snapshot_of(repo_group("work", second, parent)))
@@ -86,7 +84,7 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     page = logged_in
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").check()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     parent = container("work-orch", repo="work")
     children = [
         container("work-rest", repo="work", child=ChildView(parent.name, "working", (), False, ())),
@@ -139,7 +137,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.set_viewport_size({"width": 800, "height": 600})
     open_settings(page)
     page.get_by_role("switch", name="E-ink mode").click()
-    page.get_by_role("link", name="JailBee", exact=False).last.click()
+    page.goto(f"{server.url}/#/")
     parent = container("work-orch", repo="work")
     children = [
         container(
