@@ -730,6 +730,28 @@ describe("Quick settings", () => {
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
     })
 
+    it('returns from an ancestor to its visible root page on e-ink', async () => {
+        vi.stubGlobal('innerHeight', 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains('quick-panel') ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = 'eink'
+            const wrapper = await menu('session')
+            const origin = wrapper.get('[data-submenu="Global"]').element as HTMLElement
+            for (let count = 0; origin.hidden && count < 10; count++) {
+                await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'PageDown'})
+            }
+            expect(origin.hidden).toBe(false)
+            await wrapper.get('[data-submenu="Global"]').trigger('click')
+            await wrapper.get('[data-action="back"]').trigger('click')
+            await flushPromises()
+            const restored = wrapper.get('[data-submenu="Global"]').element as HTMLElement
+            expect(restored.hidden).toBe(false)
+            expect(document.activeElement).toBe(restored)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
     it("does not restore trigger focus on navigation", async () => {
         const wrapper = await menu()
         const icon = wrapper.get('button[aria-label="Quick settings"]')
