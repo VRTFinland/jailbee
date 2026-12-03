@@ -6,7 +6,7 @@ import TitleBar from "../components/TitleBar.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 
 interface FileChange { path: string; status: string; added: number | null; removed: number | null; binary: boolean; diff_html: string }
-interface Commit { sha: string; subject: string; message: string; author: string; time: string; files: FileChange[]; repo: string }
+interface Commit { sha: string; subject: string; message: string; author: string; time: string; files: FileChange[]; repo: string; range?: string; commits?: {sha: string; subject: string; author: string; time: string}[] }
 const route = useRoute()
 const name = computed(() => String(route.params.name))
 const rev = computed(() => String(route.params.rev))
@@ -40,7 +40,17 @@ const crumbs = computed(() => [
             <p v-if="error" role="alert">{{ error }}</p>
             <p v-else-if="!commit">Loading commit…</p>
             <article v-else>
-                <h1>{{ commit.subject }}</h1>
+                <h1>{{ commit.range || commit.subject }}</h1>
+                <section v-if="commit.range" aria-label="Commits in range">
+                    <h2>Commits</h2>
+                    <ul>
+                        <li v-for="entry in commit.commits" :key="entry.sha">
+                            <a :href="`/#/containers/${encodeURIComponent(name)}/commits/${entry.sha}`"><code>{{ entry.sha.slice(0, 7) }}</code> {{ entry.subject }}</a>
+                            {{ entry.author }} · {{ entry.time }}
+                        </li>
+                    </ul>
+                    <h2>Combined diff</h2>
+                </section>
                 <p>{{ commit.author }} · {{ commit.time }} · <code>{{ commit.sha }}</code></p>
                 <pre class="message">{{ commit.message }}</pre>
                 <h2>Changed files</h2>

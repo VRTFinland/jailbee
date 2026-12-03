@@ -29,6 +29,18 @@ describe("commit view", () => {
         expect(wrapper.get("a").attributes("href")).toContain("file=%2Frepo%2Fa.py")
     })
 
+    it("lists range commits with drill-in links before the combined diff", async () => {
+        const wrapper = await render(Response.json({sha: "abcdef", subject: "Latest", message: "Latest", author: "Tester", time: "today", repo: "/repo", range: "base..HEAD", commits: [
+            {sha: "abcdef123456", subject: "First change", author: "Alice", time: "yesterday"},
+        ], files: [{path: "a.py", status: "M", added: 1, removed: 1, binary: false, diff_html: "<pre>combined</pre>"}]}))
+        expect(wrapper.text()).toContain("base..HEAD")
+        const link = wrapper.findAll("a").find(a => a.text().includes("First change"))!
+        expect(link.attributes("href")).toBe("/#/containers/c/commits/abcdef123456")
+        expect(link.text()).toContain("abcdef1")
+        expect(wrapper.text()).toContain("Alice")
+        expect(wrapper.text().indexOf("First change")).toBeLessThan(wrapper.text().indexOf("combined"))
+    })
+
     it("reports an unknown commit", async () => {
         const wrapper = await render(new Response("", {status: 404}))
         expect(wrapper.get('[role="alert"]').text()).toContain("Commit not found")

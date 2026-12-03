@@ -52,6 +52,31 @@ def test_render_real_root_and_changed_files(tmp_path: Path) -> None:
         )
 
 
+def test_range_lists_commits_and_compares_endpoints(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "value.txt").write_text("original\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "value.txt").write_text("intermediate\n")
+    git(tmp_path, "commit", "-qam", "First change")
+    first = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "value.txt").write_text("final\n")
+    git(tmp_path, "commit", "-qam", "Second change")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), f"{base}..HEAD", uid=os.getuid(), gid=os.getgid()
+    )
+    assert [c["subject"] for c in result["commits"]] == ["Second change", "First change"]
+    assert result["commits"][1]["sha"] == first
+    assert result["commits"][0]["author"] == "Tester"
+    assert result["commits"][0]["time"]
+    patch = result["files"][0]["diff_html"]
+    assert "original" in patch and "final" in patch
+    assert "intermediate" not in patch
+
+
 def test_invalid_revision_is_refused_before_execution() -> None:
     with pytest.raises(CommitError, match="invalid_revision"):
         render_commit(LocalIncus(), "c", "/tmp", "--help", uid=1, gid=1)

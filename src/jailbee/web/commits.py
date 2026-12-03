@@ -26,13 +26,25 @@ env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C.UTF-8",
        "GIT_CONFIG_KEY_2": "core.pager", "GIT_CONFIG_VALUE_2": "cat"}
 def git(*args):
     cmd = ["git", "-C", repo, "-c", "core.pager=cat", "-c", "diff.external=", *args]
-    return subprocess.check_output(cmd, env=env, stderr=subprocess.DEVNULL)
+    return subprocess.check_output(cmd, env=env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    sha = git("rev-parse", "--verify", "--end-of-options", rev + "^{commit}")
-    sha = sha.strip().decode("ascii")
+    def resolve(value):
+        return git("rev-parse", "--verify", "--end-of-options", value + "^{commit}").strip().decode("ascii")
+    endpoints = rev.split("..")
+    sha = resolve(endpoints[-1])
+    if len(endpoints) == 2:
+        start = resolve(endpoints[0])
+        commits = []
+        for entry in git("rev-list", start + ".." + sha).decode("ascii").splitlines():
+            record = git("show", "-s", "--format=%H%x00%s%x00%an%x00%aI", entry).decode("utf-8", "replace").rstrip("\n").split("\0")
+            commits.append(dict(zip(("sha", "subject", "author", "time"), record)))
+    else:
+        parents = git("rev-list", "--parents", "-n", "1", sha).decode("ascii").split()
+        start = parents[1] if len(parents) > 1 else git("hash-object", "-t", "tree", "--stdin").strip().decode("ascii")
+        commits = []
     meta = git("show", "-s", "--format=%H%x00%s%x00%B%x00%an%x00%aI", sha)
     meta = meta.decode("utf-8", "replace").rstrip("\n").split("\0")
-    raw = git("diff-tree", "--root", "--no-commit-id", "-r", "-M", "--name-status", "-z", sha)
+    raw = git("diff", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", start, sha)
     raw = raw.split(b"\0")
     files = []
     i = 0
@@ -42,18 +54,19 @@ try:
         path = raw[i] if status in "RC" else old
         if status in "RC": i += 1
         args = [os.fsdecode(old)] if old == path else [os.fsdecode(old), os.fsdecode(path)]
-        num = git("show", "--root", "--format=", "--numstat", "-z", "-M", sha, "--", *args)
+        num = git("diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "-M", start, sha, "--", *args)
         num = num.split(b"\t", 2)
         added, removed = (num[0], num[1]) if len(num) >= 2 else (b"0", b"0")
         binary = added == b"-"
-        patch = git("show", "--root", "--format=", "--no-ext-diff", "--no-textconv", "-M",
-                    sha, "--", *args)
+        patch = git("diff", "--no-ext-diff", "--no-textconv", "-M",
+                    start, sha, "--", *args)
         files.append({"path": os.fsdecode(path), "status": status,
                       "added": None if binary else int(added),
                       "removed": None if binary else int(removed), "binary": binary,
                       "diff": patch.decode("utf-8", "replace")})
     print(json.dumps({"sha": meta[0], "subject": meta[1], "message": meta[2],
-                      "author": meta[3], "time": meta[4], "files": files}))
+                      "author": meta[3], "time": meta[4], "files": files,
+                      "commits": commits, "range": rev if len(endpoints) == 2 else None}))
 except (subprocess.CalledProcessError, ValueError, IndexError):
     print(json.dumps({"error": "not_found"}))
 """
