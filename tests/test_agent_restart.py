@@ -17,7 +17,7 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     cfg.container_user.uid = 1000
     cfg.claude.enabled = False
     cfg.autostart.env = {}
-    cfg.agents = {}
+    cfg.agents = {"claude": Mock(env={"API_MODE": "configured"})}
     from jailbee.accounts.adapters.base import get_adapter
 
     adapter = get_adapter("claude")
@@ -47,6 +47,12 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
             "window": "claude",
         }],
     })
+    def metadata(*args, **kwargs):
+        # A normal busy/idle transition is not a changed session identity.
+        (sessions / "42.json").write_text(json.dumps({"pid": 42, "procStart": 123, "status": "busy", "updatedAt": 99, "sessionId": SID}))
+        return incus.exec_capped.return_value
+
+    incus.exec_capped.side_effect = metadata
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     mocker.patch("jailbee.tmux.ensure_session")
@@ -59,6 +65,28 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     assert "claude-jb -P work --model sonnet" in run
     assert f"--session-id {result.session_id}" in run
     assert "--resume" not in run and "old prompt" not in run
+    # Execute the actual host-shipped script, not a canned container response.
+    import subprocess
+    import sys
+
+    script = incus.exec_capped.call_args.args[1][2]
+    bootstrap = """
+import os, pwd, sys
+from pathlib import Path
+from types import SimpleNamespace
+home = Path(sys.argv[1])
+pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=str(home))
+pid = str(os.getpid())
+start = Path('/proc/' + pid + '/stat').read_text().rsplit(')', 1)[1].split()[19]
+sys.argv = ['restart', pid, start, sys.argv[2]]
+record = home / '.local/state/jailbee/live-agent-sessions.json'
+record.parent.mkdir(parents=True, exist_ok=True)
+import json
+record.write_text(json.dumps({'sessions': [{'pid': pid, 'procStart': start, 'session_id': sys.argv[3], 'agent': 'claude', 'cwd': '/repo', 'launcher': ['claude', '--model', 'sonnet']}]}))
+"""
+    executed = subprocess.run([sys.executable, "-c", bootstrap + script, str(tmp_path), SID], capture_output=True, text=True, check=True)
+    assert json.loads(executed.stdout)["sessions"][0]["launcher"] == ["claude", "--model", "sonnet"]
+    assert opened.call_args.args[4]["API_MODE"] == "configured"
     assert opened.call_args.args[-1] == "/repo with spaces"
     opened.reset_mock()
     commands.clear()

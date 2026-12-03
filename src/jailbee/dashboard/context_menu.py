@@ -201,7 +201,7 @@ def _session_nodes(
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
         *((MenuNode(
-            "Restart session", "view:restart-session", "X", view="restart-session",
+            "Restart session", "view:restart-session" if transport == "web" else dact.AGENT_RESTART, "X", view="restart-session",
             reason=refusal_reason(dact.agent_restart_argv(container), policy, transport=transport) if container else "Session is not live",
         ),) if live else ()),
         MenuNode(

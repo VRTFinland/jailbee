@@ -304,11 +304,14 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         run = shlex.join(argv)
         if cfg.claude.enabled:
             run = with_settings(run)
-        env = {**cfg.autostart.env, **child_env(cfg, incus, container), **orchestrator_env(cfg, incus, container)}
-        # Recheck both the process identity and pane after reading launch metadata.
+        spec = cfg.agents.get(session.agent)
+        env = {**cfg.autostart.env, **(dict(spec.env) if spec else {}), **child_env(cfg, incus, container), **orchestrator_env(cfg, incus, container)}
+        # State and timestamps can change while a busy agent keeps the same identity.
         current = _processes(incus, container)
-        if (session not in _sessions(cfg, container, current)
-            or _pane_of(incus, container, current, session) != pane):
+        same = [s for s in _sessions(cfg, container, current) if
+                (s.agent, s.pid, s.proc_start, s.session_id) ==
+                (session.agent, session.pid, session.proc_start, session.session_id)]
+        if (len(same) != 1 or _pane_of(incus, container, current, same[0]) != pane):
             return RestartOutcome("no_live_session", "Session changed before restart; nothing closed")
         incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
         tmux.ensure_session(incus, container, start_dir=entry.cwd)

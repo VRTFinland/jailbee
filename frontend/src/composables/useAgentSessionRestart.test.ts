@@ -27,8 +27,14 @@ it('waits for successful restart and opens only the exact reported id, not anoth
     dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'alpha-1', origin: '', state: 'running', finished: false, output}]
     await vi.advanceTimersByTimeAsync(1500)
     expect(router.currentRoute.value.params.sessionId).toBe('old')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: 'unrelated', live: true}]}), {status: 200})))
     dashboard.state.actionEntries[0]!.finished = true
     dashboard.state.actionEntries[0]!.status = 0
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(router.currentRoute.value.params.sessionId).toBe('old')
+    // The popup may disappear while its shared action completes.
+    wrapper.unmount()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
     await vi.advanceTimersByTimeAsync(1500)
     await flushPromises()
     expect(router.currentRoute.value.path).toBe(`/repos/alpha/sessions/claude/${sessionId}`)
