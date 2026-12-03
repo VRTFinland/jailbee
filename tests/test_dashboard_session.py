@@ -68,7 +68,9 @@ def test_attention_toast_shortens_identity_without_rewriting_paths_or_aliases(mo
     notice = UserNotification("q", "questions", "alpha-one", "s", title, None, datetime.now(UTC))
     session.client.publish_notifications({notice.key: notice})
     session.tick()
-    assert shown == ["alpha-two (one) needs attention; two is ready; /tmp/alpha-one/log; alpha-one-long"]
+    assert shown == [
+        "alpha-two (one) needs attention; two is ready; /tmp/alpha-one/log; alpha-one-long"
+    ]
     session.set_notice(title)
     assert session.view().notice == shown[0]
 
@@ -80,7 +82,14 @@ def test_queue_display_preserves_command_paths_and_raw_output(mocker):
         mocker, [dmodel.RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])]
     )
     session.queue.sync_shared(
-        [QueueEntry(7, "exec alpha-one /tmp/alpha-one/log", "alpha-one", output="alpha-one /tmp/alpha-one/log")]
+        [
+            QueueEntry(
+                7,
+                "exec alpha-one /tmp/alpha-one/log",
+                "alpha-one",
+                output="alpha-one /tmp/alpha-one/log",
+            )
+        ]
     )
     label = session.queue_picker().entries[0].label
     assert "one: exec one /tmp/alpha-one/log" in label

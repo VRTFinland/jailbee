@@ -236,9 +236,7 @@ def test_remote_excluded_prefix_never_plans(remote_removal_session, mocker):
 
 
 @pytest.mark.parametrize("excluded", [False, True])
-def test_remote_path_never_resolves_config(
-    remote_removal_session, mocker, tmp_path, excluded
-):
+def test_remote_path_never_resolves_config(remote_removal_session, mocker, tmp_path, excluded):
     from jailbee import config
 
     planned = mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
@@ -267,9 +265,7 @@ def test_remote_command_cannot_bypass_removal_guards(remote_removal_session, moc
 
 
 @pytest.mark.parametrize("answer", [False, True])
-def test_remote_removal_uses_command_confirmation(
-    remote_removal_session, mocker, channel, answer
-):
+def test_remote_removal_uses_command_confirmation(remote_removal_session, mocker, channel, answer):
     peer = channel(lambda prompt: answer)
     mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
     execute = mocker.patch.object(repo_remove, "execute_removal", return_value=[])
@@ -279,7 +275,10 @@ def test_remote_removal_uses_command_confirmation(
     assert len(peer.prompts) == 1
     prompt = peer.prompts[0]
     assert (prompt.kind, prompt.question, prompt.default, prompt.destructive) == (
-        "confirm", "Remove repository demo?", False, True,
+        "confirm",
+        "Remove repository demo?",
+        False,
+        True,
     )
     if answer:
         execute.assert_called_once()
