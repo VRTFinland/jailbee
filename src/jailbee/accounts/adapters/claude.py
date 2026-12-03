@@ -537,6 +537,22 @@ def read_session_files(home: Path, *, strict: bool = False) -> list[AgentSession
             if strict:
                 raise ValueError(f"invalid session record: {path}")
             continue
+        if session.session_id and re.fullmatch(r"[0-9a-f-]{36}", session.session_id):
+            profile_path = path.parent / f"jailbee-{session.session_id}.profile"
+            raw_profile = _read_small_regular_file(profile_path, 512)
+            if raw_profile is not None:
+                try:
+                    start, sid, profile = raw_profile.decode("utf-8").split("\0")
+                    if (
+                        start == str(session.proc_start)
+                        and sid == session.session_id
+                        and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile)
+                    ):
+                        from dataclasses import replace
+
+                        session = replace(session, profile=profile)
+                except (UnicodeError, ValueError):
+                    pass
         sessions.append(session)
     return sessions
 

@@ -48,6 +48,8 @@ def should_show_question(
     answer_interaction: int | None,
     interaction: int,
     suspended: bool,
+    origin_surface: str | None = None,
+    top_surface: str | None = None,
 ) -> bool:
     """Whether a question may open now, without changing its queue or UI state.
 
@@ -57,6 +59,8 @@ def should_show_question(
     """
     if suspended or not on_top:
         return False
+    if origin_surface is not None:
+        return dispatch_interaction is not None and origin_surface == top_surface
     if overlay == "other":
         return False
     return dispatch_interaction == interaction or answer_interaction == interaction

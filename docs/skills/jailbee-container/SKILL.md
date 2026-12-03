@@ -155,6 +155,10 @@ login notice identify cached remote settings; delete the organization's Claude C
 managed settings in the admin console to restore drop-ins, rather than toggling off. `agent_instructions: false` omits the question instruction, not the
 permission settings. Never change shared user settings to work around a denial.
 
+The web transcript reader shows the active session's runner profile and model in its
+context bar when recorded. `claude-jb` records the resolved profile at launch;
+older sessions without that metadata show only the model.
+
 The web transcript reader offers these questions as a non-modal answer panel.
 Recommendations are preselected; its final summary sends one `Q12: a` line per
 question through the host-side `agent say` command's tmux boundary. Unsent answers

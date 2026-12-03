@@ -132,6 +132,7 @@ def test_title_bar_follow_indicator(
         page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
         page.reload()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
+        wait_until(lambda: len(server.watches.open) == 1)
     indicator = page.get_by_role("button", name="Jump to end", exact=True)
     expect(indicator).to_have_attribute("data-variant", "text")
     page.mouse.wheel(0, -100000)
@@ -208,13 +209,16 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
     server, transcript = open_transcript(page, make_server, tmp_path)
     distance = page.locator(".transcript").evaluate(
         "el => Math.ceil(el.getBoundingClientRect().bottom - "
-        "document.querySelector('.agent-composer').getBoundingClientRect().top)"
+        "(document.querySelector('.agent-composer').getBoundingClientRect().height > 0 ? "
+        "document.querySelector('.agent-composer').getBoundingClientRect().top : "
+        "document.querySelector('.bottom-guard').getBoundingClientRect().top))"
     )
     page.mouse.wheel(0, distance)
-    page.wait_for_function("""() =>
-        document.querySelector('.transcript').getBoundingClientRect().bottom <=
-        document.querySelector('.agent-composer').getBoundingClientRect().top + 1
-    """)
+    page.wait_for_function("""() => {
+        const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+        const bottom = composer.height > 0 ? composer.top : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+        return document.querySelector('.transcript').getBoundingClientRect().bottom <= bottom + 1;
+    }""")
     wait_for_scroll_settled(page)
     # Ordinary reading reserves only the composer, not a full answer-jump viewport.
     assert page.evaluate(
@@ -225,8 +229,9 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
     server.watches.open[-1].fire()
     page.wait_for_function("""() => {
         const entries = document.querySelectorAll('.entry.assistant');
-        return entries.length === 25 && entries[24].getBoundingClientRect().bottom <=
-            document.querySelector('.agent-composer').getBoundingClientRect().top + 1;
+        const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+        const bottom = composer.height > 0 ? composer.top : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+        return entries.length === 25 && entries[24].getBoundingClientRect().bottom <= bottom + 1;
     }""")
 
 

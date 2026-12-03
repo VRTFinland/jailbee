@@ -30,7 +30,7 @@ const sendDescription = computed(() => !props.available ? props.reason || 'Messa
 watch(() => props.error, () => { errorCleared.value = false })
 watch(() => props.sending, value => { if (value) errorCleared.value = true })
 function editAnswers(value: Answer[]) { errorCleared.value = true; emit('update:answers', value) }
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; choose: [index: number, value: string]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
 const text = defineModel<string>("draft", {default: ""})
 watch(text, () => { errorCleared.value = true; copyStatus.value = '' })
 const saved = readItem("jailbee.composerExpanded")
@@ -176,9 +176,8 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"
-                @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
+                @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
-                <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
                 <img v-if="previews[index]" :src="previews[index]" alt="" class="attachment-preview" />
@@ -212,7 +211,7 @@ function keydown(event: KeyboardEvent) {
 /* Collapsed, the strip stays: it overlays the bottom edge as its own thin panel, and the composer itself still takes no height. */
 .composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
-.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; padding: 0; }
+.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: var(--guard-bottom); width: auto; padding: 0; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { box-sizing: border-box; width: 100%; max-width: var(--content-width, var(--md-layout-content-max)); min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }

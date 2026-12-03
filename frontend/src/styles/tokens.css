@@ -379,6 +379,11 @@
     --app-banner-height: 0px;
     /* Where a docked panel ends (set by the panel from the composer's box). */
     --dock-bottom: 0px;
+    --md-toast-border: 1px;
+    --md-toast-running-border: 2px;
+    --md-toast-question-border: 3px;
+    --md-toast-failed-border: 4px;
+    --md-toast-width: 24rem;
     --quick-trigger-size: 2.75rem;
     --quick-trigger-top: 0.5rem;
     /* E-ink pages keep their text clear of the edge tap zones. */

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import socket
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -203,8 +203,12 @@ def test_outbox_publish_questions_match_terminal(publication_env, at_terminal, a
         ),
     )
     assert tr.exit_code == dr.exit_code == 0, (tr.output, dr.output)
-    assert terminal == dashboard and terminal
+    assert terminal and [replace(q, detail=None) for q in dashboard] == terminal
     assert terminal[-1].kind in ("confirm", "choose_one")
+    detail = dashboard[-1].detail
+    assert detail
+    assert ("Repository:" if kind == "issue" else "REVIEW") in detail
+    assert ("Example" if kind == "issue" else "Review body") in tr.output
     _, create, comment, review = publication_env
     create.assert_not_called()
     comment.assert_not_called()

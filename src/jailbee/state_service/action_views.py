@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -16,11 +19,107 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
     # account ls is host-wide and rightly refused by the CLI with exclusions.
     # This dedicated query exposes only scoped holders and sanitised usage.
     check_dashboard_command(
-        ["account", "ls"] if view == "accounts" else ["net", "egress", "ls"],
+        ["account", "ls"]
+        if view == "accounts"
+        else ["outbox", "ls"]
+        if view == "outbox"
+        else ["net", "egress", "ls"],
         policy.model_copy(update={"excluded_repos": []}),
         transport=transport,
         excluded_prefixes=frozenset(),
     )
+
+
+def outbox_rows(
+    groups: Sequence[RepoGroup],
+    name: str | None,
+    argv: list[str],
+    check: Callable[[list[str]], Any],
+) -> list[dict[str, Any]]:
+    """Quiet, scoped Outbox reads/drops. Long publications use RunAction instead."""
+    from jailbee.dashboard.accounts import run_cli_quiet
+    from jailbee.dashboard.outbox import read_sent
+
+    group = next(
+        (g for g in groups if g.prefix == name or any(c.name == name for c in g.containers)), None
+    )
+    if group is None or group.repo_root is None:
+        raise ValueError("Outbox unavailable or outside repository scope")
+    container = name if name != group.prefix else None
+    if argv[:2] == ["outbox", "ls"]:
+        expected = ["outbox", "ls", *([container] if container else []), "-o", "json"]
+        if argv != expected:
+            raise ValueError("Invalid Outbox listing scope")
+    elif argv[:2] == ["outbox", "drop"]:
+        if (
+            len(argv) < 4
+            or argv[2] not in {c.name for c in group.containers}
+            or (container and argv[2] != container)
+            or "--revision" not in argv
+            or "--force" in argv
+        ):
+            raise ValueError("Invalid Outbox deletion scope")
+    else:
+        raise ValueError("Only Outbox listing and revision-pinned deletion may run quietly")
+    if argv[:2] == ["outbox", "drop"]:
+        import argparse
+
+        from jailbee.dashboard.outbox import outbox_drop_argv
+
+        parser = argparse.ArgumentParser(exit_on_error=False, add_help=False)
+        parser.add_argument("--revision", required=True)
+        parser.add_argument("--yes", action="store_true", required=True)
+        parser.add_argument("--action", type=int)
+        parser.add_argument("--comment", type=int)
+        parser.add_argument("--with-dependents", action="store_true")
+        parser.add_argument("--archive-journal", action="store_true")
+        try:
+            options = parser.parse_args(argv[4:])
+        except (argparse.ArgumentError, SystemExit) as exc:
+            raise ValueError("Invalid revision-pinned deletion") from exc
+        if (
+            not options.revision
+            or options.revision.startswith("-")
+            or argv
+            != outbox_drop_argv(
+                argv[2],
+                argv[3],
+                options.revision,
+                action=options.action,
+                comment=options.comment,
+                with_dependents=options.with_dependents,
+                archive_journal=options.archive_journal,
+            )
+        ):
+            raise ValueError("Invalid revision-pinned deletion")
+        check(argv)
+        result = run_cli_quiet(argv, cwd=Path(group.repo_root))
+        return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
+    # Bound each read before starting a child: no unscoped inventory query.
+    listing: dict[str, Any] = {"schema": 1, "containers": []}
+    for info in group.containers:
+        if container is not None and info.name != container:
+            continue
+        command = ["outbox", "ls", info.name, "-o", "json"]
+        check(command)
+        result = run_cli_quiet(command, cwd=Path(group.repo_root))
+        if not result.stdout:
+            raise ValueError(result.message)
+        payload = json.loads(result.stdout)
+        listing["containers"].extend(
+            c for c in payload.get("containers", []) if c.get("name") == info.name
+        )
+    live = {c.name: c.uuid for c in group.containers}
+    selected = next((c for c in group.containers if c.name == container), None)
+    sent = read_sent(
+        group.prefix, instance=container, uuid=selected.uuid if selected else None, live=live
+    )
+    records = []
+    for item in sent:
+        row = asdict(item.row)
+        row["sent_at"] = item.row.sent_at.isoformat()
+        records.append({"row": row, "gone": item.gone})
+    return [{"listing": listing, "sent": records}]
 
 
 def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:

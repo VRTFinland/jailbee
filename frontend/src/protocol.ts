@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 35
+export const PROTOCOL_VERSION = 36
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -87,7 +87,7 @@ export interface OpenAgentSession {type: "open_agent_session"; v: number; reques
 /** Close a live agent session: `jailbee agent close` built and policy-checked by the server; answered `action_started` or `action_rejected`. */
 export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration' | 'outbox' | 'mounts'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */
@@ -113,10 +113,12 @@ export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'ch
 export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
 export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
 export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: number; question_id: number; disposition: 'answer' | 'cancel' | 'later'; value?: boolean | string | string[] | null}
-export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'}
+export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'; top_surface?: string}
 export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
 export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
-export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration'; name?: string}
+export type OutboxKey = [string, string, number | null, number | null]
+export interface OutboxView {title: string; rows: {key: OutboxKey | null; text: string; role: string; depth: number; marked: boolean; markable: boolean; expanded: boolean; url?: string}[]; cursor: OutboxKey | null; preview: string[]; raw: boolean; tab: string; busy: string | null; status: string[]; abilities: {delete: boolean; publish: boolean; create_pr: boolean}; question: {title: string; lines: string[]; choices: [string, string][]; default: string} | null}
+export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
@@ -531,6 +533,7 @@ export interface TranscriptView {
     last_activity: string | null
     models: string[]
     entries: RenderedEntry[]
+    profile?: string | null
     agent_state?: string | null
     chat?: ChatAvailability
     /** Byte offset the entries were read to: where a live subscription resumes. */

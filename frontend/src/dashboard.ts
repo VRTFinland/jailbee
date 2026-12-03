@@ -58,6 +58,8 @@ const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. Th
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'}
+
 export interface DashboardState {
     notifications: UserNotification[]
     /** The first authoritative replay arrived: what it held is history. */
@@ -73,6 +75,7 @@ export interface DashboardState {
     /** Server descriptors for the item `section` paths of every menu above. */
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
+    toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
     questionQueueOpen: boolean
@@ -166,6 +169,7 @@ function emptyState(): DashboardState {
         globalActions: [],
         menuSections: [],
         actionEntries: [],
+        toasts: [],
         commandQuestions: [],
         activeQuestion: null,
         questionQueueOpen: false,
@@ -234,6 +238,9 @@ export class Dashboard {
     /** Requests of menu items the server marks `show_output`, and the entries they started. */
     private readonly outputRequests = new Set<string>()
     private readonly outputEntries = new Set<number>()
+    private readonly toastRequests = new Map<string, string>()
+    private readonly toastEntries = new Map<number, string>()
+    private readonly toastTimers = new Map<number, ReturnType<typeof setTimeout>>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
@@ -302,6 +309,11 @@ export class Dashboard {
     /** Forget what the server sent and cancel what was asking for more. */
     private dropData(): void {
         this.state.notifications = []
+        for (const timer of this.toastTimers.values()) clearTimeout(timer)
+        this.toastTimers.clear()
+        this.toastRequests.clear()
+        this.toastEntries.clear()
+        this.state.toasts = []
         this.clearDismissals()
         this.state.notificationsSynced = false
         this.notificationSettingsEpoch++
@@ -390,7 +402,7 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    actionView(view: 'accounts' | 'egress' | 'orchestration', name: string | undefined, receive: (reply: ActionView) => void): () => void {
+    actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {
         const request_id = `view-${++this.actionSerial}`
         const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
         if (!this.socket || !this.state.connected) {
@@ -399,7 +411,7 @@ export class Dashboard {
         }
         const timeout = setTimeout(() => { this.views.delete(request_id); fail('View request timed out; refresh to retry') }, 6000)
         this.views.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
-        this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {})})
+        this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {}), ...options})
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
     }
 
@@ -480,9 +492,15 @@ export class Dashboard {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         if (this.showsOutput(item_id)) this.outputRequests.add(request_id)
+        else {
+            const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
+            const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
+            if (item) this.toastRequests.set(request_id, item.label)
+        }
         if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
             this.actionRequests.delete(request_id)
             this.outputRequests.delete(request_id)
+            this.toastRequests.delete(request_id)
         }
     }
 
@@ -717,7 +735,60 @@ export class Dashboard {
         })
     }
 
+    dismissToast(entryId: number): void {
+        const timer = this.toastTimers.get(entryId)
+        if (timer) clearTimeout(timer)
+        this.toastTimers.delete(entryId)
+        this.toastEntries.delete(entryId)
+        this.state.toasts = this.state.toasts.filter(toast => toast.entryId !== entryId)
+    }
+
+    openToast(entryId: number): void {
+        const question = this.state.toasts.find(toast => toast.entryId === entryId)?.kind === 'question'
+            ? this.state.commandQuestions.find(item => item.entry_id === entryId) : undefined
+        if (question) {
+            this.openQuestion(question)
+            this.dismissToast(entryId)
+            return
+        }
+        this.state.expandedActions[entryId] = true
+        this.state.activeAction = entryId
+        this.state.questionQueueOpen = false
+        this.dismissToast(entryId)
+    }
+
+    private updateToasts(): void {
+        for (const entry of this.state.actionEntries) {
+            const waiting = this.actionRuns.has(entry.entry_id) && this.state.commandQuestions.some(q => q.entry_id === entry.entry_id && !q.show_now && this.state.activeQuestion?.entry_id !== entry.entry_id)
+            if (!waiting && this.state.toasts.some(toast => toast.entryId === entry.entry_id && toast.kind === 'question') && !this.toastEntries.has(entry.entry_id)) {
+                this.dismissToast(entry.entry_id)
+                continue
+            }
+            const label = this.toastEntries.get(entry.entry_id) ?? (waiting ? entry.argv.join(' ') : undefined)
+            if (!label) continue
+            if (!waiting && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id))) {
+                this.dismissToast(entry.entry_id)
+                continue
+            }
+            const kind = waiting ? 'question' : entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
+            let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
+            if (!toast) {
+                if (this.state.toasts.length >= 3) {
+                    const oldest = this.state.toasts.find(item => item.kind === 'running' || item.kind === 'done')
+                    if (!oldest) continue
+                    this.dismissToast(oldest.entryId)
+                }
+                toast = {entryId: entry.entry_id, label, kind}
+                this.state.toasts.push(toast)
+            } else toast.kind = kind
+            if (kind === 'done' && !this.toastTimers.has(entry.entry_id)) {
+                this.toastTimers.set(entry.entry_id, setTimeout(() => this.dismissToast(entry.entry_id), 5000))
+            }
+        }
+    }
+
     private reportActionFinishes(): void {
+        this.updateToasts()
         for (const entry of this.state.actionEntries) {
             if (this.actionRuns.has(entry.entry_id) && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) && !this.actionOpened.has(entry.entry_id)) {
                 this.actionOpened.add(entry.entry_id)
@@ -759,6 +830,10 @@ export class Dashboard {
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
                 this.views.delete(message.request_id)
+                if (message.editor && 'started' in message.editor) {
+                    const started = (message.editor as unknown as {started: {entry_id: number}[]}).started
+                    for (const run of started) this.actionRuns.add(run.entry_id)
+                }
                 receive?.(message)
                 break
             }
@@ -771,6 +846,7 @@ export class Dashboard {
                 }
                 const question = message.questions.find(q => q.show_now)
                 if (question && !this.state.activeQuestion) this.openQuestion(question)
+                this.updateToasts()
                 break
             }
             case 'question_resolved':
@@ -779,6 +855,7 @@ export class Dashboard {
                     this.state.activeQuestion = null
                     this.state.questionSending = false
                 }
+                this.updateToasts()
                 break
             case 'question_refused':
                 this.state.questionSending = false
@@ -799,10 +876,17 @@ export class Dashboard {
                 this.state.menuSections = message.sections ?? []
                 break
             case "action_started":
+                if (message.request_id.startsWith('outbox-')) {
+                    this.actionRuns.add(message.entry_id)
+                    this.updateToasts()
+                }
                 if (this.actionRequests.has(message.request_id)) {
                     const showOutput = this.outputRequests.delete(message.request_id)
+                    const toastLabel = this.toastRequests.get(message.request_id)
+                    this.toastRequests.delete(message.request_id)
                     for (const id of message.entry_ids ?? [message.entry_id]) {
                         this.actionRuns.add(id)
+                        if (toastLabel) this.toastEntries.set(id, toastLabel)
                         if (showOutput) this.outputEntries.add(id)
                     }
                     this.reportActionFinishes()
@@ -813,6 +897,7 @@ export class Dashboard {
                 // A run request's refusal is shown by the page that sent it.
                 const runReply = this.runReplies.get(message.request_id)
                 this.outputRequests.delete(message.request_id)
+                this.toastRequests.delete(message.request_id)
                 if (runReply) runReply({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) {
                     this.state.actionNotice = message.reason

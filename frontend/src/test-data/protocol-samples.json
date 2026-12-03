@@ -24,7 +24,8 @@
      "icon": "outbox",
      "id": "Outbox",
      "label": "Outbox",
-     "section": ""
+     "section": "",
+     "view": "outbox"
     },
     {
      "icon": "git",
@@ -326,6 +327,14 @@
     },
     {
      "danger": false,
+     "icon": "outbox",
+     "id": "Outbox (0)",
+     "label": "Outbox (0)",
+     "section": "Repository/Configure",
+     "view": "outbox"
+    },
+    {
+     "danger": false,
      "disabled": true,
      "icon": "apply",
      "id": "Apply config…",
@@ -386,7 +395,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 35
+  "v": 36
  },
  "action_state": {
   "entries": [
@@ -409,7 +418,7 @@
    }
   ],
   "type": "action_state",
-  "v": 35
+  "v": 36
  },
  "answers": {
   "content_blocks": {
@@ -478,6 +487,7 @@
     "test-model"
    ],
    "offset": 733,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -536,6 +546,7 @@
     "test-model"
    ],
    "offset": 4118,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -594,6 +605,7 @@
     "test-model"
    ],
    "offset": 1974,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -652,6 +664,7 @@
     "test-model"
    ],
    "offset": 1978,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -710,6 +723,7 @@
     "test-model"
    ],
    "offset": 2004,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -768,6 +782,7 @@
     "test-model"
    ],
    "offset": 2314,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -843,6 +858,7 @@
     "test-model"
    ],
    "offset": 1158,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -929,6 +945,7 @@
     "test-model"
    ],
    "offset": 1467,
+   "profile": null,
    "prompts": [
     {
      "id": "entry-0:0",
@@ -942,7 +959,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 35,
+  "v": 36,
   "view": {
    "columns": [
     {
@@ -2453,7 +2470,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 35
+  "v": 36
  },
  "orchestration_editor": {
   "add": null,
@@ -2670,7 +2687,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 35
+  "v": 36
  },
  "transcript": {
   "agent": "claude",
@@ -2784,6 +2801,7 @@
    "claude-opus-5-5"
   ],
   "offset": 1783,
+  "profile": null,
   "prompts": [
    {
     "id": "entry-0:0",

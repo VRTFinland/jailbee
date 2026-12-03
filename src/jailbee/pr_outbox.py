@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Literal, assert_never
 from rich.markup import escape
 from rich.text import Text
 
-from jailbee import attachments, comment_edit, git, pr
+from jailbee import attachments, comment_edit, git, pr, prompting
 from jailbee.github_repo import github_slug, is_github_slug
 from jailbee.incus import Incus, IncusError
 from jailbee.outbox import sent
@@ -2730,25 +2730,35 @@ def _offer_locked(
         # bookkeeping below, which deletes the spent manifests.
         info("Every action here has already been published; finishing the bookkeeping.")
     else:
-        if draft:
-            accepted = confirm(total_draft)
-        elif draft_plans and choose_mode is not None:
-            first = previews[0]
-            mode = choose_mode(
-                total,
-                DraftPreview(
-                    first.pr,
-                    first.pending,
-                    first.held_back,
-                    first.description,
-                    total_draft,
-                    first.state_held_back,
-                ),
+        detail_lines: list[str] = []
+        for planned in plan.manifests:
+            target = planned.target
+            detail_lines.append(f"PR #{target.pr.number if target.pr else target.manifest.pr}")
+            detail_lines.extend(
+                plan_lines(
+                    target, _current_pr_body(cfg, target, planned.indices), indices=planned.indices
+                )
             )
-            accepted = mode is not None
-            draft = mode == "draft"
-        else:
-            accepted = confirm(total)
+        with prompting.publication_detail("\n".join(safe_text(line) for line in detail_lines)):
+            if draft:
+                accepted = confirm(total_draft)
+            elif draft_plans and choose_mode is not None:
+                first = previews[0]
+                mode = choose_mode(
+                    total,
+                    DraftPreview(
+                        first.pr,
+                        first.pending,
+                        first.held_back,
+                        first.description,
+                        total_draft,
+                        first.state_held_back,
+                    ),
+                )
+                accepted = mode is not None
+                draft = mode == "draft"
+            else:
+                accepted = confirm(total)
         if not accepted:
             info(
                 f"Nothing published. {_apply_hint(short, plan)} posts them later."

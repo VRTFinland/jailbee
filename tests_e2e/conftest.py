@@ -69,6 +69,11 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
+        "--gallery-groups",
+        default=None,
+        help="Comma-separated gallery group titles or slugs; overlays selects portal captures.",
+    )
+    parser.addoption(
         "--update-gallery-snapshots",
         action="store_true",
         help="Rewrite the gallery PNG references instead of comparing them.",

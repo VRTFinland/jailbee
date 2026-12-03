@@ -196,7 +196,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(output.get('.ui-output-red').text()).toBe('Conflict')
             expect(output.get('.ui-output-bg-blue').text()).toBe('Highlighted output')
             expect(output.get('.ui-output-added').text()).toBe('+new value')
-            expect(output.get('[aria-label="Outbox proposals"]').findAll('li')).toHaveLength(2)
+            expect(output.find('[aria-label="Outbox proposals"]').exists()).toBe(false)
             expect(output.text()).toContain('The merge stopped on a conflict. What now?')
             expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null, null])
             expect(rows.flatMap(row => row.findAll('.icon-button')).map(button => button.attributes('aria-label')))
@@ -233,7 +233,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(panel.text()).toContain("Open drawer")
             expect(panel.text()).toContain("Container actions")
             const labels = panel.findAll("label").map(label => label.text())
-            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a) Keep the current approach Recommendation", "b) Try a new approach"]) {
+            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a", "b"]) {
                 expect(labels).toContain(label)
             }
             expect(panel.text()).not.toContain("Answer summary variants")

@@ -727,6 +727,11 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
             "Notification hook; restart Claude after apply to load the hook (no base rebuild)"
         ),
     ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"base_build"}),
+        reason="`claude-jb` records its resolved profile in launcher metadata",
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 

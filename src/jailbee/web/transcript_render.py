@@ -316,7 +316,7 @@ def render_entry(
             body = cache.get(
                 entry.id,
                 entry.text,
-                lambda text: render_markdown(text, link_base=link_base),
+                lambda text: render_markdown(text, link_base=link_base, local_images=True),
                 link_base,
             )
             return RenderedAssistant(

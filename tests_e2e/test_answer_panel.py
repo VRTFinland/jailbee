@@ -187,7 +187,7 @@ def test_compact_footer_fits_phone_width(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_answer_toolbar_stays_fixed_while_options_scroll(
+def test_answer_toolbar_stays_visible_with_compact_options(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -208,11 +208,9 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     area = panel.locator(".panel-content")
     header = panel.locator("header")
     footer = panel.locator("footer")
-    before = (header.bounding_box(), footer.bounding_box())
-    assert area.evaluate("el => el.scrollHeight > el.clientHeight")
-    area.evaluate("el => el.scrollTop = el.scrollHeight")
-    assert area.evaluate("el => el.scrollTop") > 0
-    assert (header.bounding_box(), footer.bounding_box()) == before
+    expect(panel.get_by_role("radio")).to_have_count(13)
+    assert not area.evaluate("el => el.scrollHeight > el.clientHeight")
+    expect(header).to_be_in_viewport()
     expect(footer).to_be_in_viewport()
     panel.get_by_role("radio").first.check()
     expect(panel.get_by_role("button", name="Send (Enter)")).to_be_in_viewport()
@@ -501,14 +499,14 @@ def test_dots_show_progress_and_navigate(
     page.set_viewport_size({"width": 1280, "height": 800})
     open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel.locator(".progress")).to_have_text("1 / 2")
-    expect(panel.locator(".question-title")).to_contain_text("Q1 · Owner")
+    expect(panel.locator(".progress")).to_have_text("· 1/2")
+    expect(panel.locator(".question-title")).to_have_text("Q1")
     expect(panel.get_by_text("Who should own this?")).to_have_count(0)
     panel.get_by_role("button", name="Q12 unanswered").or_(
         panel.get_by_role("button", name="Q12 answered")
     ).click()
-    expect(panel.locator(".progress")).to_have_text("2 / 2")
-    expect(panel.locator(".question-title")).to_contain_text("Q12 · Deployment")
+    expect(panel.locator(".progress")).to_have_text("· 2/2")
+    expect(panel.locator(".question-title")).to_have_text("Q12")
     expect(panel.get_by_role("radio", name="Other")).to_be_visible()
 
 

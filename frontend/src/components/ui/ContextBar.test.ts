@@ -5,6 +5,14 @@ import ContextBar from './ContextBar.vue'
 const context = {context_tokens: 124000, context_window: 200000, context_level: 'ok'} as const
 
 describe('ContextBar (bottom-panel strip)', () => {
+    it('shows profile and model, or only model when profile is unknown', async () => {
+        const wrapper = mount(ContextBar, {props: {context, profile: 'codex', model: 'opus'}})
+        expect(wrapper.get('.runner-label').text()).toBe('codex · opus')
+        expect(wrapper.get('.runner-profile').text()).toContain('codex')
+        await wrapper.setProps({profile: null})
+        expect(wrapper.get('.runner-label').text()).toBe('opus')
+        expect(wrapper.find('.runner-profile').exists()).toBe(false)
+    })
     it('draws the context fill with no text and no icon while the cache is warm', () => {
         const wrapper = mount(ContextBar, {props: {context, cache: 'warm', cacheAge: 30}})
         const bar = wrapper.get('[role="progressbar"]')

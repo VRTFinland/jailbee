@@ -27,8 +27,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{positioned: []}>()
 const open = defineModel<boolean>("open", {default: false})
 const size = defineModel<"normal" | "maximized" | "minimized">("size", {default: "normal"})
-const sizable = computed(() => props.placement === "drawer" || props.placement === "sheet")
-const effectiveSize = computed(() => sizable.value ? size.value : "normal")
+const sizable = computed(() => props.placement === "drawer" || props.placement === "sheet" || (props.placement === "dialog" && props.maximizable))
+const effectiveSize = computed(() => sizable.value && !(props.placement === "dialog" && size.value === "minimized") ? size.value : "normal")
 const minimized = computed(() => effectiveSize.value === "minimized")
 const modalOpen = computed({get: () => open.value && !minimized.value, set: value => { open.value = value }})
 const restoredSize = ref<"normal" | "maximized">("normal")
@@ -107,7 +107,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                         <header class="ui-dialog-header" :class="{'ui-dialog-hidden-header': hideHeader}">
                             <DialogTitle class="ui-dialog-title">{{ title }}</DialogTitle>
                             <div v-if="!hideHeader" class="ui-dialog-controls">
-                                <IconButton v-if="sizable && minimizable" icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
+                                <IconButton v-if="sizable && placement !== 'dialog' && minimizable" icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                                 <IconButton v-if="sizable && maximizable" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
                                     :label="effectiveSize === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'"
                                     @click="size = effectiveSize === 'maximized' ? 'normal' : 'maximized'" />
@@ -282,6 +282,12 @@ onBeforeUnmount(() => viewportListeners(place, false))
         width: min(52rem, 92vw);
         height: min(40rem, 85dvh);
         border-radius: var(--md-shape-extra-large);
+    }
+    .ui-dialog[data-placement="dialog"][data-size="maximized"] {
+        width: 100%;
+        height: 100dvh;
+        max-height: none;
+        border-radius: var(--md-shape-none);
     }
     .ui-dialog[data-placement="drawer"] {
         inset: 0 0 var(--dock-bottom, 0) auto;

@@ -117,7 +117,12 @@ def test_web_tree_is_the_terminal_tree_minus_terminal_only_items(state: str) -> 
     expected = _terminal_skeleton(terminal)
     # The fixture reaches the picker entries, so their placement is compared.
     assert any(e in PICKER_SUBMENUS.values() for e in expected)
-    assert _web_skeleton(web) == expected
+    # The web Mounts dialog replaces the terminal picker, without changing
+    # the remaining shared menu tree.
+    assert [entry for entry in _web_skeleton(web) if entry != "Mounts"] == [
+        entry for entry in expected if entry != "Mounts"
+    ]
+    assert sum(entry == "Mounts" for entry in _web_skeleton(web)) == 1
 
 
 def test_no_more_submenu_and_no_container_sections() -> None:

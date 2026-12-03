@@ -118,7 +118,13 @@ def test_phone_restarts_from_card_and_observes_completion(
         request.prefix,
     )
     server.snapshots.only.entries[entry.entry_id] = entry
+    card = page.get_by_role("button", name="Actions for alpha-one", exact=True)
+    before = card.bounding_box()
     server.push(snapshot("alpha-one"))
+    toast = page.get_by_label("Action feedback")
+    expect(toast).to_contain_text("Restart")
+    expect(toast).to_contain_text("Running")
+    assert card.bounding_box() == before
     trigger = page.locator("button.quick-trigger")
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()
@@ -129,8 +135,51 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
-    # No transient toast: completion is on the menu button and in the sheet.
-    expect(page.get_by_text("restart alpha-one completed")).to_have_count(0)
+    expect(toast).to_contain_text("Done")
+    toast.get_by_role("button", name="Open", exact=True).click()
+    expect(page.get_by_role("dialog", name="restart alpha-one")).to_be_visible()
+
+
+def test_action_log_maximize_is_remembered(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 1000, "height": 800})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[0]
+    server.snapshots.only.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+    )
+    server.push(snapshot("alpha-one"))
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog).to_have_attribute("data-size", "normal")
+    dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    dialog.get_by_role("button", name="Continue in background", exact=True).click()
+    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    page.reload()
+    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    dialog.get_by_role("button", name="Restore dialog size", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "normal")
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

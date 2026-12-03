@@ -54,7 +54,7 @@ function answer() {
     <form class="ui-command-question" @submit.prevent="answer">
         <fieldset :disabled="disabled">
             <legend>{{ prompt.question }}</legend>
-            <p v-if="prompt.detail">{{ prompt.detail }}</p>
+            <div v-if="prompt.detail" class="ui-command-detail" role="region" aria-label="Question details" tabindex="0">{{ prompt.detail }}</div>
             <p v-if="prompt.error" role="alert">{{ prompt.error }}</p>
             <template v-if="prompt.kind === 'confirm'" />
             <template v-else-if="prompt.kind === 'choose_one' || prompt.kind === 'choose_many'">
@@ -94,6 +94,7 @@ function answer() {
 .ui-command-question { display: grid; gap: var(--md-space-16); }
 fieldset { min-width: 0; margin: 0; padding: var(--md-space-16); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); }
 legend { font-weight: var(--md-type-emphasis-weight); }
+.ui-command-detail { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ui-command-option { display: flex; align-items: center; min-height: var(--md-target-row); gap: var(--md-space-12); cursor: pointer; }
 .ui-command-option input { accent-color: var(--md-primary); }
 small { display: block; color: var(--md-on-surface-variant); }

@@ -19,6 +19,13 @@ import {notificationTarget} from '../browserNotifications'
 import type {UserNotification} from '../protocol'
 const dashboard = useDashboard()
 const router = useRouter()
+const logSize = ref<'normal' | 'maximized' | 'minimized'>('normal')
+try {
+    if (localStorage.getItem('jailbee.actionLogSize') === 'maximized') logSize.value = 'maximized'
+} catch { /* Storage is optional. */ }
+watch(logSize, size => {
+    try { localStorage.setItem('jailbee.actionLogSize', size) } catch { /* Storage is optional. */ }
+})
 const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e => !dashboard?.state.pendingDismiss.includes(`entry:${e.entry_id}`)))
 // The notification sheet: one row per queue entry, question or unresolved
 // notice, filtered by chip; a row's action answers its question, opens its log
@@ -156,7 +163,7 @@ watch([entries, () => settings.displayProfile], () => {
             <Button variant="danger" data-action="confirm-stop" @click="confirmStop">Stop</Button>
         </template>
     </Dialog>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed close-label="Close action output"
+    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed maximizable v-model:size="logSize" close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
         <QueueEntry v-if="active" fill :entry="{...active, output: rendered[active.entry_id]}":origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">

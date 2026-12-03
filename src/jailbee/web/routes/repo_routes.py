@@ -16,6 +16,7 @@ from jailbee.transcripts.claude import read_image
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
+    live_session_profile,
     live_session_state,
     session_containers,
 )
@@ -171,6 +172,9 @@ async def _transcript_view(
             title=found.info.title,
             last_activity=found.info.last_activity,
             models=list(found.info.models),
+            profile=live_session_profile(
+                ctx.hub.latest(), prefix, found.agent, parent_session or found.info.session_id
+            ),
             entries=render_entries(
                 found.entries,
                 ctx.render_cache,

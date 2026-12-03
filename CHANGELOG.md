@@ -19,6 +19,15 @@ before editing `## Unreleased`.
   slider controls every prose surface, including file Markdown. One E-ink mode
   switch restores the previous theme when turned off; solid progress fills and
   visible dashed disabled buttons improve monochrome readability.
+- Web dashboard action feedback, Outbox management and reader refinements
+  ([#214](https://github.com/VRTFinland/jailbee/issues/214)): container and
+  repository Outbox dialogs with tree previews, marking, revision-pinned
+  publication, deletion and Sent records; command-only menu actions show
+  lifecycle toasts; confirmations open over their originating surface in both
+  dashboards and publication questions include the plan. Action logs maximize,
+  Mounts has a switch-based overview, and the transcript reader shows the recorded
+  runner profile/model, compact answer pills, inline local images and highlighted
+  code at the configured size in every theme.
 - Both dashboards' Notifications offer a way out of a background job
   ([#210](https://github.com/VRTFinland/jailbee/issues/210)): **Cancel
   autostart…** for a live autostart run and **Clear job** for a failed or dead
@@ -35,7 +44,7 @@ before editing `## Unreleased`.
   screen with no dashboard data behind it. Five wrong PINs in a row (on the
   lock screen or when changing or removing the lock) log the device out and
   are recorded as `lock_revoke` in the audit log. `jb remote web auth sessions
-  ls` shows a lock column. The browser and server speak protocol version 35.
+  ls` shows a lock column. The browser and server speak protocol version 36.
 - `jailbee agent close [CONTAINER] [SESSION]` ends a live agent session by
   killing its tmux window; the transcript stays readable. A container or session
   left out is picked from a list, and a picked session is confirmed. The terminal

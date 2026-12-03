@@ -10,7 +10,7 @@ import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
 import {focusUnlessCoarseText} from "./focus"
-import {buildAnswerMessage, initialAnswers, INLINE_OPTION_MAX_LENGTH} from "../../questions"
+import {buildAnswerMessage, initialAnswers} from "../../questions"
 import {usePhoneWidth} from "../../composables/usePhoneWidth"
 import type {Answer, Question} from "../../questions"
 import type {AnswerStep} from "../../composables/useAnswerSets"
@@ -19,9 +19,13 @@ type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null})
-const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const emit = defineEmits<{send: [text: string]; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
+function choose(value: string) {
+    updateAnswer(step.value, 'value', value, false)
+    emit('choose', step.value, value)
+}
 function updateAnswer(index: number, key: 'value' | 'note', value: string, other?: boolean) {
     const updated = answers.value.map((answer, i) => i === index ? {...answer, [key]: value, ...(other === undefined ? {} : {other})} : {...answer})
     localAnswers.value = updated
@@ -72,7 +76,7 @@ const yesOnly = computed(() => !!question.value && !question.value.options.lengt
 // "Other" ends every lettered and yes-only question: a text field whose text is the answer.
 const isOther = computed(() => yesOnly.value ? (answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes')) : answers.value[step.value]?.other === true)
 const hasOptions = computed(() => !!question.value && (question.value.options.length > 0 || yesOnly.value))
-const inline = computed(() => hasOptions.value && question.value!.options.every(option => option.text.length <= INLINE_OPTION_MAX_LENGTH))
+const inline = computed(() => hasOptions.value)
 const answered = (index: number) => !!answers.value[index]?.value.trim()
 const answeredCount = computed(() => props.set.questions.filter((_, index) => answered(index)).length)
 // Keyed by question identity, not the array: set rebuilds must not collapse an open note.
@@ -163,15 +167,15 @@ function answerKey(event: KeyboardEvent) {
         const key = event.key.toLowerCase()
         radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
     }
-    if (radio) { event.preventDefault(); if (radio.value === 'other') void chooseOther(); else { updateAnswer(step.value, 'value', radio.value, false); radio.focus() } }
+    if (radio) { event.preventDefault(); if (radio.value === 'other') void chooseOther(); else { choose(radio.value); radio.focus() } }
 }
 </script>
 
 <template>
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · earlier' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span></button>
-            <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">{{ step + 1 }} / {{ set.questions.length }}</span>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }}</button>
+            <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">· {{ step + 1 }}/{{ set.questions.length }}</span>
             <div v-if="question && !phone && set.questions.length > 1" class="dots" role="group" aria-label="Questions">
                 <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="dot ui-focus-ring" :class="{answered: answered(index), current: index === step}" :aria-label="`Q${item.number}${answered(index) ? ' answered' : ' unanswered'}`" :aria-current="index === step ? 'step' : undefined" :title="`Q${item.number} · ${item.title}`" @click="selectStep(index)"><span /></button>
             </div>
@@ -183,10 +187,10 @@ function answerKey(event: KeyboardEvent) {
             <template v-if="question">
                 <fieldset v-if="hasOptions" :class="{inline}">
                     <legend>Answer</legend>
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @change="choose('yes')"> <span class="recommended">yes</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="radioName(question)" @change="updateAnswer(step, 'value', option.letter, false)">
-                        <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="radioName(question)" @change="choose(option.letter)">
+                        <span :class="{recommended: question.recommendation === option.letter}">{{ option.letter }}</span>
                     </label>
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="radioName(question)" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
@@ -223,6 +227,7 @@ function answerKey(event: KeyboardEvent) {
 .question-title { font: inherit; color: var(--md-on-surface); background: transparent; border: 0; cursor: pointer; text-align: left; min-height: var(--md-target-min); flex: 1; min-width: var(--md-space-32); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .question-title:hover, .question-title:focus-visible { text-decoration: underline; }
 .option input { accent-color: var(--md-primary); }
+.recommended { text-decoration: underline; }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
 .option span { overflow-wrap: anywhere; min-width: 0; }
 .question-title :deep(code) { overflow-wrap: anywhere; }

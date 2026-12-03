@@ -71,7 +71,7 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
-PROTOCOL_VERSION = 35
+PROTOCOL_VERSION = 36
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -174,8 +174,12 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress", "orchestration"]
+    view: Literal["accounts", "egress", "orchestration", "outbox", "mounts"]
     name: str | None = Field(default=None, max_length=256)
+    dialog_id: str = Field(default="", max_length=128)
+    intent: str = Field(default="refresh", max_length=32)
+    key: tuple[str, str, int | None, int | None] | None = None
+    value: str | None = Field(default=None, max_length=64)
 
 
 class ActionView(_Message):
@@ -315,6 +319,7 @@ class QuestionAttention(_Message):
     suspended: bool = False
     on_top: bool = True
     overlay: Literal["none", "queue", "other"] = "none"
+    top_surface: str = "dashboard"
 
 
 class ActionQuestions(_Message):
@@ -876,6 +881,7 @@ class TranscriptView(BaseModel):
     last_activity: datetime | None
     models: list[str]
     entries: list[RenderedEntry]
+    profile: str | None = None
     agent_state: str | None = None
     chat: ChatAvailability = ChatAvailability(
         available=False, code="permission_denied", message="Agent chat is disabled"

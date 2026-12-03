@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {outputLines, proposalRows} from './commandOutput'
-import ListRow from './ListRow.vue'
+import {outputLines} from './commandOutput'
 defineOptions({inheritAttrs: false})
-const props = defineProps<{text: string; diff?: boolean; collapsed?: boolean; outbox?: boolean}>()
-const proposals = computed(() => props.outbox && !props.collapsed ? proposalRows(props.text) : null)
+const props = defineProps<{text: string; diff?: boolean; collapsed?: boolean}>()
 const lines = computed(() => {
     const parsed = outputLines(props.text, !!props.diff)
     if (!props.collapsed) return parsed
@@ -13,12 +11,10 @@ const lines = computed(() => {
 })
 </script>
 <template>
-    <ul v-if="proposals" v-bind="$attrs" class="ui-output-list" aria-label="Outbox proposals"><ListRow v-for="(proposal, index) in proposals" :key="index" :title="proposal.title" :secondary="[proposal.state, proposal.detail].filter(Boolean).join(' · ')" wrap /><li v-if="!proposals.length">No proposals</li></ul>
-    <pre v-else v-bind="$attrs" class="ui-command-output"><template v-for="(line, index) in lines" :key="index"><span :class="line.kind"><span v-for="(span, part) in line.spans" :key="part" :class="span.classes">{{ span.text }}</span></span>{{ index < lines.length - 1 ? '\n' : '' }}</template></pre>
+    <pre v-bind="$attrs" class="ui-command-output"><template v-for="(line, index) in lines" :key="index"><span :class="line.kind"><span v-for="(span, part) in line.spans" :key="part" :class="span.classes">{{ span.text }}</span></span>{{ index < lines.length - 1 ? '\n' : '' }}</template></pre>
 </template>
 <style scoped>
-.ui-output-list { list-style: none; padding: 0; display: grid; gap: var(--md-space-8); }
-.ui-command-output { font-family: var(--md-font-mono); font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow: auto; background: var(--md-indicator-surface); color: var(--md-on-surface); padding: var(--md-space-8); border-radius: var(--md-shape-small); }
+.ui-command-output { font-family: var(--md-font-mono); font-size: var(--font-size-code); line-height: var(--md-type-body-small-line-height); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow: auto; background: var(--md-indicator-surface); color: var(--md-on-surface); padding: var(--md-space-8); border-radius: var(--md-shape-small); }
 .ui-output-black, .ui-output-white { color: inherit; }
 .ui-output-red { color: var(--md-indicator-load-hi); }
 .ui-output-green { color: var(--md-indicator-load-ok); }

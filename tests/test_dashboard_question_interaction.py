@@ -82,6 +82,44 @@ def test_key_after_dispatch_defers_question(mocker, tmp_path, argv):
     asyncio.run(scenario())
 
 
+def test_outbox_publication_question_opens_over_origin(mocker, tmp_path):
+    from jailbee.dashboard.outbox import OutboxState
+    from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
+    from tests.test_dashboard_outbox import _proposal, _state
+
+    ready = Event()
+    release = Event()
+
+    def run(argv, *, on_prompt, **kwargs):
+        ready.set()
+        assert release.wait(5)
+        on_prompt(Prompt(1, "confirm", "Publish 1 pending actions?", default=False))
+        return drunner.RunResult(status=0)
+
+    app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [ci("alpha-a", "alpha")])])
+    app.session.client.action_runner = run
+    app.threaded_actions = True
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            app.session.outbox = object()
+            app.session.overlay = _state(_proposal(), scope_name="alpha-a")
+            SessionOutboxRunner(app.session, "alpha-a").publish(
+                ["outbox", "apply", "alpha-a", "pr/a.json"], lambda result: None
+            )
+            assert await asyncio.to_thread(ready.wait, 5)
+            release.set()
+            for _ in range(100):
+                await pilot.pause(0.01)
+                if app.modal_open or any(e.pending_question for e in app.session.queue):
+                    break
+            assert isinstance(app.screen, pm.ConfirmModal)
+            assert isinstance(app.session.overlay, OutboxState)
+            await pilot.press("escape")
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("user_moves_on", [False, True])
 def test_followup_opens_only_without_interaction_after_answer(mocker, tmp_path, user_moves_on):
     release = Event()
@@ -228,6 +266,18 @@ def test_question_arriving_during_blocking_handoff_opens_queue_not_modal(
         ({"on_top": False}, False),
         ({"suspended": True}, False),
         ({"interaction": 0, "dispatch_interaction": 0}, True),
+        (
+            {
+                "origin_surface": "outbox:1",
+                "top_surface": "outbox:1",
+                "overlay": "other",
+                "interaction": 9,
+            },
+            True,
+        ),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:2", "overlay": "other"}, False),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "suspended": True}, False),
+        ({"origin_surface": None, "top_surface": "outbox:1", "dispatch_interaction": None}, False),
     ],
 )
 def test_routing_uses_visibility_suspension_and_interaction_epochs(changes, expected):

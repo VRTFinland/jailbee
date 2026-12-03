@@ -100,7 +100,8 @@ from jailbee.update_check import UpdateNotice
 # 67 adds AgentActivity.cache_write_ttl_seconds and SessionMark.cache_write_ttl_seconds
 #    (the prompt-cache TTL the transcript recorded).
 # 68 adds CancelAction (stop a running shared action, #210)
-PROTOCOL = 68
+# 69 adds scoped Outbox/Mounts queries and the recorded session profile.
+PROTOCOL = 69
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -209,9 +210,10 @@ class ContainerDetailsReply:
 @dataclass(frozen=True)
 class ActionViewQuery:
     request_id: str
-    view: Literal["accounts", "egress"]
+    view: Literal["accounts", "egress", "outbox", "mounts"]
     name: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
+    argv: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
