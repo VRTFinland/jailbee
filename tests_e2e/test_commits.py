@@ -16,6 +16,7 @@ from pytest import MonkeyPatch
 from jailbee.agent_status import AgentSummary
 from jailbee.config import Config
 from jailbee.config.models_remote import RemoteWebFilesConfig
+from jailbee.transcripts.claude import project_dirname
 from jailbee.web import files
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
@@ -52,7 +53,7 @@ def review(
     sha = git(repo, "rev-parse", "HEAD")
     (repo / "report.md").write_text(f"# Review report\n\n[Report commit](commit:{sha})\n")
     home = tmp_path / "agent-home"
-    project = home / "projects" / str(repo).replace("/", "-")
+    project = home / "projects" / project_dirname(str(repo))
     project.mkdir(parents=True)
     text = f"[Review commit](commit:{sha}) [Review range](commit:{base}..{sha}) [Report](report.md)"
     records = [
@@ -120,7 +121,9 @@ def test_transcript_commit_and_deferred_diff(
     with page.expect_response(lambda response: "/commits?" in response.url) as received:
         page.get_by_role("link", name="Review commit", exact=True).click()
     assert received.value.status == 200
-    expect(page.get_by_role("heading", name="Review the update", exact=True)).to_be_visible()
+    expect(
+        page.locator(".commit-review").get_by_role("heading", name="Review the update", exact=True)
+    ).to_be_visible()
     review_body = page.locator(".commit-review")
     expect(review_body).to_contain_text("Detailed review context.")
     expect(review_body).to_contain_text("Review Author")
@@ -149,7 +152,9 @@ def test_markdown_file_commit_link(page: Page, review: tuple[str, str, Path]) ->
     with page.expect_response(lambda response: "/commits?" in response.url) as received:
         drawer.get_by_role("link", name="Report commit", exact=True).click()
     assert received.value.status == 200
-    expect(page.get_by_role("heading", name="Review the update", exact=True)).to_be_visible()
+    expect(
+        page.locator(".commit-review").get_by_role("heading", name="Review the update", exact=True)
+    ).to_be_visible()
 
 
 def test_range_drills_into_a_commit(page: Page, review: tuple[str, str, Path]) -> None:
@@ -158,7 +163,9 @@ def test_range_drills_into_a_commit(page: Page, review: tuple[str, str, Path]) -
     expect(commits.get_by_role("heading", name="Combined diff")).to_be_visible()
     expect(page.locator(".file-diff").first).to_contain_text("+new_value = True")
     commits.get_by_role("link", name="Review the update", exact=False).click()
-    expect(page.get_by_role("heading", name="Review the update", exact=True)).to_be_visible()
+    expect(
+        page.locator(".commit-review").get_by_role("heading", name="Review the update", exact=True)
+    ).to_be_visible()
     expect(page.locator(".message")).to_contain_text("Detailed review context.")
 
 
