@@ -43,7 +43,11 @@ def reading_area(page: Page) -> ReadingArea:
         top: Number.parseFloat(getComputedStyle(document.querySelector('.page'))
             .getPropertyValue('--session-readable-top')) *
             Number.parseFloat(getComputedStyle(document.documentElement).zoom),
-        bottom: document.querySelector('.agent-composer').getBoundingClientRect().top,
+        bottom: (() => {
+            const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+            return composer.height > 0 ? composer.top :
+                document.querySelector('.bottom-guard').getBoundingClientRect().top;
+        })(),
         y: window.scrollY,
     })"""),
     )

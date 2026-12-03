@@ -141,7 +141,7 @@ def test_shell_timeline_matches_card_mark(
                     )
                 )
             previous_seq = json.loads(received.value)["view"]["seq"]
-            if profile == "eink":
+            if theme == "eink" or profile == "eink":
                 page.get_by_role("button", name="Refresh", exact=True).click()
             expect(page.locator('[data-container="work-main"] .session-pill')).to_have_attribute(
                 "data-state", "shell"

@@ -88,16 +88,22 @@ def test_reader_state_changes_without_new_transcript_entries(
     expect(chip).to_have_text("")
     expect(chip).to_have_attribute("title", "● working")
     animation = """el => getComputedStyle(el).animationName"""
-    assert chip.locator("svg").evaluate(animation) != "none"
+    normal_icon = chip.locator(".status-icon-normal")
+    eink_icon = chip.locator(".status-icon-eink")
+    expect(normal_icon).to_be_visible()
+    expect(eink_icon).to_be_hidden()
+    assert normal_icon.evaluate(animation) != "none"
     page.emulate_media(reduced_motion="reduce")
-    assert chip.locator("svg").evaluate(animation) == "none"
+    assert normal_icon.evaluate(animation) == "none"
     # The e-ink profile stills the working spinner even without reduced motion.
     page.emulate_media(reduced_motion="no-preference")
-    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
+    page.evaluate("localStorage.setItem('jailbee.einkMode', '1')")
     page.reload()
     push_state("busy")
     expect(chip).to_be_visible()
-    assert chip.locator("svg").evaluate(animation) == "none"
+    expect(normal_icon).to_be_hidden()
+    expect(eink_icon).to_be_visible()
+    assert eink_icon.evaluate(animation) == "none"
 
     push_state("waiting")
     waiting = header.get_by_role("button", name="◆ waiting for you", exact=True)

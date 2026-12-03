@@ -96,7 +96,6 @@ def test_composer_delivery_and_refusal(
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()
     page.get_by_role("button", name=re.compile(r"^Quick settings")).click()
-    page.locator('[data-action="container-actions"]').click()
     page.get_by_role("button", name="Lifecycle", exact=True).click()
     page.get_by_role("button", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))

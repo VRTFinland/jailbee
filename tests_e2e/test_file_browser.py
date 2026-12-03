@@ -91,11 +91,11 @@ def test_card_menu_files_item_opens_the_container_files(
     page.locator('[data-container="alpha-s"]').get_by_role(
         "button", name="Actions for alpha-s", exact=True
     ).click()
-    expect(page.get_by_role("menuitem", name="Files", exact=True)).to_be_disabled()
+    expect(page.get_by_role("menuitem", name="Files View unavailable", exact=True)).to_be_disabled()
     page.keyboard.press("Escape")
     card.get_by_role("button", name="Actions for alpha-c", exact=True).click()
     items = page.get_by_role("menuitem")
-    expect(items.first).to_have_text("Files")
+    expect(items.first).to_have_accessible_name("Files")
     page.get_by_role("menuitem", name="Files", exact=True).click()
     expect(page.get_by_role("button", name="Open docs")).to_be_visible()
     assert "/containers/alpha-c/files/home/dev/repo" in page.url

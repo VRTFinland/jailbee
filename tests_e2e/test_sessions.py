@@ -79,7 +79,8 @@ def test_container_rows_search_and_paging_match_the_gallery(
     row = page.get_by_role("listitem").filter(has=page.get_by_role("link", name=SESSION_TITLE))
     expect(row).to_be_visible()
     chip = row.get_by_text("live", exact=True)
-    expect(row.locator("svg path")).to_have_count(1)
+    expect(row.locator(".status-icon-normal" if theme != "eink" else ".status-icon-eink")).to_be_visible()
+    expect(row.locator(".status-icon-eink" if theme != "eink" else ".status-icon-normal")).to_be_hidden()
     expect(row.get_by_role("link")).to_have_accessible_name(
         re.compile(r"Fix the login bug in the auth module live claude .+claude-opus-5-5")
     )
@@ -96,10 +97,7 @@ def test_container_rows_search_and_paging_match_the_gallery(
     }""")
     for button in pager.get_by_role("button", include_hidden=True).all():
         expect(button).to_have_text("")
-        if theme == "eink" and button.is_disabled():
-            expect(button.locator("svg")).to_be_hidden()
-        else:
-            expect(button.locator("svg")).to_be_visible()
+        expect(button.locator("svg")).to_be_visible()
     css = (
         "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.color, "
         "s.borderRadius, s.borderColor, s.minHeight] }"
