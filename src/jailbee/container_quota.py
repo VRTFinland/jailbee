@@ -12,7 +12,7 @@ from jailbee import quota_records
 
 def quota(*, profile: str | None = None, as_json: bool = False) -> int:
     """Report the selected agent's quota, restricted to its current grant."""
-    if profile is not None or os.environ.get("JAILBEE_LITELLM_PROFILE") or os.environ.get("ANTHROPIC_BASE_URL"):
+    if profile is not None or os.environ.get("JAILBEE_LITELLM_PROFILE") or os.environ.get("ANTHROPIC_BASE_URL") or os.environ.get("JAILBEE_DEFAULT_AGENT") == "claude-jb":
         from jailbee.litellm_quota import quota as proxy_quota
 
         return proxy_quota(profile=profile, as_json=as_json)

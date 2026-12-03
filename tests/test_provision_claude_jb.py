@@ -600,3 +600,11 @@ def test_proxy_help_adds_settings(script, argv_env, tmp_path):
     result = _run(script, argv_env, "--help")
     assert result.returncode == 0
     assert json.loads(result.stdout.splitlines()[-1]) == ["--settings", str(settings), "--help"]
+
+
+def test_launcher_exports_selected_profile_to_child(script, env):
+    fake = Path(env["PATH"].split(":", 1)[0]) / "claude"
+    fake.write_text("#!/bin/bash\nprintf '%s' \"$JAILBEE_LITELLM_PROFILE\"\n")
+    result = _run(script, {**env, "JAILBEE_LITELLM_PROFILE": "codex"}, "-P", "deep")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "deep"

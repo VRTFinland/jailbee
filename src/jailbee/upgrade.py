@@ -735,7 +735,7 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
     UpgradeNote(
         version=(1, 8, 10),
         actions=frozenset({"base_build"}),
-        reason="`claude-jb` records its resolved profile in launcher metadata",
+        reason="`claude-jb` records and exports its resolved profile for session quota",
     ),
     UpgradeNote(
         version=(1, 8, 11),

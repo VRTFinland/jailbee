@@ -290,3 +290,60 @@ def test_collect_does_not_resurrect_older_window_when_newest_expired(tmp_path, m
     _write_sample(directory, SID, "2026-12-01T00:00:00+00:00", 1797000000)
     _write_sample(directory, SID[:-1] + "0", "2026-12-02T00:00:00+00:00", 1796000000)
     assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
+
+
+def test_container_default_proxy_agent_uses_proxy_quota(mocker, monkeypatch):
+    monkeypatch.setenv("JAILBEE_DEFAULT_AGENT", "claude-jb")
+    monkeypatch.delenv("JAILBEE_LITELLM_PROFILE", raising=False)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    proxy = mocker.patch("jailbee.litellm_quota.quota", return_value=7)
+    result = CliRunner().invoke(container_app, ["quota"])
+    assert result.exit_code == 7
+    proxy.assert_called_once_with(profile=None, as_json=False)
+
+
+def test_override_group_includes_host_known_repo(tmp_path, mocker):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    row = __import__("jailbee.accounts.overview", fromlist=["build"]).build().rows[0]
+    row.repos = ()
+    fetch.side_effect = OSError()
+    _write_sample(directory, SID, "2026-12-02T00:00:00+00:00", 1797000000)
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert rows[0].repos == (cfg.container_prefix,)
+
+
+def test_codex_quota_reads_rate_limit_error_headers(tmp_path, mocker):
+    import urllib.error
+    cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = urllib.error.HTTPError("http://proxy", 429, "limited", {
+        "llm_provider-x-codex-primary-window-minutes": "300",
+        "llm_provider-x-codex-primary-used-percent": "100",
+        "llm_provider-x-codex-primary-reset-at": "1797000000",
+    }, None)
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert [(r.agent, r.windows[0].used_percentage) for r in rows] == [("codex", 100)]
+
+
+def test_collect_keeps_same_email_different_organizations_separate(tmp_path, mocker):
+    from jailbee.accounts.models import Slot
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    rows = []
+    for i, org in enumerate(("aaaaaaaa", "bbbbbbbb")):
+        holder = tmp_path / org
+        holder.mkdir()
+        (holder / CREDENTIAL_FILE).write_text(_grant(org))
+        session = SID[:-1] + str(i)
+        (directory / (session + ".json")).write_text(json.dumps({
+            "session_id": session, "observed_at": "2026-12-03T00:00:00+00:00",
+            "grant_fingerprint": quota_records.fingerprint_token(org),
+            "windows": [{"name": "seven_day", "used_percentage": 40 + i, "resets_at": 1797000000}],
+        }))
+        rows.append(type("Row", (), {"holder": holder, "slot": Slot("same@example.test#" + org, holder, True), "group": org, "agent": "claude", "repos": (), "containers": ()})())
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = rows
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    result = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert [(r.account, r.windows[0].used_percentage) for r in result] == [("same@example.test#aaaaaaaa", 40), ("same@example.test#bbbbbbbb", 41)]

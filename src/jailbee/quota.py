@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.error import HTTPError
 from typing import TYPE_CHECKING
 
 from jailbee import quota_records
@@ -90,18 +91,24 @@ def collect(
         windows = tuple(window for window in newest.windows if window.resets_at > instant)
         if not windows:
             continue
-        account = row.slot.email or row.slot.name
-        key = f"{row.agent}:{account}"
+        account = row.slot.name
+        key = f"{row.agent}:{fingerprint}"
         containers = tuple(sorted(c for c in row.containers if membership.get(c, (None, None))[1] == "claude"))
         existing = grouped.get(key)
-        current = AccountQuota(row.agent, account, row.group, tuple(row.repos), containers, newest.observed_at, windows)
+        repos = tuple(sorted(set(row.repos) | {membership[c][0] for c in containers}))
+        current = AccountQuota(row.agent, account, row.group, repos, containers, newest.observed_at, windows)
         if existing is None:
             grouped[key] = current
         else:
             best = current if current.observed_at > existing.observed_at else existing
             grouped[key] = replace(best, repos=tuple(sorted(set(existing.repos) | set(current.repos))), containers=tuple(sorted(set(existing.containers) | set(current.containers))))
 
-    return sorted([*grouped.values(), *_codex(configs, membership, incus, instant)], key=lambda row: (row.account, row.group or ""))
+    native = list(grouped.values())
+    counts = {row.account: sum(other.account == row.account for other in native) for row in native}
+    for index, row in enumerate(native):
+        if counts[row.account] > 1:
+            native[index] = replace(row, account=f"{row.account} ({row.group or 'local'} {index + 1})")
+    return sorted([*native, *_codex(configs, membership, incus, instant)], key=lambda row: (row.account, row.group or ""))
 
 
 def _membership(configs: dict[str, Config], incus: Incus) -> dict[str, tuple[str, str]]:
@@ -134,7 +141,7 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
     from jailbee.litellm_render import tier_alias
     from jailbee.loose_bridge import loose_bridge_host_ip
 
-    candidates: dict[str, tuple[int, str, str | None]] = {}
+    candidates: dict[str, set[tuple[int, str]]] = {}
     users: dict[str, set[str]] = {}
     repos: dict[str, set[str]] = {}
     for prefix, cfg in configs.items():
@@ -150,9 +157,8 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
                     if route is None or not route.chatgpt or route.account is None:
                         continue
                     account = route.account
-                    candidate = (rank, tier_alias(view.scope, profile.name, tier), view.scope)
-                    if account not in candidates or candidate[:2] < candidates[account][:2]:
-                        candidates[account] = candidate
+                    candidate = (rank, tier_alias(view.scope, profile.name, tier))
+                    candidates.setdefault(account, set()).add(candidate)
                     repos.setdefault(account, set()).add(prefix)
                     users.setdefault(account, set()).update(name for name, value in membership.items() if value == (prefix, profile.name))
         except Exception:
@@ -166,14 +172,22 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
     if not ip:
         return []
     results = []
-    for account, (_, model, _) in candidates.items():
+    for account, models in candidates.items():
         try:
             port = litellm_state.known_port(account)
             key = litellm_state.master_key_path(account).read_text().strip()
             if port is None or not key:
                 continue
-            headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
-            parsed = litellm_quota.parse_headers(headers) if headers else None
+            parsed = None
+            for _, model in sorted(models):
+                try:
+                    headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
+                except HTTPError as error:
+                    with error:
+                        headers = {name.lower(): value for name, value in error.headers.items()}
+                parsed = litellm_quota.parse_headers(headers) if headers else None
+                if parsed:
+                    break
             if not parsed:
                 continue
             windows = []

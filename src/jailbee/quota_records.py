@@ -81,13 +81,7 @@ def parse_record(raw: bytes | str) -> QuotaRecord | None:
         return None
     observed_at = _timestamp(data.get("observed_at"))
     if observed_at is None:
-        try:
-            observed_at = datetime.fromisoformat(data["observed_at"])
-            if observed_at.tzinfo is None:
-                return None
-            observed_at = observed_at.astimezone(UTC)
-        except (KeyError, TypeError, ValueError, OverflowError):
-            return None
+        return None
     fingerprint = data.get("grant_fingerprint")
     if fingerprint is not None and (
         not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None
