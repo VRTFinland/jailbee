@@ -449,7 +449,8 @@ This detects version changes, not every editable-source modification (see
 --no-restrict-host` for one run) disables the host-restriction command and
 argument checks and stops adding `JAILBEE_REMOTE_RESTRICTED` and `LESSSECURE` to
 child processes. Treat admitted commands as host-user capabilities. It does
-not disable the command policy, reserved/internal-route checks or the general
+not disable the credential-group `--force` refusal, the command policy,
+reserved/internal-route checks or the general
 `JAILBEE_REMOTE_TRANSPORT` marker: the dashboard still lists registered repos only
 and the setup offer stays suppressed. The startup log announces
 `host restrictions: OFF`. A server started from inside a restricted session
@@ -539,6 +540,24 @@ neither a repo's `.jailbee/config.yaml` nor a branch autostart config can
 set `mount_roots`. Exact-match only is deliberate: no path inside a root is
 ever resolved, so a writable root cannot be used to plant a symlink that
 would reach outside the declared directory.
+
+### Remote credential groups
+
+SSH and web sessions refuse `account group set` and `account group use` by
+default while host restrictions apply, even under `commands.mode: full`.
+Set `remote.ssh.credential_groups: true` or `remote.web.credential_groups: true`
+only for trusted remote users. An allowlist must also name the exact leaf;
+repository exclusions still refuse both commands. Other account mutations
+remain host-only.
+
+This unlock is not container-scoped ownership: `use` can mount any host
+group's credential holder read-write into a container. A remote user with
+`exec` can then read or destroy that group's OAuth login. `set` can create
+group directories and its reconciliation question can delete a login.
+`--force` on either command is always refused remotely, including with
+`restrict_host: false`, so a remote caller cannot bypass the live-agent
+credential-swap guard. Existing groups and their mounted credentials are
+not revoked by turning the unlock off.
 
 ### Remote GUI
 

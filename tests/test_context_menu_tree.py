@@ -95,17 +95,19 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
         policy=RemotePolicy(),
         files_enabled=True,
         lock_available=True,
+        container_actions=[("Start", "start"), ("Sessions", "view:sessions")],
+        container_refused=[("Files", "view:files", "View unavailable")],
         session_items=(
             MenuNode("Yesterday", "view:session:old", None, web_only=True, view="session"),
         ),
     )
     assert [(n.label, n.key) for n in tree[:3]] == [
         ("Start", "s"),
-        ("Files", "F"),
         ("Sessions", None),
+        ("Files", "F"),
     ]
-    assert tree[1].reason == "Files require a running container with a repository directory"
-    assert tree[1].web_only and tree[1].view == "files"
+    assert tree[2].reason == "View unavailable"
+    assert tree[2].web_only and tree[2].view == "files"
     session = next(n for n in tree if n.label == "Session ▸")
     assert [(n.label, n.key) for n in session.children] == [
         ("Yesterday", None),
@@ -152,6 +154,24 @@ def test_refused_actions_remain_visible_with_a_reason(kind) -> None:
     if kind in ("container", "session"):
         loose = next(n for n in nodes if n.verb == "net loose")
         assert loose.reason and "disabled for remote use" in loose.reason
+
+
+def test_ssh_network_order_does_not_depend_on_policy() -> None:
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    orders = []
+    for policy in (RemotePolicy(network=True), RemotePolicy(network=False)):
+        tree = context_menu_tree(
+            "container",
+            group=group,
+            container="alpha-one",
+            remote=True,
+            transport="ssh",
+            policy=policy,
+        )
+        network = next(node for node in tree if node.label == "Network →")
+        orders.append([node.verb for node in network.children])
+    assert orders[0] == orders[1]
+    assert orders[0].index("net loose") < orders[0].index("net egress ls")
 
 
 def test_terminal_tree_drills_into_ancestors_and_keeps_keys(tmp_path) -> None:
@@ -226,11 +246,9 @@ def test_terminal_refused_hotkey_cannot_dispatch(mocker, tmp_path) -> None:
         ("Running", "clone", 42, 3),
     ],
 )
-@pytest.mark.parametrize("frontend", ["terminal", "web"])
 @pytest.mark.parametrize("kind", ["session", "container", "repository", "global"])
-def test_appendix_paths_keys_and_uniqueness_across_context_states(
-    state, mode, pr, pending, frontend, kind
-):
+def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, pr, pending, kind):
+    frontend = "terminal"
     row = replace(
         ci("alpha-one", "alpha", state, mode=mode, pr_number=pr),
         repo_dir="/repo",

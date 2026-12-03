@@ -33,7 +33,11 @@ before editing `## Unreleased`.
   stay inline with Repository and Global submenus; the transcript reader adds
   Session actions and a compact container card. Global actions, including Stop
   all and Resume, are available from every context. Repository Egress opens its
-  rules panel and Credential group uses the command's policy-checked picker.
+  rules panel and Credential group uses the command's policy-checked picker,
+  requiring the new `remote.ssh.credential_groups` / `remote.web.credential_groups`
+  unlock (off by default); `--force` is always refused remotely. Refused actions
+  keep their place and explain their policy restriction. Repository Sent records
+  are in the web Outbox dialog, not a separate terminal menu action.
   Web breadcrumb popups switch between containers and sessions; container pages
   show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
   menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard

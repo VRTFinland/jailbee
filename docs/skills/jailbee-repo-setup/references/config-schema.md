@@ -80,7 +80,7 @@ no unauthenticated mode; explicit values are honoured and exposed to anyone
 reaching the port. `commands.mode: disabled` hides browser action controls;
 any other policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
-`mounts` and `orchestration` unlocks. Browser requests never supply argv or a
+`mounts`, `credential_groups` and `orchestration` unlocks. Browser requests never supply argv or a
 working directory. Attach-style commands and config editors remain unavailable.
 Restart the web server after policy changes. Critical actions open expanded with
 inline command questions; output actions show retained output with theme-token
@@ -93,9 +93,12 @@ channel. The shared context tree places container actions inline and adds
 Repository and Global ancestors (Session in a reader). Global contains scoped
 Stop all and Resume (only for a visible resumable repository), Notifications,
 the read-only Accounts overview and browser Settings/help. Credential group
-assignment allows only `account group set` and `account group use` under full
-or explicit allowlist policy; exclusions still refuse these host-wide credential
-changes. Other account mutations remain host-only. Repository Egress opens its
+assignment requires `remote.web.credential_groups: true` (default `false`;
+SSH has the same `remote.ssh.credential_groups` switch), plus full or explicit
+allowlist permission for `account group set` / `use`. Exclusions still refuse
+both; `--force` is always refused remotely. This unlock exposes any host group's
+credential holder read-write to containers, and reconciliation can delete logins.
+Other account mutations remain host-only. Repository Egress opens its
 read-only rules panel. Keyboard navigation is browser-local, not a YAML field.
 
 ## Remote agent chat

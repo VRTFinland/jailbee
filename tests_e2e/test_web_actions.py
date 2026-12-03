@@ -43,7 +43,8 @@ def test_repository_credential_group_completes_command_question(
 ) -> None:
     server = make_server(
         action_policy=RemoteWebConfig(
-            commands=RemoteCommandPolicy(mode="allowlist", allow=["account group set"])
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["account group set"]),
+            credential_groups=True,
         )
     )
     server.push(snapshot("alpha-one"))

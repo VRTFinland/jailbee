@@ -344,6 +344,21 @@ def test_refusal_reason_names_repository_exclusions_not_remote_use() -> None:
     assert reason == "unavailable while repositories are hidden from this session"
 
 
+@pytest.mark.parametrize("transport", ["ssh", "web"])
+@pytest.mark.parametrize("command", ["set", "use"])
+def test_credential_group_refusal_names_its_own_unlock(transport, command):
+    from jailbee.config.models_remote import RemotePolicy
+    from jailbee.dashboard.commands import refusal_reason
+
+    argv = ["account", "group", command, "work"]
+    assert refusal_reason(argv, RemotePolicy(), transport=transport) == (
+        f"disabled for remote use: remote.{transport}.credential_groups is off"
+    )
+    assert refusal_reason(
+        argv, RemotePolicy(credential_groups=True), transport=transport
+    ) is None
+
+
 def test_refusal_reason_names_the_switch_that_unlocks_a_host_command() -> None:
     from jailbee.config.models_remote import RemoteWebConfig
     from jailbee.dashboard.commands import refusal_reason

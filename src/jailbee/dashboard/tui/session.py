@@ -4368,9 +4368,6 @@ class DashboardSession:
                 self.run_dashboard_command(
                     target, "repo", dact.repo_remove_argv(target), allow_orphan=True
                 )
-            elif verb == dact.REPO_SENT:
-                self.outbox_parent = repo_parent
-                self.overlay = self.open_sent(target)
             elif verb == "fold":
                 self.folded = toggle_folded(self.folded, target)
                 self._recompute_shown()

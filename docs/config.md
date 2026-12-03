@@ -3594,7 +3594,7 @@ and enable steps and [Security and limitations](security.md#remote-ssh) for
 the trust boundary.
 
 The permission keys (`commands`, `restrict_host`, `excluded_repos`,
-`mount_roots`, `mounts`, `orchestration`, `network`, `files`, `rdp`) form the
+`mount_roots`, `mounts`, `credential_groups`, `orchestration`, `network`, `files`, `rdp`) form the
 shared [remote policy](security.md#remote-policy), which
 [`remote.web`](#remoteweb) also holds; the remaining keys are SSH-only.
 
@@ -3620,6 +3620,7 @@ remote:
     waypipe: true
     # files: unset follows commands.mode (on with full)
     mounts: false
+    credential_groups: false
     # mount_roots:
     #   - path: /mnt/scratch
     #     readonly: true
@@ -3680,6 +3681,7 @@ remote:
 | `network` | bool | `false` | Let remote sessions widen a container's network: `net loose`, `new --net loose` and container-scope `net egress add`. Either can open the host's LAN to the container, which is why it is opt-in. Narrowing (`net strict`, `net egress rm`) does not need this opt-in, but still requires command-policy permission; `--repo` on `net egress add`/`rm` never is, since it writes the host-local repo layer and affects every container of the repo. See [Security](security.md#remote-ssh). |
 | `orchestration` | enum | `ssh` | Let remote sessions run `orchestrate grant`, `orchestrate adopt` and `orchestrate profile save` (writes only global `orchestration.profiles`): `off` \| `ssh` \| `orchestrator`; each command still needs its exact leaf in `commands.allow` in allowlist mode. `true` means `ssh`, `false` means `off`. `ssh` bounds what the grant may let children have by what the session could do itself: loose network and egress hosts need `network`, optional-mount kinds need `mounts`, and `mount_roots` never counts. `orchestrator` bounds it by the orchestrator's own permanent rights as defined (mounts attached without a deadline, permanent loose, its effective egress allowlist). `orchestrator` is a ceiling on what a grant may carry, not on what a session can first give the orchestrator itself: with `network` or `mounts` on, a session could first make such rights permanent on the orchestrator (for example `mount --no-revert`, loose without a TTL, `net egress add`) and grant them on, which is within what it could do itself. `--children` and `--allow`/`--deny` are never bounded. Narrowing is always allowed, and elements a stored grant already holds are kept. The bound is checked when the grant is made, so turning `network` or `mounts` off later does not narrow stored grants (revoke or edit them on the host). `orchestrate revoke` never needs this. See [Security](security.md#remote-ssh) and [Container orchestration](orchestration.md#grants). |
 | `files` | bool (unset allowed) | follows `commands.mode`: on with `full`, off otherwise | Let remote sessions use `sftp` and `scp` against a container's repo directory. The tree is `/<container>/…`, rooted at that container's repository; the host and the rest of the container are never reachable, and symlinks that leave the repo are refused. One switch covers both reading and writing. An explicit value, or `serve --files/--no-files`, always wins. Changing it needs `jb remote ssh restart`. See [Security](security.md#file-transfer). |
+| `credential_groups` | bool | `false` | Permit `account group set` and `account group use` while host restrictions apply. Each still needs command-policy permission, and repository exclusions refuse both. This exposes any host group's credential holder read-write to containers; reconciliation can delete a login or create group directories. `--force` is always refused remotely, even with `restrict_host: false`. See [Security](security.md#remote-credential-groups). |
 | `mounts` | bool | `false` | Let remote sessions attach every `optional_mounts` entry as defined, with no path check. The repo config then decides which host path a remote session reaches; prefer `mount_roots`. |
 | `mount_roots` | list | `[]` | "Host directories a restricted session may attach with `jailbee mount`: an `optional_mounts` entry qualifies only when its host path resolves to exactly one of them (no subdirectories). Each entry: `path` (absolute, fully resolved), `readonly` (default `true`: attached read-only whatever the mount says), `repos` (container prefixes; empty = all). Requires `restrict_host: true`. See [Security](security.md#remote-ssh)." |
 | `excluded_repos` | list[string] | `[]` | Host-controlled exact registered `container_prefix` values unavailable through SSH. Filters repo routes, dashboard/console listings and supported aggregate views. Requires `restrict_host: true`; see [Security](security.md#remote-ssh). |
@@ -3763,13 +3765,13 @@ the web transport. Like `remote.ssh`, it is set only in
 `~/.config/jailbee/global.yaml`. Besides the server keys below, the policy
 keys are the same as `remote.ssh`'s
 (`commands.mode`, `commands.allow`, `restrict_host`, `excluded_repos`,
-`mount_roots`, `mounts`, `orchestration`, `network`, `rdp`, `agent_chat`) and mean
+`mount_roots`, `mounts`, `credential_groups`, `orchestration`, `network`, `rdp`, `agent_chat`) and mean
 the same, see [`remote.ssh`](#remotessh) and
 [Remote policy](security.md#remote-policy). The policy defaults are the same as
 `remote.ssh`'s, except that `restrict_host` cannot be turned off: commands
 (`commands.mode: full`), agent chat and orchestration bounded by the session
-(`orchestration: ssh`) are on; host access, mounts, network widening and RDP
-are off. As under `remote.ssh`, a `commands` block written without `mode`
+(`orchestration: ssh`) are on; host access, mounts, credential-group assignment,
+network widening and RDP are off. As under `remote.ssh`, a `commands` block written without `mode`
 means `disabled`. With `auth.enabled: false` there is no login, and SSH has no
 such mode, so unset `commands` and `orchestration` default to `disabled` and
 `off` (chat follows commands); explicit values are honoured and exposed to

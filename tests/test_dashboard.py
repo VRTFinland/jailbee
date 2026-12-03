@@ -4916,8 +4916,9 @@ _CREDENTIAL_GROUP_POLICY_CASES = pytest.mark.parametrize(
         # a local dashboard never consults the SSH policy, however strict
         (False, {"commands": {"mode": "disabled"}}, True),
         (True, {"commands": {"mode": "allowlist", "allow": ["new", "tmux"]}}, False),
-        # Assigning a group is permitted without unlocking pool management.
-        (True, {}, True),
+        # Group assignment requires its own opt-in, not just full commands.
+        (True, {}, False),
+        (True, {"credential_groups": True}, True),
         (True, {"restrict_host": False}, True),
     ],
     ids=[
@@ -4925,6 +4926,7 @@ _CREDENTIAL_GROUP_POLICY_CASES = pytest.mark.parametrize(
         "local-ignores-policy",
         "ssh-allowlist-without-it",
         "ssh-default-restrict-host",
+        "ssh-credential-groups-unlocked",
         "ssh-unrestricted",
     ],
 )

@@ -430,8 +430,10 @@ are permitted when `remote.ssh.rdp` is on (they draw on the shared display) or i
 allowlisted one. Publishing (`pr`, `submodule pr`, `review apply`, `issue
 apply`, `outbox apply`) stays allowed but refuses `--yes`, and `pr push --web`/`pr open` are
 refused as host browsers. `remote.ssh.restrict_host: false` (or `serve
---no-restrict-host`) lifts every one of these at once; a server started from
-inside a restricted session stays restricted regardless.
+--no-restrict-host`) lifts these host restrictions; credential-group `--force`
+remains refused remotely. `account group set` and `use` have their own
+`remote.ssh.credential_groups` unlock (default `false`) while restrictions apply.
+A server started from inside a restricted session stays restricted regardless.
 
 A hidden top-level spelling that is a byte-identical alias of a public leaf
 (`merge` → `git merge`, `pull` → `git pull`, `push` → `git push`, `fetch` →
@@ -510,8 +512,12 @@ orchestration widening requires its unlock; mounts also support exact permitted
 More groups snapshots, services, mounts, orchestration and autostart; their missing
 values use CLI questions. Per-container Agent is available when allowed, while
 Credential group permits only `account group set` and `account group use`
-under full or explicit allowlist policy (repository exclusions still refuse
-both). Other account mutations remain host-only. Shell, tmux, IDE, browser,
+with `remote.web.credential_groups: true` (default `false`) and full or explicit
+allowlist permission. SSH uses `remote.ssh.credential_groups`. Repository
+exclusions still refuse both, and `--force` is always refused remotely, even
+without host restrictions. The unlock exposes any host group's login read-write
+to containers, and reconciliation can delete a login. Other account mutations
+remain host-only. Shell, tmux, IDE, browser,
 app launches, config editors and host-browser PR opening remain terminal-only.
 
 HTTP(S) links open in a new tab. In an attributed transcript, path links and

@@ -184,6 +184,14 @@ class _RemotePolicyBase(BaseModel):
             "remote session can reach. Off by default; prefer `mount_roots`."
         ),
     )
+    credential_groups: bool = Field(
+        default=False,
+        description=(
+            "Let remote sessions assign host credential groups with `account group set` "
+            "and `use`. This shares a group's login read-write with containers; "
+            "`--force` is always refused remotely. Off by default."
+        ),
+    )
     orchestration: Literal["off", "ssh", "orchestrator"] = Field(
         default="ssh",
         description=(

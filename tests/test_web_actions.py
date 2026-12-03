@@ -30,17 +30,18 @@ def send(ws, kind, **fields):
 
 @pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
 @pytest.mark.parametrize(
-    "mode,allow,excluded,reason",
+    "mode,allow,excluded,unlocked,reason",
     [
-        ("full", [], [], None),
-        ("allowlist", ["account group set", "account group use"], [], None),
-        ("allowlist", ["restart"], [], "not allowed"),
-        ("disabled", [], [], "disabled"),
-        ("full", [], ["hidden"], "repositories are hidden"),
+        ("full", [], [], False, "remote.web.credential_groups is off"),
+        ("full", [], [], True, None),
+        ("allowlist", ["account group set", "account group use"], [], True, None),
+        ("allowlist", ["restart"], [], True, "not allowed"),
+        ("disabled", [], [], True, "disabled"),
+        ("full", [], ["hidden"], True, "repositories are hidden"),
     ],
 )
 def test_credential_group_menu_runs_only_when_policy_permits(
-    kind, name, mode, allow, excluded, reason
+    kind, name, mode, allow, excluded, unlocked, reason
 ):
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
@@ -50,7 +51,8 @@ def test_credential_group_menu_runs_only_when_policy_permits(
         auth_enabled=False,
         allow_unauthenticated_remote=True,
         action_policy=RemoteWebConfig(
-            commands={"mode": mode, "allow": allow}, excluded_repos=excluded
+            commands={"mode": mode, "allow": allow}, excluded_repos=excluded,
+            credential_groups=unlocked,
         ),
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
@@ -81,12 +83,11 @@ def test_credential_group_menu_runs_only_when_policy_permits(
             assert request.cwd == "/repos/alpha"
             assert request.target == name
             # A handle already sent to a browser never bypasses a policy change.
-            deps.action_policy.commands.mode = "allowlist"
-            deps.action_policy.commands.allow = ["restart"]
+            deps.action_policy.credential_groups = False
             send(ws, "run_menu_item", request_id="revoked", item_id=item["id"])
             reply = receive(ws, ("action_rejected", "action_started"))
             assert reply["type"] == "action_rejected"
-            assert "not allowed" in reply["reason"]
+            assert "remote.web.credential_groups is off" in reply["reason"]
             assert len(factory.only.runs) == 1
 
 
@@ -413,7 +414,10 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             send(ws, "run_menu_item", request_id="editor", item_id=editor["id"])
             assert receive(ws, "action_rejected")["request_id"] == "editor"
         credential_group = next(i for i in items if i["label"] == "Credential group…")
-        assert not credential_group.get("disabled")
+        assert credential_group["disabled"] is True
+        assert credential_group["reason"] == (
+            "disabled for remote use: remote.web.credential_groups is off"
+        )
         assert not labels & {"Open shell", "Attach tmux", "Open PR"}
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)

@@ -191,17 +191,6 @@
       {
        "context": "container",
        "danger": false,
-       "hotkey": "e",
-       "icon": "egress",
-       "id": "Egress…",
-       "label": "Egress…",
-       "section": "",
-       "target": "alpha-one",
-       "view": "egress"
-      },
-      {
-       "context": "container",
-       "danger": false,
        "disabled": true,
        "hotkey": "l",
        "icon": "network-loose",
@@ -210,6 +199,17 @@
        "reason": "disabled for remote use: remote.web.network is off",
        "section": "",
        "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "e",
+       "icon": "egress",
+       "id": "Egress…",
+       "label": "Egress…",
+       "section": "",
+       "target": "alpha-one",
+       "view": "egress"
       }
      ],
      "label": "Network",
@@ -338,10 +338,12 @@
     {
      "context": "container",
      "danger": false,
+     "disabled": true,
      "hotkey": "c",
      "icon": "credential-group",
      "id": "Credential group…",
      "label": "Credential group…",
+     "reason": "disabled for remote use: remote.web.credential_groups is off",
      "section": "",
      "target": "alpha-one"
     },
@@ -373,10 +375,12 @@
       {
        "context": "repository",
        "danger": false,
+       "disabled": true,
        "hotkey": "c",
        "icon": "credential-group",
        "id": "Credential group…",
        "label": "Credential group…",
+       "reason": "disabled for remote use: remote.web.credential_groups is off",
        "section": "Configure",
        "target": "repo:alpha"
       },
@@ -678,10 +682,12 @@
     {
      "context": "repository",
      "danger": false,
+     "disabled": true,
      "hotkey": "c",
      "icon": "credential-group",
      "id": "Credential group…",
      "label": "Credential group…",
+     "reason": "disabled for remote use: remote.web.credential_groups is off",
      "section": "Configure",
      "target": "repo:alpha"
     },
@@ -1111,17 +1117,6 @@
       {
        "context": "container",
        "danger": false,
-       "hotkey": "e",
-       "icon": "egress",
-       "id": "Egress…",
-       "label": "Egress…",
-       "section": "",
-       "target": "alpha-one",
-       "view": "egress"
-      },
-      {
-       "context": "container",
-       "danger": false,
        "disabled": true,
        "hotkey": "l",
        "icon": "network-loose",
@@ -1130,6 +1125,17 @@
        "reason": "disabled for remote use: remote.web.network is off",
        "section": "",
        "target": "alpha-one"
+      },
+      {
+       "context": "container",
+       "danger": false,
+       "hotkey": "e",
+       "icon": "egress",
+       "id": "Egress…",
+       "label": "Egress…",
+       "section": "",
+       "target": "alpha-one",
+       "view": "egress"
       }
      ],
      "label": "Network",
@@ -1258,10 +1264,12 @@
     {
      "context": "container",
      "danger": false,
+     "disabled": true,
      "hotkey": "c",
      "icon": "credential-group",
      "id": "Credential group…",
      "label": "Credential group…",
+     "reason": "disabled for remote use: remote.web.credential_groups is off",
      "section": "",
      "target": "alpha-one"
     },
@@ -1344,10 +1352,12 @@
       {
        "context": "repository",
        "danger": false,
+       "disabled": true,
        "hotkey": "c",
        "icon": "credential-group",
        "id": "Credential group…",
        "label": "Credential group…",
+       "reason": "disabled for remote use: remote.web.credential_groups is off",
        "section": "Configure",
        "target": "repo:alpha"
       },
@@ -1627,10 +1637,12 @@
       {
        "context": "repository",
        "danger": false,
+       "disabled": true,
        "hotkey": "c",
        "icon": "credential-group",
        "id": "Credential group…",
        "label": "Credential group…",
+       "reason": "disabled for remote use: remote.web.credential_groups is off",
        "section": "Configure",
        "target": "repo:alpha"
       },
