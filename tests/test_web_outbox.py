@@ -93,7 +93,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             return result["editor"]
 
         initial = intent("refresh")
-        key = initial["rows"][0]["key"]
+        row = initial["rows"][0]
+        assert (row["kind"], row["target"], row["state"]) == ("pr", "o/r#42", "pending")
+        assert row["title"] == "Review title"
+        assert row["has_children"] is True
+        key = row["key"]
         assert "Exact published text" in "\n".join(initial["preview"])
         assert intent("toggle", key)["rows"][1]["role"] == "action"
         question = intent("delete", key)["question"]

@@ -52,6 +52,7 @@ import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
+import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
@@ -435,6 +436,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Status chips</h3>
+                        <div><OutboxKindChip kind="pr" /> <OutboxKindChip kind="issue" /></div>
                         <div class="samples">
                             <StatusChip v-for="status in STATUS_NAMES" :key="status" :status="status" />
                             <StatusChip status="error" label="API error: overloaded" />

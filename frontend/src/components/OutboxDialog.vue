@@ -4,8 +4,7 @@ import {useDashboard} from '../dashboard'
 import type {OutboxKey, OutboxView} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
-import ListRow from './ui/ListRow.vue'
-import IconButton from './ui/IconButton.vue'
+import OutboxKindChip from './ui/OutboxKindChip.vue'
 import Spinner from './ui/Spinner.vue'
 const props = defineProps<{name: string}>()
 const open = defineModel<boolean>('open', {default: false})
@@ -68,13 +67,13 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                 <section class="outbox-tree" aria-label="Outbox tree">
                     <p v-if="!view.rows.length">Nothing in this Outbox.</p>
                     <ul>
-                        <ListRow v-for="(row, index) in view.rows" :key="JSON.stringify(row.key) ?? index" :title="row.text" :action="!!row.key" :link-label="row.text" :data-depth="row.depth" :data-current="JSON.stringify(row.key) === JSON.stringify(view.cursor)" wrap @activate="row.key && show(row.key)">
-                            <template #trailing>
-                                <IconButton v-if="row.key && ['proposal', 'action'].includes(row.role)" :icon="row.expanded ? 'collapse-content' : 'expand'" :label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.text}`" @click="intent('toggle', row.key)" />
-                                <Button v-if="row.markable && row.key" variant="text" :aria-pressed="row.marked" :aria-label="`Mark ${row.text}`" @click="intent('mark', row.key)">{{ row.marked ? 'Marked' : 'Mark' }}</Button>
-                                <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer">Open published URL</a>
-                            </template>
-                        </ListRow>
+                        <li v-for="(row, index) in view.rows" :key="JSON.stringify(row.key) ?? index" class="outbox-row" :data-depth="row.depth" :data-current="!!row.key && JSON.stringify(row.key) === JSON.stringify(view.cursor)">
+                            <button v-if="row.has_children && row.key" class="outbox-caret" :aria-label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.title}`" :aria-expanded="row.expanded" @click="intent('toggle', row.key)">{{ row.expanded ? '▾' : '▸' }}</button><span v-else></span>
+                            <input v-if="row.markable && row.key" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"><span v-else></span>
+                            <button v-if="row.key" class="outbox-row-main" @click="show(row.key)"><span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span><span class="outbox-line">{{ row.title }}</span></button><span v-else class="outbox-line">{{ row.title }}</span>
+                            <span class="outbox-state">{{ row.state }}</span>
+                            <a v-if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer">Open published URL</a>
+                        </li>
                     </ul>
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
@@ -102,6 +101,16 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
 .outbox-content { display: grid; grid-template-columns: 1fr 1fr; gap: var(--md-space-16); min-height: 0; overflow: auto; }
 .outbox-tree, .outbox-preview { min-width: 0; overflow: auto; }
 ul { list-style: none; padding: 0; margin: 0; }
+.outbox-row { display: grid; grid-template-columns: var(--md-space-24) var(--md-space-24) minmax(0, 1fr) auto; align-items: center; gap: var(--md-space-4); padding: var(--md-space-4) var(--md-space-8); min-height: var(--md-target-min); }
+.outbox-row[data-depth="1"] { padding-left: var(--md-space-32); }
+.outbox-row[data-depth="2"] { padding-left: calc(var(--md-space-32) + var(--md-space-24)); }
+.outbox-row[data-current="true"] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.outbox-caret, .outbox-row-main { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.outbox-row-main { min-width: 0; text-align: left; padding: 0; }
+.outbox-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.outbox-target { font-family: var(--md-font-mono); }
+.outbox-state { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
+
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--code-font-size, var(--md-type-body-medium-size)); }
 .outbox-back { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }

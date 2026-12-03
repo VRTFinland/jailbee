@@ -255,6 +255,54 @@ def _locked_view(
             "marked": row.key in state.marks,
             "expanded": row.key in state.expanded,
         }
+        found = dob.find_proposal(state, row.key)
+        item.update(
+            kind="",
+            title=safe_text(row.text.plain).strip(),
+            target="",
+            state="",
+            has_children=dob.has_children(state, row.key),
+        )
+        if found and row.key:
+            _, proposal = found
+            action = next((a for a in proposal.actions if a.index == row.key[2]), None)
+            if row.role == "proposal":
+                first = proposal.actions[0] if proposal.actions else None
+                target = (
+                    f"{first.repo}#{first.target}"
+                    if first
+                    and first.target
+                    and not (proposal.kind == "issue" and first.kind == "create")
+                    else first.repo
+                    if first
+                    else proposal.id
+                )
+                item.update(
+                    kind=safe_text(proposal.kind),
+                    title=safe_text(proposal.error or dob.proposal_summary(proposal)),
+                    target=safe_text(target),
+                    state=safe_text(proposal.state),
+                )
+            elif action and row.role == "action":
+                item.update(
+                    kind=safe_text(action.kind),
+                    title=safe_text(action.kind),
+                    target=safe_text(action.target),
+                    state=safe_text(action.state),
+                )
+            elif action and row.role == "comment":
+                comment = next((c for c in action.comments if c.index == row.key[3]), None)
+                if comment:
+                    item.update(
+                        kind="comment",
+                        title=safe_text(comment.text),
+                        target=safe_text(
+                            f"{comment.path}:{comment.line}"
+                            if comment.path and comment.line
+                            else comment.label
+                        ),
+                        state=safe_text(action.state),
+                    )
         if row.role == "sent":
             sent = next((item for item in state.sent if dob.sent_key(item) == row.key), None)
             if sent and sent.row.url and sent.row.url.startswith("https://"):

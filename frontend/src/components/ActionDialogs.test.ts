@@ -24,6 +24,25 @@ it('does not reload an idle Outbox every two seconds', async () => {
     expect(views.mock.calls.filter(call => call[3]?.intent === 'refresh')).toHaveLength(2)
 })
 
+it('renders structured proposal rows and marks by checkbox', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const key = ['box', 'pr/a.json', null, null]
+    const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, text: 'old', role: 'proposal', depth: 0, kind: 'pr', title: 'Review title', target: 'o/r#42', state: 'failed', markable: true, marked: false, expanded: false, has_children: true}], cursor: key, preview: [], status: [], abilities: {}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    expect(document.body.textContent).toContain('PR')
+    expect(document.body.textContent).toContain('o/r#42')
+    expect(document.body.textContent).toContain('failed')
+    const checkbox = document.body.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(checkbox).not.toBeNull()
+    checkbox.click()
+    expect(views.mock.calls.some(call => call[3]?.intent === 'mark')).toBe(true)
+})
+
 it('keeps a mount disabled until its own started action finishes', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
