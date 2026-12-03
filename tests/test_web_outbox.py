@@ -3,7 +3,6 @@
 import json
 
 import pytest
-
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig
@@ -250,7 +249,7 @@ def test_outbox_intent_serializes_publication_completion(mocker):
 
     from jailbee.web.outbox import outbox_view
     from jailbee.web.protocol import GetActionView
-    from tests.web_fakes import repo_group, container
+    from tests.web_fakes import container, repo_group
 
     actions = Mock()
     actions.outboxes = {}
@@ -264,6 +263,7 @@ def test_outbox_intent_serializes_publication_completion(mocker):
     outbox_view(actions, message)
     runner, controller = actions.outboxes["one"]
     entered, release, completed, polling = (threading.Event() for _ in range(4))
+
     def intent(*args):
         def can_enter_from_another_thread():
             acquired = runner.lock.acquire(blocking=False)
@@ -277,6 +277,7 @@ def test_outbox_intent_serializes_publication_completion(mocker):
             )
         entered.set()
         assert release.wait(5), "Test failed to release the intent"
+
     mocker.patch.object(controller, "intent", side_effect=intent)
     runner.pending[1] = lambda result: completed.set()
     actions.ctx.hub.source.action_entries.return_value = {
@@ -285,9 +286,11 @@ def test_outbox_intent_serializes_publication_completion(mocker):
     actions.ctx.hub.source.action_rejection.return_value = None
     # The request first polls; only inject completion once its intent has begun.
     saved = runner.pending.pop(1)
+
     def poll():
         polling.set()
         runner.poll()
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         request = pool.submit(outbox_view, actions, message.model_copy(update={"intent": "mark"}))
         try:
@@ -315,15 +318,27 @@ def _deps(factory, mode="full"):
 
 
 def _intent(ws, intent="refresh", key=None, value=None):
-    send(ws, "get_action_view", request_id=intent, view="outbox",
-         name="alpha-one", dialog_id="one", intent=intent, key=key, value=value)
+    send(
+        ws,
+        "get_action_view",
+        request_id=intent,
+        view="outbox",
+        name="alpha-one",
+        dialog_id="one",
+        intent=intent,
+        key=key,
+        value=value,
+    )
     return receive(ws, "action_view")
 
 
 @pytest.mark.parametrize("mode", ["full", "disabled"])
 def test_outbox_disabled_commands_refuse_listing(mode):
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    with TestClient(create_app(_deps(factory, mode))) as client, client.websocket_connect("/api/ws") as ws:
+    with (
+        TestClient(create_app(_deps(factory, mode))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
         send(ws, "auth", token="")
         receive(ws, "hello")
         factory.only.view_rows["outbox"] = [
@@ -341,7 +356,10 @@ def test_outbox_disabled_commands_refuse_listing(mode):
 
 def test_outbox_refuses_a_key_removed_since_the_shown_listing():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    with TestClient(create_app(_deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
         send(ws, "auth", token="")
         receive(ws, "hello")
         factory.only.view_rows["outbox"] = [
@@ -357,13 +375,19 @@ def test_outbox_refuses_a_key_removed_since_the_shown_listing():
         assert factory.only.runs == []
 
 
-@pytest.mark.parametrize("url", ["https://github.com/o/r/issues/5", "http://unsafe", "javascript:alert(1)"])
+@pytest.mark.parametrize(
+    "url", ["https://github.com/o/r/issues/5", "http://unsafe", "javascript:alert(1)"]
+)
 def test_outbox_sent_only_exposes_https_links(url):
     from dataclasses import asdict
+
     from tests.test_dashboard_outbox_sent import _item
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    with TestClient(create_app(_deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
         send(ws, "auth", token="")
         receive(ws, "hello")
         row = asdict(_item(url=url).row)
@@ -380,8 +404,8 @@ def test_outbox_sent_only_exposes_https_links(url):
 
 
 def test_confirmed_web_drop_is_audited(mocker):
-    from jailbee.web.auth_admin import recent_events
     from jailbee.state_service.protocol import ActionViewReply
+    from jailbee.web.auth_admin import recent_events
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = _deps(factory)
@@ -393,11 +417,17 @@ def test_confirmed_web_drop_is_audited(mocker):
         source.view_rows["outbox"] = [listing]
         key = _intent(ws)["editor"]["rows"][0]["key"]
         original = source.action_view
+
         def action_view(view, name, excluded, **kwargs):
             if kwargs.get("argv", [])[:2] == ["outbox", "drop"]:
                 return ActionViewReply("drop", [{"ok": True, "message": "Deleted"}])
             return original(view, name, excluded, **kwargs)
+
         mocker.patch.object(source, "action_view", side_effect=action_view)
         assert _intent(ws, "delete", key)["editor"]["question"]
         assert _intent(ws, "answer", value="yes")["error"] is None
-        assert any(event.event == "action_run" and event.source == "outbox drop alpha-one pr/a.json --yes --revision r1" for event in recent_events(deps.engine))
+        assert any(
+            event.event == "action_run"
+            and event.source == "outbox drop alpha-one pr/a.json --yes --revision r1"
+            for event in recent_events(deps.engine)
+        )
