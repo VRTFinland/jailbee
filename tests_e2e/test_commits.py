@@ -19,6 +19,7 @@ from jailbee.config.models_remote import RemoteWebFilesConfig
 from jailbee.transcripts.claude import project_dirname
 from jailbee.web import files
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
@@ -86,7 +87,9 @@ def review(
             assert kwargs["uid"] == os.getuid() != 0
             # Execute exactly the script shipped to the container, not canned JSON.
             output = subprocess.check_output([sys.executable, *cmd[1:]], timeout=30)
-            assert len(output) <= int(kwargs["max_bytes"])
+            cap = kwargs["max_bytes"]
+            assert isinstance(cap, int)
+            assert len(output) <= cap
             return output
 
     server = make_server(
@@ -169,7 +172,10 @@ def test_range_drills_into_a_commit(page: Page, review: tuple[str, str, Path]) -
     expect(page.locator(".message")).to_contain_text("Detailed review context.")
 
 
-def test_unavailable_revision_is_explicit(page: Page, review: tuple[str, str, Path]) -> None:
+def test_unavailable_revision_is_explicit(
+    page: Page, review: tuple[str, str, Path], browser_errors: BrowserErrors
+) -> None:
+    browser_errors.expect("console", "the server responded with a status of 404", times=1)
     url, _, _ = review
     page.goto(url.split("/#/")[0] + "/#/containers/alpha-c/commits/missing-ref")
     expect(page.get_by_role("alert")).to_contain_text("Commit not found or unavailable")
