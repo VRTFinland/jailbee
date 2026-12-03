@@ -82,7 +82,10 @@ from jailbee.state_service.protocol import UserNotification
 # 39 adds inline quick-action sections and nested menu sections.
 # 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 # 41 adds restart_agent_session and restart-session menu views.
-PROTOCOL_VERSION = 43
+# 42 adds structured Outbox rows and preview data.
+# 43 adds structured Outbox sent records.
+# 44 removes duplicate bodies and comments from structured Outbox previews.
+PROTOCOL_VERSION = 44
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
