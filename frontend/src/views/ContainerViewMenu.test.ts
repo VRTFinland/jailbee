@@ -49,7 +49,8 @@ beforeEach(() => { document.body.innerHTML = "" })
 describe("the container page's single title bar menu", () => {
     it("is the only menu trigger in the title bar and the container actions trigger is gone", async () => {
         const {wrapper} = await mountWithMenu({"alpha-1": [{id: "restart-title", label: "Restart", section: "", danger: false}]})
-        expect(wrapper.findAll("header [aria-haspopup]")).toHaveLength(1)
+        expect(wrapper.findAll("header button.quick-trigger")).toHaveLength(1)
+        expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
         expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
         wrapper.unmount()
     })
@@ -60,7 +61,7 @@ describe("the container page's single title bar menu", () => {
             {label: "Git", icon: "git", items: [{id: "pull-id", label: "Send commits", section: "", danger: false}]},
             {id: "restart-title", label: "Restart", section: "", danger: false},
         ]})
-        await wrapper.get("header [aria-haspopup]").trigger("click")
+        await wrapper.get("header button.quick-trigger").trigger("click")
         await flushPromises()
         const first = wrapper.get('[role="dialog"] button.menu-row').element
         expect(menuLabel(first)).toBe("Sessions")
@@ -72,7 +73,7 @@ describe("the container page's single title bar menu", () => {
 
     it("offers no Container submenu when the server sends no container actions", async () => {
         const {wrapper} = await mountWithMenu({}, true)
-        await wrapper.get("header [aria-haspopup]").trigger("click")
+        await wrapper.get("header button.quick-trigger").trigger("click")
         await flushPromises()
         expect(document.querySelector('[data-action="container-actions"]')).toBeNull()
         wrapper.unmount()

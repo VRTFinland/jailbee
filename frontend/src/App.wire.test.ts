@@ -102,7 +102,7 @@ describe("card actions", () => {
         await server.deliver(snapshotOf([repoGroup("alpha", container("alpha-one"))]), DEFAULT_MENUS)
         const menu = await openCardMenu(wrapper, "alpha-one")
         // More than the Files and Sessions views a disabled policy leaves.
-        expect(menu.map(item => item.querySelector('.ui-menu-label')?.firstChild?.textContent?.trim())).toEqual(expect.arrayContaining(["Files", "Sessions", "Lifecycle"]))
+        expect(menu.map(item => item.querySelector('.ui-menu-label')?.firstChild?.textContent?.trim() || item.textContent?.trim())).toEqual(expect.arrayContaining(["Files", "Sessions", "Lifecycle"]))
         document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         await flushPromises()
         expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0)

@@ -116,7 +116,7 @@ describe("TitleBar breadcrumbs", () => {
     })
     it('opens the session action view from a closed quick menu after a breadcrumb action', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
-        view.repos[0]!.containers[0]!.card.sessions[0]!.session_id = 'live'
+        view.repos[0]!.containers[0]!.card!.sessions[0]!.session_id = 'live'
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
         ]})
