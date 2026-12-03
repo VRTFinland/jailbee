@@ -192,12 +192,56 @@ def test_preview_sanitizes_markdown_and_preserves_manifest():
             {"listing": json.loads(_listing(proposal, name="alpha-one")), "sent": []}
         ]
         preview = _intent(ws)["editor"]["structured_preview"]
-        assert "<script>" not in preview["bodies"][0]
-        assert "<strong>safe</strong>" in preview["bodies"][0]
-        assert "<img " not in preview["comments"][0]["body"]
+        assert preview["proposal_id"] == "pr/a.json"
+        assert preview["source"] == "alpha-one"
+        assert preview["action_count"] == 1
+        assert preview["comment_count"] == 1
+        assert preview["state"] == "pending"
+        assert "<script>" not in preview["blocks"][0]["html"]
+        assert "<strong>safe</strong>" in preview["blocks"][0]["html"]
+        assert "<img " not in preview["blocks"][0]["comments"][0]["body"]
         raw = _intent(ws, "raw")["editor"]
         assert raw["structured_preview"] is None
         assert '{"raw": true}' in "\n".join(raw["preview"])
+
+
+def test_preview_keeps_comments_under_actions_and_selects_rows():
+    from tests.test_dashboard_outbox_flow import _comment
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        proposal = _proposal(
+            actions=[
+                _action(0, body="first", comments=[_comment(0, "first comment")]),
+                _action(1, body="second", comments=[_comment(0, "second comment")]),
+            ]
+        )
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(proposal, name="alpha-one")), "sent": []}
+        ]
+        initial = _intent(ws)["editor"]
+        key = initial["rows"][0]["key"]
+        blocks = initial["structured_preview"]["blocks"]
+        assert [b["html"] for b in blocks] == ["<p>first</p>", "<p>second</p>"]
+        assert [b["comments"][0]["body"] for b in blocks] == [
+            "<p>first comment</p>",
+            "<p>second comment</p>",
+        ]
+        _intent(ws, "toggle", key)
+        action_key = ["alpha-one", "pr/a.json", 1, None]
+        action = _intent(ws, "preview", action_key, "on")["editor"]["structured_preview"]
+        assert len(action["blocks"]) == 1
+        assert action["blocks"][0]["html"] == "<p>second</p>"
+        _intent(ws, "toggle", action_key)
+        comment_key = ["alpha-one", "pr/a.json", 1, 0]
+        comment = _intent(ws, "preview", comment_key, "on")["editor"]["structured_preview"]
+        assert comment["blocks"][0]["html"] == ""
+        assert comment["blocks"][0]["comments"][0]["body"] == "<p>second comment</p>"
 
 
 def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
@@ -462,6 +506,45 @@ def test_outbox_sent_only_exposes_https_links(url):
             assert sent["url"] == url
         else:
             assert "url" not in sent
+
+
+def test_sent_withdrawn_uncertain_record_and_unsafe_url():
+    from dataclasses import asdict
+
+    from tests.test_dashboard_outbox_sent import _item
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        item = _item(
+            gone="container destroyed",
+            state="uncertain",
+            publisher="orchestrator",
+            url="javascript:alert(1)",
+        )
+        record = asdict(item.row)
+        record["sent_at"] = item.row.sent_at.isoformat()
+        factory.only.view_rows["outbox"] = [
+            {
+                "listing": {"schema": 1, "containers": []},
+                "sent": [{"row": record, "gone": item.gone}],
+            }
+        ]
+        row = _intent(ws)["editor"]["rows"][0]
+        assert row["sent"] == {
+            "timestamp": record["sent_at"],
+            "publisher": "orchestrator",
+            "kind": "issue/comment",
+            "target": "o/r#5",
+            "summary": "hello",
+            "withdrawn": "container destroyed",
+            "uncertain": True,
+        }
+        assert "url" not in row
 
 
 def test_confirmed_web_drop_is_audited(mocker):

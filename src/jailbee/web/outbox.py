@@ -180,17 +180,18 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
     proposal = found[1]
     actions = [a for a in proposal.actions if key[2] is None or a.index == key[2]]
     first = actions[0] if actions else None
-    bodies = []
-    comments = []
+    blocks = []
     for action in actions:
+        body = ""
         if key[3] is None and action.body:
             text = safe_text(action.body)
             if action.markdown:
-                bodies.append(render_markdown(text))
+                body = render_markdown(text)
             else:
                 import html
 
-                bodies.append(f"<pre>{html.escape(text)}</pre>")
+                body = f"<pre>{html.escape(text)}</pre>"
+        comments = []
         for comment in action.comments:
             if key[3] is None or key[3] == comment.index:
                 label = (
@@ -201,6 +202,15 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
                 comments.append(
                     {"label": safe_text(label), "body": render_markdown(safe_text(comment.text))}
                 )
+        blocks.append(
+            {
+                "kind": safe_text(action.kind),
+                "label": f"Action {action.index}: {safe_text(action.kind)}",
+                "title": safe_text(action.title or ""),
+                "html": body,
+                "comments": comments,
+            }
+        )
     return {
         "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),
         "kind": safe_text(proposal.kind),
@@ -211,8 +221,14 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
             if first
             else proposal.id
         ),
-        "bodies": bodies,
-        "comments": comments,
+        "proposal_id": safe_text(proposal.id),
+        "source": safe_text(found[0].name),
+        "action_count": len(proposal.actions),
+        "comment_count": sum(len(action.comments) for action in proposal.actions),
+        "state": safe_text(proposal.state),
+        "blocks": blocks,
+        "bodies": [block["html"] for block in blocks if block["html"]],
+        "comments": [comment for block in blocks for comment in block["comments"]],
     }
 
 
@@ -294,7 +310,7 @@ def _locked_view(
     cursor = dob.active_cursor(state)
     rows = []
     for row in dob.visible_rows(state, 2000):
-        item = {
+        item: dict[str, Any] = {
             "key": row.key,
             "depth": row.depth,
             "text": safe_text(row.text.plain),
