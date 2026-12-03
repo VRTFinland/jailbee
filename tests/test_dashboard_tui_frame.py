@@ -787,10 +787,13 @@ def test_cancelled_action_is_shown_neutrally_in_queue(mocker, tmp_path):
     from tests.dashboard_pilot import make_app, screen_text
 
     app = make_app(mocker, [_long(tmp_path, 3)])
+
     async def script():
         async with app.run_test(size=(100, 25)) as pilot:
             entry_id = app.session.queue.start("jailbee merge", "alpha")
-            app.session.queue._entries[entry_id] = QueueEntry(entry_id, "jailbee merge", "alpha", state="cancelled")
+            app.session.queue._entries[entry_id] = QueueEntry(
+                entry_id, "jailbee merge", "alpha", state="cancelled"
+            )
             await pilot.press("Q")
             await pilot.pause()
             assert "cancelled" in screen_text(app)

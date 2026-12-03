@@ -2970,7 +2970,10 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
         stdout = None
 
         def __init__(self, sock):
-            self.thread = threading.Thread(target=lambda: CommandEnd(sock).ask(lambda n: Prompt(n, "confirm", "Proceed?")), daemon=True)
+            self.thread = threading.Thread(
+                target=lambda: CommandEnd(sock).ask(lambda n: Prompt(n, "confirm", "Proceed?")),
+                daemon=True,
+            )
             self.thread.start()
 
         def wait(self):
@@ -2981,7 +2984,9 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
             pass
 
     paths.ensure_runtime_dir()
-    server = StateServer(FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
     loops = []
 
     async def serve():
@@ -2992,11 +2997,15 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
     thread.start()
     track_server(server, thread)
     _until(paths.socket_path().exists)
-    client = StateClient(None, dashboard_id="origin", version="v1", spawn=lambda: None, backoff=(0.05,))
+    client = StateClient(
+        None, dashboard_id="origin", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
     client.start()
     try:
         client.wait_first_snapshot(3)
-        client.run_action(RunAction(99, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo"))
+        client.run_action(
+            RunAction(99, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
+        )
         _until(lambda: 99 in client.action_questions())
         original = server._check_policy
 
