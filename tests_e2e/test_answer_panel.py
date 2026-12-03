@@ -166,7 +166,8 @@ def test_default_option_highlight_and_scroll_gap(
     geometry = page.evaluate("""() => {
         const blocks = [...document.querySelectorAll('.question-highlight')];
         const last = blocks.at(-1);
-        return {gap: document.querySelector('.agent-composer').getBoundingClientRect().top - last.getBoundingClientRect().bottom,
+        const composerTop = document.querySelector('.agent-composer').getBoundingClientRect().top;
+        return {gap: composerTop - last.getBoundingClientRect().bottom,
             line: parseFloat(getComputedStyle(last).lineHeight), scroll: window.scrollY};
     }""")
     assert geometry["scroll"] > 0, geometry
@@ -185,7 +186,9 @@ def test_answer_chips_distinguish_selection_recommendation_focus_and_disabled(
     scope = page.get_by_role(
         "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
     )
-    group = scope.locator(".group").filter(has=page.get_by_role("heading", name="Answer open", exact=True))
+    group = scope.locator(".group").filter(
+        has=page.get_by_role("heading", name="Answer open", exact=True)
+    )
     panel = group.get_by_role("complementary", name="Answer questions")
     recommended = panel.locator('input[value="a"] + span')
     other = panel.locator('input[value="b"] + span')
@@ -197,7 +200,8 @@ def test_answer_chips_distinguish_selection_recommendation_focus_and_disabled(
     def look(chip: Locator) -> dict[str, str]:
         result: dict[str, str] = chip.evaluate("""el => {
             const s = getComputedStyle(el);
-            return {background: s.backgroundColor, color: s.color, border: s.borderStyle, borderColor: s.borderColor,
+            return {background: s.backgroundColor, color: s.color,
+                border: s.borderStyle, borderColor: s.borderColor,
                 outline: s.outlineStyle, opacity: s.opacity, decoration: s.textDecorationLine};
         }""")
         return result
@@ -219,8 +223,10 @@ def test_answer_chips_distinguish_selection_recommendation_focus_and_disabled(
     if theme == "E-ink" or profile == "e-ink":
         assert selected["background"] == "rgb(0, 0, 0)", selected
         assert selected["color"] == "rgb(255, 255, 255)", selected
-    # Exercise native disabled styling independently of request timing. Vitest covers busy -> disabled.
-    panel.locator('input[type="radio"]').evaluate_all("els => els.forEach(el => el.disabled = true)")
+    # Exercise native disabled styling without request timing; Vitest covers busy -> disabled.
+    panel.locator('input[type="radio"]').evaluate_all(
+        "els => els.forEach(el => el.disabled = true)"
+    )
     disabled = look(other)
     if theme == "E-ink" or profile == "e-ink":
         assert disabled["decoration"] == "line-through", disabled
@@ -527,7 +533,7 @@ def test_answer_panel_stands_apart_from_the_transcript(
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, theme=theme)
     expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
-    # The answer panel sits flat in the composer footer, which carries the shared bottom-panel colour.
+    # The answer panel sits flat in the composer footer, sharing its bottom-panel colour.
     look = page.locator(".agent-composer").evaluate(
         """el => {
         const probe = name => {
@@ -551,8 +557,9 @@ def test_answer_panel_stands_apart_from_the_transcript(
     }"""
     )
     assert look["background"] == look["panel"], look
-    assert 0.5 < float(look["width"].removesuffix("px")) < 1.5, look  # 1px, scaled by the interface zoom
-    # The border colour is the theme's outline-variant (black in the e-ink theme), never a profile rule.
+    # 1px, scaled by the interface zoom.
+    assert 0.5 < float(look["width"].removesuffix("px")) < 1.5, look
+    # Border uses the theme's outline-variant (black in e-ink), never a profile rule.
     assert look["border"] == look["variant"], look
     effective_theme = "eink" if profile == "eink" else theme
     expect(page.locator("html")).to_have_attribute("data-theme", effective_theme)
