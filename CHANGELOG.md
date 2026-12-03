@@ -49,6 +49,9 @@ before editing `## Unreleased`.
   plus More, and other containers retain compact cards with live controls.
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
+  Remote repository removal requires the new `remote.ssh.repo_remove` or
+  `remote.web.repo_remove` unlock (off by default), keeps repository scope checks
+  and refuses paths, `--force`, `--purge` and `--yes`; `repo ls` stays host-only.
   Both dashboards use short container names, show attention toasts once, and
   preserve full identities in tooltips/details; web notification details clamp to
   two lines and notification toasts share the bounded action stack.
