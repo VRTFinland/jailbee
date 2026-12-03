@@ -746,6 +746,7 @@ _BEFORE_NETWORK_SLOTS: tuple[str, ...] = (
     dact.CONTAINER_AGENT,
     dact.AGENT_WINDOW,
     dact.AGENT_CLOSE,
+    dact.AGENT_RESTART,
 )
 CREDENTIAL_GROUP = ("Credential group…", "credential-group")
 RESTART_WITH = ("Restart with…", "restart-with")
@@ -1262,6 +1263,7 @@ _MENU_KEYS: dict[str, str] = {
     dact.CONTAINER_AGENT: "i",  # `g` is Git →, `e` and `A` are table keys
     dact.AGENT_WINDOW: "Y",
     dact.AGENT_CLOSE: "K",
+    dact.AGENT_RESTART: "X",
     "credential-group": "c",
     "Network →": "w",
     "fork": "f",

@@ -1032,6 +1032,14 @@ effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). 
 A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
 `orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
 
+`jailbee agent restart [NAME] [SESSION_ID]` closes a live session and starts a fresh
+conversation with the same recorded agent, runner profile and model, without changing
+container defaults. It always confirms (default no), also through a dashboard prompt
+channel. Missing values use destructive pickers even for one candidate. The `X` action
+is under Agent and in the web session menu; closed sessions do not offer it. The web
+opens the exact new session reported by the successful command. If the original launch
+cannot be recovered safely, restart refuses without closing it. Resume is unchanged.
+
 `jailbee agent close [NAME] [SESSION_ID]` closes a live agent session by killing its tmux window: the agent
 ends, its transcript stays readable. Missing values are always picked from a list (even one candidate), and a
 session picked that way is confirmed first. The terminal dashboard's container menu has `Close an agent session…`

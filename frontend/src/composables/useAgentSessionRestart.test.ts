@@ -1,0 +1,58 @@
+import {flushPromises, mount} from '@vue/test-utils'
+import {afterEach, beforeEach, expect, it, vi} from 'vitest'
+import {defineComponent} from 'vue'
+import {createMemoryHistory} from 'vue-router'
+import {createAppRouter} from '../router'
+import {setToken} from '../api'
+import {withDashboardMode} from '../test-http'
+import {DASHBOARD, Dashboard} from '../dashboard'
+import {useAgentSessionStart} from './useAgentSessionStart'
+
+const sessionId = '11111111-1111-4111-8111-111111111111'
+beforeEach(() => { setToken('tok'); vi.stubGlobal('fetch', withDashboardMode(vi.fn())) })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('waits for successful restart and opens only the exact reported id, not another new session', async () => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const restart = vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 7})
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    expect(restart).toHaveBeenCalledWith('alpha-1', 'old')
+    // Even output alone is not consent/success; a deferred action may stay open.
+    const output = JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})
+    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'alpha-1', origin: '', state: 'running', finished: false, output}]
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(router.currentRoute.value.params.sessionId).toBe('old')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: 'unrelated', live: true}]}), {status: 200})))
+    dashboard.state.actionEntries[0]!.finished = true
+    dashboard.state.actionEntries[0]!.status = 0
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(router.currentRoute.value.params.sessionId).toBe('old')
+    // The popup may disappear while its shared action completes.
+    wrapper.unmount()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(`/repos/alpha/sessions/claude/${sessionId}`)
+    wrapper.unmount()
+})
+
+it('does not navigate on a declined or failed action even if it has result-like output', async () => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 8})
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{notice}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    dashboard.state.actionEntries = [{entry_id: 8, argv: [], target: 'alpha-1', origin: '', state: 'done', finished: true, status: 1, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})}]
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(router.currentRoute.value.params.sessionId).toBe('old')
+    expect(wrapper.text()).toContain('not restarted')
+    wrapper.unmount()
+})

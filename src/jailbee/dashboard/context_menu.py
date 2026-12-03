@@ -193,12 +193,31 @@ def _session_nodes(
     container: str | None,
     policy: RemotePolicy | None,
     transport: Transport,
+    *,
+    live: bool = False,
 ) -> tuple[MenuNode, ...]:
     session = (
         *session_items,
         MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
+        *(
+            (
+                MenuNode(
+                    "Restart session",
+                    "view:restart-session" if transport == "web" else dact.AGENT_RESTART,
+                    "X",
+                    view="restart-session",
+                    reason=refusal_reason(
+                        dact.agent_restart_argv(container), policy, transport=transport
+                    )
+                    if container
+                    else "Session is not live",
+                ),
+            )
+            if live
+            else ()
+        ),
         MenuNode(
             "Close session…",
             "view:close-session",
@@ -247,6 +266,7 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
     ]
     agent_order = [
         "agent-window",
+        "agent-restart",
         "agent-close",
         "container-agent",
         "credential-group",
@@ -528,6 +548,7 @@ def context_menu_tree(
             dact.CONTAINER_AGENT: dact.container_agent_argv(row.name),
             dact.AGENT_WINDOW: dact.agent_window_argv(row.name),
             dact.AGENT_CLOSE: dact.agent_close_argv(row.name),
+            dact.AGENT_RESTART: dact.agent_restart_argv(row.name),
             dact.AUTOSTART_RERUN: dact.autostart_rerun_argv(row.name),
             dact.AUTOSTART_STATUS: dact.autostart_status_argv(row.name),
             dact.AUTOSTART_CANCEL: dact.autostart_cancel_argv(row.name),
@@ -568,19 +589,36 @@ def context_menu_tree(
             if n.verb in views
             else replace(n, verb="view:orchestration", view="orchestration", web_only=True)
             if n.verb == dact.ORCHESTRATION
+            else replace(n, view="restart-session")
+            if terminal_slot(n.verb) == dact.AGENT_RESTART
             else n
             for n in nodes
         )
     nodes = _regroup_container(nodes)
     if not include_ancestors:
         return (
-            _scoped(_session_nodes(session_items, row.name, policy, transport), "session")
+            _scoped(
+                _session_nodes(
+                    session_items,
+                    row.name,
+                    policy,
+                    transport,
+                    live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
+                ),
+                "session",
+            )
             if kind == "session"
             else nodes
         )
     ancestors = []
     if kind == "session":
-        session = _session_nodes(session_items, row.name, policy, transport)
+        session = _session_nodes(
+            session_items,
+            row.name,
+            policy,
+            transport,
+            live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
+        )
         ancestors.append(
             MenuNode(
                 "Session ▸",
