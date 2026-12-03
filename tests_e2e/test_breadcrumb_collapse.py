@@ -132,17 +132,17 @@ def test_long_session_title_keeps_root_repo_and_container(
     )
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     expect(page.get_by_role("button", name="Jump to end")).to_be_visible()
-    expect(breadcrumb.get_by_role("button", name="work", exact=True)).to_be_visible()
-    expect(breadcrumb.get_by_role("button", name="work-main", exact=True)).to_be_visible()
-    if subagent:
-        expect(breadcrumb.get_by_role("button", name=SESSION_TITLE, exact=True)).to_be_visible()
+    # This fixture has no live snapshot: unknown context stays a direct link.
+    expect(breadcrumb.get_by_role("link")).to_have_text(
+        ["work", "work-main"] + ([SESSION_TITLE] if subagent else [])
+    )
     current = SUBAGENT_TITLE if subagent else SESSION_TITLE
     title = breadcrumb.get_by_role("heading", name=current, exact=True)
     tooltip = title.get_attribute("title")
     assert tooltip is not None and tooltip.startswith(current)
     expect(title).to_have_attribute("aria-label", current)
     assert title.evaluate("el => getComputedStyle(el).fontSize") == breadcrumb.get_by_role(
-        "button", name="work", exact=True
+        "link", name="work", exact=True
     ).evaluate("el => getComputedStyle(el).fontSize")
     for item in breadcrumb.locator("a, h1, .crumb-dialog").all():
         assert item.evaluate("el => el.clientWidth >= 16")
