@@ -4,8 +4,8 @@ import MenuRowList from "./MenuRowList.vue"
 
 it("reserves matching key and chevron slots for items and submenus", () => {
     const wrapper = mount(MenuRowList, {props: {rows: [
-        {kind: "item", label: "Run", entry: {kind: "item", value: "run", label: "Run", hotkey: "r"}},
-        {kind: "submenu", label: "Tools", entry: {kind: "submenu", label: "Tools", hotkey: "t", items: []}},
+        {kind: "item", label: "Run", divider: false, entry: {kind: "item", value: "run", label: "Run", hotkey: "r"}},
+        {kind: "submenu", label: "Tools", divider: false, entry: {kind: "submenu", label: "Tools", hotkey: "t", items: []}},
     ]}})
     const rows = wrapper.findAll("button")
     expect(rows).toHaveLength(2)
