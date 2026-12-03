@@ -265,6 +265,16 @@ def test_outbox_intent_serializes_publication_completion(mocker):
     runner, controller = actions.outboxes["one"]
     entered, release, completed, polling = (threading.Event() for _ in range(4))
     def intent(*args):
+        def can_enter_from_another_thread():
+            acquired = runner.lock.acquire(blocking=False)
+            if acquired:
+                runner.lock.release()
+            return acquired
+
+        with ThreadPoolExecutor(max_workers=1) as probe:
+            assert not probe.submit(can_enter_from_another_thread).result(timeout=5), (
+                "Publication completion can enter during an active intent"
+            )
         entered.set()
         assert release.wait(5), "Test failed to release the intent"
     mocker.patch.object(controller, "intent", side_effect=intent)

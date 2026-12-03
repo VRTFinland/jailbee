@@ -23,7 +23,6 @@ function load() {
     }) ?? (() => {})
 }
 let entryId: number | null = null
-let generation = 0
 function finish() {
     if (entryId === null) return
     const entry = dashboard?.state.actionEntries.find(item => item.entry_id === entryId)
@@ -35,18 +34,16 @@ function finish() {
 async function toggle(row: MountRow) {
     if (!row.action || busy.value || !dashboard) return
     busy.value = row.kind
-    const current = generation
     const reply = await dashboard.runMenuItemTracked(row.action.id)
-    if (current !== generation) return
     if ('reason' in reply) { busy.value = null; error.value = reply.reason; return }
     entryId = reply.entryId
     finish()
 }
-watch(() => open.value ? dashboard?.state.actionEntries.map(entry => [entry.entry_id, entry.finished]) : null, finish, {deep: true})
+watch(() => busy.value ? dashboard?.state.actionEntries.map(entry => [entry.entry_id, entry.finished]) : null, finish, {deep: true})
 watch(() => open.value ? JSON.stringify(dashboard?.state.view?.repos.flatMap(repo => repo.containers)
     .find(container => container.name === props.name)?.card?.exceptions?.mounts.map(mount => [mount.kind, mount.attached, mount.configured])) : undefined,
     (value, previous) => { if (open.value && previous !== undefined && value !== previous) load() })
-watch(open, value => { generation++; entryId = null; if (value) { rows.value = []; busy.value = null; load() } else cancel() })
+watch(open, value => { if (value) { rows.value = []; load(); finish() } else cancel() })
 onBeforeUnmount(() => cancel())
 </script>
 <template>

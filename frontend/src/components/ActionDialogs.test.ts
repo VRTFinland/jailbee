@@ -35,12 +35,16 @@ it('keeps a mount disabled until its own started action finishes', async () => {
     const wrapper = mount(MountsDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
     wrappers.push(wrapper)
     await wrapper.setProps({open: true})
-    const button = document.body.querySelector('[role="switch"]') as HTMLButtonElement
+    let button = document.body.querySelector('[role="switch"]') as HTMLButtonElement
     button.click(); await nextTick()
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({open: true})
+    button = document.body.querySelector('[role="switch"]') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
     dashboard.state.actionEntries = [{entry_id: 8, argv: [], target: 'box', origin: '', state: 'done', finished: true}]
     await nextTick()
     expect(button.disabled).toBe(true)
-    expect(views).toHaveBeenCalledTimes(1)
+    expect(views).toHaveBeenCalledTimes(2)
     resolve({entryId: 7}); await flushPromises()
     dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'box', origin: '', state: 'running', finished: false}]
     await nextTick()
@@ -48,7 +52,7 @@ it('keeps a mount disabled until its own started action finishes', async () => {
     dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'box', origin: '', state: 'done', finished: true}]
     await nextTick()
     expect(button.disabled).toBe(false)
-    expect(views).toHaveBeenCalledTimes(2)
+    expect(views).toHaveBeenCalledTimes(3)
     dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', cells: [], state: 'Running', agent: null, phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, card: {exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'data', letter: 'd', attached: false, configured: true, seconds_left: null, level: 'off'}]}} as never}]}]}
     await nextTick()
     const before = views.mock.calls.length
