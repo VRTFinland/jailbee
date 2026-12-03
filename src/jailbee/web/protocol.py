@@ -93,7 +93,7 @@ from jailbee.state_service.protocol import UserNotification
 #    ``structured_preview``; focused-row keyboard intents.
 # 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
 # 48 (#221 review) adds the on-demand quota action view (merged after 47).
-PROTOCOL_VERSION = 48
+PROTOCOL_VERSION = 49
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

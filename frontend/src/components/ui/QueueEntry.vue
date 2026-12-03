@@ -11,7 +11,7 @@ const expanded = defineModel<boolean>('expanded', {default: false})
 const output = ref<InstanceType<typeof CommandOutput>>()
 const command = computed(() => props.entry.argv.join(' '))
 const text = computed(() => props.entry.output ?? '')
-const status = computed<StatusName | 'unknown'>(() => ({running: 'running', awaiting: 'waiting', done: 'idle', failed: 'failed', interrupted: 'error'} as const)[props.entry.state] ?? 'unknown')
+const status = computed<StatusName | 'unknown'>(() => ({running: 'running', awaiting: 'waiting', done: 'idle', failed: 'failed', interrupted: 'error', cancelled: 'unknown'} as const)[props.entry.state] ?? 'unknown')
 // Output follows its newest line while the reader is at the bottom; scrolling up pauses
 // that until they scroll back down (or collapse and expand it again).
 let pinned = true

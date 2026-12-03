@@ -646,7 +646,9 @@ class StateClient:
                             cancelled=message.cancelled,
                             declined=message.declined,
                             state=(
-                                "done"
+                                "cancelled"
+                                if message.cancelled
+                                else "done"
                                 if message.status == 0
                                 and not (
                                     message.error

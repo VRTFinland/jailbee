@@ -12,6 +12,14 @@ const question = (entry_id: number, text: string): PendingCommandQuestion => ({
 })
 
 describe('action notifications', () => {
+    it('shows cancelled actions as neutral finished rows, including old records', () => {
+        const rows = notificationRows([entry(1, 'cancelled'), entry(2, 'failed', {cancelled: true})], [], null)
+        expect(rows.map(row => row.kind)).toEqual(['cancelled', 'cancelled'])
+        expect(rows[1].detail).toContain('Cancelled')
+        expect(rows.every(sweepable)).toBe(true)
+        expect(notificationSummary(rows)).toMatchObject({failed: 0, finished: 2})
+    })
+
     it('shows short container names but retains notification targets', () => {
         const view = {repos: [{prefix: 'alpha', containers: [{name: 'alpha-dev', short_name: 'work (dev)', job: null}]}]} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'running', {target: 'alpha-dev', argv: ['restart', 'alpha-dev']})]})

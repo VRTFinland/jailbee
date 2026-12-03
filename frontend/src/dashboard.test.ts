@@ -568,6 +568,18 @@ describe("Dashboard user-initiated sends", () => {
         return {dashboard, socket: sockets[0]}
     }
 
+    it("closes Cancel immediately, sends it and shows a refusal", () => {
+        const {dashboard, socket} = connected()
+        dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})
+        dashboard.answerQuestion("cancel")
+        expect(dashboard.state.activeQuestion).toBeNull()
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'cancel'})
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{...question, prompt: {...question.prompt, options: []}}]})
+        expect(dashboard.state.activeQuestion).toBeNull()
+        socket.deliver({type: 'question_refused', v: PROTOCOL_VERSION, entry_id: 4, question_id: 1, reason: 'Denied'})
+        expect(dashboard.state.toasts).toEqual(expect.arrayContaining([expect.objectContaining({kind: 'failed', label: 'Denied'})]))
+    })
+
     it("refuses an answer the socket would drop, visibly, without leaving the dialog pending", () => {
         const {dashboard, socket} = connected()
         dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})

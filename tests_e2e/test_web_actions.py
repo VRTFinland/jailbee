@@ -142,6 +142,30 @@ def test_repository_credential_group_completes_command_question(
     # is the browser's observable result, not a fabricated card annotation.
 
 
+def test_cancel_question_closes_immediately_and_shows_cancelled(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    source = server.snapshots.only
+    entry = ActionEntry(77, ["restart", "alpha-one"], "/repos/alpha", "alpha-one",
+                        "web", "web", "/repos/alpha", "alpha", state="awaiting")
+    source.entries[77] = entry
+    source.questions[77] = ActionQuestion(77, 1, Prompt(1, "confirm", "Proceed?"), True)
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    expect(dialog).to_have_count(0)
+    wait_until(lambda: bool(source.answers))
+    assert source.answers[-1] == (77, 1, None)
+    source.questions.clear()
+    source.entries[77] = replace(entry, state="cancelled", finished=True, cancelled=True, status=1)
+    server.push(snapshot("alpha-one", seq=2))
+    queue = open_notifications(page)
+    expect(queue.get_by_text("Cancelled · alpha-one", exact=True)).to_be_visible()
+
+
 def test_repository_egress_opens_rules_without_background_command(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:

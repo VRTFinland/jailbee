@@ -586,7 +586,7 @@ class StateServer:
                 elif isinstance(message, CancelAction):
                     self._cancel_action(client, message.entry_id)
                 elif isinstance(message, AnswerActionQuestion):
-                    self._answer_question(client, message)
+                    await self._answer_question(client, message)
                 elif isinstance(message, Active):
                     client.active = message.value
                 elif isinstance(message, Refresh):
@@ -985,23 +985,26 @@ class StateServer:
             if self._questions.get(entry_id, (None, None))[0] == question:
                 self._questions.pop(entry_id, None)
 
-    def _answer_question(self, client: _Client, answer: AnswerActionQuestion) -> None:
+    async def _answer_question(self, client: _Client, answer: AnswerActionQuestion) -> None:
         entry = self._actions.get(answer.entry_id)
         pending = self._questions.get(answer.entry_id)
         if (
             entry is None
             or pending is None
             or not client.dashboard_id
-            or not self._resolve_action_scope(entry, client)
             or pending[0].question_id != answer.question_id
         ):
             return
         try:
-            self._check_policy(client, entry.argv)
+            allowed = await asyncio.to_thread(self._resolve_action_scope, entry, client)
+            if not allowed:
+                raise ValueError("action is outside the dashboard scope")
+            await asyncio.to_thread(self._check_policy, client, entry.argv)
         except (ValueError, OSError) as exc:
             self._send_action(client, ActionRejected(answer.entry_id, str(exc)))
             return
-        self._resolve_question(answer.entry_id, answer.value, client.dashboard_id)
+        if self._questions.get(answer.entry_id) == pending:
+            self._resolve_question(answer.entry_id, answer.value, client.dashboard_id)
 
     def _resolve_question(self, entry_id: int, value: Any, answered_by: str | None) -> None:
         pending = self._questions.pop(entry_id, None)
@@ -1148,6 +1151,8 @@ class StateServer:
             state=(
                 "interrupted"
                 if interrupted
+                else "cancelled"
+                if finish.cancelled
                 else "done"
                 if finish.status == 0
                 and not (finish.error or finish.refused or finish.cancelled or finish.declined)
@@ -1162,7 +1167,7 @@ class StateServer:
         self._actions[finish.entry_id] = entry
         self._broadcast_action(entry if interrupted else finish)
         self._action_changed(entry)
-        if not interrupted:
+        if not interrupted and not finish.cancelled:
             from jailbee.state_service.action_notifications import action_notification
 
             notice = action_notification(entry)

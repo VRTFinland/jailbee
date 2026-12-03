@@ -1574,6 +1574,8 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
         _until(lambda: 19 not in client.action_questions())
         _until(lambda: client.action_entries()[19].finished)
         assert client.action_entries()[19].cancelled
+        assert client.action_entries()[19].state == "cancelled"
+        assert not any(n.type == "action_failed" for n in server.notifications.entries.values())
     finally:
         release.set()
         client.close()

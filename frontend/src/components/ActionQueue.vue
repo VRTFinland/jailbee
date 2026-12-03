@@ -39,7 +39,7 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
-const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', message: 'message'}
+const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', cancelled: 'cancelled', message: 'message'}
 // What the open sheet shows is read: the menu button's dot ignores it. Rows
 // the filter hides stay unread.
 watch([shown, () => dashboard?.state.questionQueueOpen], () => {
