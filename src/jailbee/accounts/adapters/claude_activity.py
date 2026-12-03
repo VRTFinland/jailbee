@@ -184,6 +184,45 @@ def read_tail(path: Path, limit: int = TAIL_BYTES) -> bytes | None:
     return data
 
 
+def first_response_model(path: Path) -> str | None:
+    """Read a bounded prefix; never mistake a later tail model for the first."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        raw = os.read(fd, TAIL_BYTES)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    # Ignore a potentially incomplete final line.
+    raw = raw.rpartition(b"\n")[0]
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(record, dict):
+            continue
+        message = record.get("message")
+        if (
+            record.get("type") == "assistant"
+            and not record.get("isSidechain")
+            and record.get("isApiErrorMessage") is not True
+            and isinstance(message, dict)
+            and isinstance(named := message.get("model"), str)
+            and named != SYNTHETIC_MODEL
+            and 0 < len(named) <= MODEL_ID_CHARS
+        ):
+            return named
+    return None
+
+
 def tool_summary(block: dict[str, object]) -> str | None:
     name = block.get("name")
     if not isinstance(name, str):
@@ -775,5 +814,6 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         question_title=parsed.question_title,
         questions_known=parsed.questions_known,
         model=parsed.model,
+        first_model=first_response_model(paths.transcript),
         cache_write_ttl_seconds=parsed.cache_write_ttl_seconds,
     )

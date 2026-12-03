@@ -320,10 +320,8 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                     value_index, prefix, launch_model = i, "--model=", arg[len("--model=") :]
                 else:
                     continue
-                base = launch_model.removesuffix("[1m]")
-                equivalent = base == model or (
-                    base in {"opus", "sonnet", "haiku"} and model.startswith(f"claude-{base}-")
-                )
+                # A missing baseline cannot establish whether an alias changed.
+                equivalent = bool(activity and activity.first_model == model)
                 if not equivalent:
                     suffix = (
                         "[1m]"

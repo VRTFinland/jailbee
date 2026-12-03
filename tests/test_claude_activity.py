@@ -1169,3 +1169,14 @@ def test_the_cache_write_ttl_reaches_the_activity(tmp_path: Path) -> None:
     activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "subagents"), now=2e9)
 
     assert activity is not None and activity.cache_write_ttl_seconds == 3600.0
+
+
+def test_first_model_comes_from_prefix_not_tail(tmp_path):
+    path = tmp_path / "session.jsonl"
+    first = _real_record("claude-opus-4-6", stamp="2026-01-01T00:00:00Z")
+    side = _real_record("claude-haiku-4-5", stamp="2026-01-01T00:00:00Z", sidechain=True)
+    latest = _real_record("claude-opus-4-5", stamp="2026-01-01T00:00:00Z")
+    path.write_text(side + "\n" + first + "\n" + " \n" * 40000 + latest + "\n")
+    activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=2e9)
+    assert activity.first_model == "claude-opus-4-6"
+    assert activity.model == "claude-opus-4-5"
