@@ -88,7 +88,12 @@ def countdown(result: dict[str, Any], observed: float, now: float) -> dict[str, 
     for name in ("primary", "secondary"):
         window = result.get(name)
         if isinstance(window, dict) and window.get("reset_after_seconds") is not None:
-            result[name] = {**window, "reset_after_seconds": max(0, int(window["reset_after_seconds"] - (now - observed)))}
+            result[name] = {
+                **window,
+                "reset_after_seconds": max(
+                    0, int(window["reset_after_seconds"] - (now - observed))
+                ),
+            }
     return result
 
 
@@ -260,7 +265,7 @@ def quota(
             else:
                 print("\n".join(render(result, instant)))
             return 0
-    
+
         models = list(dict.fromkeys(tiers[t] for t in TIER_ORDER if tiers.get(t)))
         last_status: int | None = None
         for model in models:
@@ -273,7 +278,9 @@ def quota(
             except (urllib.error.URLError, OSError):
                 return _fail("proxy unreachable", 3)
             except ValueError:
-                return _fail("invalid proxy request configuration; re-run `jailbee apply` on the host")
+                return _fail(
+                    "invalid proxy request configuration; re-run `jailbee apply` on the host"
+                )
             parsed = parse_headers(headers) if headers is not None else None
             if parsed is not None:
                 result = {"profile": name, "model": model, **parsed}

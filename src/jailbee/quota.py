@@ -241,10 +241,14 @@ def _codex(
                             continue
                         for _, model in sorted(models):
                             try:
-                                headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
+                                headers = litellm_quota.http_fetch(
+                                    f"http://{ip}:{port}", key, model
+                                )
                             except HTTPError as error:
                                 with error:
-                                    headers = {name.lower(): value for name, value in error.headers.items()}
+                                    headers = {
+                                        name.lower(): value for name, value in error.headers.items()
+                                    }
                             parsed = litellm_quota.parse_headers(headers) if headers else None
                             if parsed:
                                 litellm_quota.write_cache(cache, instant.timestamp(), parsed)
