@@ -107,7 +107,9 @@ def measured_width(locator: Locator) -> float:
     return box["width"]
 
 
-def test_file_markdown_mermaid_diagram(page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch) -> None:
+def test_file_markdown_mermaid_diagram(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
     from jailbee.config import Config
     from jailbee.web import files
 

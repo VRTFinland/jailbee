@@ -70,7 +70,15 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         receive(ws, "hello")
         listing = json.loads(
             _listing(
-                _proposal(actions=[_action(0, title="Review title", body="Exact published text\n\n```mermaid\ngraph LR\nA-->B\n```")]),
+                _proposal(
+                    actions=[
+                        _action(
+                            0,
+                            title="Review title",
+                            body="Exact published text\n\n```mermaid\ngraph LR\nA-->B\n```",
+                        )
+                    ]
+                ),
                 name="alpha-one",
             )
         )
