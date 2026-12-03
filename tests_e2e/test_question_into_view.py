@@ -110,10 +110,13 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
                 readableTop: document.querySelector('.title-bar').getBoundingClientRect().bottom,
                 readableBottom: document.querySelector('.agent-composer')
                     .getBoundingClientRect().top,
+                lineHeight: parseFloat(getComputedStyle(blocks[0]).lineHeight),
             };
         }""")
         assert position["top"] >= position["readableTop"] - 2, position
-        assert position["bottom"] == pytest.approx(position["readableBottom"], abs=3), position
+        assert position["readableBottom"] - position["bottom"] == pytest.approx(
+            position["lineHeight"], abs=3
+        ), position
         spacer = page.evaluate("""() => {
             const root = document.querySelector('.answer-jump-space');
             if (!root) return null;
@@ -122,7 +125,8 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
             const blocks = [...document.querySelectorAll('.question-highlight')];
             const bottom = blocks.at(-1).getBoundingClientRect().bottom + scrollY;
             const composer = document.querySelector('.agent-composer');
-            const visible = composer.getBoundingClientRect().top;
+            const visible = composer.getBoundingClientRect().top -
+                parseFloat(getComputedStyle(blocks[0]).lineHeight);
             root.classList.add('answer-jump-space');
             return {destination: bottom - visible, maximum};
         }""")
@@ -203,14 +207,15 @@ def test_placed_question_stays_above_the_composer_when_it_grows(
     panel = page.get_by_role("complementary", name="Answer questions")
     title = panel.locator(".question-title")
     # The question's rendered body arrives after placement and grows the fixed
-    # composer; the placed question must end at the composer's new top edge.
+    # composer; keep the specified one-line gap above its new top edge.
     grow = GROW_COMPOSER
     aligned = """() => {
         const blocks = [...document.querySelectorAll('.question-highlight')];
         if (!blocks.length) return false;
         const last = blocks.at(-1).getBoundingClientRect();
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
-        return Math.abs(last.bottom - composer.top) <= 3;
+        const lineHeight = parseFloat(getComputedStyle(blocks[0]).lineHeight);
+        return Math.abs(composer.top - last.bottom - lineHeight) <= 3;
     }"""
     if when == "during":
         page.evaluate(
@@ -277,7 +282,8 @@ def test_placed_question_stays_in_view_while_the_note_grows(
             if (!blocks.length) return false;
             const last = blocks.at(-1).getBoundingClientRect();
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
-            return Math.abs(last.bottom - composer.top) <= 3;
+            const lineHeight = parseFloat(getComputedStyle(blocks[0]).lineHeight);
+            return Math.abs(composer.top - last.bottom - lineHeight) <= 3;
         }""",
         timeout=5000,
     )
