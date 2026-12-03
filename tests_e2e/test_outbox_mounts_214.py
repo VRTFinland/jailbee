@@ -63,9 +63,9 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
             "sent": [],
         }
     ]
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Outbox — alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Outbox — one", exact=True)
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("button", name="Mark", exact=False).click()
     dialog.get_by_role("button", name="Publish", exact=True).click()
@@ -139,9 +139,9 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
         {"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"},
         {"kind": "data", "description": "Work data", "path": "/data"},
     ]
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Mounts", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Mounts — alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Mounts — one", exact=True)
     expect(dialog.get_by_role("switch", name="Mount aws", exact=True)).to_be_disabled()
     expect(dialog).to_contain_text("disabled by remote policy")
     dialog.get_by_role("switch", name="Mount data", exact=True).click()

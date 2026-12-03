@@ -216,7 +216,7 @@ def test_phone_pages_have_no_horizontal_scroll(
     expect(panel).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     panel.get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     append_entry(server, session_path(agent_home), "```text\n" + "wide_code_" * 30 + "\n```")
     open_session(page)

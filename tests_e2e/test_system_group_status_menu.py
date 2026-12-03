@@ -58,8 +58,8 @@ def test_stopped_status_chip_opens_lifecycle_with_start_and_runs_it(
 ) -> None:
     server = _stopped_server(make_server)
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name=re.compile("lifecycle of alpha-one")).click()
-    menu = page.get_by_role("menu", name="Lifecycle of alpha-one")
+    page.get_by_role("button", name=re.compile("lifecycle of one")).click()
+    menu = page.get_by_role("menu", name="Lifecycle of one")
     items = menu.get_by_role("menuitem")
     # The contextual Start, then the Lifecycle group's leaves.
     expect(items.first.locator(".ui-menu-label")).to_have_text("Start")
@@ -75,8 +75,8 @@ def test_running_card_status_opens_lifecycle_with_stop_and_runs_it(
     server = make_server(action_policy=POLICY)
     server.push(snapshot_of(repo_group("alpha", container("alpha-one", state="Running"))))
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name=re.compile("running, lifecycle of alpha-one")).click()
-    menu = page.get_by_role("menu", name="Lifecycle of alpha-one")
+    page.get_by_role("button", name=re.compile("running, lifecycle of one")).click()
+    menu = page.get_by_role("menu", name="Lifecycle of one")
     expect(menu.get_by_role("menuitem", name="Restart", exact=True)).to_be_visible()
     expect(menu.get_by_role("menuitem", name="Start", exact=True)).to_have_count(0)
     menu.get_by_role("menuitem", name="Stop", exact=True).click()

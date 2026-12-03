@@ -30,7 +30,7 @@ def test_container_actions_button_meets_card_right_edge(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     card = page.locator('[data-container="alpha-one"]')
-    button = card.get_by_role("button", name="Actions for alpha-one", exact=True)
+    button = card.get_by_role("button", name="Actions for one", exact=True)
     expect(button).to_be_visible()
     card_box = card.bounding_box()
     button_box = button.bounding_box()
@@ -47,7 +47,7 @@ def test_notification_actions_button_meets_card_right_edge(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     source.entries[77] = ActionEntry(
         77,
@@ -176,7 +176,7 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     # A top-level submenu, as the terminal's Snapshots… entry: no "More".
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
@@ -223,7 +223,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     # Restart and Restart with… form the terminal's Lifecycle group.
     page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Restart", exact=True).click()
@@ -242,7 +242,7 @@ def test_phone_restarts_from_card_and_observes_completion(
         request.prefix,
     )
     server.snapshots.only.entries[entry.entry_id] = entry
-    card = page.get_by_role("button", name="Actions for alpha-one", exact=True)
+    card = page.get_by_role("button", name="Actions for one", exact=True)
     before = card.bounding_box()
     server.push(snapshot("alpha-one"))
     toast = page.get_by_label("Action feedback")
@@ -275,7 +275,7 @@ def test_action_log_maximize_is_remembered(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 1000, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -322,7 +322,7 @@ def test_show_diff_opens_expanded_safe_output(
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -382,7 +382,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -434,7 +434,7 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     # The card snapshot arrives before its policy-filtered action menu.
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     first = page.locator('[data-container="alpha-one"] .list-row-link')
     second = page.locator('[data-container="alpha-two"] .list-row-link')
     first.click(modifiers=["Control"])
@@ -518,7 +518,7 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     source.entries[77] = ActionEntry(
         77,
@@ -585,7 +585,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     entry = ActionEntry(
         9223372036854775807,
@@ -755,8 +755,8 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     server.push(snapshot_of(group))
     page.set_viewport_size({"width": 390, "height": 480})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    menu = page.get_by_role("menu", name="Actions for alpha-one")
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for one")
     expect(menu).to_be_visible()
     assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
     box = menu.bounding_box()
@@ -819,7 +819,7 @@ def test_stop_a_running_entry_from_its_row_menu(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     running = ActionEntry(
         1,
