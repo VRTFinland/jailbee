@@ -43,13 +43,15 @@ def review(
     git(repo, "config", "user.name", "Review Author")
     git(repo, "config", "user.email", "review@example.invalid")
     (repo / "app.py").write_text("old_value = False\n")
+    (repo / "deleted.txt").write_text("removed content\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "Initial state")
     base = git(repo, "rev-parse", "HEAD")
     (repo / "app.py").write_text("new_value = True\n")
+    (repo / "deleted.txt").unlink()
     (repo / "image.bin").write_bytes(b"\0binary")
     (repo / "large.txt").write_text(("large change " + "x" * 2048 + "\n") * 600)
-    git(repo, "add", ".")
+    git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Review the update\n\nDetailed review context.")
     sha = git(repo, "rev-parse", "HEAD")
     (repo / "report.md").write_text(f"# Review report\n\n[Report commit](commit:{sha})\n")
@@ -132,6 +134,9 @@ def test_transcript_commit_and_deferred_diff(
     expect(review_body).to_contain_text("Review Author")
     expect(review_body).to_contain_text("+new_value = True")
     expect(review_body).to_contain_text("-old_value = False")
+    deleted = page.get_by_role("region", name="deleted.txt", exact=True)
+    expect(deleted).to_contain_text("-removed content")
+    expect(review_body.get_by_role("link", name="deleted.txt", exact=True)).to_have_count(0)
     expect(page.get_by_role("region", name="image.bin", exact=True)).to_contain_text("Binary file")
     large = page.get_by_role("region", name="large.txt", exact=True)
     expect(large.locator(".diff")).to_have_count(0)
@@ -170,6 +175,22 @@ def test_range_drills_into_a_commit(page: Page, review: tuple[str, str, Path]) -
         page.locator(".commit-review").get_by_role("heading", name="Review the update", exact=True)
     ).to_be_visible()
     expect(page.locator(".message")).to_contain_text("Detailed review context.")
+
+
+def test_long_range_explains_review_limit(
+    page: Page, review: tuple[str, str, Path], browser_errors: BrowserErrors
+) -> None:
+    browser_errors.expect("console", "the server responded with a status of 413", times=1)
+    url, base, repo = review
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    tip = base
+    for index in range(101):
+        tip = git(repo, "commit-tree", tree, "-p", tip, "-m", f"Empty change {index}")
+    with page.expect_response(lambda response: "/commits?" in response.url) as received:
+        page.goto(url.split("/#/")[0] + f"/#/containers/alpha-c/commits/{base}..{tip}")
+    assert received.value.status == 413
+    expect(page.get_by_role("alert")).to_contain_text("100 commits")
+    expect(page.get_by_role("alert")).to_contain_text("smaller range")
 
 
 def test_unavailable_revision_is_explicit(

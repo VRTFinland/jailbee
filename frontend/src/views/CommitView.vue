@@ -22,8 +22,10 @@ watch([name, rev, directory], async ([container, revision, cwd], _old, onCleanup
         if (cwd !== undefined) query.set("directory", cwd)
         const result = await apiFetch<Commit>(`/api/containers/${encodeURIComponent(container)}/commits?${query}`)
         if (active) commit.value = result
-    } catch {
-        if (active) error.value = "Commit not found or unavailable."
+    } catch (reason) {
+        if (active) error.value = reason instanceof Error && reason.message.startsWith("API error 413:")
+            ? "Commit exceeds the review limits (at most 100 commits per range). Open a smaller range or an individual commit."
+            : "Commit not found or unavailable."
     }
 }, {immediate: true})
 async function fetchDiff(file: FileChange): Promise<FileChange> {

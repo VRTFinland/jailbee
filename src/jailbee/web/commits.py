@@ -59,7 +59,9 @@ try:
     commits = []
     if len(endpoints) == 2:
         start = resolve(endpoints[0])
-        for entry in git("rev-list", start + ".." + sha, cap=256000).decode("ascii").splitlines():
+        entries = git("rev-list", "--max-count=101", start + ".." + sha).decode("ascii").splitlines()
+        if len(entries) > 100: raise Limit()
+        for entry in entries:
             commits.append(metadata(entry))
         range_label = start + ".." + sha
     else:
@@ -86,11 +88,16 @@ try:
             if stats[j:j+2] != [old, path]: raise ValueError()
             j += 2
         elif statpath != path: raise ValueError()
+        # Git permits arbitrary bytes in paths; omit only undecodable entries.
+        try:
+            path.decode("utf-8"); old.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
         if selected and os.fsdecode(path) != selected: continue
         binary = added == b"-" and removed == b"-"
         patch = b""
-        deferred = False
-        if not binary:
+        deferred = not binary and not selected and remaining == 0
+        if not binary and not deferred:
             cap = hard if selected else min(view, remaining)
             try:
                 # Blob pairs isolate a rename from other changes to either path.
@@ -102,6 +109,7 @@ try:
             except Limit:
                 if selected:
                     print(json.dumps({"error": "too_large"})); sys.exit(0)
+                remaining = 0
                 deferred = True
         files.append({"path": os.fsdecode(path), "old_path": os.fsdecode(old), "status": status,
                       "added": None if binary else int(added),

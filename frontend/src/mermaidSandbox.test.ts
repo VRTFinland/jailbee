@@ -17,7 +17,7 @@ it('pins strict rendering and token themes against source directives, and replie
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith({type: 'mermaid-result', svg: '<svg/>'}, '*'))
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({
         securityLevel: 'strict', htmlLabels: false, flowchart: {htmlLabels: false},
-        secure: expect.arrayContaining(['securityLevel', 'secure', 'theme', 'themeVariables', 'themeCSS', 'htmlLabels', 'flowchart', 'maxEdges', 'maxTextSize']),
+        secure: ['secure', 'securityLevel', 'startOnLoad', 'suppressErrorRendering', 'maxTextSize', 'maxEdges', 'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart', 'dompurifyConfig', 'look', 'layout'],
         themeVariables: expect.objectContaining({background: 'white', primaryTextColor: 'black', primaryColor: 'ivory', primaryBorderColor: 'gray', fontFamily: 'serif', dropShadow: 'none'}),
     }))
     expect(mermaid.render).toHaveBeenCalledWith('jailbee-diagram', 'graph LR; A-->B')

@@ -137,6 +137,22 @@ describe("commit view", () => {
         expect(wrapper.text()).not.toContain("nested patch")
     })
 
+    it("lists deleted files without current-checkout links", async () => {
+        const wrapper = await render(Response.json({sha: "abcdef", subject: "Delete", message: "Delete", author: "Tester", time: "today", repo: "/repo", files: [
+            {path: "gone.py", status: "D", added: 0, removed: 1, binary: false, diff_html: "<pre>-old</pre>"},
+        ]}))
+        expect(wrapper.get(".file-list").text()).toContain("gone.py")
+        expect(wrapper.get(".file-diff h2").text()).toBe("gone.py")
+        expect(wrapper.findAll(".commit-review a")).toHaveLength(0)
+        expect(wrapper.get(".diff").text()).toContain("-old")
+    })
+
+    it("explains commit size and range limits on 413", async () => {
+        const wrapper = await render(new Response('{"error":"too_large"}', {status: 413}))
+        expect(wrapper.get('[role="alert"]').text()).toContain("100 commits")
+        expect(wrapper.get('[role="alert"]').text()).toContain("smaller range")
+    })
+
     it("reports an unknown commit", async () => {
         const wrapper = await render(new Response("", {status: 404}))
         expect(wrapper.get('[role="alert"]').text()).toContain("Commit not found")

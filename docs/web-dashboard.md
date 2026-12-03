@@ -341,8 +341,11 @@ Older commit URLs without a directory use the container's configured repository.
 A commit view shows the subject, full message, author and time, followed by changed
 files with status, added/removed line counts and highlighted unified diffs. A range
 shows its commits first (each opens separately), then the combined diff between
-its endpoints. File paths open the existing file reader at the current checkout;
-deleted files may no longer exist there. Unknown revisions show an error instead
+its endpoints. Ranges are limited to 100 commits; larger ranges show a review-limit
+error asking for a smaller range. File paths open the existing file reader at the
+current checkout; deleted paths are listed without a link. Entries whose paths
+cannot be decoded as UTF-8 are omitted without hiding other changed files.
+Unknown revisions show an error instead
 of an empty view. Safe branch and tag names work too; arbitrary Git revision
 expressions and command options are not accepted.
 

@@ -35,7 +35,8 @@ before editing `## Unreleased`.
   code at the configured size in every theme. Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
-  demand. Mermaid fences render as lazy-loaded, theme-aware diagrams across web
+  demand. Review ranges are capped at 100 commits, undecodable paths are omitted
+  independently, and deleted paths stay unlinked. Mermaid fences render as lazy-loaded, theme-aware diagrams across web
   Markdown, with source retained on errors; agent guidance covers both features
   ([#220](https://github.com/VRTFinland/jailbee/issues/220)).
 - Both dashboards share one context-menu hierarchy
