@@ -1361,3 +1361,7 @@ Set at load time by `_build_config_from_dict`:
 
 - `jailbee config edit` — edit the repo config interactively
 - `jailbee config edit --global` — edit `~/.config/jailbee/global.yaml`
+
+Quota reporting uses the existing host-local `litellm` profiles and accounts;
+no separate quota configuration is required. Each ChatGPT account check sends
+one 1-token request. Native Claude readings are collected from statuslines.

@@ -177,6 +177,14 @@ def notification_hook() -> None:
     raise typer.Exit(main())
 
 
+@hook_app.command("push-notification", hidden=True)
+def push_notification_hook() -> None:
+    """Handle an agent's PushNotification tool call."""
+    from jailbee.notification_hook import main
+
+    raise typer.Exit(main(push=True))
+
+
 @hook_app.command("statusline", hidden=True)
 def statusline_hook() -> None:
     """Record Claude's live context window, then run the user's own statusline."""
@@ -215,6 +223,22 @@ def validate(
     from jailbee.config_validate_cmd import validate_repo_config
 
     raise typer.Exit(validate_repo_config(config))
+
+
+@container_app.command("quota")
+def container_quota(
+    profile: Annotated[
+        str | None,
+        typer.Option(
+            "--profile", "-P", help="Use this LiteLLM profile instead of the current agent."
+        ),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")] = False,
+) -> None:
+    """Show this container's agent usage limits."""
+    from jailbee.container_quota import quota as show_quota
+
+    raise typer.Exit(show_quota(profile=profile, as_json=as_json))
 
 
 @litellm_app.command()

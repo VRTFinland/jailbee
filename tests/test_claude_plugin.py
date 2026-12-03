@@ -243,7 +243,14 @@ def test_plugin_commands_resolve_in_container_cli():
         "Stop",
         "PermissionRequest",
         "Notification",
+        "PostToolUse",
     }
+    assert hooks["hooks"]["PostToolUse"] == [
+        {
+            "matcher": "PushNotification",
+            "hooks": [{"type": "command", "command": "jailbee hook push-notification"}],
+        }
+    ]
     assert hooks["hooks"]["Notification"] == [
         {"hooks": [{"type": "command", "command": "jailbee hook notification"}]}
     ]
@@ -251,7 +258,7 @@ def test_plugin_commands_resolve_in_container_cli():
     for entries in hooks["hooks"].values():
         assert isinstance(entries, list) and entries
         for entry in entries:
-            assert set(entry) == {"hooks"}
+            assert set(entry) in ({"hooks"}, {"matcher", "hooks"})
             assert isinstance(entry["hooks"], list) and entry["hooks"]
             for hook in entry["hooks"]:
                 assert set(hook) == {"type", "command"}

@@ -87,7 +87,9 @@ from jailbee.state_service.protocol import UserNotification
 #    (HTML blocks per action/comment) and publish-this/delete-this intents.
 # 44 merges 42 and 43: the structured preview's Markdown blocks carry the
 #    Mermaid fences (``pre[data-mermaid]``); 42's ``preview_html`` is gone.
-PROTOCOL_VERSION = 44
+# 45 (#221) adds account quota rows (Claude/Codex windows, age, reset) to the
+#    scoped web menu and Accounts view.
+PROTOCOL_VERSION = 45
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -970,10 +972,27 @@ class HostStatus(BaseModel):
     segments: list[HostSegment]
 
 
+class QuotaWindowView(BaseModel):
+    name: str
+    used_percentage: float
+    resets_at: datetime
+
+
+class AccountQuotaView(BaseModel):
+    agent: str
+    account: str
+    group: str | None
+    repos: list[str]
+    containers: list[str]
+    observed_at: datetime
+    windows: list[QuotaWindowView]
+
+
 class FrontPageView(BaseModel):
     """The whole front page, sent in full on every snapshot."""
 
     model_config = ConfigDict(frozen=True)
+    quota: list[AccountQuotaView] = Field(default_factory=list)
     seq: int
     gathered_at: datetime
     columns: list[ColumnHead]

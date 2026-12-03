@@ -784,6 +784,10 @@ notice whose count updates at most once a minute. While no dashboard consumes
 the spool, it holds at most 500 queued names; further messages exit 2.
 Use for long work finishing or a blocker, not routine progress. Existing
 containers get the spool mount with `jb apply`; no base rebuild is required.
+Claude's managed plugin also captures the `PushNotification` tool through a
+`PostToolUse` hook. These messages follow the same agent-notification delivery
+and rate limits, independently of waiting-session notices. Run `jb apply` and
+restart Claude to load the hook.
 
 ### Terminal dashboard actions
 
@@ -953,3 +957,23 @@ A dashboard whose terminal is running `jailbee tmux` or
 > For full flag-level detail without `jailbee <cmd> --help`, the **jailbee-usage**
 > skill (`docs/skills/jailbee-usage/`) and its `references/commands.md` document
 > every command and option.
+
+### Agent quota
+
+`jailbee quota` shows live Claude and ChatGPT subscription windows on the host.
+Inside a container it shows the current agent; `-P PROFILE` selects a LiteLLM
+profile and `--json` emits JSON. `jailbee litellm quota` remains available for
+the proxy. A ChatGPT check probes the cheapest eligible route first with a
+1-token request, trying another route only when no quota headers arrive.
+Claude readings come from session statuslines without additional requests.
+Unknown windows are not zero; expired windows are omitted, and the host lists
+the observation time and age. Container reads never request host account inventory.
+
+The web three-dot menu (Ctrl+K / Cmd+K) shows quota above its notification
+summary: the current container or session account, or up to three accounts in
+use in a repository/global context. Each row opens Accounts, which shows every
+visible account row. The 5-hour and weekly bars show percentages, reset times
+in tooltips and observation age; a current-context window at or above 90% marks
+the menu trigger. The state service refreshes its cached readings in the
+background at most once per five minutes. Repository exclusions also remove
+private account memberships. The terminal dashboard does not show quota.

@@ -216,7 +216,10 @@ before editing `## Unreleased`.
   per-device type settings, tab-title and favicon badges track unresolved items,
   and terminal notifications support desktop D-Bus and OSC. Agents can queue
   plain-text messages with `jailbee notify`; the Claude Code Notification hook
-  refines waiting messages. Notifications clear across devices when resolved
+  refines waiting messages. The managed `PushNotification` tool hook sends
+  independent agent messages through the same delivery path
+  ([#221](https://github.com/VRTFinland/jailbee/issues/221)); run `jb apply` and
+  restart Claude to enable it. Notifications clear across devices when resolved
   ([#192](https://github.com/VRTFinland/jailbee/issues/192)).
 - Open container files from transcript links and the container's Files browser.
   The file drawer renders Markdown, highlighted source and images, supports
@@ -410,10 +413,18 @@ before editing `## Unreleased`.
   A newer dashboard can wait for an older service to drain or
   explicitly replace it and interrupt its work with a bounded cleanup grace period
   ([#169](https://github.com/VRTFinland/jailbee/issues/169)).
-- `jailbee litellm quota [-P PROFILE] [--json]` inside a container shows the
-  ChatGPT subscription's usage limits (plan, used percent and reset time per
-  window) for a `claude-jb` profile routed through the LiteLLM proxy. Profiles
-  without a ChatGPT-subscription route (xAI, API keys) report none and exit 1.
+- `jailbee quota` reports Claude and ChatGPT subscription windows per account
+  on the host and the current agent inside a container
+  ([#221](https://github.com/VRTFinland/jailbee/issues/221)). Claude readings
+  piggyback on the managed statusline; ChatGPT checks probe eligible routes
+  with 1-token requests. The web three-dot menu shows the current account, or
+  up to three accounts in use, with 5-hour/weekly percentages, reset tooltips,
+  observation age and a warning at 90%; Accounts shows every visible row.
+  Background refreshes are cached for five minutes and respect repository scope.
+  `jailbee litellm quota [-P PROFILE] [--json]` remains available inside a
+  container, including plan/reset details and exit 1 for routes without
+  subscription quota. Run `jb apply` and restart Claude for recording, and
+  rebuild the base for selected-profile propagation into agent shell commands.
 - Background commands in the terminal dashboard leave questions in Notifications
   (`Q`) instead of interrupting another task. Select an awaiting entry to answer
   it; several commands can wait independently, without a timeout. Questions

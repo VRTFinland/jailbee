@@ -9,10 +9,11 @@ calls `Gatherer.tick` and ships whatever it returns.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.agent_activity import ActivityReader
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from jailbee.global_config import DashboardRefresh
     from jailbee.incus import Incus
     from jailbee.pr_autofetch import PrHeadAutofetcher
+    from jailbee.quota import AccountQuota
     from jailbee.state_service.service_probe import ServiceProbe
     from jailbee.update_check import UpdateNotice
 
@@ -152,7 +154,13 @@ class Gatherer:
         services: ServiceProbe | None = None,
         spool: SpoolReader | None = None,
         cache_ttl: Sequence[TtlRule] = (),
+        quota_read: Callable[[list[RepoGroup]], list[AccountQuota]] | None = None,
     ) -> None:
+        self._quota_read = quota_read or (lambda groups: _collect_quota(groups, incus))
+        self._quota_lock = threading.Lock()
+        self._quota_rows: list[AccountQuota] = []
+        self._quota_pending = False
+        self._quota_last: float | None = None
         self._cache_ttl = tuple(cache_ttl)
         self._spool = spool if spool is not None else SpoolReader(clock=clock)
         self._notifications: list[UserNotification] = []
@@ -250,6 +258,7 @@ class Gatherer:
                 self._update_notice_now(refresh=refresh),
                 self._system_now(groups),
                 resumable_repos(groups),
+                quota=self._quota_now(groups),
             )
         if isinstance(result, Snapshot):
             try:
@@ -263,6 +272,33 @@ class Gatherer:
         if do_git or isinstance(result, GatherError):
             self._last_full = stamp
         return result
+
+    def _quota_now(self, groups: list[RepoGroup]) -> list[AccountQuota]:
+        now = self._clock()
+        with self._quota_lock:
+            if not self._quota_pending and (
+                self._quota_last is None or now - self._quota_last >= 300
+            ):
+                self._quota_pending = True
+                self._quota_last = now
+                threading.Thread(target=self._read_quota, args=(list(groups),), daemon=True).start()
+            rows = self._quota_rows
+        instant = self._wall_clock().astimezone(UTC)
+        return [
+            replace(row, windows=tuple(w for w in row.windows if w.resets_at > instant))
+            for row in rows
+        ]
+
+    def _read_quota(self, groups: list[RepoGroup]) -> None:
+        try:
+            rows = self._quota_read(groups)
+            with self._quota_lock:
+                self._quota_rows = rows
+        except Exception:
+            log.debug("quota collection failed", exc_info=True)
+        finally:
+            with self._quota_lock:
+                self._quota_pending = False
 
     def take_notifications(self) -> list[UserNotification]:
         """Drain spool entries after the tick worker returns, for the sole producer."""
@@ -335,3 +371,20 @@ class Gatherer:
         except Exception:
             log.debug("system status read failed", exc_info=True)
             return None
+
+
+def _collect_quota(groups: list[RepoGroup], incus: Incus) -> list[AccountQuota]:
+    from pathlib import Path
+
+    from jailbee.config import load_repo_config
+    from jailbee.dashboard.model import global_config_or_defaults
+    from jailbee.quota import collect
+
+    for group in groups:
+        if group.repo_root is not None:
+            try:
+                cfg = load_repo_config(Path(group.repo_root))
+                return collect(cfg, global_config_or_defaults(), incus)
+            except Exception:
+                log.debug("quota repo unavailable", exc_info=True)
+    return []

@@ -17,6 +17,7 @@ still runs the user's line: a statusline must never break the session.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -25,6 +26,8 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from jailbee.quota_records import write_record
 
 MAX_INPUT = 256 * 1024
 MAX_SETTINGS = 1024 * 1024
@@ -60,6 +63,19 @@ def config_home() -> Path:
     return Path(configured) if configured else Path.home() / ".claude"
 
 
+def _grant_fingerprint(secure_home: Path) -> str | None:
+    """The active OAuth grant identity, hashed without exposing its token."""
+    try:
+        data = json.loads((secure_home / ".credentials.json").read_text(encoding="utf-8"))
+        oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
+        token = oauth.get("refreshToken") if isinstance(oauth, dict) else None
+        if isinstance(token, str) and token:
+            return hashlib.sha256(token.encode("utf-8")).hexdigest()
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        pass
+    return None
+
+
 def record(data: dict[str, Any], home: Path) -> None:
     """Write the payload's window for its session, unless it is already there."""
     session_id = data.get("session_id")
@@ -70,6 +86,8 @@ def record(data: dict[str, Any], home: Path) -> None:
     target = window_path(home, session_id)
     if window is None or target is None:
         return
+    secure_home = Path(os.environ.get("CLAUDE_SECURESTORAGE_CONFIG_DIR", home))
+    write_record(home, data, grant_fingerprint=_grant_fingerprint(secure_home))
     content = json.dumps({"context_window_size": window}) + "\n"
     try:
         if target.read_bytes() == content.encode():

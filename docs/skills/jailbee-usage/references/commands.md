@@ -128,6 +128,10 @@ session not yet waiting, wording is held for 30 seconds, then expires if no wait
 appears. Unknown sessions follow ordinary agent-message rate limits. This cache
 never consumes explicit `jailbee notify` messages. The plugin and handler ship
 through the live staged package: `jb apply`, then restart Claude; no base rebuild.
+The same plugin matches `PushNotification` in `PostToolUse` and runs
+`jailbee hook push-notification`. Its tool input's message becomes an independent,
+rate-limited agent notification in both dashboards, desktop notifications and web
+push, even when the session is not waiting. Malformed input stays silent.
 
 ## Services
 
@@ -2818,3 +2822,21 @@ from the host for the task that needs it. See SKILL.md, "Lending a credential".
 | `jailbee snapshot restore [NAME] [TAG]` | Roll back to a snapshot. `TAG` left out is asked for on a terminal even with one snapshot; exit 2 off one. |
 | `jailbee snapshot ls [NAME]` | List snapshots. |
 | `jailbee snapshot delete [NAME] [TAG]` | Delete a snapshot. `TAG` asked for like `restore`. |
+
+### Agent quota
+
+`jailbee quota` reports agent subscription windows. On the host it collects live
+Claude records and probes each ChatGPT account's cheapest eligible proxy route
+with a 1-token request (another route only when no headers arrive). In a container
+it reports the current agent; `-P PROFILE` selects LiteLLM and `--json` emits
+JSON. `jailbee litellm quota` remains the proxy-only command. Claude collection
+uses the managed statusline, costs no requests and binds each observation to
+the current account grant; absent windows are unknown and expired ones omitted.
+
+Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
+or up to three accounts in use elsewhere, before notifications. Rows show 5-hour
+and weekly percentages, reset tooltips and age; click one for the full Accounts
+view. A current-context window at least 90% marks the trigger. The state service
+refreshes cached quota in a bounded background job every five minutes; web
+repository scope removes excluded accounts and memberships before delivery.
+Quota is not shown in the terminal dashboard.

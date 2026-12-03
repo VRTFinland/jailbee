@@ -2195,6 +2195,35 @@ def upgrade_cmd(
 # ---- Lifecycle commands ----
 
 
+@app.command("quota")
+def quota_cmd() -> None:
+    """Show current quota windows for agent accounts."""
+    from jailbee import quota
+    from jailbee.incus import Incus
+    from jailbee.remote_ssh.repo_scope import scope_for_session
+
+    scope = scope_for_session()
+    if scope.excluded:
+        error_plain("`jailbee quota` is unavailable when remote repository exclusions are active.")
+        raise typer.Exit(2)
+    cfg = _load_or_exit(None)
+    results = quota.collect(cfg, _load_global(), Incus())
+    if not results:
+        typer.echo("No current agent quota data.")
+        return
+    from datetime import UTC, datetime
+
+    for account in results:
+        age = max(0, int((datetime.now(UTC) - account.observed_at).total_seconds()))
+        typer.echo(
+            f"{account.agent} {account.account} "
+            f"(observed {account.observed_at:%Y-%m-%d %H:%M UTC}) [{age // 60}m ago]"
+        )
+        for window in account.windows:
+            reset = window.resets_at.strftime("%Y-%m-%d %H:%M UTC")
+            typer.echo(f"  {window.name}: {window.used_percentage:g}% used, resets {reset}")
+
+
 @app.command("ls")
 def list_cmd(
     all_repos: Annotated[

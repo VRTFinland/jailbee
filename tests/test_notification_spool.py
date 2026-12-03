@@ -44,6 +44,7 @@ def rig(tmp_path, mocker):
         sleep=lambda _: None,
         wall_clock=lambda: datetime(2026, 11, 28, tzinfo=UTC),
         spool=SpoolReader(root=tmp_path, clock=lambda: clock[0]),
+        quota_read=lambda _groups: [],
     )
     return gatherer, directory, clock
 
@@ -326,3 +327,19 @@ def test_over_long_text_is_truncated_by_the_host_not_dropped(tmp_path, mocker):
     [notice] = tick(g)
     assert notice.title == "alpha-work: " + "t" * 80
     assert notice.body == "b" * 300
+
+
+def test_push_hook_is_a_standalone_agent_notification(tmp_path, mocker):
+    gatherer, directory, _ = rig(tmp_path, mocker)
+    write(
+        directory, source="hook", session="owned", hook_kind="push_notification", body="Build ready"
+    )
+    notices = tick(gatherer)
+    assert len(notices) == 1
+    assert notices[0].type == "agent"
+    assert notices[0].body == "Build ready"
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer = NotificationProducer()
+    assert producer.ingest(notices[0])
+    assert notices[0].key in producer.entries

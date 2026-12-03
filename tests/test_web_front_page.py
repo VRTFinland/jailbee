@@ -1318,3 +1318,55 @@ def test_card_mount_letters_match_the_terminal_mount_cell() -> None:
 def test_card_exceptions_carry_extra_egress_entries() -> None:
     entries = ("api.example.com", "registry.npmjs.org")
     assert _exceptions(egress_extra=entries)["egress"] == list(entries)
+
+
+def test_quota_payload_excludes_hidden_accounts_and_memberships() -> None:
+    from dataclasses import replace
+
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+    from jailbee.web.view import front_page_view
+
+    window = QuotaWindow("five_hour", 92, START + timedelta(hours=1))
+    shared = AccountQuota(
+        "claude",
+        "shared-account",
+        None,
+        ("public", "secret"),
+        ("public-one", "secret-one", "unknown-one"),
+        START,
+        (window,),
+    )
+    hidden = AccountQuota(
+        "claude", "hidden-account", "secret-group", ("secret",), ("secret-one",), START, (window,)
+    )
+    snapshot = replace(
+        snapshot_of(
+            repo_group("public", container("public-one")),
+            repo_group("secret", container("secret-one")),
+        ),
+        quota=[shared, hidden],
+    )
+    payload = front_page_view(snapshot, RemoteRepoScope(frozenset({"secret"})), START).model_dump(
+        mode="json"
+    )
+    assert payload["quota"] == [
+        {
+            "agent": "claude",
+            "account": "shared-account",
+            "group": None,
+            "repos": ["public"],
+            "containers": ["public-one"],
+            "observed_at": START.isoformat().replace("+00:00", "Z"),
+            "windows": [
+                {
+                    "name": "five_hour",
+                    "used_percentage": 92.0,
+                    "resets_at": (START + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
+                }
+            ],
+        }
+    ]
+    wire = json.dumps(payload)
+    for private in ("secret", "hidden-account", "unknown-one"):
+        assert private not in wire
