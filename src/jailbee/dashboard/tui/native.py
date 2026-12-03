@@ -63,7 +63,6 @@ from jailbee.dashboard.tui.menu_state import (
     MenuState,
     RepoMenuState,
     menu_nodes,
-    menu_option_text,
     menu_title,
     menu_width,
 )
@@ -984,10 +983,19 @@ class MenuBox(OverlayBox):
     def _options(self) -> list[Option]:
         options = []
         previous_section = ""
-        for item in self._entries():
-            text = menu_option_text((item.label, item.verb), item.key)
-            if item.reason:
-                text.append(f" — {item.reason}", style="dim")
+        entries = self._entries()
+        labels = [
+            f"{item.label} — {item.reason}" if item.reason else item.label for item in entries
+        ]
+        label_width = max((cell_len(label.removesuffix(" →")) for label in labels), default=0)
+        key_width = max((cell_len(f"[{item.key}]") for item in entries if item.key), default=0)
+        for item, label in zip(entries, labels, strict=True):
+            label = label.removesuffix(" →")
+            text = Text(no_wrap=True, overflow="ellipsis")
+            text.append(label + " " * (label_width - cell_len(label) + 1))
+            key = f"[{item.key}]" if item.key else ""
+            text.append(" " * (key_width - cell_len(key)) + key, style="bold")
+            text.append(" →" if item.children else "  ")
             if item.section and item.section != previous_section:
                 text = Text(item.section + "\n", style="dim") + text
             previous_section = item.section

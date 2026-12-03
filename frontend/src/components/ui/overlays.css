@@ -66,6 +66,8 @@
     flex: 1;
     min-width: 0;
 }
+.ui-menu-key { flex: none; display: flex; justify-content: flex-end; }
+.ui-menu-chevron { flex: none; width: var(--md-icon-small); display: flex; align-items: center; }
 /* The reason a disabled row is disabled, under its label. */
 .ui-menu-hint {
     display: block;

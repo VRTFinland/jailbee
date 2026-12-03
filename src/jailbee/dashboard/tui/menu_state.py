@@ -221,14 +221,22 @@ def menu_width(menu: ActionMenuState) -> int:
     """Content cells needed by every level, including headings and refusal reasons."""
 
     def widths(nodes: Sequence[MenuNode]) -> list[int]:
+        label_width = max(
+            (
+                cell_len(
+                    (f"{node.label} — {node.reason}" if node.reason else node.label).removesuffix(
+                        " →"
+                    )
+                )
+                for node in nodes
+            ),
+            default=0,
+        )
+        key_width = max((cell_len(f"[{node.key}]") for node in nodes if node.key), default=0)
         return [
-            width
-            for node in nodes
-            for width in (
-                cell_len(f"[{node.key or ' '}] {node.label}"),
-                cell_len(node.section),
-                *widths(node.children),
-            )
+            label_width + key_width + 3,
+            *(cell_len(node.section) for node in nodes),
+            *(width for node in nodes for width in widths(node.children)),
         ]
 
     return max([cell_len(menu_title(menu, None)) + 2, *widths(menu_nodes(menu))])

@@ -2189,3 +2189,17 @@ def test_pilot_a_mouse_click_outside_the_outbox_box_closes_it_and_selects_the_ro
     assert isinstance(run.trace[1].overlay, tsession.OutboxState)
     assert run.trace[-1].overlay is None
     assert run.trace[-1].selected == tsession.Row("container", name)
+
+
+def test_menu_box_aligns_key_and_chevron_columns():
+    from jailbee.dashboard.context_menu import MenuNode
+
+    tree = (
+        MenuNode("Short", "short", "s"),
+        MenuNode("Long submenu", "group", "F2", children=(MenuNode("Child", "child", "c"),)),
+    )
+    box = MenuBox(tmenu.GlobalMenuState([], tree=tree), mouse_enabled=lambda: True)
+    rows = [option.prompt.plain for option in box._options()]
+    assert rows[0].index("[s]") + len("[s]") == rows[1].index("[F2]") + len("[F2]")
+    assert rows[0].endswith(" ")
+    assert rows[1].endswith("→")
