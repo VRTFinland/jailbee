@@ -1,0 +1,99 @@
+"""Outbox A interactions through the authenticated browser and command boundary."""
+
+from collections.abc import Callable
+
+from playwright.sync_api import Page, expect
+
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from tests.web_fakes import snapshot, wait_until
+from tests_e2e.flows import log_in_with_pin
+from tests_e2e.server import E2EServer
+
+
+def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    initial = snapshot("alpha-one")
+    initial.groups[0].containers[0].outbox_pr = 2
+    initial.groups[0].containers[0].outbox_issue = 0
+    server.push(initial)
+    log_in_with_pin(page, server.url, server.pin.current)
+    proposals = [
+        {
+            "id": f"pr/{name}.json", "kind": "pr", "state": "pending", "revision": revision,
+            "raw_text": "{}", "deletable": True,
+            "actions": [{
+                "index": 0, "kind": "review", "repo": "example/repo", "target": str(target),
+                "title": title, "body": f"**{title}**\n\nReview the implementation.",
+                "markdown": True, "state": "pending", "delete_scope": [0],
+                "comments": [{"index": 0, "label": "src/app.py:42", "path": "src/app.py", "line": 42,
+                              "text": "Keep this **safe** and explicit."}],
+            }],
+        }
+        for name, revision, target, title in (
+            ("first", "rev-first", 42, "First review"),
+            ("second", "rev-second", 43, "Second review"),
+        )
+    ]
+    server.snapshots.only.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": [{
+        "name": "alpha-one", "available": True, "error": None, "stores": [], "proposals": proposals,
+    }]}, "sent": []}]
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
+    expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
+    return server
+
+
+def test_outbox_keyboard_triage_and_counted_publication(
+    make_server: Callable[..., E2EServer], page: Page,
+) -> None:
+    server = open_outbox(make_server, page)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    tree = dialog.get_by_label("Outbox tree")
+    expect(dialog.get_by_role("tab", name="Pending (2)", exact=True)).to_be_visible()
+    tree.focus()
+    page.keyboard.press("ArrowDown")
+    expect(tree.locator('[data-current="true"]')).to_contain_text("Second review")
+    page.keyboard.press("Space")
+    expect(dialog.get_by_role("checkbox", name="Mark Second review", exact=True)).to_be_checked()
+    expect(dialog).to_contain_text("1 marked")
+    page.keyboard.press("ArrowRight")
+    expect(tree).to_contain_text("review")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    expect(tree).to_contain_text("src/app.py:42")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    preview = dialog.get_by_label("Outbox preview")
+    expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
+    expect(preview).to_contain_text("src/app.py:42")
+    dialog.get_by_role("button", name="Publish 1…", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[-1]
+    assert "pr/second.json" in request.argv
+    assert request.argv[-2:] == ["--revision", "rev-second"]
+
+
+def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
+    make_server: Callable[..., E2EServer], page: Page,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    server = open_outbox(make_server, page)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    tree = dialog.get_by_label("Outbox tree")
+    dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    expect(tree).not_to_be_visible()
+    expect(dialog.get_by_label("Outbox preview")).to_be_visible()
+    dialog.get_by_role("button", name="Back to list", exact=True).click()
+    expect(tree).to_be_visible()
+    expect(tree.locator('[data-current="true"]')).to_contain_text("Second review")
+    expect(dialog.get_by_role("checkbox", name="Mark First review", exact=True)).to_be_checked()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    dialog.get_by_role("button", name="Publish this", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[-1]
+    assert "pr/second.json" in request.argv
+    assert "pr/first.json" not in request.argv
+    assert request.argv[-2:] == ["--revision", "rev-second"]
+    assert "--force" not in request.argv

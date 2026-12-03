@@ -26,10 +26,10 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(make_se
     server.snapshots.only.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": [{"name": "alpha-one", "available": True, "error": None, "stores": [], "proposals": [{"id": "pr/review.json", "kind": "pr", "state": "pending", "revision": "r1", "raw_text": "{}", "deletable": True, "actions": [{"index": 0, "kind": "review", "repo": "example/repo", "target": "42", "title": "Review sync", "body": "Exact review text", "markdown": True, "state": "pending", "delete_scope": [0], "comments": []}]}]}]}, "sent": []}]
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Outbox — alpha-one", exact=True)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
-    dialog.get_by_role("button", name="Mark", exact=False).click()
-    dialog.get_by_role("button", name="Publish", exact=True).click()
+    dialog.get_by_role("checkbox", name="Mark", exact=False).check()
+    dialog.get_by_role("button", name="Publish 1…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert request.argv[-2:] == ["--revision", "r1"]
@@ -50,7 +50,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(make_se
     dialog.get_by_role("button", name="Close Outbox", exact=True).click()
     page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1)", exact=True).click()
-    expect(page.get_by_role("dialog", name="Outbox — alpha", exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
 
 
 def test_mounts_dialog_disabled_reason_and_busy_until_real_result(make_server: Callable[..., E2EServer], page: Page, tmp_path: Path) -> None:
