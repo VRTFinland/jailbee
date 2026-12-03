@@ -215,10 +215,18 @@ def test_remote_path_and_excluded_prefix_never_plan(monkeypatch, tmp_path):
     monkeypatch.setattr(
         repo_commands, "scope_for_session", lambda: RemoteRepoScope(frozenset({"secret"}))
     )
-    monkeypatch.setattr(repo_remove, "plan_removal", lambda *a, **kw: pytest.fail("planned"))
+    planned = []
+    monkeypatch.setattr(repo_remove, "plan_removal", lambda *a, **kw: planned.append(a) or _plan())
+    monkeypatch.setattr(repo_commands, "list_repos", lambda *a, **kw: [])
+    from jailbee import config
+
+    monkeypatch.setattr(
+        config, "load_repo_config", lambda root: SimpleNamespace(container_prefix="secret")
+    )
     for target in (str(tmp_path), "secret"):
         result = CliRunner().invoke(app, ["repo", "rm", target, "--dry-run"])
         assert result.exit_code == 2, result.output
+        assert not planned
 
 
 def test_removal_requires_confirmation(monkeypatch):
