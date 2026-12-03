@@ -47,7 +47,11 @@ def resolve_commit_link(target: str, base: LinkBase) -> str | None:
     if not target.startswith("commit:"):
         return None
     rev = target.removeprefix("commit:")
-    if not valid_revision(rev) or not valid_path(base.directory) or not base.directory.startswith("/"):
+    if (
+        not valid_revision(rev)
+        or not valid_path(base.directory)
+        or not base.directory.startswith("/")
+    ):
         return None
     query = urlencode({"directory": base.directory})
     return f"/#/containers/{quote(base.container, safe='')}/commits/{quote(rev, safe='')}?{query}"

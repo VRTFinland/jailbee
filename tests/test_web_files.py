@@ -76,7 +76,9 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
                     "cwd": "/home/dev/repo/nested/docs",
                     "message": {
                         "role": "assistant",
-                        "content": [{"type": "text", "text": "[spec](spec.md) [change](commit:main)"}],
+                        "content": [
+                            {"type": "text", "text": "[spec](spec.md) [change](commit:main)"}
+                        ],
                     },
                 }
             )
@@ -105,7 +107,7 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
     assert response.status_code == 200
     html = response.json()["entries"][0]["html"]
     assert 'data-container-file="/home/dev/repo/nested/docs/spec.md"' in html
-    assert 'commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs' in html
+    assert "commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs" in html
     transcript.write_text(record(1) + record(2))
     with client.websocket_connect(
         "ws://localhost/api/ws", headers={"Origin": "http://localhost"}
@@ -125,7 +127,7 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
             if message["type"] == "append" and message["entries"]:
                 html = message["entries"][0]["html"]
                 assert 'data-container-file="/home/dev/repo/nested/docs/spec.md"' in html
-                assert 'commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs' in html
+                assert "commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs" in html
                 break
 
 

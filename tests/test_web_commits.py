@@ -181,10 +181,14 @@ def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
 
 def test_repository_signature_verifier_is_never_executed(tmp_path: Path) -> None:
     git(tmp_path, "init", "-q")
-    tree = subprocess.check_output(
-        ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "tree", "--stdin"],
-        input=b"",
-    ).strip().decode()
+    tree = (
+        subprocess.check_output(
+            ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "tree", "--stdin"],
+            input=b"",
+        )
+        .strip()
+        .decode()
+    )
     payload = (
         f"tree {tree}\n"
         "author Tester <test@example.invalid> 1700000000 +0000\n"
@@ -193,19 +197,21 @@ def test_repository_signature_verifier_is_never_executed(tmp_path: Path) -> None
         " \n iQEzBAABCAAdFiEEAAAAAAAAAAAAAAAAAAAAAAAAAAAFAlAAAAAACgkQ\n"
         " AAAAAAAAAAAA\n -----END PGP SIGNATURE-----\n\nSigned fixture\n"
     )
-    sha = subprocess.check_output(
-        ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "commit", "--stdin"],
-        input=payload.encode(),
-    ).strip().decode()
+    sha = (
+        subprocess.check_output(
+            ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "commit", "--stdin"],
+            input=payload.encode(),
+        )
+        .strip()
+        .decode()
+    )
     marker = tmp_path / "verifier-executed"
     verifier = tmp_path / "verify"
     verifier.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
     verifier.chmod(0o755)
     git(tmp_path, "config", "gpg.program", str(verifier))
     git(tmp_path, "config", "log.showSignature", "true")
-    result = render_commit(
-        LocalIncus(), "c", str(tmp_path), sha, uid=os.getuid(), gid=os.getgid()
-    )
+    result = render_commit(LocalIncus(), "c", str(tmp_path), sha, uid=os.getuid(), gid=os.getgid())
     assert not marker.exists()
     assert result["subject"] == "Signed fixture"
 
@@ -221,7 +227,9 @@ def test_invalid_container_output_fails_closed(data: bytes) -> None:
 
 
 @pytest.mark.parametrize("submodule", [False, True])
-def test_commit_context_resolves_actual_nested_repository_root(tmp_path: Path, submodule: bool) -> None:
+def test_commit_context_resolves_actual_nested_repository_root(
+    tmp_path: Path, submodule: bool
+) -> None:
     outer = tmp_path / "outer"
     outer.mkdir()
     git(outer, "init", "-qb", "main")
@@ -245,9 +253,7 @@ def test_commit_context_resolves_actual_nested_repository_root(tmp_path: Path, s
         assert (nested / ".git").is_file()
     cwd = nested / "docs" / "reports"
     cwd.mkdir(parents=True)
-    result = render_commit(
-        LocalIncus(), "c", str(cwd), "main", uid=os.getuid(), gid=os.getgid()
-    )
+    result = render_commit(LocalIncus(), "c", str(cwd), "main", uid=os.getuid(), gid=os.getgid())
     assert result["sha"] == sha
     assert result["subject"] == "Nested repository"
     assert result["repo"] == str(nested)
