@@ -387,6 +387,7 @@ class BrowserActions:
             policy=self.ctx.deps.action_policy.policy,
             transport="web",
             frontend="web",
+            include_ancestors=True,
             global_actions=global_allowed,
             global_refused=global_refused,
             lock_available=True,
@@ -445,7 +446,7 @@ class BrowserActions:
                     context_menu_tree("container", **args), group, container.name
                 )
                 card_containers[container.name] = context_wire(
-                    context_menu_tree("container", include_ancestors=False, **args),
+                    context_menu_tree("container", **{**args, "include_ancestors": False}),
                     group,
                     container.name,
                 )

@@ -152,7 +152,7 @@ def open_repo_menu(
     if group is None:
         return None
     tree = context_menu_tree(
-        "repository",
+        "repository", include_ancestors=True,
         group=group,
         policy=ssh_policy,
         transport=transport,
@@ -172,7 +172,7 @@ def open_global_menu(
     resumable_repos: Sequence[str | None] = (),
 ) -> GlobalMenuState:
     tree = context_menu_tree(
-        "global", policy=policy, transport=transport, remote=remote, resumable_repos=resumable_repos
+        "global", include_ancestors=True, policy=policy, transport=transport, remote=remote, resumable_repos=resumable_repos
     )
     return GlobalMenuState(_items(tree), tree=tree)
 
