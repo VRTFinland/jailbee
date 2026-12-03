@@ -304,7 +304,9 @@ def test_container_vanishing_while_the_autostart_cancel_picker_is_open_runs_noth
     assert run.rc == 0
 
     child.assert_not_called()
-    assert any(f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x"))
+    assert any(
+        f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
+    )
 
 
 @_VANISH_WHEN
@@ -613,7 +615,9 @@ def test_container_vanishing_while_the_snapshots_picker_or_tag_prompt_is_open_ru
 
     child.assert_not_called()
     assert listing.call_count == 1  # nothing was listed again either
-    assert any(f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x"))
+    assert any(
+        f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
+    )
 
 
 # --- Snapshots…: restore and delete, confirmed -------------------------------
@@ -840,7 +844,9 @@ def test_container_vanishing_while_a_snapshot_action_or_confirm_is_open_runs_not
     assert "container-snapshot-action" in purposes
     assert ("container-snapshot-confirm" in purposes) == opens_confirm
     child.assert_not_called()
-    assert any(f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x"))
+    assert any(
+        f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
+    )
 
 
 @pytest.mark.parametrize("verb", ["restore", "delete"])
@@ -1369,7 +1375,9 @@ def test_container_vanishing_on_the_read_that_opens_the_mount_picker_runs_nothin
 
     assert not run.of_type(tsession.Picker)
     quiet.assert_not_called()
-    assert any(f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x"))
+    assert any(
+        f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
+    )
 
 
 def test_stale_mount_menu_refused_by_the_policy_at_submit_runs_nothing(mocker, tmp_path):
@@ -1411,7 +1419,9 @@ def test_container_vanishing_while_the_mount_picker_is_open_runs_nothing(mocker,
     assert {p.purpose for p in run.of_type(tsession.Picker)} == {"container-mounts"}
     quiet.assert_not_called()
     child.assert_not_called()
-    assert any(f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x"))
+    assert any(
+        f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
+    )
 
 
 @pytest.mark.parametrize("verb", _CONTAINER_VERB_CASES)
