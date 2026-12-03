@@ -497,8 +497,23 @@ Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, an
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
 suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
-current destination and shows its own menu without ancestors; the logo lists
-repositories by recent activity from shared state. Compact cards keep live PR,
+current destination and shows its own menu without ancestors. Repository and
+container popups start with Open view, then actions, then siblings. Repository
+recents contain three entries including the current repository, with the rest
+under More; Other containers are compact cards excluding the current one. Logo
+and session popups also put actions before siblings. Inside the quick menu,
+1–4 open the logo, repository, container and session popups when present; outside
+it digits are unbound. Sessions has key `e`. Remove repo… in the web repository
+menu runs `repo rm` with its existing command confirmation and refusals.
+Container labels throughout both dashboards omit the repository prefix, keeping
+aliases as `alias (short-name)`; full names remain in tooltips/details and routes.
+Notification details are clamped to two lines with the full tooltip. New
+attention notifications (questions, waiting/done agents, failures and explicit
+agent messages) toast once, sharing the action stack (at most three, about six
+seconds) on the web. Open navigates to the target. An open notification sheet or
+the already visible target suppresses web notification toasts; the terminal
+dashboard suppresses them while its notification panel is open. Existing feeds
+do not replay on connection. Compact cards keep live PR,
 session and exception links and a nested full menu. Inner links and chosen
 commands close the enclosing popup without stealing the selected target.
 Commands ask their own confirmations and missing values
