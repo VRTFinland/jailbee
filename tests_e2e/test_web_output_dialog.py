@@ -28,7 +28,7 @@ def test_output_dialog_keeps_its_size_follows_output_and_closes_when_finished(
     page.set_viewport_size({"width": width, "height": height})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     source = server.snapshots.only
