@@ -52,6 +52,141 @@ def test_render_real_root_and_changed_files(tmp_path: Path) -> None:
         )
 
 
+def test_range_lists_commits_and_compares_endpoints(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "value.txt").write_text("original\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "value.txt").write_text("intermediate\n")
+    git(tmp_path, "commit", "-qam", "First change")
+    first = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "value.txt").write_text("final\n")
+    git(tmp_path, "commit", "-qam", "Second change")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), f"{base}..HEAD", uid=os.getuid(), gid=os.getgid()
+    )
+    assert [c["subject"] for c in result["commits"]] == ["Second change", "First change"]
+    assert result["commits"][1]["sha"] == first
+    assert result["commits"][0]["author"] == "Tester"
+    assert result["commits"][0]["time"]
+    patch = result["files"][0]["diff_html"]
+    assert "original" in patch and "final" in patch
+    assert "intermediate" not in patch
+
+
+def test_large_and_total_diff_limits_and_on_demand(tmp_path: Path) -> None:
+    from jailbee.config.models_remote import RemoteWebFilesConfig
+
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    for name in ("a.txt", "b.txt", "huge.txt"):
+        (tmp_path / name).write_text("base\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("change\n" * 80000)
+    (tmp_path / "huge.txt").write_text("enormous\n" * 300000)
+    (tmp_path / "binary").write_bytes(b"\0binary")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Large change")
+    limits = RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2)
+
+    def read(**kwargs: object) -> dict:
+        return render_commit(
+            LocalIncus(),
+            "c",
+            str(tmp_path),
+            "HEAD",
+            uid=os.getuid(),
+            gid=os.getgid(),
+            limits=limits,
+            **kwargs,
+        )
+
+    result = read()
+    files = {f["path"]: f for f in result["files"]}
+    assert files["a.txt"]["diff_html"]
+    assert files["b.txt"]["deferred"] is True
+    assert files["b.txt"]["diff_html"] == ""
+    assert files["huge.txt"]["deferred"] is True
+    assert files["binary"]["binary"] is True
+    assert files["binary"]["diff_html"] == ""
+    fetched = read(file="b.txt")
+    assert len(fetched["files"]) == 1
+    assert fetched["files"][0]["diff_html"]
+    assert fetched["files"][0]["deferred"] is False
+    with pytest.raises(CommitError, match="too_large"):
+        read(file="huge.txt")
+    with pytest.raises(CommitError, match="not_found"):
+        read(file="not-changed")
+    with pytest.raises(CommitError, match="invalid_path"):
+        read(file="../not-changed")
+
+
+def test_merge_uses_first_parent_and_rename_stats_stay_per_file(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-qb", "main")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "old\tname.txt").write_text("kept\n" * 10)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    git(tmp_path, "checkout", "-qb", "feature")
+    git(tmp_path, "mv", "old\tname.txt", "new name.txt")
+    (tmp_path / "another\tfile.txt").write_text("replacement\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Rename and replace")
+    git(tmp_path, "checkout", "-q", "main")
+    (tmp_path / "main.txt").write_text("main only\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Main change")
+    git(tmp_path, "merge", "--no-ff", "-qm", "Merge feature", "feature")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
+    files = {f["path"]: f for f in result["files"]}
+    assert set(files) == {"another\tfile.txt", "new name.txt"}
+    assert files["new name.txt"]["status"] == "R"
+    assert files["new name.txt"]["added"] == files["new name.txt"]["removed"] == 0
+    assert "replacement" not in files["new name.txt"]["diff_html"]
+    assert "replacement" in files["another\tfile.txt"]["diff_html"]
+    assert files["another\tfile.txt"]["added"] == 1
+    assert files["another\tfile.txt"]["removed"] == 0
+
+
+def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    marker = tmp_path / "executed"
+    git(tmp_path, "config", "diff.external", f"touch {marker}")
+    git(tmp_path, "config", "diff.unsafe.textconv", f"touch {marker}")
+    (tmp_path / ".gitattributes").write_text("*.txt diff=unsafe\n")
+    (tmp_path / "value.txt").write_text("before\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    (tmp_path / "value.txt").write_text("after\n")
+    git(tmp_path, "commit", "-qam", "Change")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
+    assert "after" in result["files"][0]["diff_html"]
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("data", [b"null", b"[]", b"{}", b'{"sha":1}', b'{"error":"other"}'])
+def test_invalid_container_output_fails_closed(data: bytes) -> None:
+    class InvalidIncus:
+        def exec_capped_bytes(self, *_args: object, **_kwargs: object) -> bytes:
+            return data
+
+    with pytest.raises(CommitError, match="read_error"):
+        render_commit(InvalidIncus(), "c", "/repo", "HEAD", uid=1000, gid=1000)
+
+
 def test_invalid_revision_is_refused_before_execution() -> None:
     with pytest.raises(CommitError, match="invalid_revision"):
         render_commit(LocalIncus(), "c", "/tmp", "--help", uid=1, gid=1)

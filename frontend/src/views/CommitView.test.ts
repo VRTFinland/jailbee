@@ -1,8 +1,9 @@
-import {flushPromises, mount} from "@vue/test-utils"
+import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import CommitView from "./CommitView.vue"
 
+enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
 
 describe("commit view", () => {
@@ -27,6 +28,81 @@ describe("commit view", () => {
         expect(wrapper.text()).toContain("+2")
         expect(wrapper.html()).toContain("<pre>+new</pre>")
         expect(wrapper.get("a").attributes("href")).toContain("file=%2Frepo%2Fa.py")
+    })
+
+    it("lists range commits with drill-in links before the combined diff", async () => {
+        const wrapper = await render(Response.json({sha: "abcdef", subject: "Latest", message: "Latest", author: "Tester", time: "today", repo: "/repo", range: "base..HEAD", commits: [
+            {sha: "abcdef123456", subject: "First change", author: "Alice", time: "yesterday"},
+        ], files: [{path: "a.py", status: "M", added: 1, removed: 1, binary: false, diff_html: "<pre>combined</pre>"}]}))
+        expect(wrapper.text()).toContain("base..HEAD")
+        const link = wrapper.findAll("a").find(a => a.text().includes("First change"))!
+        expect(link.attributes("href")).toBe("/#/containers/c/commits/abcdef123456")
+        expect(link.text()).toContain("abcdef1")
+        expect(wrapper.text()).toContain("Alice")
+        expect(wrapper.text().indexOf("First change")).toBeLessThan(wrapper.text().indexOf("combined"))
+    })
+
+    it("fetches deferred diffs only on demand, collapses and reuses them", async () => {
+        const data = {sha: "abcdef", subject: "Large", message: "Large", author: "Tester", time: "today", repo: "/repo", files: [
+            {path: "large.txt", status: "M", added: 10000, removed: 1, binary: false, deferred: true, diff_html: ""},
+            {path: "image.png", status: "A", added: null, removed: null, binary: true, deferred: false, diff_html: ""},
+        ]}
+        const wrapper = await render(Response.json(data))
+        const fetcher = vi.mocked(fetch)
+        expect(fetcher).toHaveBeenCalledTimes(1)
+        expect(wrapper.text()).toContain("Binary file")
+        fetcher.mockResolvedValueOnce(Response.json({...data, files: [{...data.files[0], deferred: false, diff_html: "<pre>+deferred content</pre>"}]}))
+        await wrapper.get('button[aria-expanded="false"]').trigger("click")
+        await flushPromises()
+        expect(String(fetcher.mock.calls[1]![0])).toContain("file=large.txt")
+        expect(wrapper.text()).toContain("+deferred content")
+        await wrapper.get('button[aria-expanded="true"]').trigger("click")
+        expect(wrapper.text()).not.toContain("+deferred content")
+        await wrapper.get('button[aria-expanded="false"]').trigger("click")
+        expect(wrapper.text()).toContain("+deferred content")
+        expect(fetcher).toHaveBeenCalledTimes(2)
+    })
+
+    it("ignores a stale commit and a deferred diff after navigating", async () => {
+        let resolveOld!: (response: Response) => void
+        let resolveDiff!: (response: Response) => void
+        const sample = {sha: "a".repeat(40), subject: "First", message: "First", author: "Tester", time: "today", repo: "/repo", files: [
+            {path: "large.txt", status: "M", added: 10000, removed: 1, binary: false, deferred: true, diff_html: ""},
+        ]}
+        const fetcher = vi.fn()
+            .mockImplementationOnce(() => new Promise<Response>(resolve => {resolveOld = resolve}))
+            .mockResolvedValueOnce(Response.json(sample))
+            .mockImplementationOnce(() => new Promise<Response>(resolve => {resolveDiff = resolve}))
+            .mockResolvedValueOnce(Response.json({...sample, sha: "b".repeat(40), subject: "Newest", files: []}))
+        vi.stubGlobal("fetch", fetcher)
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/containers/:name/commits/:rev", component: CommitView}]})
+        await router.push("/containers/c/commits/oldref")
+        const wrapper = mount(CommitView, {global: {plugins: [router], stubs: {TitleBar: true, FileDrawer: true}}})
+        await router.push("/containers/c/commits/first")
+        await flushPromises()
+        resolveOld(Response.json({...sample, subject: "Stale commit"}))
+        await flushPromises()
+        expect(wrapper.text()).toContain("First")
+        expect(wrapper.text()).not.toContain("Stale commit")
+        await wrapper.get('button[aria-expanded="false"]').trigger("click")
+        expect(String(fetcher.mock.calls[2]![0])).toContain(`rev=${"a".repeat(40)}`)
+        await router.push("/containers/c/commits/newest")
+        await flushPromises()
+        resolveDiff(Response.json({...sample, files: [{...sample.files[0], deferred: false, diff_html: "<pre>stale patch</pre>"}]}))
+        await flushPromises()
+        expect(wrapper.text()).toContain("Newest")
+        expect(wrapper.text()).not.toContain("stale patch")
+    })
+
+    it("keeps failed deferred diffs collapsed and retryable", async () => {
+        const wrapper = await render(Response.json({sha: "abcdef", subject: "Large", message: "Large", author: "Tester", time: "today", repo: "/repo", files: [
+            {path: "huge.txt", status: "A", added: 10000, removed: 0, binary: false, deferred: true, diff_html: ""},
+        ]}))
+        vi.mocked(fetch).mockResolvedValueOnce(new Response("", {status: 413}))
+        await wrapper.get('button[aria-expanded="false"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.get('[role="alert"]').text()).toContain("download limit")
+        expect(wrapper.get('button[aria-expanded="false"]').attributes("disabled")).toBeUndefined()
     })
 
     it("reports an unknown commit", async () => {

@@ -4,9 +4,8 @@ import {useRoute} from "vue-router"
 import {apiFetch} from "../api"
 import TitleBar from "../components/TitleBar.vue"
 import FileDrawer from "../components/FileDrawer.vue"
+import CommitReview, {type Commit, type FileChange} from "../components/CommitReview.vue"
 
-interface FileChange { path: string; status: string; added: number | null; removed: number | null; binary: boolean; diff_html: string }
-interface Commit { sha: string; subject: string; message: string; author: string; time: string; files: FileChange[]; repo: string }
 const route = useRoute()
 const name = computed(() => String(route.params.name))
 const rev = computed(() => String(route.params.rev))
@@ -24,8 +23,12 @@ watch([name, rev], async ([container, revision], _old, onCleanup) => {
         if (active) error.value = "Commit not found or unavailable."
     }
 }, {immediate: true})
-function fileHref(repo: string, path: string): string {
-    return `/#/containers/${encodeURIComponent(name.value)}/files?${new URLSearchParams({file: `${repo}/${path}`})}`
+async function fetchDiff(file: FileChange): Promise<FileChange> {
+    const revision = commit.value?.range || commit.value?.sha || rev.value
+    const result = await apiFetch<Commit>(`/api/containers/${encodeURIComponent(name.value)}/commits?${new URLSearchParams({rev: revision, file: file.path})}`)
+    const found = result.files.find(entry => entry.path === file.path)
+    if (!found || found.deferred || found.binary) throw new Error("Diff unavailable")
+    return found
 }
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
@@ -35,27 +38,11 @@ const crumbs = computed(() => [
 
 <template>
     <div>
-        <TitleBar :title="commit?.subject || rev" :crumbs="crumbs" />
+        <TitleBar :title="commit?.range || commit?.subject || rev" :crumbs="crumbs" />
         <main class="page">
             <p v-if="error" role="alert">{{ error }}</p>
             <p v-else-if="!commit">Loading commit…</p>
-            <article v-else>
-                <h1>{{ commit.subject }}</h1>
-                <p>{{ commit.author }} · {{ commit.time }} · <code>{{ commit.sha }}</code></p>
-                <pre class="message">{{ commit.message }}</pre>
-                <h2>Changed files</h2>
-                <ul>
-                    <li v-for="file in commit.files" :key="file.path">
-                        <a :href="fileHref(commit.repo, file.path)">{{ file.path }}</a>
-                        {{ file.status }} <span v-if="file.binary">Binary</span><span v-else>+{{ file.added }} −{{ file.removed }}</span>
-                    </li>
-                </ul>
-                <section v-for="file in commit.files" :key="file.path">
-                    <h2>{{ file.path }}</h2>
-                    <p v-if="file.binary">Binary file</p>
-                    <div v-else class="diff" v-html="file.diff_html" />
-                </section>
-            </article>
+            <CommitReview v-else :key="`${name}:${rev}`" :commit="commit" :container="name" :fetch-diff="fetchDiff" />
         </main>
         <FileDrawer :container="name" />
     </div>
@@ -63,7 +50,4 @@ const crumbs = computed(() => [
 
 <style scoped>
 .page { max-width: var(--md-layout-content-max); margin: 0 auto; padding: var(--md-space-16); }
-.message { white-space: pre-wrap; overflow-wrap: anywhere; }
-.diff { overflow-x: auto; }
-section { margin-top: var(--md-space-24); }
 </style>

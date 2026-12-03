@@ -103,6 +103,24 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("uses the real commit reviewer in every theme with independent deferred controls", async () => {
+        const wrapper = mountGallery()
+        const ids: string[] = []
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            const group = panel.findAll('.group').find(g => g.get('.group-title').text() === 'Commit review')!
+            expect(group.find('.commit-review').exists()).toBe(true)
+            expect(group.text()).toContain('Binary file')
+            expect(group.text()).toContain('-old_value = False')
+            expect(group.text()).toContain('+new_value = True')
+            const button = group.get('button[aria-expanded="false"]')
+            await button.trigger('click')
+            await flushPromises()
+            expect(group.text()).toContain('+Loaded on demand')
+            for (const diff of group.findAll('.diff')) ids.push(diff.attributes('id')!)
+        }
+        expect(new Set(ids).size).toBe(ids.length)
+    })
+
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))
