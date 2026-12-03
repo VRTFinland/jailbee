@@ -4285,4 +4285,3 @@ the given path. `repo_root` is derived as the path's grandparent (i.e.
 the path is assumed to end in `.jailbee/config.yaml`). The flag is intended
 for tests and edge cases — odd paths produce odd `repo_root` values
 without complaint.
-

@@ -1370,4 +1370,3 @@ Set at load time by `_build_config_from_dict`:
 Quota reporting uses the existing host-local `litellm` profiles and accounts;
 no separate quota configuration is required. Each ChatGPT account check sends
 one 1-token request. Native Claude readings are collected from statuslines.
-
