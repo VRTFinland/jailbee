@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-
-from jailbee import quota_records
-from jailbee import cli_context
-from jailbee.container_cli import container_app
-from typer.testing import CliRunner
 from pathlib import Path
 
-from jailbee import quota
+from typer.testing import CliRunner
+
+from jailbee import quota, quota_records
 from jailbee.accounts import groups
 from jailbee.accounts.adapters.claude import CREDENTIAL_FILE
+from jailbee.container_cli import container_app
 from jailbee.global_config import GlobalConfig
 from tests.conftest import make_cfg
 
@@ -32,7 +30,10 @@ def test_host_quota_cli_refuses_remote_repo_exclusions(mocker) -> None:
     from jailbee.cli import app
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 
-    mocker.patch("jailbee.remote_ssh.repo_scope.scope_for_session", return_value=RemoteRepoScope(frozenset({"hidden"})))
+    mocker.patch(
+        "jailbee.remote_ssh.repo_scope.scope_for_session",
+        return_value=RemoteRepoScope(frozenset({"hidden"})),
+    )
 
     result = CliRunner().invoke(app, ["quota"])
 
@@ -76,7 +77,9 @@ def test_quota_is_shared_command() -> None:
     assert wrong_side_message("quota", "container") is None
 
 
-def test_collect_uses_latest_account_record_then_drops_expired_windows(tmp_path: Path, mocker) -> None:
+def test_collect_uses_latest_account_record_then_drops_expired_windows(
+    tmp_path: Path, mocker
+) -> None:
     cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
     gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
     holder = groups.group_dir("claude", "work")
@@ -105,7 +108,9 @@ def test_collect_uses_latest_account_record_then_drops_expired_windows(tmp_path:
             (),
             {
                 "holder": holder,
-                "slot": type("Slot", (), {"live": True, "email": "work@corp.com", "name": "work@corp.com"})(),
+                "slot": type(
+                    "Slot", (), {"live": True, "email": "work@corp.com", "name": "work@corp.com"}
+                )(),
                 "group": "work",
                 "agent": "claude",
                 "repos": ("repo",),
@@ -148,9 +153,7 @@ def test_parse_record_converts_epoch_resets_and_keeps_unknown_window_absent() ->
     assert record.observed_at == datetime(2026, 12, 3, tzinfo=UTC)
     assert record.grant_fingerprint == "a" * 64
     assert record.windows == (
-        quota_records.QuotaWindow(
-            "five_hour", 91.0, datetime(2026, 11, 29, 10, 40, tzinfo=UTC)
-        ),
+        quota_records.QuotaWindow("five_hour", 91.0, datetime(2026, 11, 29, 10, 40, tzinfo=UTC)),
     )
 
 
@@ -181,6 +184,7 @@ def test_parse_record_refuses_unsafe_or_malformed_records() -> None:
 
 def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path, mocker):
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+
     cfg = make_cfg(tmp_path / "repo")
     config = LiteLLMConfig(enabled=True)
     mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=config))
@@ -191,11 +195,14 @@ def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path,
     key = tmp_path / "key"
     key.write_text("secret")
     mocker.patch("jailbee.litellm_state.master_key_path", return_value=key)
-    fetch = mocker.patch("jailbee.litellm_quota.http_fetch", return_value={
-        "llm_provider-x-codex-primary-window-minutes": "300",
-        "llm_provider-x-codex-primary-used-percent": "42",
-        "llm_provider-x-codex-primary-reset-at": "1797000000",
-    })
+    fetch = mocker.patch(
+        "jailbee.litellm_quota.http_fetch",
+        return_value={
+            "llm_provider-x-codex-primary-window-minutes": "300",
+            "llm_provider-x-codex-primary-used-percent": "42",
+            "llm_provider-x-codex-primary-reset-at": "1797000000",
+        },
+    )
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
@@ -212,12 +219,28 @@ def test_switched_grant_does_not_inherit_old_account_quota(tmp_path, mocker):
     (holder / CREDENTIAL_FILE).write_text(_grant("new-token"))
     directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
     directory.mkdir(parents=True)
-    (directory / f"{SID}.json").write_text(json.dumps({
-        "session_id": SID, "observed_at": "2026-12-03T00:00:00+00:00",
-        "grant_fingerprint": quota_records.fingerprint_token("old-token"),
-        "windows": [{"name": "seven_day", "used_percentage": 91, "resets_at": 1797000000}],
-    }))
-    row = type("Row", (), {"holder": holder, "slot": type("Slot", (), {"live": True, "email": "new@example.test", "name": "new"})(), "group": "work", "agent": "claude", "repos": (), "containers": ()})()
+    (directory / f"{SID}.json").write_text(
+        json.dumps(
+            {
+                "session_id": SID,
+                "observed_at": "2026-12-03T00:00:00+00:00",
+                "grant_fingerprint": quota_records.fingerprint_token("old-token"),
+                "windows": [{"name": "seven_day", "used_percentage": 91, "resets_at": 1797000000}],
+            }
+        )
+    )
+    row = type(
+        "Row",
+        (),
+        {
+            "holder": holder,
+            "slot": type("Slot", (), {"live": True, "email": "new@example.test", "name": "new"})(),
+            "group": "work",
+            "agent": "claude",
+            "repos": (),
+            "containers": (),
+        },
+    )()
     mocker.patch("jailbee.accounts.overview.build").return_value.rows = [row]
     mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
     incus = mocker.MagicMock()
@@ -229,11 +252,26 @@ def _live_quota_setup(tmp_path, mocker):
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 
     cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
-    mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=LiteLLMConfig(enabled=True)))
+    mocker.patch.object(
+        type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=LiteLLMConfig(enabled=True))
+    )
     holder = groups.group_dir("claude", "work")
     holder.mkdir(parents=True, exist_ok=True)
     (holder / CREDENTIAL_FILE).write_text(_grant("token"))
-    row = type("Row", (), {"holder": holder, "slot": type("Slot", (), {"live": True, "email": "native@example.test", "name": "native"})(), "group": "work", "agent": "claude", "repos": (cfg.container_prefix,), "containers": ("native", "proxy", "foreign")})()
+    row = type(
+        "Row",
+        (),
+        {
+            "holder": holder,
+            "slot": type(
+                "Slot", (), {"live": True, "email": "native@example.test", "name": "native"}
+            )(),
+            "group": "work",
+            "agent": "claude",
+            "repos": (cfg.container_prefix,),
+            "containers": ("native", "proxy", "foreign"),
+        },
+    )()
     mocker.patch("jailbee.accounts.overview.build").return_value.rows = [row]
     mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
     directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
@@ -243,26 +281,50 @@ def _live_quota_setup(tmp_path, mocker):
     key = tmp_path / "key"
     key.write_text("secret")
     mocker.patch("jailbee.litellm_state.master_key_path", return_value=key)
-    fetch = mocker.patch("jailbee.litellm_quota.http_fetch", return_value={
-        "llm_provider-x-codex-primary-window-minutes": "10080",
-        "llm_provider-x-codex-primary-used-percent": "42",
-        "llm_provider-x-codex-primary-reset-at": "1797000000",
-    })
+    fetch = mocker.patch(
+        "jailbee.litellm_quota.http_fetch",
+        return_value={
+            "llm_provider-x-codex-primary-window-minutes": "10080",
+            "llm_provider-x-codex-primary-used-percent": "42",
+            "llm_provider-x-codex-primary-reset-at": "1797000000",
+        },
+    )
     incus = mocker.MagicMock()
     incus.list_containers.return_value = [
-        {"name": "native", "profiles": [cfg.container_prefix + "-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude"}'}},
-        {"name": "proxy", "profiles": [cfg.container_prefix + "-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'}},
-        {"name": "foreign", "profiles": ["unknown-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'}},
+        {
+            "name": "native",
+            "profiles": [cfg.container_prefix + "-base"],
+            "config": {"user.jailbee.orchestration.runner": '{"agent":"claude"}'},
+        },
+        {
+            "name": "proxy",
+            "profiles": [cfg.container_prefix + "-base"],
+            "config": {
+                "user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'
+            },
+        },
+        {
+            "name": "foreign",
+            "profiles": ["unknown-base"],
+            "config": {
+                "user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'
+            },
+        },
     ]
     return cfg, directory, fetch, incus
 
 
 def _write_sample(directory, session, observed, reset):
-    (directory / f"{session}.json").write_text(json.dumps({
-        "session_id": session, "observed_at": observed,
-        "grant_fingerprint": quota_records.fingerprint_token("token"),
-        "windows": [{"name": "seven_day", "used_percentage": 60, "resets_at": reset}],
-    }))
+    (directory / f"{session}.json").write_text(
+        json.dumps(
+            {
+                "session_id": session,
+                "observed_at": observed,
+                "grant_fingerprint": quota_records.fingerprint_token("token"),
+                "windows": [{"name": "seven_day", "used_percentage": 60, "resets_at": reset}],
+            }
+        )
+    )
 
 
 def test_collect_assigns_only_actual_runner_members(tmp_path, mocker):
@@ -314,36 +376,203 @@ def test_override_group_includes_host_known_repo(tmp_path, mocker):
 
 def test_codex_quota_reads_rate_limit_error_headers(tmp_path, mocker):
     import urllib.error
+
     cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
-    fetch.side_effect = urllib.error.HTTPError("http://proxy", 429, "limited", {
-        "llm_provider-x-codex-primary-window-minutes": "300",
-        "llm_provider-x-codex-primary-used-percent": "100",
-        "llm_provider-x-codex-primary-reset-at": "1797000000",
-    }, None)
+    fetch.side_effect = urllib.error.HTTPError(
+        "http://proxy",
+        429,
+        "limited",
+        {
+            "llm_provider-x-codex-primary-window-minutes": "300",
+            "llm_provider-x-codex-primary-used-percent": "100",
+            "llm_provider-x-codex-primary-reset-at": "1797000000",
+        },
+        None,
+    )
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
     assert [(r.agent, r.windows[0].used_percentage) for r in rows] == [("codex", 100)]
 
 
 def test_collect_keeps_same_email_different_organizations_separate(tmp_path, mocker):
-    from jailbee.accounts.models import Slot
+    from jailbee.accounts.models import Identity, Slot
+    from jailbee.accounts.overview import Row
+
     cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
     directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
     directory.mkdir(parents=True)
     rows = []
-    for i, org in enumerate(("aaaaaaaa", "bbbbbbbb")):
+    for i, org in enumerate(("aaaaaaaa-first", "aaaaaaaa-second")):
         holder = tmp_path / org
         holder.mkdir()
         (holder / CREDENTIAL_FILE).write_text(_grant(org))
         session = SID[:-1] + str(i)
-        (directory / (session + ".json")).write_text(json.dumps({
-            "session_id": session, "observed_at": "2026-12-03T00:00:00+00:00",
-            "grant_fingerprint": quota_records.fingerprint_token(org),
-            "windows": [{"name": "seven_day", "used_percentage": 40 + i, "resets_at": 1797000000}],
-        }))
-        rows.append(type("Row", (), {"holder": holder, "slot": Slot("same@example.test#" + org, holder, True), "group": org, "agent": "claude", "repos": (), "containers": ()})())
+        (directory / (session + ".json")).write_text(
+            json.dumps(
+                {
+                    "session_id": session,
+                    "observed_at": "2026-12-03T00:00:00+00:00",
+                    "grant_fingerprint": quota_records.fingerprint_token(org),
+                    "windows": [
+                        {"name": "seven_day", "used_percentage": 40 + i, "resets_at": 1797000000}
+                    ],
+                }
+            )
+        )
+        rows.append(
+            Row(
+                "claude",
+                Slot("same@example.test#aaaaaaaa~live", holder, True),
+                "same",
+                None,
+                holder,
+                identity=Identity("same@example.test", org),
+            )
+        )
     mocker.patch("jailbee.accounts.overview.build").return_value.rows = rows
     mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
     result = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
-    assert [(r.account, r.windows[0].used_percentage) for r in result] == [("same@example.test#aaaaaaaa", 40), ("same@example.test#bbbbbbbb", 41)]
+    assert [(r.account, r.windows[0].used_percentage) for r in result] == [
+        ("same@example.test#aaaaaaaa-first", 40),
+        ("same@example.test#aaaaaaaa-second", 41),
+    ]
+
+
+def test_collect_combines_live_grants_for_one_full_identity(tmp_path, mocker):
+    from jailbee.accounts.models import Identity, Slot
+    from jailbee.accounts.overview import Row
+
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    rows = []
+    for i, token in enumerate(("first", "second")):
+        holder = tmp_path / token
+        holder.mkdir()
+        (holder / CREDENTIAL_FILE).write_text(_grant(token))
+        session = SID[:-1] + str(i)
+        (directory / (session + ".json")).write_text(
+            json.dumps(
+                {
+                    "session_id": session,
+                    "observed_at": f"2026-12-0{2 + i}T00:00:00+00:00",
+                    "grant_fingerprint": quota_records.fingerprint_token(token),
+                    "windows": [
+                        {"name": "seven_day", "used_percentage": 40 + i, "resets_at": 1797000000}
+                    ],
+                }
+            )
+        )
+        rows.append(
+            Row(
+                "claude",
+                Slot("same@example.test#aaaaaaaa" + ("~live" if i else ""), holder, True),
+                "group" + str(i),
+                None,
+                holder,
+                ("repo" + str(i),),
+                (),
+                identity=Identity("same@example.test", "aaaaaaaa-full"),
+            )
+        )
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = rows
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    result = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert len(result) == 1
+    assert result[0].account == "same@example.test#aaaaaaaa"
+    assert result[0].repos == ("repo0", "repo1")
+    assert result[0].windows[0].used_percentage == 41
+
+
+def test_newest_unknown_or_expired_across_grants_suppresses_old_quota(tmp_path, mocker):
+    from jailbee.accounts.models import Identity, Slot
+    from jailbee.accounts.overview import Row
+
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    rows = []
+    for i, token in enumerate(("old", "new")):
+        holder = tmp_path / token
+        holder.mkdir()
+        (holder / CREDENTIAL_FILE).write_text(_grant(token))
+        rows.append(
+            Row(
+                "claude",
+                Slot("same@example.test#org", holder, True),
+                "g",
+                None,
+                holder,
+                identity=Identity("same@example.test", "org"),
+            )
+        )
+        session = SID[:-1] + str(i)
+        (directory / (session + ".json")).write_text(
+            json.dumps(
+                {
+                    "session_id": session,
+                    "observed_at": f"2026-12-0{2 + i}T00:00:00+00:00",
+                    "grant_fingerprint": quota_records.fingerprint_token(token),
+                    "windows": [
+                        {
+                            "name": "seven_day",
+                            "used_percentage": 60,
+                            "resets_at": 1797000000 if i == 0 else 1796000000,
+                        }
+                    ],
+                }
+            )
+        )
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = rows
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
+    newest = directory / (SID[:-1] + "1.json")
+    record = json.loads(newest.read_text())
+    record["windows"] = []
+    newest.write_text(json.dumps(record))
+    assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
+
+
+def test_collect_reads_real_holder_identities_across_groups(tmp_path, mocker, monkeypatch):
+    from jailbee.accounts.adapters.claude import write_account_note
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared")
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    for i, org in enumerate(("aaaaaaaa-first", "aaaaaaaa-first", "aaaaaaaa-second")):
+        holder = groups.group_dir("claude", "group" + str(i))
+        holder.mkdir(parents=True)
+        token = "token" + str(i)
+        raw = _grant(token)
+        (holder / CREDENTIAL_FILE).write_text(raw)
+        write_account_note(
+            holder, {"emailAddress": "same@example.test", "organizationUuid": org}, raw
+        )
+        session = SID[:-1] + str(i)
+        (directory / (session + ".json")).write_text(
+            json.dumps(
+                {
+                    "session_id": session,
+                    "observed_at": f"2026-12-0{1 + i}T00:00:00+00:00",
+                    "grant_fingerprint": quota_records.fingerprint_token(token),
+                    "windows": [
+                        {"name": "seven_day", "used_percentage": 40 + i, "resets_at": 1797000000}
+                    ],
+                }
+            )
+        )
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    result = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert [(row.account, row.windows[0].used_percentage) for row in result] == [
+        ("same@example.test#aaaaaaaa-first", 41),
+        ("same@example.test#aaaaaaaa-second", 42),
+    ]

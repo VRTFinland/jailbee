@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.error import HTTPError
 from typing import TYPE_CHECKING
+from urllib.error import HTTPError
 
 from jailbee import quota_records
 
@@ -74,7 +74,12 @@ def collect(
             previous.append(record)
 
     membership = _membership(configs, incus)
-    grouped: dict[str, AccountQuota] = {}
+    from jailbee.accounts.models import Identity, slug_for
+
+    grouped: dict[
+        tuple[str, Identity | str],
+        tuple[str, str | None, set[str], set[str], list[quota_records.QuotaRecord]],
+    ] = {}
     for row in rows:
         if row.holder is None or row.slot is None or not row.slot.live:
             continue
@@ -82,33 +87,47 @@ def collect(
         fingerprint = engine.grant_fingerprint(CLAUDE, credential)
         if fingerprint is None:
             continue
-        records = by_fingerprint.get(fingerprint, [])
+        identity = getattr(row, "identity", None)
+        key = (row.agent, identity if identity is not None else fingerprint)
+        containers = {c for c in row.containers if membership.get(c, (None, None))[1] == "claude"}
+        repos = set(row.repos) | {membership[c][0] for c in containers}
+        if key not in grouped:
+            account = slug_for(identity) if identity is not None else row.slot.name
+            grouped[key] = (account, row.group, set(), set(), [])
+        account, group, all_repos, all_containers, records = grouped[key]
+        all_repos.update(repos)
+        all_containers.update(containers)
+        records.extend(by_fingerprint.get(fingerprint, []))
+
+    native = []
+    for (agent, identity), (account, group, repos, containers, records) in grouped.items():
         if not records:
             continue
         newest = max(records, key=lambda record: record.observed_at)
-        # Select first, then expire windows: an empty newest sample must not
-        # resurrect an older sample that carried a window.
         windows = tuple(window for window in newest.windows if window.resets_at > instant)
         if not windows:
             continue
-        account = row.slot.name
-        key = f"{row.agent}:{fingerprint}"
-        containers = tuple(sorted(c for c in row.containers if membership.get(c, (None, None))[1] == "claude"))
-        existing = grouped.get(key)
-        repos = tuple(sorted(set(row.repos) | {membership[c][0] for c in containers}))
-        current = AccountQuota(row.agent, account, row.group, repos, containers, newest.observed_at, windows)
-        if existing is None:
-            grouped[key] = current
-        else:
-            best = current if current.observed_at > existing.observed_at else existing
-            grouped[key] = replace(best, repos=tuple(sorted(set(existing.repos) | set(current.repos))), containers=tuple(sorted(set(existing.containers) | set(current.containers))))
-
-    native = list(grouped.values())
-    counts = {row.account: sum(other.account == row.account for other in native) for row in native}
-    for index, row in enumerate(native):
-        if counts[row.account] > 1:
-            native[index] = replace(row, account=f"{row.account} ({row.group or 'local'} {index + 1})")
-    return sorted([*native, *_codex(configs, membership, incus, instant)], key=lambda row: (row.account, row.group or ""))
+        # Full organization IDs disambiguate even identical truncated slot slugs.
+        if sum(other[0] == account for other in grouped.values()) > 1:
+            if isinstance(identity, Identity):
+                account = f"{identity.email}#{identity.org_uuid or 'no-org'}"
+            else:
+                account = f"{account} ({identity})"
+        native.append(
+            AccountQuota(
+                agent,
+                account,
+                group,
+                tuple(sorted(repos)),
+                tuple(sorted(containers)),
+                newest.observed_at,
+                windows,
+            )
+        )
+    return sorted(
+        [*native, *_codex(configs, membership, incus, instant)],
+        key=lambda row: (row.account, row.group or ""),
+    )
 
 
 def _membership(configs: dict[str, Config], incus: Incus) -> dict[str, tuple[str, str]]:
@@ -120,23 +139,45 @@ def _membership(configs: dict[str, Config], incus: Incus) -> dict[str, tuple[str
     try:
         instances = incus.list_containers(fast=True)
         for raw in instances:
-            prefix = next((p[:-5] for p in (raw.get("profiles") or []) if p.endswith("-base") and p[:-5] in configs), None)
+            prefix = next(
+                (
+                    p[:-5]
+                    for p in (raw.get("profiles") or [])
+                    if p.endswith("-base") and p[:-5] in configs
+                ),
+                None,
+            )
             if prefix is None or not isinstance(raw.get("name"), str):
                 continue
             cfg = configs[prefix]
             runner = parse_runner_label((raw.get("config") or {}).get(RUNNER))
-            runner = effective_runner(cfg, runner, cfg.orchestration_view().default_runner, warn=False)
+            runner = effective_runner(
+                cfg, runner, cfg.orchestration_view().default_runner, warn=False
+            )
             if runner is not None:
-                profile = (runner.profile or cfg.litellm_view().config.default_profile) if runner.agent == "claude-jb" else "claude"
+                profile = (
+                    (runner.profile or cfg.litellm_view().config.default_profile)
+                    if runner.agent == "claude-jb"
+                    else "claude"
+                )
             else:
-                profile = cfg.litellm_view().config.default_profile if litellm_autostart_on(cfg) else "claude"
+                profile = (
+                    cfg.litellm_view().config.default_profile
+                    if litellm_autostart_on(cfg)
+                    else "claude"
+                )
             result[raw["name"]] = (prefix, profile)
     except Exception:
         pass
     return result
 
 
-def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], incus: Incus, instant: datetime) -> list[AccountQuota]:
+def _codex(
+    configs: dict[str, Config],
+    membership: dict[str, tuple[str, str]],
+    incus: Incus,
+    instant: datetime,
+) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
     from jailbee.litellm_render import tier_alias
     from jailbee.loose_bridge import loose_bridge_host_ip
@@ -160,7 +201,11 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
                     candidate = (rank, tier_alias(view.scope, profile.name, tier))
                     candidates.setdefault(account, set()).add(candidate)
                     repos.setdefault(account, set()).add(prefix)
-                    users.setdefault(account, set()).update(name for name, value in membership.items() if value == (prefix, profile.name))
+                    users.setdefault(account, set()).update(
+                        name
+                        for name, value in membership.items()
+                        if value == (prefix, profile.name)
+                    )
         except Exception:
             continue
     if not candidates:
@@ -206,9 +251,21 @@ def _codex(configs: dict[str, Config], membership: dict[str, tuple[str, str]], i
                     continue
                 percent = window["used_percent"]
                 if window_name and 0 <= percent <= 100 and resets_at > instant:
-                    windows.append(quota_records.QuotaWindow(window_name, float(percent), resets_at))
+                    windows.append(
+                        quota_records.QuotaWindow(window_name, float(percent), resets_at)
+                    )
             if windows:
-                results.append(AccountQuota("codex", account, None, tuple(sorted(repos[account])), tuple(sorted(users[account])), instant, tuple(windows)))
+                results.append(
+                    AccountQuota(
+                        "codex",
+                        account,
+                        None,
+                        tuple(sorted(repos[account])),
+                        tuple(sorted(users[account])),
+                        instant,
+                        tuple(windows),
+                    )
+                )
         except Exception:
             continue
     return results
