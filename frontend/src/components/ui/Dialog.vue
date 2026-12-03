@@ -182,6 +182,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     gap: var(--md-space-16);
 }
 .ui-dialog-title {
+    min-width: 0;
     margin: 0;
     font-size: var(--md-type-title-large-size);
     line-height: var(--md-type-title-large-line-height);

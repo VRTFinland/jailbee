@@ -101,3 +101,20 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
     assert "pr/first.json" not in request.argv
     assert request.argv[-2:] == ["--revision", "rev-second"]
     assert "--force" not in request.argv
+
+
+def test_phone_delete_preview_ignores_other_marks(
+    make_server: Callable[..., E2EServer], page: Page,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    server = open_outbox(make_server, page)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(has_text="Second review").click()
+    dialog.get_by_role("button", name="Delete", exact=True).click()
+    question = page.get_by_role("dialog").filter(has=page.get_by_text("pr/second.json (whole)", exact=True))
+    expect(question).to_be_visible()
+    expect(question).not_to_contain_text("pr/first.json")
+    question.get_by_role("button", name="No", exact=True).click()
+    expect(dialog.get_by_role("button", name="Back to list", exact=True)).to_be_visible()
+    assert server.snapshots.only.runs == []
