@@ -62,10 +62,11 @@ def test_remove_repo_menu_runs_the_cli_for_every_group(mocker, tmp_path, root):
     assert ran.cwd == (tmp_path if root == "present" else Path.home())
 
 
+@pytest.mark.parametrize("restrict_host", [True, False])
 @pytest.mark.parametrize("allowed", [True, False])
-def test_remove_repo_menu_respects_ssh_policy(tmp_path, allowed):
+def test_remove_repo_menu_respects_ssh_policy(tmp_path, allowed, restrict_host):
     group = cfg_group(tmp_path)
-    policy = RemoteSSHConfig(restrict_host=not allowed)
+    policy = RemoteSSHConfig(restrict_host=restrict_host, repo_remove=allowed)
     menu = tmenu.open_repo_menu([group], "alpha", frozenset(), ssh_policy=policy, transport="ssh")
     node = next(n for n in tmenu.menu_nodes(menu) if n.verb == "repo-remove")
     assert (node.reason is None) is allowed
@@ -77,7 +78,7 @@ def test_remove_repo_menu_uses_actual_ssh_permission(tmp_path):
         [group],
         "alpha",
         frozenset(),
-        ssh_policy=RemoteSSHConfig(restrict_host=False),
+        ssh_policy=RemoteSSHConfig(restrict_host=False, repo_remove=True),
         transport="ssh",
     )
     restricted = tmenu.open_repo_menu(

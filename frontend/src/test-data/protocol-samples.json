@@ -835,7 +835,7 @@
        "icon": "delete",
        "id": "Remove repo…",
        "label": "Remove repo…",
-       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+       "reason": "disabled for remote use: remote.web.repo_remove is off",
        "section": "Maintenance",
        "target": "repo:alpha"
       },
@@ -1154,7 +1154,7 @@
      "icon": "delete",
      "id": "Remove repo…",
      "label": "Remove repo…",
-     "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+     "reason": "disabled for remote use: remote.web.repo_remove is off",
      "section": "Maintenance",
      "target": "repo:alpha"
     },
@@ -1399,7 +1399,7 @@
      "icon": "delete",
      "id": "Remove repo…",
      "label": "Remove repo…",
-     "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+     "reason": "disabled for remote use: remote.web.repo_remove is off",
      "section": "Maintenance",
      "target": "repo:alpha"
     },
@@ -2110,7 +2110,7 @@
        "icon": "delete",
        "id": "Remove repo…",
        "label": "Remove repo…",
-       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+       "reason": "disabled for remote use: remote.web.repo_remove is off",
        "section": "Maintenance",
        "target": "repo:alpha"
       },
@@ -2406,7 +2406,7 @@
        "icon": "delete",
        "id": "Remove repo…",
        "label": "Remove repo…",
-       "reason": "disabled for remote use: `repo rm` manages the host itself, which a restricted remote session never does",
+       "reason": "disabled for remote use: remote.web.repo_remove is off",
        "section": "Maintenance",
        "target": "repo:alpha"
       },
