@@ -20,7 +20,10 @@ import json, os, subprocess, sys
 repo, rev = sys.argv[1:]
 env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C.UTF-8",
        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-       "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+       "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1",
+       "GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "false",
+       "GIT_CONFIG_KEY_1": "diff.external", "GIT_CONFIG_VALUE_1": "",
+       "GIT_CONFIG_KEY_2": "core.pager", "GIT_CONFIG_VALUE_2": "cat"}
 def git(*args):
     return subprocess.check_output(["git", "-C", repo, "-c", "core.pager=cat", "-c", "diff.external=", *args], env=env, stderr=subprocess.DEVNULL)
 try:

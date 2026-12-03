@@ -24,6 +24,9 @@ watch([name, rev], async ([container, revision], _old, onCleanup) => {
         if (active) error.value = "Commit not found or unavailable."
     }
 }, {immediate: true})
+function fileHref(repo: string, path: string): string {
+    return `/#/containers/${encodeURIComponent(name.value)}/files?${new URLSearchParams({file: `${repo}/${path}`})}`
+}
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: name.value, to: {name: "container", params: {name: name.value}}},
@@ -43,7 +46,7 @@ const crumbs = computed(() => [
                 <h2>Changed files</h2>
                 <ul>
                     <li v-for="file in commit.files" :key="file.path">
-                        <a :href="`/#/containers/${encodeURIComponent(name)}/files?${new URLSearchParams({file: `${commit.repo}/${file.path}`})}`">{{ file.path }}</a>
+                        <a :href="fileHref(commit.repo, file.path)">{{ file.path }}</a>
                         {{ file.status }} <span v-if="file.binary">Binary</span><span v-else>+{{ file.added }} −{{ file.removed }}</span>
                     </li>
                 </ul>
