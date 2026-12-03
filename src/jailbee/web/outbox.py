@@ -333,7 +333,10 @@ def _locked_view(
         if row.role == "header":
             header = next(headers, None)
             if header is not None:
-                live = next((container for container in group.containers if container.name == header.name), None)
+                live = next(
+                    (container for container in group.containers if container.name == header.name),
+                    None,
+                )
                 from jailbee.outbox.sent import short_name
 
                 item.update(
