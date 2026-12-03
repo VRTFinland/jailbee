@@ -2,6 +2,12 @@
    controls' placement and the motion stops. Linted like any component; the
    values come from tokens.css. */
 
+pre[data-mermaid] img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
 [data-theme="eink"] a {
     text-decoration: underline;
 }

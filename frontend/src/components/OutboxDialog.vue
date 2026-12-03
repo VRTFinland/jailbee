@@ -80,6 +80,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashb
                 <section class="outbox-preview" aria-label="Outbox preview">
                     <Button class="outbox-back" variant="text" @click="preview = false">Back to list</Button>
                     <pre>{{ view.preview.join('\n') }}</pre>
+                    <div v-if="view.preview_html" class="prose" v-html="view.preview_html" />
                 </section>
             </div>
             <p v-for="line in view.status" :key="line" role="status">{{ line }}</p>
