@@ -75,6 +75,7 @@ function treeKey(event: KeyboardEvent) {
     const index = rows.findIndex(row => sameKey(row.key, focusedKey ?? activeKey.value))
     const row = rows[index]
     if (!row?.key) return
+    navigationCursor.value = row.key
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
         if (next?.key) { navigationCursor.value = next.key; intent('preview', next.key, 'on') }

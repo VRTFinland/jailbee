@@ -141,6 +141,27 @@ it('queues rapid navigation and marks the latest intended row after replies', as
     expect(views.mock.calls[3][3]).toMatchObject({intent: 'mark', key: keys[2]})
 })
 
+it('keeps focused-row expansion and the next mark together before the server replies', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const keys = ['a', 'b'].map(x => ['box', `pr/${x}.json`, null, null])
+    const rows = keys.map(key => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], markable: true, has_children: true}))
+    const callbacks: ((reply: never) => void)[] = []
+    const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => { callbacks.push(receive as (reply: never) => void); return () => {} })
+    const reply = (index: number, cursor: unknown) => callbacks[index]({error: null, editor: {busy: null, question: null, rows, cursor, preview: [], status: [], abilities: {}, tab: 'outbox'}} as never)
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true}); reply(0, keys[0]); await nextTick()
+    const button = document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!
+    button.focus()
+    button.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))
+    const tree = document.body.querySelector<HTMLElement>('[aria-label="Outbox tree"]')!
+    expect(document.activeElement).toBe(tree)
+    tree.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true}))
+    expect(views.mock.calls[1][3]).toMatchObject({intent: 'expand', key: keys[1]})
+    reply(1, keys[1]); await nextTick()
+    expect(views.mock.calls[2][3]).toMatchObject({intent: 'mark', key: keys[1]})
+})
+
 it('phone preview deletes the previewed row while desktop keeps marked delete', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const a = ['box', 'pr/a.json', null, null], b = ['box', 'pr/b.json', null, null]
