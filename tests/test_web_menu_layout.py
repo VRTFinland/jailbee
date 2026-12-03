@@ -91,6 +91,13 @@ def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids(
         }
 
 
+def test_section_descriptors_have_unique_paths() -> None:
+    sections = _rich_menus()["sections"]
+    paths = [section["path"] for section in sections]
+    assert len(paths) == len(set(paths)), paths
+    assert paths.count("Ancestors") == 1
+
+
 def test_regrouped_container_submenus_keep_their_semantic_icons() -> None:
     menu = _rich_menus()["card_containers"]["alpha-one"]
     icons = {item["label"]: item["icon"] for item in menu if "items" in item}

@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 from jailbee.config.models_remote import RemoteWebConfig
-from tests.test_web_actions import send
+from tests.test_web_actions import receive, send
 from tests.test_web_agent_session_open import DISABLED, DISABLED_REASON, OTHER, UNAVAILABLE, opened
 
 ALLOWED = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent close"]})
@@ -81,6 +81,43 @@ def test_close_is_refused_where_the_web_policy_disallows_it(
         assert answer["type"] == "action_rejected"
         assert answer["reason"] == reason
         assert factory.only.runs == []
+
+
+def test_restart_confirmation_gets_attention_after_selecting_from_an_overlay():
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+
+    allowed = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent restart"]})
+    with opened(allowed) as (_, ws, factory, _deps):
+        receive(ws, "action_questions")
+        send(ws, "question_attention", overlay="other", suspended=False, on_top=True)
+        send(
+            ws,
+            "restart_agent_session",
+            request_id="restart-confirm",
+            container="alpha-one",
+            session_id=SESSION,
+        )
+        started = receive(ws, "action_started")
+        entry_id = started["entry_id"]
+        factory.only.entries[entry_id] = ActionEntry(
+            entry_id,
+            ["agent", "restart", "alpha-one", SESSION],
+            "/repos/alpha",
+            "alpha-one",
+            "Phone",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            owner_id=factory.only.dashboard_id,
+        )
+        factory.only.questions[entry_id] = ActionQuestion(
+            entry_id, 1, Prompt(1, "confirm", "Restart session?")
+        )
+        factory.only.on_update()
+        questions = receive(ws, "action_questions")["questions"]
+        assert len(questions) == 1
+        assert questions[0]["show_now"] is True
 
 
 def test_restart_runs_policy_checked_command_through_action_runner():

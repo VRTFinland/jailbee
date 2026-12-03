@@ -522,8 +522,7 @@ class BrowserActions:
                     "Views",
                     "Settings",
                 )
-            ]
-            + [{"path": "Ancestors", "label": "", "icon": "list", "kind": "group"}],
+            ],
         )
 
     def orchestration_offered(self) -> set[str]:

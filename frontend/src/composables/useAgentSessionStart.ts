@@ -88,6 +88,13 @@ export function useAgentSessionStart(container: () => string) {
         notice.value = null
         starting.value = true
         followingRestart = true
+        const source = router.currentRoute.value.fullPath
+        let stayedInView = true
+        // A transient menu may unmount without leaving the view. A successful
+        // navigation, even away and back, relinquishes this restart's redirect.
+        const stopFollowingRoute = router.afterEach((to, _from, failure) => {
+            if (!failure && to.fullPath !== source) stayedInView = false
+        })
         try {
             const reply = options.sessionId
                 ? await dashboard.restartAgentSession(name, options.sessionId)
@@ -128,7 +135,11 @@ export function useAgentSessionStart(container: () => string) {
                                 const exact = list.sessions.find(s => s.live && s.session_id === result.session_id)
                                 if (exact) {
                                     followingRestart = false
-                                    await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
+                                    if (stayedInView) {
+                                        await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
+                                    } else {
+                                        notice.value = "Session restarted; open the container's sessions to continue."
+                                    }
                                     return
                                 }
                             } catch { /* Startup and state-service registration can lag the launch. */ }
@@ -143,6 +154,7 @@ export function useAgentSessionStart(container: () => string) {
                 return
             }
         } finally {
+            stopFollowingRoute()
             followingRestart = false
             starting.value = false
         }

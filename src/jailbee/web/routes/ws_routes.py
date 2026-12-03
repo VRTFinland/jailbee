@@ -421,6 +421,7 @@ async def _receive(
                     actions.choosing()
                     await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
                 elif isinstance(message, RestartAgentSession):
+                    actions.choosing()
                     await outbox.send(
                         await run_in_threadpool(restart_agent_session, actions, message)
                     )
