@@ -89,9 +89,14 @@ action host. Outbox browse is a read-only proposal list, not a terminal app.
 `mem` asks for a memory limit as on the CLI. E-ink output updates only on request.
 Repository headings offer creation and policy-permitted maintenance commands;
 New from PR runs `new --pr 0`, asking for the number through the command's prompt
-channel. Quick settings offers scoped Stop all and Resume (only for a visible
-resumable repository), Notifications and Help; Accounts is a placeholder until
-the read-only overview is available.
+channel. The shared context tree places container actions inline and adds
+Repository and Global ancestors (Session in a reader). Global contains scoped
+Stop all and Resume (only for a visible resumable repository), Notifications,
+the read-only Accounts overview and browser Settings/help. Credential group
+assignment allows only `account group set` and `account group use` under full
+or explicit allowlist policy; exclusions still refuse these host-wide credential
+changes. Other account mutations remain host-only. Repository Egress opens its
+read-only rules panel. Keyboard navigation is browser-local, not a YAML field.
 
 ## Remote agent chat
 

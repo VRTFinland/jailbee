@@ -2704,7 +2704,10 @@ credential group (or, with `none`, out of grouping entirely) for as long
 as that container exists — it never touches `global.yaml` and never
 affects any other container. `reset` drops the override so the container
 inherits the repo's group again; destroying the container also drops it.
-Omit `<container>` to pick from this repo's containers. Same `--force`
+Omit `<container>` to pick from this repo's containers. `use --container NAME`
+selects the container while leaving the group omitted for the command's picker;
+the old positional form remains valid. Supplying different positional and
+`--container` targets is refused. Same `--force`
 gate and same "restart the agent to pick up the new login" caveat as
 `set`/`unset`.
 
