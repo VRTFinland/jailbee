@@ -44,6 +44,7 @@ Intent = Literal[
     "mark",
     "delete",
     "publish",
+    "publish-this",
     "clear",
     "preview",
     "raw",
@@ -723,10 +724,14 @@ class OutboxController:
         if key is not None and name not in ("answer", "cancel"):
             self.state = replace(self.state, cursor=key)
         key = key if key is not None else self.state.cursor
-        if self._delete_running and name in ("publish", "clear"):
-            selected = _covered(self.state.marks) or ({key} if key is not None else set())
+        if self._delete_running and name in ("publish", "publish-this", "clear"):
+            selected = (
+                ({key} if key is not None else set())
+                if name == "publish-this"
+                else _covered(self.state.marks) or ({key} if key is not None else set())
+            )
             conflicts = [k for k in selected if (k[0], k[1]) in self._deleting]
-            if name == "publish" and conflicts:
+            if name in ("publish", "publish-this") and conflicts:
                 self._status(
                     *(
                         f"{_safe(k[1])}: already in the delete queue"
@@ -737,7 +742,7 @@ class OutboxController:
                 self._status(f"{name} must wait for the delete queue to finish")
             return
         if self.state.busy and (
-            (name in ("delete", "publish", "clear") and not self._delete_running)
+            (name in ("delete", "publish", "publish-this", "clear") and not self._delete_running)
             or (name == "scope" and self.state.busy != _LOADING)
         ):
             self._status(f"busy: {self.state.busy}")
@@ -749,6 +754,7 @@ class OutboxController:
             "mark": self._mark,
             "delete": self._delete,
             "publish": self._publish,
+            "publish-this": self._publish_one,
             "clear": self._clear,
         }.get(name)
         if handler is not None:
