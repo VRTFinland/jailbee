@@ -261,7 +261,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
-    expect(page.get_by_role("dialog", name="Action output")).to_be_visible()
+    expect(page.get_by_role("dialog", name="restart alpha-one", exact=True)).to_be_visible()
 
 
 def test_action_log_maximize_is_remembered(
@@ -291,7 +291,7 @@ def test_action_log_maximize_is_remembered(
         request.prefix,
     )
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
     expect(dialog).to_be_visible()
     expect(dialog).to_have_attribute("data-size", "normal")
     dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
@@ -345,7 +345,7 @@ def test_show_diff_opens_expanded_safe_output(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
     expect(dialog).to_be_visible()
     output = dialog.get_by_label("Output for git diff one", exact=True)
     expect(output).to_contain_text("diff --git")
@@ -365,7 +365,7 @@ def test_show_diff_opens_expanded_safe_output(
     expect(dialog).to_have_count(0)
     choose_row_action(open_notifications(page), "git diff one", "Show log")
     expect(
-        page.get_by_role("dialog", name="Action output").get_by_label(
+        page.get_by_role("dialog", name="git diff alpha-one", exact=True).get_by_label(
             "Output for git diff one", exact=True
         )
     ).to_contain_text("diff --git")
@@ -401,7 +401,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
     output = dialog.get_by_label("Output for git diff one", exact=True)
     expect(output).to_contain_text("initial line 199")
     assert output.evaluate("el => el.scrollHeight > el.clientHeight")
@@ -641,7 +641,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
     choose_row_action(queue, "restart one", "Show log")
     expect(queue).to_have_count(0)
-    log = page.get_by_role("dialog", name="Action output", exact=True)
+    log = page.get_by_role("dialog", name="restart alpha-one", exact=True)
     output = log.get_by_label("Output for restart one", exact=True)
     source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n")
     server.push(snapshot("alpha-one"))
@@ -802,7 +802,7 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
     sheet.get_by_role("button", name="Actions for live", exact=True).click()
     expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
-        ["Job log", "Cancel…"]
+        ["Cancel…", "Job log"]
     )
     page.keyboard.press("Escape")
     sheet.get_by_role("button", name="Actions for dead", exact=True).click()

@@ -64,7 +64,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
         }
     ]
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Outbox", exact=True).click()
+    page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
     dialog = page.get_by_role("dialog", name="Outbox — one", exact=True)
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("button", name="Mark", exact=False).click()
