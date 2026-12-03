@@ -77,6 +77,7 @@ ActionMenuState = MenuState | RepoMenuState | GlobalMenuState
 
 def _items(nodes: Sequence[MenuNode]) -> list[MenuItem]:
     """Legacy leaf/group view used by table letters and non-widget callers."""
+
     def leaves(children: Sequence[MenuNode]) -> list[tuple[str, str]]:
         return [
             leaf
@@ -238,7 +239,7 @@ def table_letter_target(menu: ActionMenuState, char: str) -> tuple[str | None, i
 
     def find(path: str | None) -> tuple[str | None, int] | None:
         for index, node in enumerate(menu_nodes(menu, path)):
-            if (node.verb == verb if verb is not None else node.label == label):
+            if node.verb == verb if verb is not None else node.label == label:
                 return (path, index) if not node.reason else None
             if node.children and not node.reason:
                 nested = find(f"{path} / {node.label}" if path else node.label)

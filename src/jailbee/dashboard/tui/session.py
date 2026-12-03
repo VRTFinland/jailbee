@@ -184,10 +184,10 @@ from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
     RepoMenuState,
-    table_letter_target,
     open_global_menu,
     open_menu,
     open_repo_menu,
+    table_letter_target,
 )
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (

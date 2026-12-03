@@ -763,9 +763,7 @@ def test_combined_menu_has_unique_leaves_groups_and_hotkeys(mocker, tmp_path, st
     lifecycle = tm.menu_entries(menu, "Lifecycle →")
     assert ("Restart with…", "restart-with") in lifecycle
     assert "autostart-profile" not in [item[1] for item in lifecycle if isinstance(item, tuple)]
-    assert ("Profile…", "autostart-profile") in tm.menu_entries(
-        menu, "Lifecycle → / Autostart →"
-    )
+    assert ("Profile…", "autostart-profile") in tm.menu_entries(menu, "Lifecycle → / Autostart →")
     for level in levels:
         hotkeys = tm.menu_hotkeys(level)
         assert len(hotkeys) == len(set(hotkeys))

@@ -412,6 +412,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")["containers"]["alpha-one"]
         items = flat_items(menu)
+
         def subgroups(nodes):
             return {
                 e["label"]: {leaf["label"] for leaf in flat_items(e["items"])}
@@ -419,7 +420,8 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
                 if "items" in e
             } | {
                 label: children
-                for e in nodes if "items" in e
+                for e in nodes
+                if "items" in e
                 for label, children in subgroups(e["items"]).items()
             }
 
@@ -727,7 +729,9 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         assert {i["view"] for i in menus["global_actions"]} == {"settings", "lock", "shortcuts"}
         items = [i for i in menus["containers"]["alpha-one"] if "view" in i]
         credential = next(
-            i for i in flat_items(menus["containers"]["alpha-one"]) if i["label"] == "Credential group…"
+            i
+            for i in flat_items(menus["containers"]["alpha-one"])
+            if i["label"] == "Credential group…"
         )
         assert credential["disabled"] and credential["reason"]
         assert [(i["label"], i["view"]) for i in items] == [

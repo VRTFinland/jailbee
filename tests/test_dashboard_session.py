@@ -70,9 +70,7 @@ def test_a_dispatch_goes_through_the_terminal_hand_off(mocker, tmp_path):
     ],
 )
 def test_table_accelerators_follow_regrouped_leaves(mocker, tmp_path, letter, state, verb, path):
-    group = dmodel.RepoGroup(
-        "alpha", str(tmp_path), None, [ci("alpha-one", "alpha", state=state)]
-    )
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha", state=state)])
     session, _ = bare_session(mocker, [group])
     session.handle_key("down")
     assert session.open_menu_for_letter(letter)
