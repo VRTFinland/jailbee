@@ -26,9 +26,12 @@ def valid_revision(rev: str) -> bool:
     """Accept safe refs or one explicit two-endpoint range, never Git expressions."""
     if ".." in rev:
         parts = rev.split("..")
-        return len(parts) == 2 and all(parts) and all(
-            ".." not in part and valid_revision(part) for part in parts
-        ) and len(rev) <= 255
+        return (
+            len(parts) == 2
+            and all(parts)
+            and all(".." not in part and valid_revision(part) for part in parts)
+            and len(rev) <= 255
+        )
     if re.fullmatch(r"[0-9a-fA-F]+", rev):
         return 4 <= len(rev) <= 40
     if not rev or len(rev) > 255 or rev.startswith(("-", "/", ".")):

@@ -35,7 +35,7 @@ def test_commit_links_resolve_only_safe_revisions() -> None:
     assert 'href="/#/containers/alpha-c/commits/feature%2Ftopic"' in html
     assert 'href="/#/containers/alpha-c/commits/abcd..efab"' in html
     for rev in ("..HEAD", "HEAD..", "HEAD...main", "abcd..--help", "a..b..c", "HEAD^", "HEAD@{1}"):
-        assert 'href=' not in render_markdown(
+        assert "href=" not in render_markdown(
             f"[bad](commit:{rev})", link_base=LinkBase("/repo", "/session", "alpha-c")
         )
     assert 'href="commit:' not in html

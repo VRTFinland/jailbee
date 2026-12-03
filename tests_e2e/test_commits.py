@@ -56,12 +56,28 @@ def review(
     project.mkdir(parents=True)
     text = f"[Review commit](commit:{sha}) [Review range](commit:{base}..{sha}) [Report](report.md)"
     records = [
-        {"uuid": "u", "type": "user", "message": {"role": "user", "content": "Review these changes"}},
-        {"uuid": "a", "type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}},
+        {
+            "uuid": "u",
+            "type": "user",
+            "message": {"role": "user", "content": "Review these changes"},
+        },
+        {
+            "uuid": "a",
+            "type": "assistant",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+        },
     ]
-    (project / f"{SID}.jsonl").write_text("".join(json.dumps({**r, "sessionId": SID, "cwd": str(repo)}) + "\n" for r in records))
+    (project / f"{SID}.jsonl").write_text(
+        "".join(json.dumps({**r, "sessionId": SID, "cwd": str(repo)}) + "\n" for r in records)
+    )
     cfg = Config()
-    cfg = cfg.model_copy(update={"container_user": cfg.container_user.model_copy(update={"uid": os.getuid(), "gid": os.getgid()})})
+    cfg = cfg.model_copy(
+        update={
+            "container_user": cfg.container_user.model_copy(
+                update={"uid": os.getuid(), "gid": os.getgid()}
+            )
+        }
+    )
     monkeypatch.setattr(files, "load_repo_config", lambda _path: cfg)
 
     class LocalIncus:
@@ -73,11 +89,17 @@ def review(
             return output
 
     server = make_server(
-        agent_homes=lambda _prefix: [("claude", home)], incus_factory=LocalIncus,
-        files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2), agent_chat=False,
+        agent_homes=lambda _prefix: [("claude", home)],
+        incus_factory=LocalIncus,
+        files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2),
+        agent_chat=False,
     )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SID,))
-    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir=str(repo), agent_status=(summary,)))))
+    server.push(
+        snapshot_of(
+            repo_group("alpha", container("alpha-c", repo_dir=str(repo), agent_status=(summary,)))
+        )
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     url = f"{server.url}/#/repos/alpha/sessions/claude/{SID}"
     page.goto(url)
@@ -86,10 +108,15 @@ def review(
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
-def test_transcript_commit_and_deferred_diff(page: Page, review: tuple[str, str, Path], width: int) -> None:
+def test_transcript_commit_and_deferred_diff(
+    page: Page, review: tuple[str, str, Path], width: int
+) -> None:
     page.set_viewport_size({"width": width, "height": 844})
     requests: list[str] = []
-    page.on("request", lambda request: requests.append(request.url) if "/commits?" in request.url else None)
+    page.on(
+        "request",
+        lambda request: requests.append(request.url) if "/commits?" in request.url else None,
+    )
     with page.expect_response(lambda response: "/commits?" in response.url) as received:
         page.get_by_role("link", name="Review commit", exact=True).click()
     assert received.value.status == 200

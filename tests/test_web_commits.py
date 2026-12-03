@@ -94,8 +94,19 @@ def test_large_and_total_diff_limits_and_on_demand(tmp_path: Path) -> None:
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "Large change")
     limits = RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2)
+
     def read(**kwargs: object) -> dict:
-        return render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid(), limits=limits, **kwargs)
+        return render_commit(
+            LocalIncus(),
+            "c",
+            str(tmp_path),
+            "HEAD",
+            uid=os.getuid(),
+            gid=os.getgid(),
+            limits=limits,
+            **kwargs,
+        )
+
     result = read()
     files = {f["path"]: f for f in result["files"]}
     assert files["a.txt"]["diff_html"]
@@ -133,7 +144,9 @@ def test_merge_uses_first_parent_and_rename_stats_stay_per_file(tmp_path: Path) 
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "Main change")
     git(tmp_path, "merge", "--no-ff", "-qm", "Merge feature", "feature")
-    result = render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid())
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
     files = {f["path"]: f for f in result["files"]}
     assert set(files) == {"another\tfile.txt", "new name.txt"}
     assert files["new name.txt"]["status"] == "R"
@@ -157,16 +170,19 @@ def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
     git(tmp_path, "commit", "-qm", "Base")
     (tmp_path / "value.txt").write_text("after\n")
     git(tmp_path, "commit", "-qam", "Change")
-    result = render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid())
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+    )
     assert "after" in result["files"][0]["diff_html"]
     assert not marker.exists()
 
 
-@pytest.mark.parametrize("data", [b"null", b"[]", b'{}', b'{"sha":1}', b'{"error":"other"}'])
+@pytest.mark.parametrize("data", [b"null", b"[]", b"{}", b'{"sha":1}', b'{"error":"other"}'])
 def test_invalid_container_output_fails_closed(data: bytes) -> None:
     class InvalidIncus:
         def exec_capped_bytes(self, *_args: object, **_kwargs: object) -> bytes:
             return data
+
     with pytest.raises(CommitError, match="read_error"):
         render_commit(InvalidIncus(), "c", "/repo", "HEAD", uid=1000, gid=1000)
 

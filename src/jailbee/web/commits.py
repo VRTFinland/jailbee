@@ -50,7 +50,8 @@ def metadata(sha):
     return dict(zip(("sha", "subject", "message", "author", "time"), fields))
 
 def resolve(value):
-    return git("rev-parse", "--verify", "--end-of-options", value + "^{commit}").strip().decode("ascii")
+    data = git("rev-parse", "--verify", "--end-of-options", value + "^{commit}")
+    return data.strip().decode("ascii")
 try:
     endpoints = rev.split("..")
     sha = resolve(endpoints[-1])
@@ -62,7 +63,10 @@ try:
         range_label = start + ".." + sha
     else:
         parents = git("rev-list", "--parents", "-n", "1", sha).decode("ascii").split()
-        start = parents[1] if len(parents) > 1 else git("hash-object", "-t", "tree", "--stdin").strip().decode("ascii")
+        if len(parents) > 1:
+            start = parents[1]
+        else:
+            start = git("hash-object", "-t", "tree", "--stdin").strip().decode("ascii")
         range_label = None
     diff = ("diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M")
     raw = git(*diff, "--raw", "--no-abbrev", "-z", start, sha).split(b"\0")
@@ -125,19 +129,36 @@ class CommitError(Exception):
 def _metadata(value: Any) -> bool:
     return (
         isinstance(value, dict)
-        and all(isinstance(value.get(key), str) for key in ("sha", "subject", "message", "author", "time"))
+        and all(
+            isinstance(value.get(key), str)
+            for key in ("sha", "subject", "message", "author", "time")
+        )
         and re.fullmatch(r"[0-9a-f]{40}", value["sha"]) is not None
     )
 
 
 def _git_path(path: Any) -> bool:
-    return isinstance(path, str) and bool(path) and len(path) <= 4096 and "\0" not in path and not path.startswith("/") and ".." not in path.split("/") and not re.search(r"[\ud800-\udfff]", path)
+    return (
+        isinstance(path, str)
+        and bool(path)
+        and len(path) <= 4096
+        and "\0" not in path
+        and not path.startswith("/")
+        and ".." not in path.split("/")
+        and not re.search(r"[\ud800-\udfff]", path)
+    )
 
 
 def _valid_result(result: Any, budget: int) -> bool:
-    if not _metadata(result) or not isinstance(result.get("files"), list) or not isinstance(result.get("commits"), list):
+    if (
+        not _metadata(result)
+        or not isinstance(result.get("files"), list)
+        or not isinstance(result.get("commits"), list)
+    ):
         return False
-    if result.get("range") is not None and (not isinstance(result["range"], str) or not valid_revision(result["range"])):
+    if result.get("range") is not None and (
+        not isinstance(result["range"], str) or not valid_revision(result["range"])
+    ):
         return False
     if not all(_metadata(entry) for entry in result["commits"]):
         return False
@@ -150,10 +171,24 @@ def _valid_result(result: Any, budget: int) -> bool:
             path = item.get(key)
             if not _git_path(path):
                 return False
-        if item["path"] in seen or item.get("status") not in ("A", "M", "D", "R", "C", "T", "U", "X", "B"):
+        if item["path"] in seen or item.get("status") not in (
+            "A",
+            "M",
+            "D",
+            "R",
+            "C",
+            "T",
+            "U",
+            "X",
+            "B",
+        ):
             return False
         seen.add(item["path"])
-        if type(item.get("binary")) is not bool or type(item.get("deferred")) is not bool or not isinstance(item.get("diff"), str):
+        if (
+            type(item.get("binary")) is not bool
+            or type(item.get("deferred")) is not bool
+            or not isinstance(item.get("diff"), str)
+        ):
             return False
         for key in ("added", "removed"):
             if item["binary"]:
@@ -171,8 +206,15 @@ def _valid_result(result: Any, budget: int) -> bool:
 
 
 def render_commit(
-    incus: Incus, container: str, repo: str, rev: str, *, uid: int, gid: int,
-    limits: RemoteWebFilesConfig | None = None, file: str | None = None,
+    incus: Incus,
+    container: str,
+    repo: str,
+    rev: str,
+    *,
+    uid: int,
+    gid: int,
+    limits: RemoteWebFilesConfig | None = None,
+    file: str | None = None,
 ) -> dict[str, Any]:
     if not valid_revision(rev):
         raise CommitError("invalid_revision", 422)
@@ -187,8 +229,11 @@ def render_commit(
         data = incus.exec_capped_bytes(
             container,
             ["python3", "-I", "-c", _SCRIPT, repo, rev, str(view), str(hard), file or ""],
-            uid=uid, gid=gid, init_groups=True,
-            max_bytes=budget * 6 + 8 * 1024 * 1024, timeout=30,
+            uid=uid,
+            gid=gid,
+            init_groups=True,
+            max_bytes=budget * 6 + 8 * 1024 * 1024,
+            timeout=30,
         )
         result: Any = json.loads(data)
     except (IncusError, ValueError) as exc:
