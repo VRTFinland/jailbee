@@ -496,7 +496,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (70, "c5d3c00a5867fc9a6e502f773f8bb8f9823119721112ccee3281e6b76ecc5a2b")
+WIRE_SCHEMA = (71, "b4686b6ac4603c31b2680b6ce0a8ad7f8366fb02d88350711b89750c8f278769")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

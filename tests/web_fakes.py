@@ -14,6 +14,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.drafts import DraftOutcome, DraftStore, DraftView
+from jailbee.state_service.gatherer import repository_activity_order
 from jailbee.state_service.history import ResourceHistory
 from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
 
@@ -288,7 +289,8 @@ def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
 
 
 def snapshot_of(*groups: RepoGroup, seq: int = 1) -> Snapshot:
-    return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=list(groups))
+    return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=list(groups),
+                    repository_activity_order=repository_activity_order(list(groups)))
 
 
 def snapshot(*names: str, seq: int = 1) -> Snapshot:

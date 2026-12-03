@@ -102,7 +102,8 @@ from jailbee.update_check import UpdateNotice
 # 68 adds CancelAction (stop a running shared action, #210)
 # 69 adds scoped Outbox/Mounts queries and the recorded session profile.
 # 70 adds AgentActivity.first_model, the bounded transcript baseline for restart.
-PROTOCOL = 70
+# 71 adds the shared repository activity ordering.
+PROTOCOL = 71
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -182,6 +183,7 @@ class Snapshot:
     # their caller's repo scope. None means local-only config/journal error recovery.
     resumable_repos: list[str | None] = field(default_factory=list)
     resource_history: dict[str, list[ResourceSample]] = field(default_factory=dict)
+    repository_activity_order: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

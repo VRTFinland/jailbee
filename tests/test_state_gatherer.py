@@ -104,6 +104,7 @@ def test_tick_returns_numbered_snapshots_with_the_git_setting(mocker):
     assert isinstance(first, Snapshot) and isinstance(second, Snapshot)
     assert (first.seq, second.seq) == (1, 2)
     assert first.git_enabled is True
+    assert first.repository_activity_order == ["alpha"]
     assert gather.call_args_list[0].kwargs == {"with_git": False, "parent_heads": {}}
     assert gather.call_args_list[1].kwargs == {"with_git": True, "parent_heads": {}}
     assert gather.call_args_list[0].args[1] == [Path("/a")]

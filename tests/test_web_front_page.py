@@ -72,14 +72,17 @@ def test_repository_switcher_orders_scoped_repositories_by_latest_real_activity(
         active("old", 60),
         repo_group("z-empty"),
         active("recent", 2),
+        active("recent-tie", 2),
         repo_group("session", container("session-main", agent_status=(marks,))),
         active("secret", 0),
         repo_group("a-empty"),
     )
+    assert snap.repository_activity_order == ["secret", "session", "recent", "recent-tie", "old", "a-empty", "z-empty"]
     view = front_page_view(snap, RemoteRepoScope(frozenset({"secret"})), START)
     assert view.model_dump()["repository_activity_order"] == [
         "session",
         "recent",
+        "recent-tie",
         "old",
         "a-empty",
         "z-empty",

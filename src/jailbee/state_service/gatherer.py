@@ -129,6 +129,31 @@ def _running_heads(
     return heads
 
 
+def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
+    stamps = [
+        stamp
+        for container in group.containers
+        for summary in container.agent_status
+        for stamp in (
+            summary.activity.last_event_at if summary.activity else None,
+            summary.since,
+            *(
+                stamp
+                for session in summary.sessions
+                for stamp in (session.last_event_at, session.since)
+            ),
+        )
+        if stamp is not None
+    ]
+    latest = max(stamps).timestamp() if stamps else None
+    return (latest is None, -latest if latest is not None else 0.0, group.prefix)
+
+
+
+def repository_activity_order(groups: list[RepoGroup]) -> list[str]:
+    return [group.prefix for group in sorted(groups, key=_repository_activity_key)]
+
+
 class Gatherer:
     """Runs the schedule and turns each gather into a `Snapshot` or `GatherError`.
 
@@ -250,6 +275,7 @@ class Gatherer:
                 self._update_notice_now(refresh=refresh),
                 self._system_now(groups),
                 resumable_repos(groups),
+                repository_activity_order=repository_activity_order(groups),
             )
         if isinstance(result, Snapshot):
             try:

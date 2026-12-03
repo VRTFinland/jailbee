@@ -26,6 +26,8 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
     await router.push('/')
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const run = vi.spyOn(dashboard, 'runMenuItem')
+    const sibling = repo.containers[1]!
+    dashboard.state.actionMenus[sibling.name] = [{id: 'sibling-action', label: 'Sibling action', section: '', danger: false}]
     const repos = [repo, {...repo, prefix: 'other', containers: []}]
     const wrapper = mount(BreadcrumbPopup, {attachTo: document.body, props: {
         level, label: 'Switch', repos, repo, row, session: {agent: 'claude', id: 'current'}, items: own,
@@ -64,6 +66,17 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf('Other containers'))
         expect(dialog.querySelector(`[data-container="${row.name}"]`)).toBeNull()
         for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()
+    })
+    it('opens a sibling card menu without closing the popup and executes its action', async () => {
+        const {dialog, user, run} = await popup('container')
+        const sibling = repo.containers[1]!
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        expect(card.querySelector(`a[href="/containers/${sibling.name}"]`)).not.toBeNull()
+        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        expect(dialog.isConnected).toBe(true)
+        await user.click(getByRole(document.body, 'menuitem', {name: 'Sibling action'}))
+        expect(run).toHaveBeenCalledWith('sibling-action')
+        expect(dialog.isConnected).toBe(false)
     })
     it('renders the supplied own tree and executes its action, closing the popup', async () => {
         const {dialog, user, run} = await popup('repository')
