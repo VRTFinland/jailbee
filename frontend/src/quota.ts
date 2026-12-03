@@ -2,8 +2,8 @@ import type {QuotaRow} from './protocol'
 
 function agentName(agent: string) { return agent === 'claude-jb' ? 'codex' : agent }
 
-export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null): QuotaRow[] {
-    if (!container) return rows.filter(row => row.containers.length > 0).slice(0, 3)
+export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null, repoContainers?: string[]): QuotaRow[] {
+    if (!container) return rows.filter(row => repoContainers ? row.containers.some(name => repoContainers.includes(name)) : row.containers.length > 0).slice(0, 3)
     return rows.filter(row => row.containers.includes(container) && (!agent || agentName(row.agent) === agentName(agent)))
 }
 
