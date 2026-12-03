@@ -191,6 +191,19 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick).not_to_be_visible()
     assert page.url == original_url
     popup.value.close()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
+    quick.locator('[data-container="work-1"]').get_by_role(
+        "button", name="Actions for work-1"
+    ).click()
+    page.get_by_role("menu", name="Actions for work-1").get_by_role(
+        "menuitem", name="Outbox", exact=True
+    ).click()
+    expect(quick).not_to_be_visible()
+    outbox = page.get_by_role("dialog", name="Outbox — work-1", exact=True)
+    expect(outbox).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(outbox).not_to_be_visible()
 
 
 def test_card_menu_omits_ancestors_but_container_context_keeps_them(
