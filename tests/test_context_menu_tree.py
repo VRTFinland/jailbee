@@ -464,3 +464,55 @@ def test_restart_has_x_only_for_live_sessions(frontend):
         transport="web" if frontend == "web" else "none",
     )
     assert not any(n.view == "restart-session" for n in closed)
+
+
+@pytest.mark.parametrize("transport,frontend", [("ssh", "terminal"), ("web", "web")])
+@pytest.mark.parametrize("allowed", [True, False])
+def test_restart_menu_respects_remote_allowlist(transport, frontend, allowed):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.actions import AGENT_RESTART, container_extras
+    from jailbee.dashboard.commands import refusal_reason
+
+    row = ci("alpha-one", "alpha")
+    row.agent_status = (
+        AgentSummary(
+            "claude",
+            "idle",
+            None,
+            None,
+            1,
+            session_ids=("live",),
+            sessions=(SessionMark("idle", session_id="live"),),
+        ),
+    )
+    group = RepoGroup("alpha", "/repo", None, [row])
+    policy = RemotePolicy(
+        commands={"mode": "allowlist", "allow": ["agent restart" if allowed else "agent close"]}
+    )
+    reason = refusal_reason(["agent", "restart", row.name], policy, transport=transport)
+    assert (reason is None) is allowed
+    if not allowed:
+        assert "disabled for remote use" in reason
+    extras = container_extras(row, (), policy, transport=transport)
+    assert (AGENT_RESTART in {verb for _, verb in extras.before_network}) is allowed
+    for kind in ("container", "session"):
+        tree = context_menu_tree(
+            kind,
+            include_ancestors=False,
+            group=group,
+            container=row.name,
+            frontend=frontend,
+            transport=transport,
+            policy=policy,
+            remote=True,
+        )
+
+        def walk(nodes):
+            for node in nodes:
+                yield node
+                yield from walk(node.children)
+
+        restart = next(
+            n for n in walk(tree) if n.view == "restart-session" or n.verb == AGENT_RESTART
+        )
+        assert restart.reason == reason

@@ -2052,3 +2052,20 @@ def test_default_unlocks_deny_chat_but_missing_policy_enables_it():
     assert RemoteUnlocks.of(None).agent_chat
     web = RemoteUnlocks.of(None, transport="web")
     assert web.agent_chat and web.transport == "web"
+
+
+def test_agent_restart_is_container_scoped_and_allowlisted():
+    argv = ("agent", "restart", "alpha-one")
+    scope = RemoteRepoScope(frozenset({"secret"}))
+    assert command_path(argv) == "agent restart"
+    assert policy_allows(argv, FULL) == "agent restart"
+    with pytest.raises(RouteError, match="repository exclusions"):
+        policy_allows(argv, FULL, scope=scope)
+    allowed = RemoteCommandPolicy(mode="allowlist", allow=["agent restart"])
+    assert policy_allows(argv, allowed) == "agent restart"
+    with pytest.raises(RouteError, match="not allowed"):
+        policy_allows(
+            argv, RemoteCommandPolicy(mode="allowlist", allow=["agent close"]), scope=scope
+        )
+    with pytest.raises(RouteError, match="config"):
+        policy_allows((*argv, "--config", "/etc/passwd"), FULL)
