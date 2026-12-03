@@ -14,6 +14,41 @@ from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
+def test_long_notification_detail_is_clamped_with_full_tooltip(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server()
+    detail = "A long notification detail that must remain available in full. " * 20
+    notice = UserNotification(
+        key="waiting:alpha-one:s1",
+        type="waiting",
+        container="alpha-one",
+        session="s1",
+        title="Long notification",
+        body=detail,
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    sheet = open_notifications(page)
+    secondary = (
+        sheet.locator(".notification-row")
+        .filter(has_text="Long notification")
+        .locator(".list-row-secondary")
+    )
+    expect(secondary).to_have_attribute("title", detail)
+    assert secondary.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return style.webkitLineClamp === '2' && el.scrollHeight > el.clientHeight &&
+            el.clientHeight <= parseFloat(style.lineHeight) * 2 + 1;
+    }""")
+
+
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:

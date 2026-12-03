@@ -193,6 +193,15 @@ describe("StatusChip", () => {
 })
 
 describe("ListRow", () => {
+    it("opts secondary text into a two-line clamp with its full tooltip", () => {
+        const detail = "A long notification detail that must remain available in full"
+        const row = mount(ListRow, {props: {title: "Notice", secondary: detail, clampSecondary: true}})
+        expect(row.get(".list-row-secondary").attributes("title")).toBe(detail)
+        expect(row.get(".list-row-secondary").classes()).toContain("ui-clamp-secondary")
+        const plain = mount(ListRow, {props: {title: "Notice", secondary: detail}})
+        expect(plain.get(".list-row-secondary").attributes("title")).toBeUndefined()
+        expect(plain.get(".list-row-secondary").classes()).not.toContain("ui-clamp-secondary")
+    })
     it("offers a named full-row action without nesting supporting controls", async () => {
         const wrapper = mount(ListRow, {props: {title: "docs", action: true, linkLabel: "Open docs"}, slots: {secondary: "12 B", trailing: '<button>Details</button>'}})
         const action = wrapper.get('button[aria-label="Open docs"]')

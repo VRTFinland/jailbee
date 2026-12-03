@@ -155,7 +155,7 @@ watch([entries, () => settings.displayProfile], () => {
         </div>
         <p v-if="sweptNotice" class="notification-swept" role="status">{{ sweptNotice }}</p>
         <ul v-if="shown.length" class="notification-rows">
-            <ListRow v-for="row in shown" :key="row.key" class="notification-row" compact :title="row.title" :secondary="row.detail" :data-kind="row.kind"
+            <ListRow v-for="row in shown" :key="row.key" class="notification-row" compact clamp-secondary :title="row.title" :secondary="row.detail" :data-kind="row.kind"
                 :action="!!primaryAction(row)" :link-label="primaryLabel(row)" @activate="runAction(row, primaryAction(row)!)">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>

@@ -351,7 +351,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
                                 <template #trailing><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
                             </ListRow>
-                            <ListRow title="Build finished" secondary="alpha-one">
+                            <ListRow title="Build finished" secondary="A long notification detail that wraps across multiple lines and remains fully available in its tooltip when the row is clamped." clamp-secondary>
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
                                 <template #trailing><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
                             </ListRow>
