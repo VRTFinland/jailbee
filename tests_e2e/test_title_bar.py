@@ -42,7 +42,7 @@ def test_title_bar_on_every_signed_in_view(
     paths = [
         ("/", "JailBee"),
         ("/repos/work", "work"),
-        ("/containers/work-main", "work-main"),
+        ("/containers/work-main", "main"),
         (f"/repos/work/sessions/claude/{SESSION_ID}", SESSION_TITLE),
         (f"/repos/work/sessions/claude/{SESSION_ID}/subagents/{SUBAGENT_ID}", "Review auth"),
         ("/settings", "Settings"),

@@ -44,7 +44,7 @@ def test_hierarchy_links_counts_and_live_renesting(
 
     rows.nth(1).locator(".name").click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name=first.name, exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
     expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
     expect(page.locator('[data-section="sessions"]')).to_be_visible()
     expect(page.locator('[data-section="activity"]')).to_be_visible()
@@ -68,7 +68,7 @@ def test_hierarchy_links_counts_and_live_renesting(
     assert box
     # The padding, not just the name, opens the child container.
     child_row.click(position={"x": box["width"] - 8, "y": box["height"] / 2})
-    expect(page.get_by_role("heading", name=second.name, exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="second", exact=True)).to_be_visible()
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "link", name="JailBee", exact=True
     ).click()
@@ -117,9 +117,9 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
     expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute("aria-label", "job, lifecycle of work-job")
+    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute("aria-label", "job, lifecycle of job")
     expect(boot.locator('.status-chip[data-status="booting"]')).to_have_attribute(
-        "aria-label", "booting, lifecycle of work-boot"
+        "aria-label", "booting, lifecycle of boot"
     )
     assert job.locator(".phase svg:visible path").get_attribute("d") != boot.locator(
         ".phase svg:visible path"
@@ -165,9 +165,9 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.get_by_role("region", name="Children").get_by_role(
         "link", name="task-20 State: working", exact=True
     ).click()
-    expect(page.get_by_role("heading", name=selected.name, exact=True)).to_have_count(1)
+    expect(page.get_by_role("heading", name="task-20", exact=True)).to_have_count(1)
     page.wait_for_function("window.scrollY === 0")
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
     page.locator(".parent a").click()
-    expect(page.get_by_role("heading", name=parent.name, exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="orch", exact=True)).to_be_visible()
     page.wait_for_function("window.scrollY === 0")

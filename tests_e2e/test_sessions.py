@@ -191,7 +191,7 @@ def test_container_lists_its_sessions_and_the_repository_view_none(session_page:
 
     page.get_by_role("link", name="main", exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
-    expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name=OTHER_TITLE)).to_have_count(0)
     expect(
         page.get_by_role("listitem").filter(has=page.get_by_role("link", name=SESSION_TITLE))
@@ -486,7 +486,7 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     page.get_by_role("link", name="main", exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
 
-    expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
 

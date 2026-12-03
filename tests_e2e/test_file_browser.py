@@ -86,14 +86,14 @@ def test_card_menu_files_item_opens_the_container_files(
     log_in_with_pin(page, server.url, server.pin.current)
     card = page.locator('[data-container="alpha-c"]')
     # The card has no Files button of its own; Files is the menu's first row.
-    expect(card.get_by_role("button", name="Actions for alpha-c", exact=True)).to_be_visible()
+    expect(card.get_by_role("button", name="Actions for c", exact=True)).to_be_visible()
     expect(card.get_by_role("button", name="Files", exact=True)).to_have_count(0)
     page.locator('[data-container="alpha-s"]').get_by_role(
-        "button", name="Actions for alpha-s", exact=True
+        "button", name="Actions for s", exact=True
     ).click()
     expect(page.get_by_role("menuitem", name="Files View unavailable", exact=True)).to_be_disabled()
     page.keyboard.press("Escape")
-    card.get_by_role("button", name="Actions for alpha-c", exact=True).click()
+    card.get_by_role("button", name="Actions for c", exact=True).click()
     items = page.get_by_role("menuitem")
     expect(items.first).to_have_accessible_name("Files")
     page.get_by_role("menuitem", name="Files", exact=True).click()

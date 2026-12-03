@@ -24,9 +24,9 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(make_se
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
     server.snapshots.only.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": [{"name": "alpha-one", "available": True, "error": None, "stores": [], "proposals": [{"id": "pr/review.json", "kind": "pr", "state": "pending", "revision": "r1", "raw_text": "{}", "deletable": True, "actions": [{"index": 0, "kind": "review", "repo": "example/repo", "target": "42", "title": "Review sync", "body": "Exact review text", "markdown": True, "state": "pending", "delete_scope": [0], "comments": []}]}]}]}, "sent": []}]
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Outbox — alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Outbox — one", exact=True)
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("button", name="Mark", exact=False).click()
     dialog.get_by_role("button", name="Publish", exact=True).click()
@@ -62,9 +62,9 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(make_server: C
     log_in_with_pin(page, server.url, server.pin.current)
     source = server.snapshots.only
     source.view_rows["mounts"] = [{"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"}, {"kind": "data", "description": "Work data", "path": "/data"}]
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Mounts", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Mounts — alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Mounts — one", exact=True)
     expect(dialog.get_by_role("switch", name="Mount aws", exact=True)).to_be_disabled()
     expect(dialog).to_contain_text("disabled by remote policy")
     dialog.get_by_role("switch", name="Mount data", exact=True).click()
