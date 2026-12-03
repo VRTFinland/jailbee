@@ -2,11 +2,12 @@
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 import type {QuotaRow} from '../../protocol'
 
-const props = defineProps<{row: QuotaRow; action?: boolean}>()
+const props = defineProps<{row: QuotaRow; action?: boolean; now?: number}>()
 const emit = defineEmits<{click: []}>()
-const now = ref(Date.now())
-let timer: ReturnType<typeof setInterval>
-onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
+const clock = ref(Date.now())
+const now = computed(() => props.now ?? clock.value)
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => { if (props.now === undefined) timer = setInterval(() => { clock.value = Date.now() }, 1000) })
 onBeforeUnmount(() => clearInterval(timer))
 const windows = computed(() => ['five_hour', 'seven_day'].map(name => {
     const window = props.row.windows.find(item => item.name === name && Date.parse(item.resets_at) > now.value)

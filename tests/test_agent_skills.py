@@ -163,6 +163,7 @@ def _validate_guidance_commands(skill: str, preamble: str) -> None:
         "notify",
         "version",
         "litellm",
+        "quota",
     }
     for example in examples:
         if not example.startswith("jailbee "):

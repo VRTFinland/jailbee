@@ -321,7 +321,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>
-                        <QuotaRow v-for="sample in [42, null, 95]" :key="String(sample)" :row="{agent: 'claude', account: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', group: 'shared', repos: [], containers: [], observed_at: '2026-01-01T00:00:00Z', windows: sample === null ? [] : [{name: 'five_hour', used_percentage: sample, resets_at: '2099-01-01T00:00:00Z'}]}" />
+                        <QuotaRow v-for="sample in [42, null, 95]" :key="String(sample)" :now="1796313600000" :row="{agent: 'claude', account: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', group: 'shared', repos: [], containers: [], observed_at: '2026-01-01T00:00:00Z', windows: sample === null ? [] : [{name: 'five_hour', used_percentage: sample, resets_at: '2099-01-01T00:00:00Z'}]}" />
                     </div>
                     <div class="group" data-group="notification-trigger">
                         <h3 class="group-title">Notification trigger</h3>
