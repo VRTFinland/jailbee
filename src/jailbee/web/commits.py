@@ -42,7 +42,7 @@ def git(*args, cap=1048576):
 
 def metadata(sha):
     global metadata_bytes
-    data = git("show", "-s", "--format=%H%x00%s%x00%B%x00%an%x00%aI", sha)
+    data = git("show", "--no-show-signature", "-s", "--format=%H%x00%s%x00%B%x00%an%x00%aI", sha)
     metadata_bytes += len(data)
     if metadata_bytes > 1048576: raise Limit()
     fields = data.decode("utf-8", "replace").rstrip("\n").split("\0")

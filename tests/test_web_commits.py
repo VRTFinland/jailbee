@@ -170,11 +170,44 @@ def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
     git(tmp_path, "commit", "-qm", "Base")
     (tmp_path / "value.txt").write_text("after\n")
     git(tmp_path, "commit", "-qam", "Change")
-    result = render_commit(
-        LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
-    )
+    try:
+        result = render_commit(
+            LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid()
+        )
+    finally:
+        assert not marker.exists()
     assert "after" in result["files"][0]["diff_html"]
+
+
+def test_repository_signature_verifier_is_never_executed(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    tree = subprocess.check_output(
+        ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "tree", "--stdin"],
+        input=b"",
+    ).strip().decode()
+    payload = (
+        f"tree {tree}\n"
+        "author Tester <test@example.invalid> 1700000000 +0000\n"
+        "committer Tester <test@example.invalid> 1700000000 +0000\n"
+        "gpgsig -----BEGIN PGP SIGNATURE-----\n"
+        " \n iQEzBAABCAAdFiEEAAAAAAAAAAAAAAAAAAAAAAAAAAAFAlAAAAAACgkQ\n"
+        " AAAAAAAAAAAA\n -----END PGP SIGNATURE-----\n\nSigned fixture\n"
+    )
+    sha = subprocess.check_output(
+        ["git", "-C", str(tmp_path), "hash-object", "-w", "-t", "commit", "--stdin"],
+        input=payload.encode(),
+    ).strip().decode()
+    marker = tmp_path / "verifier-executed"
+    verifier = tmp_path / "verify"
+    verifier.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+    verifier.chmod(0o755)
+    git(tmp_path, "config", "gpg.program", str(verifier))
+    git(tmp_path, "config", "log.showSignature", "true")
+    result = render_commit(
+        LocalIncus(), "c", str(tmp_path), sha, uid=os.getuid(), gid=os.getgid()
+    )
     assert not marker.exists()
+    assert result["subject"] == "Signed fixture"
 
 
 @pytest.mark.parametrize("data", [b"null", b"[]", b"{}", b'{"sha":1}', b'{"error":"other"}'])
