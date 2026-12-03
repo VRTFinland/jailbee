@@ -69,14 +69,33 @@ def assert_no_horizontal_scroll(page: Page) -> None:
 
 
 @pytest.mark.parametrize("history", [False, True], ids=["container", "repository"])
-def test_long_session_titles_stay_on_one_line(session_page: Page, server: E2EServer, history: bool) -> None:
+def test_long_session_titles_stay_on_one_line(
+    session_page: Page, server: E2EServer, history: bool
+) -> None:
     page = session_page
     title = "Investigate a very long session title with many detailed follow-up questions " * 4
-    payload = {"container": "work-main", "repo": "work", "total": 0, "limit": 20, "offset": 0,
-        "sessions": [{"session_id": SESSION_ID, "agent": "claude", "live": True,
-            "title": title, "last_activity": None, "models": []}]}
+    payload = {
+        "container": "work-main",
+        "repo": "work",
+        "total": 0,
+        "limit": 20,
+        "offset": 0,
+        "sessions": [
+            {
+                "session_id": SESSION_ID,
+                "agent": "claude",
+                "live": True,
+                "title": title,
+                "last_activity": None,
+                "models": [],
+            }
+        ],
+    }
     page.route("**/api/**/sessions", lambda route: route.fulfill(json=payload))
-    page.route("**/api/**/sessions/history?*", lambda route: route.fulfill(json={**payload, "sessions": []}))
+    page.route(
+        "**/api/**/sessions/history?*",
+        lambda route: route.fulfill(json={**payload, "sessions": []}),
+    )
     path = "/repos/work/sessions" if history else "/containers/work-main"
     page.goto(f"{server.url}/#{path}")
     row = page.locator("li.session").first
@@ -104,8 +123,12 @@ def test_container_rows_search_and_paging_match_the_gallery(
     row = page.get_by_role("listitem").filter(has=page.get_by_role("link", name=SESSION_TITLE))
     expect(row).to_be_visible()
     chip = row.get_by_text("live", exact=True)
-    expect(row.locator(".status-icon-normal" if theme != "eink" else ".status-icon-eink")).to_be_visible()
-    expect(row.locator(".status-icon-eink" if theme != "eink" else ".status-icon-normal")).to_be_hidden()
+    expect(
+        row.locator(".status-icon-normal" if theme != "eink" else ".status-icon-eink")
+    ).to_be_visible()
+    expect(
+        row.locator(".status-icon-eink" if theme != "eink" else ".status-icon-normal")
+    ).to_be_hidden()
     expect(row.get_by_role("link")).to_have_accessible_name(
         re.compile(r"Fix the login bug in the auth module live claude .+claude-opus-5-5")
     )
