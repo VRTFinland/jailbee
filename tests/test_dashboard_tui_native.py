@@ -85,7 +85,7 @@ def test_help_is_native_and_keyed():
 
 def test_overlay_key_ignores_initial_cursor_fields():
     a = MenuState("alpha-x", [("Attach tmux", "tmux")])
-    b = MenuState("alpha-x", [("Attach tmux", "tmux")], start_group="Git →", start_index=2)
+    b = MenuState("alpha-x", [("Attach tmux", "tmux")], start_group="Git & PR →", start_index=2)
     assert overlay_key(a) == overlay_key(b) == ("menu", "alpha-x")
 
 
@@ -634,10 +634,10 @@ def test_menu_entries_by_level(tmp_path):
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
     root = tmenu.menu_entries(menu)
-    git = next(i for i in root if isinstance(i, dmenus.MenuGroup) and i.label == "Git →")
-    assert tmenu.menu_entries(menu, "Git →") == git.actions
+    git = next(i for i in root if isinstance(i, dmenus.MenuGroup) and i.label == "Git & PR →")
+    assert tmenu.menu_entries(menu, "Git & PR →") == git.actions
     assert tmenu.menu_title(menu, None) == "alpha-x →"
-    assert tmenu.menu_title(menu, "Git →") == "alpha-x → Git"
+    assert tmenu.menu_title(menu, "Git & PR →") == "alpha-x → Git & PR"
 
 
 def test_menu_width_covers_every_level(tmp_path):
@@ -733,17 +733,17 @@ def test_hotkey_opens_a_group_and_escape_returns_to_its_row(mocker, tmp_path):
     group = alpha_group(tmp_path)
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
-    git_row = _group_row(menu, "Git →")
+    git_row = _group_row(menu, "Git & PR →")
     run = drive(mocker, ["j", "enter", "g", "escape"], [group])
-    assert run.natives[3] == NativeState("menu", 0, level="Git →")
+    assert run.natives[3] == NativeState("menu", 0, level="Git & PR →")
     assert run.natives[4] == NativeState("menu", git_row, level=None)
     assert git_row > 0  # the row differs from the top, so landing on it proves the restore
 
 
 def test_a_hotkey_does_not_also_reach_the_dashboard(mocker, tmp_path):
-    """`g` opens Git → inside the menu; the table underneath never sees it."""
+    """`g` opens Git & PR → inside the menu; the table underneath never sees it."""
     run = drive(mocker, ["j", "enter", "g"], [alpha_group(tmp_path)])
-    assert run.natives[3].level == "Git →"
+    assert run.natives[3].level == "Git & PR →"
     assert run.trace[3].selected == run.trace[2].selected
     assert run.trace[3].notice == run.trace[2].notice
 
@@ -762,9 +762,9 @@ def test_a_group_row_opens_in_place_on_enter(mocker, tmp_path):
     group = alpha_group(tmp_path)
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
-    row = _group_row(menu, "Git →")
+    row = _group_row(menu, "Git & PR →")
     run = drive(mocker, ["j", "enter", *["j"] * row, "enter"], [group])
-    assert run.natives[2 + row + 1] == NativeState("menu", 0, level="Git →")
+    assert run.natives[2 + row + 1] == NativeState("menu", 0, level="Git & PR →")
 
 
 def test_escape_at_the_root_closes(mocker, tmp_path):
@@ -775,7 +775,7 @@ def test_escape_at_the_root_closes(mocker, tmp_path):
 def test_the_level_shown_survives_a_refresh(mocker, tmp_path):
     tick = lambda app: None  # noqa: E731 - each callable step is followed by a tick
     run = drive(mocker, ["j", "enter", "g", tick, tick], [alpha_group(tmp_path)])
-    assert run.natives[4] == run.natives[5] == NativeState("menu", 0, level="Git →")
+    assert run.natives[4] == run.natives[5] == NativeState("menu", 0, level="Git & PR →")
 
 
 def test_ticks_keep_a_menus_moved_cursor(mocker, tmp_path):
@@ -882,7 +882,7 @@ def test_a_menu_leaf_dispatches_through_the_session(mocker, tmp_path):
     run = drive(mocker, ["j", "enter", "g", "j", "enter"], [group])
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
-    verb = tmenu.menu_entries(menu, "Git →")[1][1]  # type: ignore[index]  # a leaf
+    verb = tmenu.menu_entries(menu, "Git & PR →")[1][1]  # type: ignore[index]  # a leaf
     dispatch.assert_called_once_with("alpha-x", verb)
     assert run.trace[5].overlay is None
 
@@ -905,15 +905,15 @@ def test_a_menu_click_on_a_group_opens_it(mocker, tmp_path):
     group = alpha_group(tmp_path)
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
-    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git →"))], [group])
-    assert run.natives[3] == NativeState("menu", 0, level="Git →")
+    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git & PR →"))], [group])
+    assert run.natives[3] == NativeState("menu", 0, level="Git & PR →")
 
 
 def test_a_click_while_the_mouse_is_off_opens_nothing(mocker, tmp_path):
     group = alpha_group(tmp_path)
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
-    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git →"))], [group], mouse=False)
+    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git & PR →"))], [group], mouse=False)
     assert run.natives[3] == NativeState("menu", 0, level=None)
 
 
@@ -944,9 +944,7 @@ def test_a_menu_opens_on_its_start_group_and_row(mocker, tmp_path):
     opened = tmenu.open_menu([group], "alpha-x")
     assert opened is not None
     lifecycle_row = _group_row(opened, "Lifecycle →")
-    menu = tmenu.MenuState(
-        opened.container, opened.actions, start_group="Lifecycle →", start_index=1
-    )
+    menu = replace(opened, start_group="Lifecycle →", start_index=1)
     run = drive(mocker, [_open(menu), "escape"], [group])
     assert run.natives[1] == NativeState("menu", 1, level="Lifecycle →")
     assert run.natives[2] == NativeState("menu", lifecycle_row, level=None)
@@ -1918,8 +1916,8 @@ def test_a_double_click_on_a_menu_group_opens_it_and_dispatches_nothing(mocker, 
     menu = tmenu.open_menu([group], "alpha-x")
     assert menu is not None
     dispatched = mocker.patch.object(tsession.DashboardSession, "dispatch", autospec=True)
-    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git →"), times=2)], [group])
-    assert run.natives[3] == NativeState("menu", 0, level="Git →")
+    run = drive(mocker, ["j", "enter", Pick(_group_row(menu, "Git & PR →"), times=2)], [group])
+    assert run.natives[3] == NativeState("menu", 0, level="Git & PR →")
     dispatched.assert_not_called()  # the second click must not land on the new level's row
 
 

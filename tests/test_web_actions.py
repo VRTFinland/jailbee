@@ -222,7 +222,7 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
     }
     session = menus["sessions"]["alpha-one"]
     assert [item["label"] for item in session[-3:]] == ["Session", "Repository", "Global"]
-    assert session[-3]["hotkey"] == "S"
+    assert session[-3].get("hotkey") is None
     assert [item["label"] for item in session[-3]["items"]] == [
         "More sessions",
         "Jump to…",
@@ -412,7 +412,18 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")["containers"]["alpha-one"]
         items = flat_items(menu)
-        groups = {e["label"]: {leaf["label"] for leaf in e["items"]} for e in menu if "items" in e}
+        def subgroups(nodes):
+            return {
+                e["label"]: {leaf["label"] for leaf in flat_items(e["items"])}
+                for e in nodes
+                if "items" in e
+            } | {
+                label: children
+                for e in nodes if "items" in e
+                for label, children in subgroups(e["items"]).items()
+            }
+
+        groups = subgroups(menu)
         expected = {
             "List snapshots": ["snapshot", "ls", "alpha-one"],
             "Create snapshot": ["snapshot", "create", "alpha-one"],
@@ -460,7 +471,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             }.get(argv[0])
             if family is not None:
                 assert label in groups[family], label
-            assert item["section"] == ""
+            assert item["section"] == ("Pull request" if argv[0] == "pr" else "")
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
@@ -716,12 +727,12 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         assert {i["view"] for i in menus["global_actions"]} == {"settings", "lock", "shortcuts"}
         items = [i for i in menus["containers"]["alpha-one"] if "view" in i]
         credential = next(
-            i for i in menus["containers"]["alpha-one"] if i["label"] == "Credential group…"
+            i for i in flat_items(menus["containers"]["alpha-one"]) if i["label"] == "Credential group…"
         )
         assert credential["disabled"] and credential["reason"]
         assert [(i["label"], i["view"]) for i in items] == [
-            ("Sessions", "sessions"),
             ("Files", "files"),
+            ("Sessions", "sessions"),
         ]
         for item in items:
             send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])

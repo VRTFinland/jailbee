@@ -338,12 +338,12 @@ def test_run_enters_pr_submenu_and_dispatches_leaf(mocker, tmp_path):
 
     run = drive(
         mocker,
-        ["j", "enter", "down", "down", "down", "down", "enter", "down", "enter"],
+        ["j", "enter", "g", "P"],
         groups=[group],
     )
 
     assert run.rc == 0
-    assert any(state is not None and state.level == "PR →" for state in run.natives)
+    assert any(state is not None and state.level == "Git & PR →" for state in run.natives)
     assert any(
         call.args[0] == ["jailbee", "pr", "push", "alpha-x"] for call in child.call_args_list
     )
@@ -351,7 +351,7 @@ def test_run_enters_pr_submenu_and_dispatches_leaf(mocker, tmp_path):
 
 @pytest.mark.parametrize(
     ("hotkey", "verb"),
-    [("b", "bind"), ("u", "unbind")],
+    [("B", "bind"), ("U", "unbind")],
 )
 def test_run_pr_binding_hotkeys_hand_off_cli_foreground(mocker, tmp_path, hotkey: str, verb: str):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha", pr_number=7)])
@@ -359,7 +359,7 @@ def test_run_pr_binding_hotkeys_hand_off_cli_foreground(mocker, tmp_path, hotkey
     child.return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", "p", hotkey], groups=[group])
+    run = drive(mocker, ["j", "enter", "g", hotkey], groups=[group])
 
     assert run.rc == 0
     child.assert_called_once_with(["jailbee", "pr", verb, "alpha-x"], check=False, cwd=tmp_path)
@@ -413,26 +413,22 @@ def test_run_escape_backs_out_but_q_closes_submenu(mocker, tmp_path):
 
     run = drive(
         mocker,
-        ["j", "enter", "down", "down", "down", "down", "enter", "escape", "enter", "q"],
+        ["j", "enter", "g", "escape", "enter", "q"],
         groups=[group],
     )
 
     # natives[n] is the state after step n-1; the menu opens at natives[2].
-    assert [state.level for state in run.natives[2:10] if state is not None] == [
+    assert [state.level for state in run.natives[2:6] if state is not None] == [
         None,
+        "Git & PR →",
         None,
-        None,
-        None,
-        None,
-        "PR →",
-        None,
-        "PR →",
+        "Git & PR →",
     ]
-    assert run.natives[8] == toverlay.NativeState(
+    assert run.natives[4] == toverlay.NativeState(
         "menu", 4, level=None
-    )  # Esc lands on the PR → row
-    assert run.trace[10].overlay is None
-    assert run.steps_taken > 10
+    )  # Esc lands on the combined Git & PR row
+    assert run.trace[6].overlay is None
+    assert run.steps_taken > 6
     child.assert_not_called()
 
 
@@ -444,11 +440,7 @@ def test_run_vanished_container_closes_submenu(mocker, tmp_path):
         [
             "j",
             "enter",
-            "down",
-            "down",
-            "down",
-            "down",
-            "enter",
+            "g",
             lambda _app: group.containers.clear(),
             "down",
         ],
@@ -456,7 +448,7 @@ def test_run_vanished_container_closes_submenu(mocker, tmp_path):
     )
 
     assert run.rc == 0
-    assert any(state is not None and state.level == "PR →" for state in run.natives)
+    assert any(state is not None and state.level == "Git & PR →" for state in run.natives)
     assert any("menu closed" in str(notice) for notice in run.notices())
 
 

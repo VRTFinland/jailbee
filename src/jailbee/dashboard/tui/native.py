@@ -1076,8 +1076,11 @@ class MenuBox(OverlayBox):
         previous = ""
         rows = len(self._entries())
         for item in self._entries():
-            if item.section and item.section != previous:
-                rows += 1
+            if item.section != previous:
+                if previous or item.section in {"Housekeeping", "Ancestors"}:
+                    rows += 1
+                if item.section and item.section not in {"Quick", "Housekeeping", "Ancestors"}:
+                    rows += 1
             previous = item.section
         return max(1, rows)
 

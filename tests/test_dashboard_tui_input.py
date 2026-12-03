@@ -110,9 +110,9 @@ def test_menu_keys_typed_ahead_reach_the_menu(mocker, tmp_path):
 
 
 def test_a_hotkey_typed_ahead_opens_its_level(mocker, tmp_path):
-    """`⏎g` in one read: the menu opens and `g` opens Git → inside it (V3b parked item 1)."""
+    """`⏎g` in one read: the menu opens and `g` opens Git & PR → inside it (V3b parked item 1)."""
     run = drive(mocker, ["j", burst(("enter", "\r"), ("g", "g"))], [_group(tmp_path)])
-    assert run.natives[-1] is not None and run.natives[-1].level == "Git →"
+    assert run.natives[-1] is not None and run.natives[-1].level == "Git & PR →"
 
 
 def test_a_menu_letter_in_the_table_opens_its_level_without_enter(mocker, tmp_path):

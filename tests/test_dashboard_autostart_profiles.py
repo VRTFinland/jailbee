@@ -158,17 +158,9 @@ def test_profile_picker_marks_current_and_runs_switch_command(mocker, tmp_path):
         autostart_default_profile="full",
     )
     run_cli = mocker.patch.object(ts.DashboardSession, "run_dashboard_command")
-    from jailbee.dashboard.menus import MenuGroup
-    from jailbee.dashboard.tui import menu_state as tm
+    from tests.dashboard_pilot import container_menu_keys
 
-    menu = tm.open_menu([g], "alpha-x")
-    entries = list(tm.menu_entries(menu))
-    at = next(
-        i for i, e in enumerate(entries) if isinstance(e, MenuGroup) and e.label == "Autostart →"
-    )
-    life = entries[at]
-    index = next(i for i, e in enumerate(life.actions) if e[1] == "autostart-profile")
-    steps = ["j", "enter", *["j"] * at, "enter", *["j"] * index, "enter", "enter"]
+    steps = [*container_menu_keys(g, "autostart-profile"), "enter"]
     result = drive(mocker, steps, [g])
     assert result.rc == 0
     pickers = result.of_type(ts.Picker)
@@ -770,14 +762,16 @@ def test_combined_menu_has_unique_leaves_groups_and_hotkeys(mocker, tmp_path, st
     assert verbs.count("autostart-rerun") == int(state == "Running" and not live)
     lifecycle = tm.menu_entries(menu, "Lifecycle →")
     assert ("Restart with…", "restart-with") in lifecycle
-    assert "autostart-profile" not in [verb for _, verb in lifecycle]
-    assert ("Profile…", "autostart-profile") in tm.menu_entries(menu, "Autostart →")
+    assert "autostart-profile" not in [item[1] for item in lifecycle if isinstance(item, tuple)]
+    assert ("Profile…", "autostart-profile") in tm.menu_entries(
+        menu, "Lifecycle → / Autostart →"
+    )
     for level in levels:
         hotkeys = tm.menu_hotkeys(level)
         assert len(hotkeys) == len(set(hotkeys))
     assert (
         tm._preferred_menu_key(
-            next(i for i in root if isinstance(i, MenuGroup) and i.label == "Autostart →")
+            next(i for i in lifecycle if isinstance(i, MenuGroup) and i.label == "Autostart →")
         )
         == "u"
     )
