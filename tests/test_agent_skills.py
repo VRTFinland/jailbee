@@ -99,6 +99,13 @@ def test_bundled_skills_include_container_reference() -> None:
     assert "jailbee-container" in agent_skills.bundled_skill_names()
 
 
+def test_container_skill_explains_commit_links_and_diagrams() -> None:
+    text = (agent_skills._skills_root() / "jailbee-container" / "SKILL.md").read_text()
+    section = text.split("## Cite container files\n", 1)[1].split("\n## ", 1)[0]
+    for guidance in ("commit:<sha>", "commit:<a>..<b>", "commit view", "Mermaid", "fenced"):
+        assert guidance in section
+
+
 def test_container_skill_covers_identity_commands_and_policy() -> None:
     import yaml
 
