@@ -80,8 +80,13 @@ no unauthenticated mode; explicit values are honoured and exposed to anyone
 reaching the port. `commands.mode: disabled` hides browser action controls;
 any other policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
-`mounts`, `credential_groups` and `orchestration` unlocks. Browser requests never supply argv or a
-working directory. Attach-style commands and config editors remain unavailable.
+`mounts`, `credential_groups`, `repo_remove` and `orchestration` unlocks.
+Browser requests never supply argv or a working directory. Remote repository
+removal requires `remote.ssh.repo_remove: true` or `remote.web.repo_remove: true`
+(both default to `false`) and command-policy permission. Only visible repository
+prefixes are accepted; paths, `--force`, `--purge`, and `--yes` are refused
+remotely. The command still asks for its own confirmation; `repo ls` remains
+host-only. Attach-style commands and config editors remain unavailable.
 Session restart uses `agent restart` under the same command policy, always
 confirms through the command prompt channel, and preserves the selected live
 session's recorded agent, runner and model rather than current repo defaults.
@@ -1366,8 +1371,3 @@ Quota reporting uses the existing host-local `litellm` profiles and accounts;
 no separate quota configuration is required. Each ChatGPT account check sends
 one 1-token request. Native Claude readings are collected from statuslines.
 
-Remote repository removal requires `remote.ssh.repo_remove: true` or
-`remote.web.repo_remove: true` (both default to `false`) and command-policy
-permission. Only visible repository prefixes are accepted; paths, `--force`,
-`--purge`, and `--yes` are refused remotely. The command still asks for its own
-confirmation. `repo ls` remains host-only.

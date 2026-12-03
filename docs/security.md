@@ -294,6 +294,12 @@ error. Registered repos with unloadable configs also offer local-only Resume
 when they have saved containers or running containers needing setup; remote
 viewers never see this config-recovery offer.
 
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.
+
 While `restrict_host` is on, the commands that manage the host itself are
 refused in every mode, `full` and an allowlist naming them included:
 `config edit`/`init`/`migrate`, every `remote ...` command, `setup`, `init`,
@@ -1058,9 +1064,3 @@ immediate termination is required. See [work-network activation](installation.md
   shared caches; hardlinked pool content is not a security boundary. See
   `jailbee pool ls` / `jailbee pool prune` to inspect or clean.
 - NVIDIA GPU passthrough requires extra setup (not covered by `jailbee init`)
-
-Remote repository removal requires `remote.ssh.repo_remove: true` or
-`remote.web.repo_remove: true` (both default to `false`) and command-policy
-permission. Only visible repository prefixes are accepted; paths, `--force`,
-`--purge`, and `--yes` are refused remotely. The command still asks for its own
-confirmation. `repo ls` remains host-only.

@@ -1284,7 +1284,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
             if item["label"] == "Remove repo…"
         )
         assert remove["disabled"] is True
-        assert remove["reason"]
+        assert remove["reason"] == "disabled for remote use: remote.web.repo_remove is off"
         send(ws, "run_menu_item", request_id="remove", item_id=remove["id"])
         assert receive(ws, "action_rejected")["reason"]
         assert not factory.only.runs
@@ -1297,6 +1297,32 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
             item["label"] in {"Quit", "Global config", "Resume…"}
             for item in menus["global_actions"]
         )
+
+
+def test_repository_remove_menu_runs_scoped_command_when_unlocked():
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, repo_remove=True),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        remove = next(
+            item
+            for item in flat_items(menus["repositories"]["alpha"])
+            if item["label"] == "Remove repo…"
+        )
+        assert remove.get("disabled", False) is False
+        send(ws, "run_menu_item", request_id="remove", item_id=remove["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["repo", "rm", "alpha"]
 
 
 def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
