@@ -80,7 +80,7 @@ def test_collect_uses_latest_account_record_then_drops_expired_windows(tmp_path:
     cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
     gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
     holder = groups.group_dir("claude", "work")
-    holder.mkdir(parents=True)
+    holder.mkdir(parents=True, exist_ok=True)
     (holder / CREDENTIAL_FILE).write_text(_grant("refresh-token"))
     home = cfg.shared_dir / "claude"
     fingerprint = quota_records.fingerprint_token("refresh-token")
@@ -203,3 +203,23 @@ def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path,
     assert rows[0].agent == "codex" and rows[0].account == "default"
     assert rows[0].windows[0].used_percentage == 42
     fetch.assert_called_once_with("http://10.0.0.1:4000", "secret", "jb.codex.cheap")
+
+
+def test_switched_grant_does_not_inherit_old_account_quota(tmp_path, mocker):
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
+    holder = groups.group_dir("claude", "work")
+    holder.mkdir(parents=True, exist_ok=True)
+    (holder / CREDENTIAL_FILE).write_text(_grant("new-token"))
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    (directory / f"{SID}.json").write_text(json.dumps({
+        "session_id": SID, "observed_at": "2026-12-03T00:00:00+00:00",
+        "grant_fingerprint": quota_records.fingerprint_token("old-token"),
+        "windows": [{"name": "seven_day", "used_percentage": 91, "resets_at": 1797000000}],
+    }))
+    row = type("Row", (), {"holder": holder, "slot": type("Slot", (), {"live": True, "email": "new@example.test", "name": "new"})(), "group": "work", "agent": "claude", "repos": (), "containers": ()})()
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = [row]
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []

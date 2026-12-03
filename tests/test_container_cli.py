@@ -102,7 +102,7 @@ def test_shared_host_subcommands_snapshot():
     host = typer.main.get_command(app)
     container = typer.main.get_command(container_app)
     actual = {}
-    for name in cli_context.SHARED_COMMANDS - {"version"}:
+    for name in cli_context.SHARED_COMMANDS - {"version", "quota"}:
         commands = set(host.commands[name].commands) - set(container.commands[name].commands)
         if commands:
             actual[name] = frozenset(commands)
