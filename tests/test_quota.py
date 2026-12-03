@@ -333,12 +333,14 @@ def test_new_session_without_windows_does_not_hide_account_quota(tmp_path, mocke
     fetch.side_effect = OSError("proxy unavailable")
     _write_sample(directory, SID, "2026-12-01T00:00:00+00:00", 1797000000)
     (directory / (SID[:-1] + "0.json")).write_text(
-        json.dumps({
-            "session_id": SID[:-1] + "0",
-            "observed_at": "2026-12-02T00:00:00+00:00",
-            "grant_fingerprint": quota_records.fingerprint_token("token"),
-            "windows": [],
-        })
+        json.dumps(
+            {
+                "session_id": SID[:-1] + "0",
+                "observed_at": "2026-12-02T00:00:00+00:00",
+                "grant_fingerprint": quota_records.fingerprint_token("token"),
+                "windows": [],
+            }
+        )
     )
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
     assert len(rows) == 1
@@ -358,15 +360,21 @@ def test_stale_session_rerender_cannot_replace_fresher_account_reading(tmp_path,
         "rate_limits": {"seven_day": {"used_percentage": 60, "resets_at": 1797000000}},
     }
     clock.now.return_value = datetime(2026, 12, 1, tzinfo=UTC)
-    quota_records.write_record(home, old, grant_fingerprint=quota_records.fingerprint_token("token"))
+    quota_records.write_record(
+        home, old, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
     newer = {
         "session_id": SID[:-1] + "0",
         "rate_limits": {"seven_day": {"used_percentage": 70, "resets_at": 1797000000}},
     }
     clock.now.return_value = datetime(2026, 12, 2, tzinfo=UTC)
-    quota_records.write_record(home, newer, grant_fingerprint=quota_records.fingerprint_token("token"))
+    quota_records.write_record(
+        home, newer, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
     clock.now.return_value = datetime(2026, 12, 3, tzinfo=UTC)
-    quota_records.write_record(home, old, grant_fingerprint=quota_records.fingerprint_token("token"))
+    quota_records.write_record(
+        home, old, grant_fingerprint=quota_records.fingerprint_token("token")
+    )
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
     assert len(rows) == 1
     assert rows[0].observed_at == datetime(2026, 12, 2, tzinfo=UTC)
