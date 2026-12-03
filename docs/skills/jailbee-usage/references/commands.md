@@ -2815,3 +2815,10 @@ from the host for the task that needs it. See SKILL.md, "Lending a credential".
 | `jailbee snapshot restore [NAME] [TAG]` | Roll back to a snapshot. `TAG` left out is asked for on a terminal even with one snapshot; exit 2 off one. |
 | `jailbee snapshot ls [NAME]` | List snapshots. |
 | `jailbee snapshot delete [NAME] [TAG]` | Delete a snapshot. `TAG` asked for like `restore`. |
+
+### Agent quota
+
+`jailbee quota` reports agent subscription windows. On the host it collects live
+Claude records and one 1-token ChatGPT proxy request per account. In a container
+it reports the current agent; `-P PROFILE` selects LiteLLM and `--json` emits
+JSON. `jailbee litellm quota` remains the proxy-only command.

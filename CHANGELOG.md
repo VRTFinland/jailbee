@@ -405,6 +405,7 @@ before editing `## Unreleased`.
   A newer dashboard can wait for an older service to drain or
   explicitly replace it and interrupt its work with a bounded cleanup grace period
   ([#169](https://github.com/VRTFinland/jailbee/issues/169)).
+- `jailbee quota` shows Claude and ChatGPT subscription windows by account on the host, and the current agent inside a container. ChatGPT checks use one 1-token request per account; Claude data comes from statuslines.
 - `jailbee litellm quota [-P PROFILE] [--json]` inside a container shows the
   ChatGPT subscription's usage limits (plan, used percent and reset time per
   window) for a `claude-jb` profile routed through the LiteLLM proxy. Profiles

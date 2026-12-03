@@ -225,6 +225,17 @@ def validate(
     raise typer.Exit(validate_repo_config(config))
 
 
+@container_app.command("quota")
+def container_quota(
+    profile: Annotated[str | None, typer.Option("--profile", "-P")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")] = False,
+) -> None:
+    """Show this container's agent usage limits."""
+    from jailbee.container_quota import quota as show_quota
+
+    raise typer.Exit(show_quota(profile=profile, as_json=as_json))
+
+
 @litellm_app.command()
 def quota(
     profile: Annotated[

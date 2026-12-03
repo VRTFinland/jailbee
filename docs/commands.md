@@ -957,3 +957,11 @@ A dashboard whose terminal is running `jailbee tmux` or
 > For full flag-level detail without `jailbee <cmd> --help`, the **jailbee-usage**
 > skill (`docs/skills/jailbee-usage/`) and its `references/commands.md` document
 > every command and option.
+
+### Agent quota
+
+`jailbee quota` shows live Claude and ChatGPT subscription windows on the host.
+Inside a container it shows the current agent; `-P PROFILE` selects a LiteLLM
+profile and `--json` emits JSON. `jailbee litellm quota` remains available for
+the proxy. Each ChatGPT account check uses one 1-token request; Claude readings
+come from session statuslines without additional requests.

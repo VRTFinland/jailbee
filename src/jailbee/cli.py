@@ -2197,7 +2197,7 @@ def upgrade_cmd(
 
 @app.command("quota")
 def quota_cmd() -> None:
-    """Show current quota windows for live Claude accounts."""
+    """Show current quota windows for agent accounts."""
     from jailbee import quota
     from jailbee.incus import Incus
 
@@ -2214,10 +2214,13 @@ def quota_cmd() -> None:
     if not results:
         typer.echo("No current agent quota data.")
         return
+    from datetime import UTC, datetime
+
     for account in results:
+        age = max(0, int((datetime.now(UTC) - account.observed_at).total_seconds()))
         typer.echo(
             f"{account.agent} {account.account} "
-            f"(observed {account.observed_at:%Y-%m-%d %H:%M UTC})"
+            f"(observed {account.observed_at:%Y-%m-%d %H:%M UTC}) [{age // 60}m ago]"
         )
         for window in account.windows:
             reset = window.resets_at.strftime("%Y-%m-%d %H:%M UTC")

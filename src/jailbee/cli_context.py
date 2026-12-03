@@ -64,7 +64,6 @@ HOST_COMMANDS: frozenset[str] = frozenset(
         "orphan",
         "pool",
         "port",
-        "quota",
         "prune",
         "pull",
         "push",

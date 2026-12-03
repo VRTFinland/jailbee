@@ -428,3 +428,50 @@ def test_litellm_quota_passes_options(monkeypatch):
 
     assert result.exit_code == 1
     assert seen == {"profile": "mix", "as_json": True}
+
+
+def test_top_level_quota_only_shows_current_grant(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.container_cli import container_app
+
+    home = tmp_path / "claude"
+    home.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    monkeypatch.setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", str(home))
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    monkeypatch.delenv("JAILBEE_LITELLM_PROFILE", raising=False)
+    (home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshToken": "own"}}))
+    directory = home / "jailbee" / "quota"
+    directory.mkdir(parents=True)
+    now = datetime.now(UTC)
+    for number, token, percent in [(1, "own", 42), (2, "other", 99)]:
+        session = f"00000000-0000-0000-0000-{number:012d}"
+        (directory / f"{session}.json").write_text(json.dumps({
+            "session_id": session, "observed_at": now.isoformat(),
+            "grant_fingerprint": hashlib.sha256(token.encode()).hexdigest(),
+            "windows": [{"name": "five_hour", "used_percentage": percent,
+                         "resets_at": (now + timedelta(hours=1)).isoformat()}],
+        }))
+    result = CliRunner().invoke(container_app, ["quota", "--json"])
+    assert result.exit_code == 0, result.output
+    assert "42" in result.output
+    assert "99" not in result.output
+    (home / ".credentials.json").unlink()
+    result = CliRunner().invoke(container_app, ["quota", "--json"])
+    assert "42" not in result.output
+    assert "99" not in result.output
+
+
+def test_top_level_quota_proxy_preserves_options(monkeypatch):
+    from jailbee import litellm_quota
+    from jailbee.container_cli import container_app
+
+    monkeypatch.setenv("JAILBEE_DEFAULT_AGENT", "claude-jb")
+    calls = []
+    monkeypatch.setattr(litellm_quota, "quota", lambda **kw: calls.append(kw) or 0)
+    result = CliRunner().invoke(container_app, ["quota", "-P", "mix", "--json"])
+    assert result.exit_code == 0, result.output
+    assert calls == [{"profile": "mix", "as_json": True}]

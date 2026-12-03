@@ -70,13 +70,10 @@ def test_host_quota_cli_lists_current_account_windows(mocker) -> None:
     assert "five_hour: 91% used" in result.output
 
 
-def test_container_command_rejects_host_quota(mocker) -> None:
-    from jailbee.cli_context import HOST_COMMANDS
+def test_quota_is_shared_command() -> None:
+    from jailbee.cli_context import wrong_side_message
 
-    error = cli_context.wrong_side_message("quota", "container")
-
-    assert error == "`jailbee quota` runs on the host, not inside a container."
-    assert "quota" in HOST_COMMANDS
+    assert wrong_side_message("quota", "container") is None
 
 
 def test_collect_uses_latest_account_record_then_drops_expired_windows(tmp_path: Path, mocker) -> None:
@@ -180,3 +177,29 @@ def test_parse_record_refuses_unsafe_or_malformed_records() -> None:
         ),
     ):
         assert quota_records.parse_record(value) is None
+
+
+def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path, mocker):
+    from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+    cfg = make_cfg(tmp_path / "repo")
+    config = LiteLLMConfig(enabled=True)
+    mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=config))
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = []
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    mocker.patch("jailbee.loose_bridge.loose_bridge_host_ip", return_value="10.0.0.1")
+    mocker.patch("jailbee.litellm_state.known_port", return_value=4000)
+    key = tmp_path / "key"
+    key.write_text("secret")
+    mocker.patch("jailbee.litellm_state.master_key_path", return_value=key)
+    fetch = mocker.patch("jailbee.litellm_quota.http_fetch", return_value={
+        "llm_provider-x-codex-primary-window-minutes": "300",
+        "llm_provider-x-codex-primary-used-percent": "42",
+        "llm_provider-x-codex-primary-reset-at": "1797000000",
+    })
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert len(rows) == 1
+    assert rows[0].agent == "codex" and rows[0].account == "default"
+    assert rows[0].windows[0].used_percentage == 42
+    fetch.assert_called_once_with("http://10.0.0.1:4000", "secret", "jb.codex.cheap")
