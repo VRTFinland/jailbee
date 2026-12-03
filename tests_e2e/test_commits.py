@@ -48,7 +48,7 @@ def review(
     base = git(repo, "rev-parse", "HEAD")
     (repo / "app.py").write_text("new_value = True\n")
     (repo / "image.bin").write_bytes(b"\0binary")
-    (repo / "large.txt").write_text("large change\n" * 90000)
+    (repo / "large.txt").write_text(("large change " + "x" * 2048 + "\n") * 600)
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "Review the update\n\nDetailed review context.")
     sha = git(repo, "rev-parse", "HEAD")

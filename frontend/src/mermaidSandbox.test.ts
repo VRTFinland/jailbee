@@ -18,7 +18,7 @@ it('pins strict rendering and token themes against source directives, and replie
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({
         securityLevel: 'strict', htmlLabels: false, flowchart: {htmlLabels: false},
         secure: expect.arrayContaining(['securityLevel', 'secure', 'theme', 'themeVariables', 'themeCSS', 'htmlLabels', 'flowchart', 'maxEdges', 'maxTextSize']),
-        themeVariables: expect.objectContaining({background: 'white', primaryTextColor: 'black', primaryColor: 'ivory', primaryBorderColor: 'gray', fontFamily: 'serif'}),
+        themeVariables: expect.objectContaining({background: 'white', primaryTextColor: 'black', primaryColor: 'ivory', primaryBorderColor: 'gray', fontFamily: 'serif', dropShadow: 'none'}),
     }))
     expect(mermaid.render).toHaveBeenCalledWith('jailbee-diagram', 'graph LR; A-->B')
 })

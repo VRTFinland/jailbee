@@ -18,6 +18,7 @@ window.addEventListener('message', async event => {
                 background: colors[0], primaryColor: colors[2], primaryTextColor: colors[1],
                 primaryBorderColor: colors[3], lineColor: colors[1], textColor: colors[1],
                 secondaryColor: colors[0], tertiaryColor: colors[0], fontFamily: colors[4] || 'sans-serif',
+                dropShadow: 'none',
             },
         })
         const {svg} = await mermaid.render('jailbee-diagram', source)
