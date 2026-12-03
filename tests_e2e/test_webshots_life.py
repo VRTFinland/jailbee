@@ -28,7 +28,7 @@ def test_ambient_wait_updates_cards_and_preserves_history(
         expect(row).to_be_visible()
         # The action menu arrives asynchronously; settle controls before
         # comparing figures so a newly available action cannot mimic activity.
-        expect(row.get_by_role("button", name="Actions for work-main", exact=True)).to_be_visible()
+        expect(row.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
         before = row.inner_text()
         life.wait(page, 1.5)
         assert row.inner_text() != before
@@ -75,7 +75,7 @@ def test_disabled_ambient_wait_keeps_card_figures(
         expect(row).to_be_visible()
         # The action menu arrives asynchronously; settle controls before
         # comparing figures so a newly available action cannot mimic activity.
-        expect(row.get_by_role("button", name="Actions for work-main", exact=True)).to_be_visible()
+        expect(row.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
         before = row.inner_text()
         life.wait(page, 1)
         assert row.inner_text() == before

@@ -5,6 +5,7 @@ import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {useContainerViews} from "../composables/containerViews"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {useDashboard} from "../dashboard"
+import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
 import ContainerCard from './ui/ContainerCard.vue'
@@ -52,6 +53,7 @@ function globalAction(id: string) {
     else dashboard?.runMenuItem(item.id)
 }
 
+const displayContainer = (name: string) => containerName(dashboard?.state.view, name)
 const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
@@ -72,9 +74,9 @@ const summaryRows = computed(() => {
             detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
-    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${question.target} · ${question.title}` : question.title})
+    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${displayContainer(question.target)} · ${question.title}` : question.title})
     const waiting = waitingContainers.value
-    if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.join(" · "),
+    if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.map(displayContainer).join(" · "),
         title: `${waiting.length} ${waiting.length === 1 ? "agent" : "agents"} waiting for you`})
     return rows
 })
@@ -554,7 +556,7 @@ onBeforeUnmount(() => {
                 <template v-for="group in groups" :key="group.state">
                     <MenuRow class="menu-row" role="heading" aria-level="2">{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
                 </template>
             </template>

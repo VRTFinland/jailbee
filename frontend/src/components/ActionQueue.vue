@@ -14,6 +14,7 @@ import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
 import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
+import {containerName} from '../containerNames'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {notificationTarget} from '../browserNotifications'
 import type {UserNotification} from '../protocol'
@@ -128,6 +129,12 @@ const remaining = computed(() => sweepPlan(rows.value).remaining)
 const sweptNotice = computed(() => swept.value ? sweepNotice(remaining.value) : '')
 watch(() => dashboard?.state.questionQueueOpen, open => { if (!open) swept.value = false })
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
+const displayActive = computed(() => {
+    const entry = active.value
+    if (!entry) return undefined
+    const name = containerName(dashboard?.state.view, entry.target)
+    return {...entry, target: name, argv: entry.argv.map(arg => arg === entry.target ? name : arg), output: rendered[entry.entry_id]}
+})
 const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)
 // Keep the displayed retained output separate from live state, including while
 // the drawer is closed. Reopening is not an implicit e-ink refresh.
@@ -169,7 +176,7 @@ watch([entries, () => settings.displayProfile], () => {
     </Dialog>
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed maximizable v-model:size="logSize" close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <QueueEntry v-if="active" fill :entry="{...active, output: rendered[active.entry_id]}":origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
+        <QueueEntry v-if="active" fill :entry="displayActive!":origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
             <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
                 @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />

@@ -636,8 +636,8 @@ def test_menu_entries_by_level(tmp_path):
     root = tmenu.menu_entries(menu)
     git = next(i for i in root if isinstance(i, dmenus.MenuGroup) and i.label == "Git & PR →")
     assert tmenu.menu_entries(menu, "Git & PR →") == git.actions
-    assert tmenu.menu_title(menu, None) == "alpha-x →"
-    assert tmenu.menu_title(menu, "Git & PR →") == "alpha-x → Git & PR"
+    assert tmenu.menu_title(menu, None) == "x →"
+    assert tmenu.menu_title(menu, "Git & PR →") == "x → Git & PR"
 
 
 def test_menu_width_covers_every_level(tmp_path):
@@ -711,8 +711,8 @@ def test_a_menu_is_native_with_focus_and_its_title(mocker, tmp_path):
     )
     box_type, focused, title = seen[0]
     assert box_type is MenuBox and focused is not None and focused.id == "native-list"
-    assert "alpha-x →" in str(title)
-    assert "╭─ alpha-x →" in run.screens[2]
+    assert "x →" in str(title)
+    assert "╭─ x →" in run.screens[2]
     assert any("Attach tmux" in line and "[t]" in line for line in run.screens[2].splitlines())
 
 

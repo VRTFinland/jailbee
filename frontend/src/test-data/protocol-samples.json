@@ -2449,7 +2449,7 @@
    ]
   },
   "type": "action_menus",
-  "v": 41
+  "v": 42
  },
  "action_state": {
   "entries": [
@@ -2472,7 +2472,7 @@
    }
   ],
   "type": "action_state",
-  "v": 41
+  "v": 42
  },
  "answers": {
   "content_blocks": {
@@ -3013,7 +3013,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 41,
+  "v": 42,
   "view": {
    "columns": [
     {
@@ -3113,6 +3113,7 @@
        "name": "alpha-one",
        "orchestrator": false,
        "phase": null,
+       "short_name": "one",
        "state": "Running"
       }
      ],
@@ -3250,6 +3251,7 @@
        "name": "work-one",
        "orchestrator": false,
        "phase": null,
+       "short_name": "one",
        "state": "Running"
       },
       {
@@ -3405,6 +3407,7 @@
        "name": "work-many",
        "orchestrator": false,
        "phase": null,
+       "short_name": "many",
        "state": "Running"
       }
      ],
@@ -3568,6 +3571,7 @@
        "name": "work-cache",
        "orchestrator": false,
        "phase": null,
+       "short_name": "cache",
        "state": "Running"
       }
      ],
@@ -3749,6 +3753,7 @@
        "name": "work-base",
        "orchestrator": false,
        "phase": null,
+       "short_name": "base",
        "state": "Running"
       },
       {
@@ -3814,6 +3819,7 @@
        "name": "work-loose",
        "orchestrator": false,
        "phase": null,
+       "short_name": "loose",
        "state": "Running"
       },
       {
@@ -3879,6 +3885,7 @@
        "name": "work-open",
        "orchestrator": false,
        "phase": null,
+       "short_name": "open",
        "state": "Running"
       },
       {
@@ -3993,6 +4000,7 @@
        "name": "work-mounts",
        "orchestrator": false,
        "phase": null,
+       "short_name": "mounts",
        "state": "Running"
       },
       {
@@ -4061,6 +4069,7 @@
        "name": "work-egress",
        "orchestrator": false,
        "phase": null,
+       "short_name": "egress",
        "state": "Running"
       }
      ],
@@ -4187,6 +4196,7 @@
        "name": "work-host",
        "orchestrator": false,
        "phase": null,
+       "short_name": "host",
        "state": "Running"
       },
       {
@@ -4253,6 +4263,7 @@
        "name": "work-pr",
        "orchestrator": false,
        "phase": null,
+       "short_name": "pr",
        "state": "Running"
       }
      ],
@@ -4472,6 +4483,7 @@
        "name": "work-next",
        "orchestrator": false,
        "phase": null,
+       "short_name": "next",
        "state": "Running"
       },
       {
@@ -4535,6 +4547,7 @@
        "name": "work-main",
        "orchestrator": false,
        "phase": null,
+       "short_name": "main",
        "state": "Stopped"
       }
      ],
@@ -4557,7 +4570,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 41
+  "v": 42
  },
  "orchestration_editor": {
   "add": null,
@@ -4774,7 +4787,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 41
+  "v": 42
  },
  "transcript": {
   "agent": "claude",

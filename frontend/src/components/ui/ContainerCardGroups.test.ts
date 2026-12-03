@@ -10,7 +10,7 @@ import {MENU_SECTIONS} from "../../test-fixtures"
 import ContainerCard from "./ContainerCard.vue"
 
 const row: ContainerRow = {
-    name: "alpha", agent: null, state: "Running", phase: null,
+    name: "alpha", short_name: "alpha", agent: null, state: "Running", phase: null,
     cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
 }
 

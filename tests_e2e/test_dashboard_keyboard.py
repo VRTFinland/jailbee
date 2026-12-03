@@ -152,8 +152,8 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
     card = quick.locator('[data-container="work-1"].compact')
     expect(card).to_be_visible()
-    card.get_by_role("button", name="Actions for work-1").click()
-    nested = page.get_by_role("menu", name="Actions for work-1")
+    card.get_by_role("button", name="Actions for 1").click()
+    nested = page.get_by_role("menu", name="Actions for 1")
     expect(nested).to_be_visible()
     expect(nested.get_by_role("menuitem", name="Repository", exact=True)).to_be_visible()
     expect(nested.get_by_role("menuitem", name="Global", exact=True)).to_be_visible()
@@ -194,9 +194,9 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Control+k")
     expect(quick).to_be_visible()
     quick.locator('[data-container="work-1"]').get_by_role(
-        "button", name="Actions for work-1"
+        "button", name="Actions for 1"
     ).click()
-    page.get_by_role("menu", name="Actions for work-1").get_by_role(
+    page.get_by_role("menu", name="Actions for 1").get_by_role(
         "menuitem", name="Outbox", exact=True
     ).click()
     expect(quick).not_to_be_visible()

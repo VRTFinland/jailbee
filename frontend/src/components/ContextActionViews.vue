@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useDashboard} from '../dashboard'
+import {containerName} from '../containerNames'
 import Dialog from './ui/Dialog.vue'
 import MenuRow from './ui/MenuRow.vue'
 import EgressPanel from './EgressPanel.vue'
@@ -8,9 +10,10 @@ import OutboxDialog from './OutboxDialog.vue'
 import MountsDialog from './MountsDialog.vue'
 import type {useContextActions} from '../composables/contextActions'
 defineProps<{actions: ReturnType<typeof useContextActions>}>()
+const dashboard = useDashboard()
 </script>
 <template>
-    <Dialog :open="!!actions.egress.value" :title="`Egress for ${actions.egress.value.replace(/^repo:/, 'repository ')}`" close-label="Close egress" placement="drawer" @update:open="value => { if (!value) actions.egress.value = '' }">
+    <Dialog :open="!!actions.egress.value" :title="`Egress for ${containerName(dashboard?.state.view, actions.egress.value).replace(/^repo:/, 'repository ')}`" close-label="Close egress" placement="drawer" @update:open="value => { if (!value) actions.egress.value = '' }">
         <EgressPanel v-if="actions.egress.value" :name="actions.egress.value" @launched="actions.egress.value = ''" />
     </Dialog>
     <OrchestrationDialog v-if="actions.orchestration.value" :open="!!actions.orchestration.value" :name="actions.orchestration.value" @update:open="value => { if (!value) actions.orchestration.value = '' }" />

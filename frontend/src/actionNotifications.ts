@@ -151,7 +151,13 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
     const hidden = state.pendingDismiss ?? []
     const listed = hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
-    return sortRows([...listed, ...jobRows(state.view, state.actionMenus)])
+    const display = (row: NotificationRow, text: string) => {
+        const name = row.target
+        if (!name) return text
+        const short = state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === name)?.short_name
+        return short ? text.replaceAll(name, short) : text
+    }
+    return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but

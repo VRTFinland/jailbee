@@ -53,7 +53,7 @@ it('keeps a mount disabled until its own started action finishes', async () => {
     await nextTick()
     expect(button.disabled).toBe(false)
     expect(views).toHaveBeenCalledTimes(3)
-    dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', cells: [], state: 'Running', agent: null, phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, card: {exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'data', letter: 'd', attached: false, configured: true, seconds_left: null, level: 'off'}]}} as never}]}]}
+    dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', cells: [], state: 'Running', agent: null, phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, card: {exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'data', letter: 'd', attached: false, configured: true, seconds_left: null, level: 'off'}]}} as never}]}]}
     await nextTick()
     const before = views.mock.calls.length
     dashboard.state.view.repos[0].containers[0].card!.exceptions!.mounts[0].attached = true

@@ -39,7 +39,8 @@ export function openedNotices(notices: UserNotification[], item: OpenedItem): Us
 export class BrowserNotifications {
     private seen = new Map<string, string>()
     private shown = new Map<string, Notification>()
-    constructor(private open: (target: RouteLocationRaw) => unknown, private resolve: (key: string) => void) {}
+    constructor(private open: (target: RouteLocationRaw) => unknown, private resolve: (key: string) => void,
+        private displayName: (name: string) => string = name => name) {}
 
     /** History present at the first replay after page load: seen, never shown. */
     prime(notices: UserNotification[]): void {
@@ -66,7 +67,8 @@ export class BrowserNotifications {
                 || !document.hidden || !globalThis.isSecureContext || typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
             try {
                 this.shown.get(notice.key)?.close()
-                const notification = new Notification(notice.title, {body: notice.body ?? '', tag: notice.key})
+                const display = (text: string) => notice.container ? text.replaceAll(notice.container, this.displayName(notice.container)) : text
+                const notification = new Notification(display(notice.title), {body: display(notice.body ?? ''), tag: notice.key})
                 notification.onclick = () => {
                     window.focus()
                     void this.open(notificationTarget(notice))

@@ -33,7 +33,7 @@ def terminal_title(groups: list[RepoGroup], selected: Row | None) -> str:
     container = next((c for c in group.containers if c.name == selected.key), None)
     if container is None:
         return _TERMINAL_TITLE_FALLBACK
-    name = container.name if group.repo_root is None else container.display_name
+    name = container.shown_name
     return f"🐝 {group.prefix}/{name}"
 
 
