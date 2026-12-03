@@ -269,11 +269,7 @@ def entry_cells(entry: Entry, geometry: Geometry) -> tuple[str, ...]:
         return ()
     cells: list[str] = []
     for index, spec in enumerate(geometry.fields):
-        value = (
-            entry.container.name
-            if spec.name == "name" and entry.group.repo_root is None
-            else spec.cell(entry.container)
-        )
+        value = spec.cell(entry.container)
         if spec.name == "name":
             value = entry.fork_prefix + value
         marks = (

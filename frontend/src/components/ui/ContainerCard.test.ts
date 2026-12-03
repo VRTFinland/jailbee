@@ -13,7 +13,7 @@ import {MENU_SECTIONS} from "../../test-fixtures"
 import samples from "../../test-data/protocol-samples.json"
 
 const row: ContainerRow = {
-    name: "alpha", agent: "waiting", state: "Running", phase: null,
+    name: "alpha", short_name: "alpha", agent: "waiting", state: "Running", phase: null,
     cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {sessions: [{agent: "one", state: "waiting", activity_age_seconds: 300},
         {agent: "two", state: "busy", activity_age_seconds: 10}],
@@ -796,7 +796,7 @@ describe("Session pills on the title row (protocol samples)", () => {
     it("keeps the title row on one line: name cut short with its full name as the tooltip", () => {
         const card = render(sample("agent_sessions", "work-many"))
         expect(card.classes()).toContain("one-line")
-        expect(card.get(".name").attributes("title")).toBe(card.get(".name").text())
+        expect(card.get(".name").attributes("title")).toBe("work-many"); expect(card.get(".name").text()).toBe("many")
     })
     it("distinguishes the states by glyph in the e-ink profile", () => {
         const card = mount(ContainerCard, {props: {row: sample("agent_sessions", "work-many")}, attrs: {"data-profile": "eink"}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

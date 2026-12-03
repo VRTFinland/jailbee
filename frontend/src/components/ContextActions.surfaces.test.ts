@@ -16,7 +16,7 @@ import ContainerActions from './ContainerActions.vue'
 
 const mounted: ReturnType<typeof mount>[] = []
 const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', columns: [], repos: [
-    {prefix: 'alpha', containers: [{name: 'box', cells: ['box'], state: 'Running', agent: null,
+    {prefix: 'alpha', containers: [{name: 'box', short_name: 'box', cells: ['box'], state: 'Running', agent: null,
         phase: null, depth: 0, orchestrator: false, child_count: 0, child: null}]},
 ]}
 const status = (state: LockStatus['state']): LockStatus => ({state, idle_seconds: 600, forced: false, device_name: 'Browser'})

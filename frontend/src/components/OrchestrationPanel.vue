@@ -8,6 +8,7 @@
 // new front page, so a grant made here turns into the editor in place.
 import {computed, onBeforeUnmount, reactive, ref, watch} from 'vue'
 import {useDashboard} from '../dashboard'
+import {containerName} from '../containerNames'
 import type {GrantEdit, OrchestrationEditor} from '../protocol'
 import Button from './ui/Button.vue'
 import Field from './ui/Field.vue'
@@ -168,7 +169,7 @@ function typed(field: string): void { dirty[field] = true }
 </script>
 
 <template>
-    <section class="orchestration" :aria-busy="busy || loading || undefined" :aria-label="`Orchestration for ${name}`">
+    <section class="orchestration" :aria-busy="busy || loading || undefined" :aria-label="`Orchestration for ${containerName(dashboard?.state.view, name)}`">
         <p v-if="loading" role="status">Loading orchestration…</p>
         <p v-else-if="error" role="alert">{{ error }}</p>
         <template v-else-if="editor">

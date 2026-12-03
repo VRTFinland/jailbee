@@ -10,6 +10,7 @@ import Dialog from "./components/ui/Dialog.vue"
 import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
+import {containerName} from './containerNames'
 import {rememberResumePath, takeResumePath} from "./router"
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
@@ -60,7 +61,7 @@ function publishVisibility() { dashboard?.notificationVisibility(!document.hidde
 watch(() => dashboard?.state.connected, connected => { if (connected) publishVisibility() })
 onMounted(() => document.addEventListener('visibilitychange', publishVisibility))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', publishVisibility))
-const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key))
+const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key), name => containerName(dashboard?.state.view, name))
 let notificationsPrimed = false
 watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([synced, notices, prefs, active]) => {
     if (!synced) return

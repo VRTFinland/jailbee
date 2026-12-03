@@ -68,7 +68,7 @@ export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuI
  *  is running, a dead or failed one failed. They go when the job does. */
 export function jobRows(view: FrontPageView | null | undefined, menus: Record<string, ActionMenuEntry[]> = {}): NotificationRow[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap((container): NotificationRow[] => container.job
-        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.name, detail: container.job.label,
+        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.short_name, detail: container.job.label,
             target: container.name, job: {container: container.name, items: jobMenuItems(menus[container.name])}}]
         : []))
 }
@@ -151,7 +151,13 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
     const hidden = state.pendingDismiss ?? []
     const listed = hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
-    return sortRows([...listed, ...jobRows(state.view, state.actionMenus)])
+    const display = (row: NotificationRow, text: string) => {
+        const name = row.target
+        if (!name) return text
+        const short = state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === name)?.short_name
+        return short ? text.replaceAll(name, short) : text
+    }
+    return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but

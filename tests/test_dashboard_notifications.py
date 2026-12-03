@@ -50,6 +50,18 @@ def _choose(session, label_part: str):  # type: ignore[no-untyped-def]
     session.picker_chosen(next(e for e in picker.entries if label_part in e.label))
 
 
+def test_queue_displays_short_name_without_changing_action_target(mocker, tmp_path):
+    _children(mocker)
+    session, _ = _one_repo(mocker, tmp_path, defer=True)
+    _start(session)
+    entry = _entries(session)[0]
+    row = session.queue_picker().entries[0]
+    assert "alpha-a" not in row.label
+    assert "a: jailbee start a" in row.label
+    assert entry.target == "alpha-a"
+    assert "alpha-a" not in session.queue_entry_picker(entry.id).title
+
+
 def test_a_started_action_is_a_running_entry_and_counts_on_the_badge(mocker, tmp_path):
     _children(mocker)
     session, _ = _one_repo(mocker, tmp_path, defer=True)
@@ -153,7 +165,7 @@ def test_the_queue_key_opens_a_list_of_entries(mocker, tmp_path):
 
     picker = _open_queue(session)
 
-    assert any("jailbee start alpha-a" in e.label and "failed" in e.label for e in picker.entries)
+    assert any("jailbee start a" in e.label and "failed" in e.label for e in picker.entries)
 
 
 def test_an_empty_queue_still_opens_and_says_so(mocker, tmp_path):
@@ -168,7 +180,7 @@ def test_an_entry_expands_to_its_full_output(mocker, tmp_path):
     _start(session)
     _open_queue(session)
 
-    _choose(session, "jailbee start alpha-a")
+    _choose(session, "jailbee start a")
     _choose(session, "Show output")
 
     assert terminal.shown == [("jailbee start alpha-a", "output of jailbee start alpha-a\n", False)]
@@ -181,7 +193,7 @@ def test_dismiss_one_finished_entry(mocker, tmp_path):
     session.run_dashboard_command("alpha-a", "container", ["stop", "alpha-a"])
     _open_queue(session)
 
-    _choose(session, "jailbee stop alpha-a")
+    _choose(session, "jailbee stop a")
     _choose(session, "Dismiss")
 
     assert [e.command for e in _entries(session)] == ["jailbee start alpha-a"]
@@ -210,7 +222,7 @@ def test_a_running_entry_cannot_be_dismissed(mocker, tmp_path):
     picker = _open_queue(session)
     assert not any("Dismiss finished" in e.label for e in picker.entries)
 
-    _choose(session, "jailbee start alpha-a")
+    _choose(session, "jailbee start a")
 
     entry_picker = session.overlay
     assert isinstance(entry_picker, Picker)
@@ -299,7 +311,7 @@ def test_an_entry_that_finishes_while_its_view_is_open_offers_dismiss(mocker, tm
     session, terminal = _one_repo(mocker, tmp_path, defer=True)
     _start(session)
     _open_queue(session)
-    _choose(session, "jailbee start alpha-a")
+    _choose(session, "jailbee start a")
 
     terminal.finish_pending()
 
@@ -315,7 +327,7 @@ def test_a_running_entry_with_no_output_yet_says_so(mocker, tmp_path):
     _start(session)
     _open_queue(session)
 
-    _choose(session, "jailbee start alpha-a")
+    _choose(session, "jailbee start a")
     _choose(session, "Show output")
 
     ((_title, text, failed),) = terminal.shown
@@ -389,7 +401,7 @@ def test_the_entry_tail_has_no_ansi_escapes(mocker, tmp_path):
     _start(session)
     _open_queue(session)
 
-    _choose(session, "jailbee start alpha-a")
+    _choose(session, "jailbee start a")
 
     picker = session.overlay
     assert isinstance(picker, Picker)
@@ -587,7 +599,7 @@ def test_an_expanded_running_entry_follows_its_output_live(mocker, tmp_path):
     _start(session)
     _progress(terminal).output(0, "one\n")
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
     _choose(session, "Show output")
     assert terminal.shown[-1][1] == "one\n"  # what has arrived so far, not a placeholder
 
@@ -786,9 +798,9 @@ def test_snapshot_jobs_are_read_only_queue_rows_counted_as_running(mocker, tmp_p
     assert session.view().queue == QueueCounts(running=3, failed=0)
     picker = _open_queue(session)
     assert [e.label.split(":")[0].lstrip("⟳✗ ") for e in picker.entries] == [
-        "alpha-a",
-        "alpha-b",
-        "alpha-c",
+        "a",
+        "b",
+        "c",
     ]
     assert not any("Dismiss" in e.label for e in picker.entries)
 
@@ -833,7 +845,7 @@ def test_a_job_row_cannot_be_dismissed(mocker, tmp_path):
     _children(mocker)
     session, _ = _job_session(mocker, tmp_path, [_job_container("alpha-a", "failed")])
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
 
     picker = session.overlay
     assert isinstance(picker, Picker) and picker.purpose == "queue-job"
@@ -845,7 +857,7 @@ def _job_actions(mocker, tmp_path, container):  # type: ignore[no-untyped-def]
     _children(mocker)
     session, _ = _job_session(mocker, tmp_path, [container])
     _open_queue(session)
-    _choose(session, container.name)
+    _choose(session, container.shown_name + ":")
     picker = session.overlay
     assert isinstance(picker, Picker) and picker.purpose == "queue-job"
     return session, [e.value for e in picker.entries]
@@ -883,7 +895,7 @@ def test_clear_job_from_the_row_runs_job_clear(mocker, tmp_path):
     run = _children(mocker)
     session, _ = _job_session(mocker, tmp_path, [_job_container("alpha-a", "failed")])
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
     _choose(session, "Clear job")
 
     argvs = [call.args[0] for call in run.call_args_list]
@@ -898,7 +910,7 @@ def test_cancel_from_the_row_asks_like_the_container_menu(mocker, tmp_path):
         mocker, tmp_path, [_job_container("alpha-a", "deps", kind="autostart")]
     )
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
     _choose(session, "Cancel autostart…")
 
     expected = dact.autostart_cancel_picker("alpha-a")
@@ -911,7 +923,7 @@ def test_a_job_row_opens_the_job_log(mocker, tmp_path):
     run = _children(mocker)
     session, _ = _job_session(mocker, tmp_path, [_job_container("alpha-a", "failed")])
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
     _choose(session, "Show job log")
 
     argvs = [call.args[0] for call in run.call_args_list]
@@ -923,7 +935,7 @@ def test_a_live_job_log_follows_through_the_terminal_hand_off(mocker, tmp_path):
     session, _ = _job_session(mocker, tmp_path, [_job_container("alpha-a", "creating")])
     session.terminal.handed.clear()
     _open_queue(session)
-    _choose(session, "alpha-a")
+    _choose(session, "a:")
     _choose(session, "Show job log")
 
     assert len(session.terminal.handed) == 1

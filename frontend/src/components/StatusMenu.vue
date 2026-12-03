@@ -6,6 +6,7 @@
 // and an `optional` one (a plainly running card's) is not drawn at all.
 import {computed} from "vue"
 import {useDashboard} from "../dashboard"
+import {containerName} from '../containerNames'
 import Menu from "./ui/Menu.vue"
 import StatusChip from "./ui/StatusChip.vue"
 import {lifecycleEntries} from "./ui/menuTree"
@@ -18,9 +19,9 @@ const entries = computed(() => lifecycleEntries(dashboard?.state.actionMenus[pro
 
 <template>
     <span v-if="dashboard && entries.length" class="status-menu" @click.stop @pointerdown.stop>
-        <Menu :label="`Lifecycle of ${name}`" :items="entries" @select="dashboard.runMenuItem($event)">
+        <Menu :label="`Lifecycle of ${containerName(dashboard?.state.view, name)}`" :items="entries" @select="dashboard.runMenuItem($event)">
             <template #trigger>
-                <StatusChip v-bind="status" action :icon-only="iconOnly" :aria-label="`${status.label ?? status.status}, lifecycle of ${name}`" data-status-menu />
+                <StatusChip v-bind="status" action :icon-only="iconOnly" :aria-label="`${status.label ?? status.status}, lifecycle of ${containerName(dashboard?.state.view, name)}`" data-status-menu />
             </template>
         </Menu>
     </span>

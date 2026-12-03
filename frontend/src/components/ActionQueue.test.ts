@@ -131,7 +131,7 @@ describe("Notification sheet", () => {
 
     describe("background jobs", () => {
         const item = (id: string, label: string, icon: string, danger = false, job_action?: 'log' | 'clear' | 'cancel'): ActionMenuItem => menuItem(id, label, {danger, icon, ...(job_action ? {job_action} : {})})
-        const container = (name: string, job: ContainerRow['job']): ContainerRow => ({name, agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job})
+        const container = (name: string, job: ContainerRow['job']): ContainerRow => ({name, short_name: name, agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job})
         // Container menus as the server sends them: a live autostart offers cancel and the followed log, a dead one clear and the plain log.
         const menus: Record<string, ActionMenuEntry[]> = {
             'alpha-live': [item('open', 'Open shell', 'terminal'), item('log-f', 'Job log', 'job-log', false, 'log'), item('cancel', 'Cancel…', 'cancel', true, 'cancel'), {label: 'Git', items: [item('pull', 'Pull', 'git-pull')]}],

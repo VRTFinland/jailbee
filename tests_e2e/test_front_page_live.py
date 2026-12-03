@@ -220,7 +220,7 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     assert abs(box["y"] + box["height"] - 844) < 2
     assert card["x"] + card["width"] <= box["x"]
     # The page stays usable beside it.
-    expect(page.get_by_role("button", name="Actions for work-main")).to_be_enabled()
+    expect(page.get_by_role("button", name="Actions for main")).to_be_enabled()
     page.reload()
     expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
     page.keyboard.press("Escape")

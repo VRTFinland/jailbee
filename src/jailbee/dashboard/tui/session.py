@@ -804,7 +804,7 @@ class DashboardSession:
             git_enabled=self.git_enabled,
             enabled=self.enabled,
             overlay=self.overlay,
-            notice=notice,
+            notice=self._display_container_names(notice) if notice else notice,
             notice_wraps=notice_wraps,
             update=self.update,
             folded=self.folded,
@@ -1141,13 +1141,15 @@ class DashboardSession:
         """The notification queue's list: one entry per action, then the clean-up."""
         entries = [
             PickerEntry(
-                _job_label(job), QUEUE_JOB_PREFIX + job.target, tone="error" if job.failed else None
+                _job_label(job).replace(job.target, self._merge_display((job.target,)), 1),
+                QUEUE_JOB_PREFIX + job.target,
+                tone="error" if job.failed else None
             )
             for job in self.queue.jobs
         ]
         entries += [
             PickerEntry(
-                _queue_label(entry),
+                _queue_label(entry).replace(entry.target, self._merge_display((entry.target,))),
                 str(entry.id),
                 tone="accent"
                 if entry.state == "awaiting"
@@ -1183,10 +1185,10 @@ class DashboardSession:
             entries.append(PickerEntry("Stop", "stop", "s"))
         return Picker(
             "queue-entry",
-            entry.command,
+            entry.command.replace(entry.target, self._merge_display((entry.target,))),
             tuple(entries),
             carry=(str(entry.id),),
-            detail=(f"{entry.target}: {_queue_state(entry)}", *_tail(entry.output)),
+            detail=(f"{self._merge_display((entry.target,))}: {_queue_state(entry)}", *_tail(entry.output)),
             back=self.queue_picker(),
         )
 
@@ -1223,7 +1225,7 @@ class DashboardSession:
             entries.append(PickerEntry("Clear job", "clear", "x"))
         return Picker(
             "queue-job",
-            f"{job.target}: {job.phase}",
+            f"{self._merge_display((job.target,))}: {job.phase}",
             tuple(entries),
             carry=(job.target,),
             detail=("A background job; it goes when the job does.",),
@@ -5401,12 +5403,23 @@ class DashboardSession:
         self.notice = None  # the mode's own line takes the notice slot
         self._snap_merge_cursor()
 
+    def _display_container_names(self, text: str) -> str:
+        """Replace known identities only in presentation text, longest first."""
+        containers = sorted(
+            (c for group in self.groups for c in group.containers),
+            key=lambda c: len(c.name),
+            reverse=True,
+        )
+        for container in containers:
+            text = text.replace(container.name, container.shown_name)
+        return text
+
     def _merge_display(self, names: Sequence[str]) -> str:
         """``names`` as the table shows them, comma-separated."""
 
         def short(name: str) -> str:
             found = self._listed_container(name)
-            return found[1].display_name if found is not None else name
+            return found[1].shown_name if found is not None else name
 
         return ", ".join(short(n) for n in names)
 

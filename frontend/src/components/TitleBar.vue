@@ -27,7 +27,10 @@ const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route
 const recentRepos = computed(() => (dashboard?.state.view?.repository_activity_order ?? repos.value.map(repo => repo.prefix))
     .flatMap(prefix => repos.value.find(repo => repo.prefix === prefix) ?? []))
 interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
-const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => ({...crumb, popup: crumbData(crumb)})))
+const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => {
+    const popup = crumbData(crumb)
+    return {...crumb, label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
+}))
 function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext | null {
     if (typeof crumb.to !== "object" || !("name" in crumb.to)) return null
     const params = crumb.to.params

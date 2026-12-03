@@ -136,7 +136,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBeTruthy()
         expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
         expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
-        expect(getByRole(document.body, 'button', {name: 'claude work-one · working'})).toBeTruthy()
+        expect(getByRole(document.body, 'button', {name: 'claude one · working'})).toBeTruthy()
     })
     it("opens a repository crumb with sibling repositories", async () => {
         const view = samples.front_page.view

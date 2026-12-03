@@ -63,6 +63,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>
         </section>
         <section v-if="shows('metadata')" :id="sectionId('metadata')" data-section="metadata">
+            <p>Container name: {{ details.name }}</p>
             <p>Mode: {{ details.mode }}</p>
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
         </section>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onBeforeUnmount, ref, watch} from 'vue'
 import {useDashboard} from '../dashboard'
+import {containerName} from '../containerNames'
 import type {OutboxKey, OutboxView} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
@@ -53,7 +54,7 @@ watch(open, value => {
 onBeforeUnmount(() => { if (timer) clearInterval(timer); cancel(); if (id) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'}) })
 </script>
 <template>
-    <Dialog v-model:open="open" v-model:size="size" :title="`Outbox — ${name}`" placement="sheet" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
+    <Dialog v-model:open="open" v-model:size="size" :title="`Outbox — ${containerName(dashboard?.state.view, name)}`" placement="sheet" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!view" role="status">Reading the Outbox…</p>
         <template v-else>

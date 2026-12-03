@@ -443,6 +443,7 @@ def _rows(
     return [
         ContainerRow(
             name=info.name,
+            short_name=info.shown_name,
             agent=agent_state(info),
             agent_recent_idle=next(
                 (

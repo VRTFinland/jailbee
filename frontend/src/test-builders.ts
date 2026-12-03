@@ -49,6 +49,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         job: null,
         depth: 0,
         name,
+        short_name: short,
         orchestrator: false,
         phase: null,
         state,

@@ -47,6 +47,7 @@ class MenuState:
     # table the user came from, not to a root they never saw.
     direct: bool = False
     tree: tuple[MenuNode, ...] = ()
+    display_name: str | None = None
 
 
 @dataclass
@@ -142,7 +143,8 @@ def open_menu(
     actions = arrange_container_actions(
         [*shared, *(leaf for leaf in leaves(tree) if leaf[1] not in shared_verbs)]
     )
-    return MenuState(name, actions, tree=tree)
+    info = next((c for c in group.containers if c.name == name), None)
+    return MenuState(name, actions, tree=tree, display_name=info.shown_name if info else name)
 
 
 def open_repo_menu(
@@ -254,7 +256,7 @@ def menu_title(menu: ActionMenuState, group: str | None) -> str:
     """The border title of one level: ``owner →`` at the root, ``owner → Group`` inside."""
     if isinstance(menu, GlobalMenuState):
         return "Global"
-    owner = menu.repo if isinstance(menu, RepoMenuState) else menu.container
+    owner = menu.repo if isinstance(menu, RepoMenuState) else menu.display_name or menu.container
     return f"{owner} → {group.removesuffix(' →')}" if group else f"{owner} →"
 
 

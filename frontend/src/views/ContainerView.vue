@@ -185,7 +185,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 
 <template>
     <div>
-        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" context="container" :container="name" />
+        <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
             <ContainerDetails v-if="details" :details="details" :fields="fields" />
