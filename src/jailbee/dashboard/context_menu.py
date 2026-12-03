@@ -366,9 +366,7 @@ def context_menu_tree(
         [group],
         container,
         remote=remote or is_web,
-        ssh_policy=RemotePolicy(network=True, mounts=True)
-        if is_web
-        else None,
+        ssh_policy=RemotePolicy(network=True, mounts=True) if is_web else None,
         transport="web" if is_web else "none",
         orphans=not is_web,
     )

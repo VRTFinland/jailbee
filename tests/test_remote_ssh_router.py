@@ -736,7 +736,9 @@ def test_credential_assignment_never_allows_force_remotely(command, restricted, 
     argv = ["account", "group", command, "work", "--force"]
     with pytest.raises(RouteError, match="may not set --force"):
         policy_allows(
-            argv, FULL, restrict_host=restricted,
+            argv,
+            FULL,
+            restrict_host=restricted,
             unlocks=RemoteUnlocks(credential_groups=True, transport=transport),
         )
 
@@ -749,8 +751,10 @@ def test_credential_assignment_fails_closed_on_malformed_options(command, restri
 
     with pytest.raises(RouteError, match="cannot parse remote command arguments"):
         policy_allows(
-            ["account", "group", command, "work", *options], FULL,
-            restrict_host=restricted, unlocks=RemoteUnlocks(credential_groups=True),
+            ["account", "group", command, "work", *options],
+            FULL,
+            restrict_host=restricted,
+            unlocks=RemoteUnlocks(credential_groups=True),
         )
 
 
@@ -765,9 +769,7 @@ def test_remote_unlocks_credential_groups_unlock_assignment_only():
     paths = {p for p in known_command_paths() if not router.is_host_command(p, unlocks=unlocks)}
     assert {"account group set", "account group use"} <= paths
     assert paths <= (router._CONTAINER_COMMANDS | router._CREDENTIAL_GROUP_COMMANDS)
-    assert {"account group set", "account group use"}.isdisjoint(
-        router.allowed_command_paths(FULL)
-    )
+    assert {"account group set", "account group use"}.isdisjoint(router.allowed_command_paths(FULL))
     assert {"account group set", "account group use"} <= router.allowed_command_paths(
         FULL, unlocks=unlocks
     )

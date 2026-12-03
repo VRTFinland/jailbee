@@ -51,7 +51,8 @@ def test_credential_group_menu_runs_only_when_policy_permits(
         auth_enabled=False,
         allow_unauthenticated_remote=True,
         action_policy=RemoteWebConfig(
-            commands={"mode": mode, "allow": allow}, excluded_repos=excluded,
+            commands={"mode": mode, "allow": allow},
+            excluded_repos=excluded,
             credential_groups=unlocked,
         ),
     )
