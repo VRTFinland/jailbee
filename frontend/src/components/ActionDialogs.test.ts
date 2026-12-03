@@ -46,11 +46,29 @@ it('renders structured proposal rows and marks by checkbox', async () => {
     expect(views.mock.calls.some(call => call[3]?.intent === 'expand')).toBe(true)
 })
 
-it('renders structured preview and sent record marks', async () => {
+it('renders a sent record preview and its publication marks', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const key = ['', 'sent', 1, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
-        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: [], structured_preview: {title: 'Preview title', kind: 'issue', target: 'o/r', proposal_id: 'issue/a', source: 'box', action_count: 1, comment_count: 1, state: 'pending', blocks: [{kind: 'comment', label: 'Action 0: comment', title: '', html: '<p>Body <strong>bold</strong></p>', comments: [{label: 'file.py:4', body: '<p>Comment text</p>'}]}]}, status: [], abilities: {}, tab: 'sent'} as never})
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    expect(document.body.querySelector('.outbox-preview pre')?.textContent).toBe('Published issue/create\nSent summary\nhttps://example.com')
+    expect(document.body.querySelector('.outbox-preview .outbox-block')).toBeNull()
+    expect(document.body.textContent).toContain('Sent summary')
+    expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent?.trim()).toBe('?')
+    expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent?.trim()).toBe('†')
+    expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
+})
+
+it('renders structured Markdown and review comments for a pending proposal', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const key = ['box', 'pr/a.json', null, null]
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'proposal', depth: 0, kind: 'pr', title: 'Preview title', markable: true}], cursor: key, preview: [], structured_preview: {title: 'Preview title', kind: 'pr', target: 'o/r#42', proposal_id: 'pr/a.json', source: 'box', action_count: 1, comment_count: 1, state: 'pending', blocks: [{kind: 'review', label: 'Action 0: review', title: '', html: '<p>Body <strong>bold</strong></p>', comments: [{label: 'file.py:4', body: '<p>Comment text</p>'}]}]}, status: [], abilities: {}, tab: 'outbox'} as never})
         return () => {}
     })
     const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
@@ -58,13 +76,9 @@ it('renders structured preview and sent record marks', async () => {
     await wrapper.setProps({open: true})
     expect(document.body.textContent).toContain('Preview title')
     expect(document.body.querySelector('.outbox-preview section div strong')?.textContent).toBe('bold')
-    expect(document.body.textContent).toContain('Action 0: comment')
+    expect(document.body.textContent).toContain('Action 0: review')
     expect(document.body.textContent).toContain('from box')
     expect(document.body.textContent).toContain('Comment text')
-    expect(document.body.textContent).toContain('Sent summary')
-    expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent?.trim()).toBe('?')
-    expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent?.trim()).toBe('†')
-    expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
 })
 
 it('keeps a mount disabled until its own started action finishes', async () => {

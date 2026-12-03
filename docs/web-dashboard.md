@@ -505,8 +505,16 @@ and Sent tabs show their counts. Use the leading carets to expand the tree and
 checkboxes to mark rows; arrow keys move the cursor, Right/Left expand or
 collapse, Space marks and Enter opens the preview. The footer shows the marked
 count and the publication count (without marks, the cursor row is used).
+Space and Enter on a focused row act on that row; on a caret they toggle its
+expansion. The tree exposes its cursor, selection and expansion to assistive
+technology. Marks on actions or comments alone cannot be published; a status
+line explains that a whole proposal must be marked instead.
 On a phone the preview replaces the list with a Back bar that preserves the
-cursor; **Publish this** acts only on that proposal, not on other marked rows.
+cursor. **Publish this** publishes the whole previewed proposal, ignoring other
+marks. In an action or comment preview it reads **Publish proposal…** because
+publication still includes the whole proposal, while **Delete** removes only
+the previewed row and its dependent scope. **Manifest** remains available in
+the phone preview; **Preview** returns to the rendered text.
 Inspect the manifest, or switch to Sent for publication times, publishers,
 published text and HTTPS links; † identifies a destroyed or recreated container
 and ? an uncertain publication. E-ink uses outlined chips and selection rather
