@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
@@ -74,7 +74,9 @@ def collect(
             previous.append(record)
 
     membership = _membership(configs, incus)
-    grouped: dict[str, AccountQuota] = {}
+    from jailbee.accounts.models import Identity, slug_for
+
+    grouped: dict[tuple[str, Identity | str], tuple[str, str | None, set[str], set[str], list[quota_records.QuotaRecord]]] = {}
     for row in rows:
         if row.holder is None or row.slot is None or not row.slot.live:
             continue
@@ -82,32 +84,33 @@ def collect(
         fingerprint = engine.grant_fingerprint(CLAUDE, credential)
         if fingerprint is None:
             continue
-        records = by_fingerprint.get(fingerprint, [])
+        identity = getattr(row, "identity", None)
+        key = (row.agent, identity if identity is not None else fingerprint)
+        containers = {c for c in row.containers if membership.get(c, (None, None))[1] == "claude"}
+        repos = set(row.repos) | {membership[c][0] for c in containers}
+        if key not in grouped:
+            account = slug_for(identity) if identity is not None else row.slot.name
+            grouped[key] = (account, row.group, set(), set(), [])
+        account, group, all_repos, all_containers, records = grouped[key]
+        all_repos.update(repos)
+        all_containers.update(containers)
+        records.extend(by_fingerprint.get(fingerprint, []))
+
+    native = []
+    for (agent, identity), (account, group, repos, containers, records) in grouped.items():
         if not records:
             continue
         newest = max(records, key=lambda record: record.observed_at)
-        # Select first, then expire windows: an empty newest sample must not
-        # resurrect an older sample that carried a window.
         windows = tuple(window for window in newest.windows if window.resets_at > instant)
         if not windows:
             continue
-        account = row.slot.name
-        key = f"{row.agent}:{fingerprint}"
-        containers = tuple(sorted(c for c in row.containers if membership.get(c, (None, None))[1] == "claude"))
-        existing = grouped.get(key)
-        repos = tuple(sorted(set(row.repos) | {membership[c][0] for c in containers}))
-        current = AccountQuota(row.agent, account, row.group, repos, containers, newest.observed_at, windows)
-        if existing is None:
-            grouped[key] = current
-        else:
-            best = current if current.observed_at > existing.observed_at else existing
-            grouped[key] = replace(best, repos=tuple(sorted(set(existing.repos) | set(current.repos))), containers=tuple(sorted(set(existing.containers) | set(current.containers))))
-
-    native = list(grouped.values())
-    counts = {row.account: sum(other.account == row.account for other in native) for row in native}
-    for index, row in enumerate(native):
-        if counts[row.account] > 1:
-            native[index] = replace(row, account=f"{row.account} ({row.group or 'local'} {index + 1})")
+        # Full organization IDs disambiguate even identical truncated slot slugs.
+        if sum(other[0] == account for other in grouped.values()) > 1:
+            if isinstance(identity, Identity):
+                account = f"{identity.email}#{identity.org_uuid or 'no-org'}"
+            else:
+                account = f"{account} ({identity})"
+        native.append(AccountQuota(agent, account, group, tuple(sorted(repos)), tuple(sorted(containers)), newest.observed_at, windows))
     return sorted([*native, *_codex(configs, membership, incus, instant)], key=lambda row: (row.account, row.group or ""))
 
 

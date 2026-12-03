@@ -59,6 +59,7 @@ class Row:
     repos: tuple[str, ...] = ()
     containers: tuple[str, ...] = ()
     mine: bool = False
+    identity: Identity | None = None
 
     @property
     def state(self) -> str:
@@ -240,6 +241,7 @@ def build(
                 repos=tuple(member_prefixes),
                 containers=tuple(c for c, _, g in triples if g == group),
                 mine=holder == mine,
+                identity=identity,
             )
         )
 
@@ -247,22 +249,11 @@ def build(
         if _resolved_group(gcfg, prefix) is not None:
             continue
         holder = homes[prefix]
-        slot = _named(
-            engine.live_slot_at(
-                adapter,
-                holder,
-                _identity_at(
-                    adapter,
-                    holder,
-                    homes,
-                    by_prefix,
-                    group=None,
-                    member_prefixes=[prefix],
-                    prefer=prefix,
-                ),
-            ),
-            taken,
+        identity = _identity_at(
+            adapter, holder, homes, by_prefix, group=None,
+            member_prefixes=[prefix], prefer=prefix,
         )
+        slot = _named(engine.live_slot_at(adapter, holder, identity), taken)
         # An empty row per registered repo would bury the table, so an
         # ungrouped holder earns one only by holding a login — except the
         # caller's, which is what the reader came to see.
@@ -278,6 +269,7 @@ def build(
                 repos=(prefix,),
                 containers=tuple(c for c, p, g in triples if g is None and p == prefix),
                 mine=holder == mine,
+                identity=identity,
             )
         )
 
