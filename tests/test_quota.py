@@ -223,3 +223,70 @@ def test_switched_grant_does_not_inherit_old_account_quota(tmp_path, mocker):
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
     assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
+
+
+def _live_quota_setup(tmp_path, mocker):
+    from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+
+    cfg = make_cfg(tmp_path / "repo", shared_dir=tmp_path / "shared", credential_group="work")
+    mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=LiteLLMConfig(enabled=True)))
+    holder = groups.group_dir("claude", "work")
+    holder.mkdir(parents=True, exist_ok=True)
+    (holder / CREDENTIAL_FILE).write_text(_grant("token"))
+    row = type("Row", (), {"holder": holder, "slot": type("Slot", (), {"live": True, "email": "native@example.test", "name": "native"})(), "group": "work", "agent": "claude", "repos": (cfg.container_prefix,), "containers": ("native", "proxy", "foreign")})()
+    mocker.patch("jailbee.accounts.overview.build").return_value.rows = [row]
+    mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
+    directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
+    directory.mkdir(parents=True)
+    mocker.patch("jailbee.loose_bridge.loose_bridge_host_ip", return_value="10.0.0.1")
+    mocker.patch("jailbee.litellm_state.known_port", return_value=4000)
+    key = tmp_path / "key"
+    key.write_text("secret")
+    mocker.patch("jailbee.litellm_state.master_key_path", return_value=key)
+    fetch = mocker.patch("jailbee.litellm_quota.http_fetch", return_value={
+        "llm_provider-x-codex-primary-window-minutes": "10080",
+        "llm_provider-x-codex-primary-used-percent": "42",
+        "llm_provider-x-codex-primary-reset-at": "1797000000",
+    })
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = [
+        {"name": "native", "profiles": [cfg.container_prefix + "-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude"}'}},
+        {"name": "proxy", "profiles": [cfg.container_prefix + "-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'}},
+        {"name": "foreign", "profiles": ["unknown-base"], "config": {"user.jailbee.orchestration.runner": '{"agent":"claude-jb","profile":"codex"}'}},
+    ]
+    return cfg, directory, fetch, incus
+
+
+def _write_sample(directory, session, observed, reset):
+    (directory / f"{session}.json").write_text(json.dumps({
+        "session_id": session, "observed_at": observed,
+        "grant_fingerprint": quota_records.fingerprint_token("token"),
+        "windows": [{"name": "seven_day", "used_percentage": 60, "resets_at": reset}],
+    }))
+
+
+def test_collect_assigns_only_actual_runner_members(tmp_path, mocker):
+    cfg, directory, _, incus = _live_quota_setup(tmp_path, mocker)
+    _write_sample(directory, SID, "2026-12-02T00:00:00+00:00", 1797000000)
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    by_agent = {row.agent: row for row in rows}
+    assert by_agent["claude"].containers == ("native",)
+    assert by_agent["codex"].containers == ("proxy",)
+    assert by_agent["codex"].windows[0].name == "seven_day"
+
+
+def test_collect_keeps_native_quota_when_proxy_fails(tmp_path, mocker):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    _write_sample(directory, SID, "2026-12-02T00:00:00+00:00", 1797000000)
+    fetch.side_effect = OSError("proxy unavailable")
+    rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
+    assert [(row.agent, row.windows[0].used_percentage) for row in rows] == [("claude", 60)]
+    fetch.assert_called_once()
+
+
+def test_collect_does_not_resurrect_older_window_when_newest_expired(tmp_path, mocker):
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    fetch.side_effect = OSError("proxy unavailable")
+    _write_sample(directory, SID, "2026-12-01T00:00:00+00:00", 1797000000)
+    _write_sample(directory, SID[:-1] + "0", "2026-12-02T00:00:00+00:00", 1796000000)
+    assert quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC)) == []
