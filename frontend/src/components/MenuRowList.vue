@@ -21,8 +21,8 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
 <template>
     <template v-for="(row, index) in rows" :key="`${row.kind}:${row.kind === 'item' ? row.entry.value : row.label}:${index}`">
         <div v-if="row.kind === 'quick'" class="ui-menu-quick-actions" :data-divider="row.divider || (index === 0 && leadingDivider) || undefined" role="group" :aria-label="row.label">
-            <button v-for="item in row.items" :key="item.value" type="button" class="ui-menu-quick-chip ui-state-layer ui-focus-ring" :disabled="item.disabled" :aria-label="item.label" :title="item.hint || item.label" :data-hotkey="item.hotkey" @click="$emit('select', item.value)">
-                <Icon v-if="item.icon" :name="item.icon" size="small" /><span>{{ item.label.replace(/ \(\d+ pending\)$/, '') }}</span><span v-if="itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1] }}</span><kbd v-if="item.hotkey" aria-hidden="true">{{ item.hotkey }}</kbd>
+            <button v-for="item in row.items" :key="item.value" type="button" class="ui-menu-quick-chip ui-state-layer ui-focus-ring" :disabled="item.disabled" :aria-label="item.hotkey ? `${item.label} · ${item.hotkey}` : item.label" :title="item.hotkey ? `${item.label} · ${item.hotkey}` : item.label" :data-hotkey="item.hotkey" @click="$emit('select', item.value)">
+                <Icon v-if="item.icon" :name="item.icon" size="small" /><span v-if="itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ itemBadges[item.value] || item.label.match(/\((\d+) pending\)/)?.[1] }}</span>
             </button>
         </div>
         <MenuRow v-else-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>

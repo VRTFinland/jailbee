@@ -26,8 +26,9 @@ it("renders quick actions together and emits their opaque id", async () => {
             {value: "outbox-id", label: "Outbox (3 pending)", icon: "outbox"},
         ]},
     ]}})
-    expect(wrapper.get('[role="group"]').text()).toContain("Outbox3")
-    expect(wrapper.get('button[title="Files"] kbd').text()).toBe("F")
-    await wrapper.get('button[title="Files"]').trigger("click")
+    expect(wrapper.get('[role="group"]').text()).toBe("3")
+    expect(wrapper.get('button[aria-label="Files · F"]').attributes('title')).toBe('Files · F')
+    expect(wrapper.find('button[aria-label="Files · F"] kbd').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Files · F"]').trigger("click")
     expect(wrapper.emitted("select")).toEqual([["files-id"]])
 })
