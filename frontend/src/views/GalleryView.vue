@@ -449,7 +449,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
-                        <h4>Compact card</h4>
+                        <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
                     </div>
 
@@ -742,6 +742,7 @@ function typeStyle(token: string): Record<string, string> {
 .group + .group {
     margin-top: var(--md-space-16);
 }
+.sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
 .group-title {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);

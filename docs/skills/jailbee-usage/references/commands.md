@@ -504,8 +504,9 @@ orchestration widening requires its unlock; mounts also support exact permitted
 `mount_roots`. Independently allowed unmount/revoke actions remain available.
 More groups snapshots, services, mounts, orchestration and autostart; their missing
 values use CLI questions. Per-container Agent is available when allowed, while
-credential-group mutation stays hidden as a host-only command under today's
-policy. Shell, tmux, IDE, browser,
+Credential group permits only `account group set` and `account group use`
+under full or explicit allowlist policy (repository exclusions still refuse
+both). Other account mutations remain host-only. Shell, tmux, IDE, browser,
 app launches, config editors and host-browser PR opening remain terminal-only.
 
 HTTP(S) links open in a new tab. In an attributed transcript, path links and
