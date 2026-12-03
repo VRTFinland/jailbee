@@ -42,6 +42,9 @@ class FakeGatherer:
         self.fasts: list[bool] = []
         self.fail_on = fail_on
 
+    def quota_requested(self):
+        pass
+
     def take_notifications(self):  # no notification spool
         return []
 

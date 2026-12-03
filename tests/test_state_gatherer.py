@@ -973,3 +973,8 @@ def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     wall[0] += timedelta(seconds=11)
     assert g.tick(active=True, refresh=True, roots=[]).quota[0].windows == ()
     assert len(calls) == 1
+    finished.clear()
+    g.quota_requested()
+    g.tick(active=True, refresh=True, roots=[])
+    assert finished.wait(1)
+    assert len(calls) == 2

@@ -650,6 +650,7 @@ class StateServer:
                 from jailbee.state_service.action_views import quota_rows
 
                 rows = quota_rows(groups, self._view_incus)
+                self._gatherer.quota_requested()
             elif query.view == "accounts":
                 rows = account_rows(groups, self._view_incus)
             elif query.view == "outbox":
