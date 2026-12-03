@@ -101,6 +101,10 @@ def remove_command(
     entries = None
     path_cfg = None
     if target and ("/" in target or target.startswith((".", "~"))):
+        from jailbee.remote_ssh.session import is_remote_session
+
+        if is_remote_session():
+            raise typer.BadParameter("Repository paths are unavailable remotely")
         target_path = Path(target).expanduser()
         if not target_path.is_dir():
             raise typer.BadParameter("Repository directory does not exist")

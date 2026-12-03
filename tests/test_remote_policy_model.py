@@ -22,6 +22,7 @@ POLICY_KEYS = {
     "mount_roots",
     "mounts",
     "credential_groups",
+    "repo_remove",
     "orchestration",
     "network",
     "files",

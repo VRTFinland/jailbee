@@ -1361,3 +1361,9 @@ Set at load time by `_build_config_from_dict`:
 
 - `jailbee config edit` — edit the repo config interactively
 - `jailbee config edit --global` — edit `~/.config/jailbee/global.yaml`
+
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.

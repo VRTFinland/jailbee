@@ -184,6 +184,10 @@ class _RemotePolicyBase(BaseModel):
             "remote session can reach. Off by default; prefer `mount_roots`."
         ),
     )
+    repo_remove: bool = Field(
+        default=False,
+        description="Allow scoped repository removal remotely with confirmation; force and purge are refused.",
+    )
     credential_groups: bool = Field(
         default=False,
         description=(

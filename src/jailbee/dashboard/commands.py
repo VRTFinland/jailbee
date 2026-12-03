@@ -107,6 +107,8 @@ def refusal_reason(
             return f"disabled for remote use: remote.{transport}.network is off"
         if path in router.mount_commands():
             return f"disabled for remote use: remote.{transport}.mounts is off"
+        if path == "repo rm":
+            return f"disabled for remote use: remote.{transport}.repo_remove is off"
         if path in router.credential_group_commands():
             return f"disabled for remote use: remote.{transport}.credential_groups is off"
         return f"disabled for remote use: {error}"

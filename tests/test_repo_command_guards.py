@@ -206,3 +206,22 @@ def test_yes_reports_loaded_config_git_risks(monkeypatch, mocker, tmp_path, make
     running.assert_called_once()
     confirm.assert_not_called()
     execute.assert_called_once()
+
+
+def test_remote_path_and_excluded_prefix_never_plan(monkeypatch, tmp_path):
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+
+    monkeypatch.setenv("JAILBEE_REMOTE_SESSION", "1")
+    monkeypatch.setattr(repo_commands, "scope_for_session", lambda: RemoteRepoScope(frozenset({"secret"})))
+    monkeypatch.setattr(repo_remove, "plan_removal", lambda *a, **kw: pytest.fail("planned"))
+    for target in (str(tmp_path), "secret"):
+        result = CliRunner().invoke(app, ["repo", "rm", target, "--dry-run"])
+        assert result.exit_code == 2, result.output
+
+
+def test_removal_requires_confirmation(monkeypatch):
+    monkeypatch.setattr(repo_remove, "plan_removal", lambda *a, **kw: _plan())
+    monkeypatch.setattr(repo_remove, "execute_removal", lambda *a, **kw: pytest.fail("removed"))
+    result = CliRunner().invoke(app, ["repo", "rm", "demo"])
+    assert result.exit_code == 2
+    assert "Confirmation requires" in result.output

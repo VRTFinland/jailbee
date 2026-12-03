@@ -4284,3 +4284,9 @@ the given path. `repo_root` is derived as the path's grandparent (i.e.
 the path is assumed to end in `.jailbee/config.yaml`). The flag is intended
 for tests and edge cases — odd paths produce odd `repo_root` values
 without complaint.
+
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.

@@ -2826,3 +2826,9 @@ from the host for the task that needs it. See SKILL.md, "Lending a credential".
 | `jailbee snapshot restore [NAME] [TAG]` | Roll back to a snapshot. `TAG` left out is asked for on a terminal even with one snapshot; exit 2 off one. |
 | `jailbee snapshot ls [NAME]` | List snapshots. |
 | `jailbee snapshot delete [NAME] [TAG]` | Delete a snapshot. `TAG` asked for like `restore`. |
+
+Remote repository removal requires `remote.ssh.repo_remove: true` or
+`remote.web.repo_remove: true` (both default to `false`) and command-policy
+permission. Only visible repository prefixes are accepted; paths, `--force`,
+`--purge`, and `--yes` are refused remotely. The command still asks for its own
+confirmation. `repo ls` remains host-only.

@@ -404,6 +404,7 @@ class RemoteUnlocks:
     network: bool = False
     mounts: bool = False
     credential_groups: bool = False
+    repo_remove: bool = False
     orchestration: bool = False
     agent_chat: bool = False
     # Whether `remote.ssh.waypipe` is on: only worded into the GUI refusal.
@@ -443,6 +444,7 @@ class RemoteUnlocks:
             network=config.network,
             mounts=config.mounts or bool(config.mount_roots),
             credential_groups=config.credential_groups,
+            repo_remove=config.repo_remove,
             orchestration=config.orchestration != "off",
             agent_chat=config.agent_chat_enabled(),
             waypipe_available=waypipe_on,
@@ -456,6 +458,7 @@ class RemoteUnlocks:
             | (_NETWORK_WIDENING_COMMANDS if self.network else frozenset())
             | (_MOUNT_COMMANDS if self.mounts else frozenset())
             | (_CREDENTIAL_GROUP_COMMANDS if self.credential_groups else frozenset())
+            | (frozenset({"repo rm"}) if self.repo_remove else frozenset())
             | (_ORCHESTRATION_COMMANDS if self.orchestration else frozenset())
         )
 
@@ -631,6 +634,7 @@ _REMOTE_DENIED_PARAMS: dict[str, frozenset[str]] = {
     # This hidden option is a server-to-child transport, never a caller
     # capability. A dashboard command inside a console must not forge it.
     "dashboard": frozenset({"remote_policy_json"}),
+    "repo rm": frozenset({"force", "purge", "yes"}),
     "new": frozenset({"mount"}),
     # Never bypass a live agent's credential-group swap guard remotely.
     "account group set": frozenset({"force"}),
@@ -719,7 +723,7 @@ def check_arguments(argv: Sequence[str], *, unlocks: RemoteUnlocks = NO_UNLOCKS)
             words[-1],
             list(argv[len(words) :]),
             resilient_parsing=not (
-                canonical.startswith("outbox ") or canonical in _CREDENTIAL_GROUP_COMMANDS
+                canonical.startswith("outbox ") or canonical in _CREDENTIAL_GROUP_COMMANDS or canonical == "repo rm"
             ),
         )
     except Exit as error:
@@ -884,6 +888,7 @@ def policy_allows(
             "job ls",
             # Filtered to the visible repos inside the command itself.
             "resume",
+            "repo rm",
             "outbox sent ls",
             "outbox sent show",
             "outbox sent clear",
@@ -941,8 +946,12 @@ def policy_allows(
     # A nested dashboard cannot claim the server-to-child transport option,
     # even when host access is deliberately unrestricted.
     # Credential swaps must keep their live-agent guard even without host restriction.
-    if path in _CREDENTIAL_GROUP_COMMANDS:
+    if path in _CREDENTIAL_GROUP_COMMANDS or path == "repo rm":
         check_arguments(argv, unlocks=unlocks)
+    if path == "repo rm" and not unlocks.repo_remove:
+        raise HostCommandRouteError(
+            f"remote.{unlocks.transport}.repo_remove is off: `repo rm` removes host resources"
+        )
     if host_restricted(restrict_host):
         if is_host_command(path, unlocks=unlocks):
             if path in _GUI_APP_COMMANDS:
