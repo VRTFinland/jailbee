@@ -230,7 +230,11 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     # Nothing nested also appears at the top level.
     top_labels = [i["label"] for i in items if "items" not in i]
     assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
-    assert top_labels[:4] == ["Files", "Sessions", "Mounts", "Outbox"]
+    assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
+    # The Mounts dialog takes the terminal's Mounts → slot, with its key.
+    mounts = next(i for i in items if i["label"] == "Mounts")
+    assert mounts["view"] == "mounts" and mounts["hotkey"] == "m"
+    assert top_labels.index("Mounts") > top_labels.index("Outbox")
     assert "Destroy" not in top_labels and "Restart" not in top_labels
 
 

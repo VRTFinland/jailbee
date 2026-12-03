@@ -413,6 +413,17 @@
       {
        "context": "repository",
        "danger": false,
+       "hotkey": "o",
+       "icon": "outbox",
+       "id": "Outbox (0)",
+       "label": "Outbox (0)",
+       "section": "Configure",
+       "target": "repo:alpha",
+       "view": "outbox"
+      },
+      {
+       "context": "repository",
+       "danger": false,
        "disabled": true,
        "hotkey": "y",
        "icon": "apply",
@@ -473,17 +484,6 @@
        "section": "Maintenance",
        "target": "repo:alpha",
        "view": "session-history"
-      },
-      {
-       "context": "repository",
-       "danger": false,
-       "hotkey": "o",
-       "icon": "outbox",
-       "id": "Outbox (0)",
-       "label": "Outbox (0)",
-       "section": "Maintenance",
-       "target": "repo:alpha",
-       "view": "outbox"
       }
      ],
      "label": "Repository",
@@ -718,6 +718,17 @@
     {
      "context": "repository",
      "danger": false,
+     "hotkey": "o",
+     "icon": "outbox",
+     "id": "Outbox (0)",
+     "label": "Outbox (0)",
+     "section": "Configure",
+     "target": "repo:alpha",
+     "view": "outbox"
+    },
+    {
+     "context": "repository",
+     "danger": false,
      "disabled": true,
      "hotkey": "y",
      "icon": "apply",
@@ -778,17 +789,6 @@
      "section": "Maintenance",
      "target": "repo:alpha",
      "view": "session-history"
-    },
-    {
-     "context": "repository",
-     "danger": false,
-     "hotkey": "o",
-     "icon": "outbox",
-     "id": "Outbox (0)",
-     "label": "Outbox (0)",
-     "section": "Maintenance",
-     "target": "repo:alpha",
-     "view": "outbox"
     },
     {
      "context": "global",
@@ -1384,6 +1384,17 @@
       {
        "context": "repository",
        "danger": false,
+       "hotkey": "o",
+       "icon": "outbox",
+       "id": "Outbox (0)",
+       "label": "Outbox (0)",
+       "section": "Configure",
+       "target": "repo:alpha",
+       "view": "outbox"
+      },
+      {
+       "context": "repository",
+       "danger": false,
        "disabled": true,
        "hotkey": "y",
        "icon": "apply",
@@ -1444,17 +1455,6 @@
        "section": "Maintenance",
        "target": "repo:alpha",
        "view": "session-history"
-      },
-      {
-       "context": "repository",
-       "danger": false,
-       "hotkey": "o",
-       "icon": "outbox",
-       "id": "Outbox (0)",
-       "label": "Outbox (0)",
-       "section": "Maintenance",
-       "target": "repo:alpha",
-       "view": "outbox"
       }
      ],
      "label": "Repository",
@@ -1667,6 +1667,17 @@
       {
        "context": "repository",
        "danger": false,
+       "hotkey": "o",
+       "icon": "outbox",
+       "id": "Outbox (0)",
+       "label": "Outbox (0)",
+       "section": "Configure",
+       "target": "repo:alpha",
+       "view": "outbox"
+      },
+      {
+       "context": "repository",
+       "danger": false,
        "disabled": true,
        "hotkey": "y",
        "icon": "apply",
@@ -1727,17 +1738,6 @@
        "section": "Maintenance",
        "target": "repo:alpha",
        "view": "session-history"
-      },
-      {
-       "context": "repository",
-       "danger": false,
-       "hotkey": "o",
-       "icon": "outbox",
-       "id": "Outbox (0)",
-       "label": "Outbox (0)",
-       "section": "Maintenance",
-       "target": "repo:alpha",
-       "view": "outbox"
       }
      ],
      "label": "Repository",

@@ -10,7 +10,7 @@ import type {FrontPageView} from '../protocol'
 import {createAppRouter} from '../router'
 import {reloadSettings} from '../settings'
 import {sessionLock, type LockStatus} from '../sessionLock'
-import {seedContextMenus} from '../test-data/contextMenus'
+import {containerMenuItems, repositoryMenuItems, seedContextMenus} from '../test-data/contextMenus'
 import RepoList from './RepoList.vue'
 
 const mounted: ReturnType<typeof mount>[] = []
@@ -89,6 +89,43 @@ describe.each(['card', 'repository'] as const)('%s context menu browser actions'
         await user.click(getByRole(document.body, 'menuitem', {name: 'Lock now'}))
         await flushPromises()
         expect(lockNow).toHaveBeenCalledOnce()
+        expect(command).not.toHaveBeenCalled()
+    })
+})
+
+describe('Outbox and Mounts in the shared context tree', () => {
+    async function openMenu(trigger: string) {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        seedContextMenus(dashboard)
+        const item = (id: string, label: string, view: 'outbox' | 'mounts', hotkey: string) =>
+            ({id, label, section: 'Configure', danger: false, view, hotkey})
+        dashboard.state.repositoryMenus.alpha = repositoryMenuItems('alpha', [item('repo-outbox', 'Outbox (2)', 'outbox', 'o')])
+        dashboard.state.actionMenus.box = containerMenuItems('box', 'alpha', [
+            item('box-outbox', 'Outbox', 'outbox', 'o'), item('box-mounts', 'Mounts', 'mounts', 'm')])
+        const router = createAppRouter(createMemoryHistory())
+        await router.push('/')
+        await router.isReady()
+        const wrapper = mount(defineComponent({components: {RepoList}, setup: () => ({view}), template: '<RepoList :view="view" />'}),
+            {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+        const command = vi.spyOn(dashboard, 'runMenuItem')
+        const user = userEvent.setup()
+        await user.click(getByRole(document.body, 'button', {name: trigger}))
+        await flushPromises()
+        return {user, views, command}
+    }
+
+    it.each([
+        ['Actions for repository alpha', /^Outbox \(2\)/, 'outbox', 'alpha', 'Outbox — alpha'],
+        ['Actions for box', /^Outbox/, 'outbox', 'box', 'Outbox — box'],
+        ['Actions for box', /^Mounts/, 'mounts', 'box', 'Mounts — box'],
+    ] as const)('%s %s opens its dialog for the scoped target, running no command', async (trigger, label, kind, name, title) => {
+        const {user, views, command} = await openMenu(trigger)
+        await user.click(getByRole(document.body, 'menuitem', {name: label}))
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: title})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === kind && call[1] === name)).toBe(true)
         expect(command).not.toHaveBeenCalled()
     })
 })

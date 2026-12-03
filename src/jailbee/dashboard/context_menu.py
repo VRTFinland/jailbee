@@ -141,13 +141,15 @@ def _repository(
         add("Unfold" if group.prefix in folded else "Fold", "fold")
     elif frontend == "web" and RepoTarget.of(group) is not None:
         add("Session history", "view:session-history")
-    # The Outbox slot is reserved for spec C+D, not an inert action here.
+    # "Outbox (N)" (``outbox browse``) is supplied by the web's repository
+    # leaves (spec C+D); it sits after Network, before Apply.
     order = (
         "new",
         "new-pr",
         "credential-group",
         "agent",
         "net egress ls",
+        "outbox browse",
         "apply",
         "doctor",
         "disk-usage",
@@ -166,6 +168,7 @@ def _repository(
         "credential-group": "Configure",
         "agent": "Configure",
         "net egress ls": "Configure",
+        "outbox browse": "Configure",
         "apply": "Configure",
         "base-build": "Base image",
         "dismiss-advisories": "Base image",

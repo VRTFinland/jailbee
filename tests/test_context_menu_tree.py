@@ -339,3 +339,27 @@ def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
     assert all(n.context == "global" for n in tree[-1].children)
     empty = context_menu_tree("global", global_actions=[], global_refused=[])
     assert empty == ()
+
+
+def test_repository_outbox_takes_its_reserved_configure_slot():
+    """The web's repository "Outbox (N)" (spec C+D) sits after Network, before
+    Apply, under its reserved key."""
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(
+        "repository",
+        group=group,
+        frontend="web",
+        repository_actions=[
+            ("Apply config…", "apply"),
+            ("Outbox (2)", "outbox browse"),
+            ("Egress…", "net egress ls"),
+            ("Agent…", "agent"),
+        ],
+        global_actions=[],
+    )
+    leaves = [n for n in tree if n.context == "repository"]
+    outbox = next(n for n in leaves if n.verb == "outbox browse")
+    assert (outbox.key, outbox.section) == ("o", "Configure")
+    verbs = [n.verb for n in leaves]
+    assert verbs.index("outbox browse") == verbs.index("apply") - 1
+    assert verbs.index("outbox browse") > verbs.index("agent")

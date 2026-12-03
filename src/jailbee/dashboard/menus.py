@@ -332,6 +332,9 @@ _PICKER_GROUP_SLOTS = {label: slot for _, slot, label in _PICKER_FAMILIES}
 _PROMPT_SLOTS = {"agent": dact.CONTAINER_AGENT}
 # A browser-only leaf that opens a browser view (Files, Sessions) runs no command.
 VIEW_VERB_PREFIX = "view:"
+# Browser views that replace a terminal entry and take its slot: the web
+# Mounts dialog stands where the terminal has ``Mounts →``.
+_VIEW_SLOTS = {VIEW_VERB_PREFIX + "mounts": dact.MOUNTS}
 
 
 def _picker_family(verb: str) -> tuple[str, str] | None:
@@ -354,6 +357,8 @@ def terminal_slot(verb: str) -> str:
     family = _picker_family(verb)
     if family is not None:
         return family[0]
+    if verb in _VIEW_SLOTS:
+        return _VIEW_SLOTS[verb]
     base = bare_verb(verb)
     return _PROMPT_SLOTS.get(base, base) if base != verb else verb
 
@@ -809,7 +814,11 @@ def arrange_container_actions(leaves: Sequence[tuple[str, str]]) -> list[tuple[s
         actions = _insert_before_network(actions, before)
     if slotted(CREDENTIAL_GROUP[1]):
         actions = _with_credential_group(actions)
-    views = [leaf for leaf in leaves if leaf[1].startswith(VIEW_VERB_PREFIX)]
+    views = [
+        leaf
+        for leaf in leaves
+        if leaf[1].startswith(VIEW_VERB_PREFIX) and leaf[1] not in _VIEW_SLOTS
+    ]
     lead = next((i for i, leaf in enumerate(actions) if not _leads_menu(leaf)), len(actions))
     return [*actions[:lead], *views, *actions[lead:]]
 

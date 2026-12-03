@@ -105,6 +105,11 @@ def _terminal_only(verb: str) -> bool:
     )
 
 
+def _mount_leaf(verb: str) -> bool:
+    """A per-kind mount toggle, which the web Mounts dialog lists instead."""
+    return verb.startswith(("extra:mount:", "extra:unmount:"))
+
+
 class BrowserActions:
     """One tab's opaque choices and request/run correlation, never shared by tabs."""
 
@@ -330,6 +335,11 @@ class BrowserActions:
                 )
                 if node.children:
                     group_label = node.label.removesuffix(" ▸").removesuffix(" →")
+                    children = context_wire(node.children, group, container)
+                    # A group whose every leaf is dialog-only (the Mounts
+                    # dialog replaces "Mounts →") is dropped, not shown empty.
+                    if not children:
+                        continue
                     item: dict[str, Any] = {
                         "label": group_label,
                         "icon": GROUP_ICONS.get(
@@ -338,16 +348,19 @@ class BrowserActions:
                                 group_label, "list"
                             ),
                         ),
-                        "items": context_wire(node.children, group, container),
+                        "items": children,
                         "section": node.section,
                     }
                 else:
-                    item = wire(
+                    wired = wire(
                         kind,
                         name,
                         [(node.label, node.verb)],
                         {node.verb: node.reason} if node.reason is not None else {},
-                    )[0]
+                    )
+                    if not wired:
+                        continue
+                    item = wired[0]
                     item["section"] = node.section
                     item["target"] = f"repo:{name}" if kind == "repository" else name
                     if node.view:
@@ -414,6 +427,11 @@ class BrowserActions:
                     ),
                 ]
                 allowed = [(label, verb) for label, verb in allowed if verb not in disabled]
+                # The Mounts dialog (``view:mounts``) takes the terminal's
+                # ``Mounts →`` slot; its per-kind leaves are the dialog's rows.
+                if any(verb == "view:mounts" for _, verb in views):
+                    allowed = [leaf for leaf in allowed if not _mount_leaf(leaf[1])]
+                    denied = [leaf for leaf in denied if not _mount_leaf(leaf[1])]
                 args: dict[str, Any] = dict(
                     group=group,
                     container=container.name,
