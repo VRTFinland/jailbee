@@ -84,8 +84,9 @@ from jailbee.state_service.protocol import UserNotification
 # 41 adds restart_agent_session and restart-session menu views.
 # 42 adds structured Outbox rows and preview data.
 # 43 adds structured Outbox sent records.
-# 44 removes duplicate bodies and comments from structured Outbox previews.
-PROTOCOL_VERSION = 44
+# 44 merges the Markdown/Mermaid and structured Outbox protocol changes.
+# 45 removes duplicate bodies and comments from structured Outbox previews.
+PROTOCOL_VERSION = 45
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
