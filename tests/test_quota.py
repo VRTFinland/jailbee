@@ -680,3 +680,30 @@ def test_codex_collect_cache_and_passive_reads(tmp_path, mocker, monkeypatch):
     fetch.assert_called_once()
     quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20))
     assert fetch.call_count == 2
+
+
+def test_concurrent_codex_collects_share_probe(tmp_path, mocker, monkeypatch):
+    import concurrent.futures
+    import threading
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg, _, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    original = fetch.return_value
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_fetch(*args):
+        started.set()
+        assert release.wait(3)
+        return original
+
+    fetch.side_effect = blocking_fetch
+    instant = datetime(2026, 12, 3, tzinfo=UTC)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
+        assert started.wait(3)
+        second = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
+        release.set()
+        assert first.result(timeout=3)
+        assert second.result(timeout=3)
+    assert fetch.call_count == 1

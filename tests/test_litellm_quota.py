@@ -438,7 +438,35 @@ def test_repeated_quota_uses_durable_proxy_cache(config, tmp_path, monkeypatch, 
     assert litellm_quota.quota(fetch=proxy, now=1000, as_json=True) == 0
     first = json.loads(capsys.readouterr().out)
     assert litellm_quota.quota(fetch=proxy, now=1100, as_json=True) == 0
-    assert json.loads(capsys.readouterr().out) == first
+    second = json.loads(capsys.readouterr().out)
+    assert second["primary"]["reset_after_seconds"] == first["primary"]["reset_after_seconds"] - 100
+    cache = litellm_quota.local_cache_path("http://10.0.0.3:4100", "sk-jb-secret")
+    assert json.loads(cache.read_text())["observed_at"] == 1000
     assert len(proxy.calls) == 1
     assert litellm_quota.quota(fetch=proxy, now=2000, as_json=True) == 0
     assert len(proxy.calls) == 2
+
+
+def test_concurrent_cache_misses_probe_once(config, tmp_path, monkeypatch):
+    import concurrent.futures
+    import threading
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def fetch(base_url, key, model):
+        calls.append(model)
+        started.set()
+        assert release.wait(3)
+        return CODEX_HEADERS
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
+        assert started.wait(3)
+        second = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
+        release.set()
+        assert first.result(timeout=3) == 0
+        assert second.result(timeout=3) == 0
+    assert len(calls) == 1

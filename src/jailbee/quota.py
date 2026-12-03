@@ -229,20 +229,26 @@ def _codex(
             observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
             parsed = cached[1] if cached else None
             if parsed is None and probe_codex and ip:
-                port = litellm_state.known_port(account)
-                key = litellm_state.master_key_path(account).read_text().strip()
-                if port is None or not key:
-                    continue
-                for _, model in sorted(models):
-                    try:
-                        headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
-                    except HTTPError as error:
-                        with error:
-                            headers = {name.lower(): value for name, value in error.headers.items()}
-                    parsed = litellm_quota.parse_headers(headers) if headers else None
-                    if parsed:
-                        litellm_quota.write_cache(cache, instant.timestamp(), parsed)
-                        break
+                with litellm_quota.cache_lock(cache):
+                    cached = litellm_quota.read_cache(cache, instant.timestamp())
+                    if cached:
+                        observed = datetime.fromtimestamp(cached[0], UTC)
+                        parsed = cached[1]
+                    else:
+                        port = litellm_state.known_port(account)
+                        key = litellm_state.master_key_path(account).read_text().strip()
+                        if port is None or not key:
+                            continue
+                        for _, model in sorted(models):
+                            try:
+                                headers = litellm_quota.http_fetch(f"http://{ip}:{port}", key, model)
+                            except HTTPError as error:
+                                with error:
+                                    headers = {name.lower(): value for name, value in error.headers.items()}
+                            parsed = litellm_quota.parse_headers(headers) if headers else None
+                            if parsed:
+                                litellm_quota.write_cache(cache, instant.timestamp(), parsed)
+                                break
             if not parsed:
                 continue
             windows = []

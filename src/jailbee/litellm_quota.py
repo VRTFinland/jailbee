@@ -8,6 +8,7 @@ tier model of the profile, cheapest first, until a reply carries them: xAI and
 API-key routes send none.
 """
 
+import fcntl
 import hashlib
 import json
 import os
@@ -16,7 +17,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +69,27 @@ def write_cache(path: Path, observed: float, result: dict[str, Any]) -> None:
             Path(name).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+@contextmanager
+def cache_lock(path: Path) -> Iterator[None]:
+    """Serialize cache refreshes across processes without locking atomic replacements."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with path.with_suffix(path.suffix + ".lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def countdown(result: dict[str, Any], observed: float, now: float) -> dict[str, Any]:
+    result = result.copy()
+    for name in ("primary", "secondary"):
+        window = result.get(name)
+        if isinstance(window, dict) and window.get("reset_after_seconds") is not None:
+            result[name] = {**window, "reset_after_seconds": max(0, int(window["reset_after_seconds"] - (now - observed)))}
+    return result
 
 
 def local_cache_path(base_url: str, key: str) -> Path:
@@ -228,37 +251,38 @@ def quota(
 
     instant = time.time() if now is None else now
     cache = local_cache_path(base_url, key)
-    cached = read_cache(cache, instant)
-    if cached is not None:
-        result = {**cached[1], "profile": name}
-        if as_json:
-            print(json.dumps(result, indent=2))
-        else:
-            print("\n".join(render(result, instant)))
-        return 0
-
-    models = list(dict.fromkeys(tiers[t] for t in TIER_ORDER if tiers.get(t)))
-    last_status: int | None = None
-    for model in models:
-        try:
-            headers = fetch(base_url, key, model)
-        except urllib.error.HTTPError as error:
-            with error:
-                last_status = error.code
-                headers = {name.lower(): value for name, value in error.headers.items()}
-        except (urllib.error.URLError, OSError):
-            return _fail("proxy unreachable", 3)
-        except ValueError:
-            return _fail("invalid proxy request configuration; re-run `jailbee apply` on the host")
-        parsed = parse_headers(headers) if headers is not None else None
-        if parsed is not None:
-            result = {"profile": name, "model": model, **parsed}
-            write_cache(cache, instant, result)
+    with cache_lock(cache):
+        cached = read_cache(cache, instant)
+        if cached is not None:
+            result = {**countdown(cached[1], cached[0], instant), "profile": name}
             if as_json:
                 print(json.dumps(result, indent=2))
             else:
-                print("\n".join(render(result, time.time() if now is None else now)))
+                print("\n".join(render(result, instant)))
             return 0
+    
+        models = list(dict.fromkeys(tiers[t] for t in TIER_ORDER if tiers.get(t)))
+        last_status: int | None = None
+        for model in models:
+            try:
+                headers = fetch(base_url, key, model)
+            except urllib.error.HTTPError as error:
+                with error:
+                    last_status = error.code
+                    headers = {name.lower(): value for name, value in error.headers.items()}
+            except (urllib.error.URLError, OSError):
+                return _fail("proxy unreachable", 3)
+            except ValueError:
+                return _fail("invalid proxy request configuration; re-run `jailbee apply` on the host")
+            parsed = parse_headers(headers) if headers is not None else None
+            if parsed is not None:
+                result = {"profile": name, "model": model, **parsed}
+                write_cache(cache, instant, result)
+                if as_json:
+                    print(json.dumps(result, indent=2))
+                else:
+                    print("\n".join(render(result, time.time() if now is None else now)))
+                return 0
     if last_status is not None:
         return _fail(f"HTTP {last_status} from proxy", 4)
     print(
