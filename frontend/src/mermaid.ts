@@ -1,10 +1,9 @@
 // Mermaid runs only for server-marked fences. SVG is displayed as an image, not
 // inserted into the document, so diagram links and scripts cannot become active.
 let serial = Promise.resolve()
-let nextId = 0
 
 export function startMermaid(root: HTMLElement): () => void {
-    const states = new Map<HTMLElement, {source: string; key: string; url?: string}>()
+    const states = new Map<HTMLElement, {key: string; controller: AbortController; url?: string}>()
     let stopped = false
     let scheduled = false
 
@@ -13,6 +12,7 @@ export function startMermaid(root: HTMLElement): () => void {
         if (stopped) return
         for (const [block, state] of states) {
             if (!root.contains(block)) {
+                state.controller.abort()
                 if (state.url) URL.revokeObjectURL(state.url)
                 states.delete(block)
             }
@@ -23,25 +23,21 @@ export function startMermaid(root: HTMLElement): () => void {
             const source = code.textContent ?? ''
             const css = getComputedStyle(block)
             const color = (name: string) => css.getPropertyValue(name).trim()
-            const colors = [color('--md-surface'), color('--md-on-surface'), color('--md-primary-container'), color('--md-outline')]
+            const colors = [color('--md-surface'), color('--md-on-surface'), color('--md-primary-container'), color('--md-outline'), color('--md-font-body')]
             const key = JSON.stringify([source, colors])
             const previous = states.get(block)
             if (previous?.key === key) continue
+            previous?.controller.abort()
             if (previous?.url) URL.revokeObjectURL(previous.url)
             block.querySelector('img[data-mermaid-image]')?.remove()
             code.hidden = false
-            const state = {source, key, url: undefined as string | undefined}
+            const state = {key, controller: new AbortController(), url: undefined as string | undefined}
             states.set(block, state)
             serial = serial.catch(() => {}).then(async () => {
                 try {
-                    const {default: mermaid} = await import('mermaid')
+                    const {renderDiagram} = await import('./mermaidRenderer')
                     if (stopped || states.get(block) !== state || !root.contains(block)) return
-                    mermaid.initialize({startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', themeVariables: {
-                        background: colors[0], primaryColor: colors[2], primaryTextColor: colors[1],
-                        primaryBorderColor: colors[3], lineColor: colors[1], textColor: colors[1],
-                        secondaryColor: colors[0], tertiaryColor: colors[0],
-                    }})
-                    const {svg} = await mermaid.render(`jailbee-mermaid-${++nextId}`, source)
+                    const svg = await renderDiagram(source, colors, state.controller.signal)
                     if (stopped || states.get(block) !== state || !root.contains(block)) return
                     const url = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
                     state.url = url
@@ -49,9 +45,15 @@ export function startMermaid(root: HTMLElement): () => void {
                     image.dataset.mermaidImage = ''
                     image.alt = 'Mermaid diagram'
                     image.src = url
-                    image.addEventListener('error', () => { image.remove(); code.hidden = false })
+                    image.addEventListener('load', () => {
+                        if (states.get(block) === state) code.hidden = true
+                    }, {once: true})
+                    image.addEventListener('error', () => {
+                        if (states.get(block) !== state) return
+                        image.remove(); code.hidden = false
+                        URL.revokeObjectURL(url); state.url = undefined
+                    }, {once: true})
                     block.append(image)
-                    code.hidden = true
                 } catch {
                     // The escaped source remains readable on any failure.
                 }
@@ -73,7 +75,13 @@ export function startMermaid(root: HTMLElement): () => void {
     return () => {
         stopped = true
         observer.disconnect()
-        for (const state of states.values()) if (state.url) URL.revokeObjectURL(state.url)
+        for (const [block, state] of states) {
+            state.controller.abort()
+            if (state.url) URL.revokeObjectURL(state.url)
+            block.querySelector('img[data-mermaid-image]')?.remove()
+            const code = block.querySelector('code')
+            if (code) code.hidden = false
+        }
         states.clear()
     }
 }

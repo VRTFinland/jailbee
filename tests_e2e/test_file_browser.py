@@ -120,7 +120,12 @@ def test_file_markdown_mermaid_diagram(
             path = cmd[4]
             if cmd[3].endswith("# metadata"):
                 return b"ok\x00" + path.encode() + b"\x00file\x005\x001\x00"
-            return b"```mermaid\ngraph LR\nA[Start] --> B[End]\n```"
+            if path.endswith("invalid.md"):
+                return b"```mermaid\nnot a diagram\n```"
+            return (
+                b"```mermaid\ngraph LR\nA[Start] --> B[End]\n"
+                b'click A "javascript:window.__mermaidExecuted=true"\n```'
+            )
 
     server = make_server(incus_factory=FileIncus, agent_chat=False)
     server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
@@ -130,6 +135,61 @@ def test_file_markdown_mermaid_diagram(
     expect(image).to_be_visible()
     expect(image).to_have_js_property("complete", True)
     assert image.evaluate("el => el.naturalWidth") > 0
+    # The browser_errors fixture keeps CSP/console/page checks enabled, including
+    # the renderer frame: a visually correct SVG alone did not catch the bug.
+    expect(page.locator("pre[data-mermaid] svg, pre[data-mermaid] a")).to_have_count(0)
+    expect(page.locator("iframe.mermaid-renderer")).to_have_count(0)
+    image.click()
+    assert page.evaluate("window.__mermaidExecuted === undefined")
+    previous = image.get_attribute("src")
+    for theme in ("dark", "eink", "light"):
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        expect(image).not_to_have_attribute("src", previous or "")
+        expect(image).to_have_js_property("complete", True)
+        assert image.evaluate("el => el.naturalWidth") > 0
+        previous = image.get_attribute("src")
+    page.goto(f"{server.url}/#/containers/alpha-c/files/home/dev/repo/invalid.md")
+    expect(page.locator("pre[data-mermaid] code")).to_be_visible()
+    expect(page.locator("pre[data-mermaid] code")).to_have_text("not a diagram\n")
+    expect(page.get_by_role("img", name="Mermaid diagram")).to_have_count(0)
+
+
+def test_mermaid_renderer_cannot_access_dashboard_dom_or_credentials(
+    page: Page, server: E2EServer
+) -> None:
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.evaluate(
+        """() => new Promise((resolve, reject) => {
+            const frame = document.createElement('iframe');
+            frame.id = 'sandbox-probe';
+            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.src = new URL('mermaid-renderer.html', document.baseURI).href;
+            const timeout = setTimeout(() => reject(new Error('renderer did not load')), 10000);
+            function ready(event) {
+                if (event.source !== frame.contentWindow || event.data?.type !== 'mermaid-ready') return;
+                clearTimeout(timeout);
+                window.removeEventListener('message', ready);
+                resolve();
+            }
+            window.addEventListener('message', ready);
+            document.body.append(frame);
+        })"""
+    )
+    frame = next(frame for frame in page.frames if frame.url.endswith("mermaid-renderer.html"))
+    assert frame.evaluate("window.origin") == "null"
+    assert frame.evaluate(
+        """() => {
+            try { return parent.document.body.textContent; }
+            catch (error) { return error.name; }
+        }"""
+    ) == "SecurityError"
+    assert frame.evaluate(
+        """() => {
+            try { return localStorage.getItem('jailbee.token'); }
+            catch (error) { return error.name; }
+        }"""
+    ) == "SecurityError"
+    page.locator("#sandbox-probe").evaluate("el => el.remove()")
 
 
 def test_file_markdown_width_and_source_full_width(

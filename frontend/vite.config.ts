@@ -26,6 +26,10 @@ export default defineConfig({
     build: {
         outDir,
         emptyOutDir: true,
+        rollupOptions: {input: {
+            app: path.resolve(import.meta.dirname, 'index.html'),
+            mermaid: path.resolve(import.meta.dirname, 'mermaid-renderer.html'),
+        }},
     },
     test: {
         environment: "jsdom",

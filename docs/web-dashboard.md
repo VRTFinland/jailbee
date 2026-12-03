@@ -353,6 +353,14 @@ present, makes no CDN request, and follows the enclosing light, dark or e-ink
 settings. Invalid diagrams keep their escaped source code block. The terminal
 dashboard keeps Mermaid as a readable code block; it does not draw diagrams.
 
+Mermaid measures diagrams in a dedicated opaque-origin sandbox, with no access to
+app storage or the parent document. Only that bundled renderer document allows
+inline styles; the main dashboard's CSP is unchanged. The sandbox cannot fetch
+images, connect to services, submit forms or load frames. Its bundled JavaScript
+assets allow credential-free CORS for module loading from the opaque origin;
+API responses do not. Diagrams reach the dashboard only as inert SVG images,
+not interactive SVG markup. A renderer or image failure leaves the source visible.
+
 ## Run actions
 
 Web commands are enabled by default, with the same `commands.mode: full` and
