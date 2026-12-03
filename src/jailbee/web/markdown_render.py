@@ -11,6 +11,7 @@ resource. Fenced code is highlighted by Pygments with CSS classes (see
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from urllib.parse import parse_qs, urlsplit
@@ -18,6 +19,8 @@ from xml.etree.ElementTree import Element
 
 import markdown
 from markdown.extensions import Extension
+from markdown.extensions.fenced_code import FencedBlockPreprocessor
+from markdown.preprocessors import Preprocessor
 from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
@@ -339,6 +342,22 @@ def render_inline_markdown(text: str, *, links: bool = True) -> str:
     )
 
 
+class _MermaidFences(Preprocessor):
+    def run(self, lines: list[str]) -> list[str]:
+        text = "\n".join(lines)
+        pieces = []
+        end = 0
+        for match in FencedBlockPreprocessor.FENCED_BLOCK_RE.finditer(text):
+            if match.group("lang") != "mermaid":
+                continue
+            pieces.append(text[end : match.start()])
+            source = html.escape(match.group("code"))
+            pieces.append(self.md.htmlStash.store(f'<pre data-mermaid=""><code>{source}</code></pre>'))
+            end = match.end()
+        pieces.append(text[end:])
+        return "".join(pieces).split("\n")
+
+
 def render_markdown(
     text: str,
     *,
@@ -363,4 +382,5 @@ def render_markdown(
         },
         output_format="html",
     )
+    md.preprocessors.register(_MermaidFences(md), "jailbee_mermaid", 26)
     return md.convert(_ensure_blank_lines(text))
