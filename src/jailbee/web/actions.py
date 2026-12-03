@@ -397,6 +397,8 @@ class BrowserActions:
         sessions: dict[str, list[dict[str, Any]]] = {}
         containers = {}
         card_containers = {}
+        own_repositories = {}
+        own_sessions = {}
         for group in groups:
             repo_args: dict[str, Any] = dict(
                 repository_actions=repo_leaves.get(group.prefix, []),
@@ -404,6 +406,22 @@ class BrowserActions:
             )
             repositories[group.prefix] = context_wire(
                 context_menu_tree("repository", group=group, **repo_args, **shared), group
+            )
+            own_repositories[group.prefix] = context_wire(
+                context_menu_tree(
+                    "repository", group=group, **repo_args, **{**shared, "include_ancestors": False}
+                ),
+                group,
+            )
+            own_sessions[f"repo:{group.prefix}"] = context_wire(
+                context_menu_tree(
+                    "session",
+                    group=group,
+                    container=None,
+                    **repo_args,
+                    **{**shared, "include_ancestors": False},
+                ),
+                group,
             )
             sessions[f"repo:{group.prefix}"] = context_wire(
                 context_menu_tree("session", group=group, container=None, **repo_args, **shared),
@@ -450,6 +468,11 @@ class BrowserActions:
                     group,
                     container.name,
                 )
+                own_sessions[container.name] = context_wire(
+                    context_menu_tree("session", **{**args, "include_ancestors": False}),
+                    group,
+                    container.name,
+                )
                 sessions[container.name] = context_wire(
                     context_menu_tree("session", **args), group, container.name
                 )
@@ -462,6 +485,8 @@ class BrowserActions:
             repositories=repositories or None,
             global_actions=global_actions or None,
             sessions=sessions or None,
+            own_repositories=own_repositories or None,
+            own_sessions=own_sessions or None,
             sections=[
                 {
                     "path": label,

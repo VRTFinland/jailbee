@@ -161,6 +161,13 @@ const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-r
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
 ]}}
 const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
+const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
+const BREADCRUMB_MENUS = {
+    global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
+    repository: [{id: 'history', label: 'Session history', section: '', danger: false, context: 'repository' as const, view: 'session-history' as const, target: 'repo:sample'}],
+    container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
+    session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
+}
 const detailOpen = reactive<Record<string, boolean>>({})
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
@@ -463,8 +470,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Breadcrumb popups</h3>
                         <div class="breadcrumb-samples">
-                            <BreadcrumbPopup label="Repository breadcrumb" :repo="BREADCRUMB_REPO"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Container breadcrumb" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Logo breadcrumb" level="global" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
                     </div>
 
