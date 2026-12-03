@@ -4,6 +4,7 @@ import {useRoute} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
 import MenuRow from "./ui/MenuRow.vue"
+import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
 import ContextActionViews from "./ContextActionViews.vue"
@@ -78,6 +79,9 @@ function select(id: string) {
         <template #trigger><slot /></template>
         <template #default="{close}">
             <div ref="panel">
+                <MenuRow v-if="!path.length && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
+                <MenuRow v-if="path.length" action data-back icon="back" @click="back">Back</MenuRow>
+                <MenuRowList :rows="rows" :leading-divider="!path.length && level === 'container'" @select="select" @open="enter" />
                 <template v-if="!path.length">
                     <template v-if="level === 'global' || level === 'repository'">
                         <MenuRow v-for="sibling in repos" :key="sibling.prefix"
@@ -86,9 +90,9 @@ function select(id: string) {
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow v-for="sibling in repo?.containers ?? []" :key="sibling.name"
-                            :to="{name: 'container', params: {name: sibling.name}}"                            :current="row?.name === sibling.name" @click="close">{{ sibling.name }}</MenuRow>
-                        <MenuRow v-if="!repo?.containers.length">No containers</MenuRow>
+                        <MenuRow section-start>Other containers</MenuRow>
+                        <ContainerCard v-for="sibling in (repo?.containers ?? []).filter(c => c.name !== row?.name)" :key="sibling.name"
+                            :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
                     <template v-else>
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
@@ -102,8 +106,6 @@ function select(id: string) {
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>
-                <MenuRow v-else action data-back icon="back" @click="back">Back</MenuRow>
-                <MenuRowList :rows="rows" :leading-divider="!path.length" @select="select" @open="enter" />
             </div>
         </template>
     </Dialog>

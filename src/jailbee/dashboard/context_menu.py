@@ -261,9 +261,7 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
             "mounts": 3,
         }.get(slot(n), 4)
     )
-    quick = [
-        replace(n, section="Quick", key=None if n.verb == "view:sessions" else n.key) for n in quick
-    ]
+    quick = [replace(n, section="Quick") for n in quick]
     agent_order = [
         "agent-window",
         "agent-restart",
@@ -583,7 +581,7 @@ def context_menu_tree(
     )
     nodes = _scoped(_nodes(items, reasons), "container")
     if is_web:
-        views = {"view:files": ("F", "files"), "view:sessions": (None, "sessions")}
+        views = {"view:files": ("F", "files"), "view:sessions": ("e", "sessions")}
         nodes = tuple(
             replace(n, key=views[n.verb][0])
             if n.verb in views
