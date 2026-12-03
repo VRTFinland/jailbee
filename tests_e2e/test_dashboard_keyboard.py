@@ -177,10 +177,11 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     def assert_aligned(selector: str) -> None:
         keys = page.locator(selector)
         assert keys.count() >= 2
-        edges = [
-            keys.nth(i).bounding_box()["x"] + keys.nth(i).bounding_box()["width"]
-            for i in range(keys.count())
-        ]
+        edges = []
+        for i in range(keys.count()):
+            box = keys.nth(i).bounding_box()
+            assert box is not None
+            edges.append(box["x"] + box["width"])
         assert max(edges) - min(edges) < 1
 
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
