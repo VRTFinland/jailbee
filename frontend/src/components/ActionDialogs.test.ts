@@ -24,6 +24,24 @@ it('does not reload an idle Outbox every two seconds', async () => {
     expect(views.mock.calls.filter(call => call[3]?.intent === 'refresh')).toHaveLength(2)
 })
 
+it('shows a rendered Outbox preview once, with raw text available only as a fallback', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    let html: string | null = '<p>Preview body</p><pre data-mermaid><code>graph LR; A-->B</code></pre>'
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [], preview: ['Preview body', 'graph LR; A-->B'], preview_html: html, status: [], abilities: {}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    expect(document.querySelector('.outbox-preview')!.textContent!.match(/Preview body/g)).toHaveLength(1)
+    expect(document.querySelector('.outbox-preview pre:not([data-mermaid])')).toBeNull()
+    html = null
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({open: true})
+    expect(document.querySelector('.outbox-preview pre')!.textContent).toBe('Preview body\ngraph LR; A-->B')
+})
+
 it('keeps a mount disabled until its own started action finishes', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {

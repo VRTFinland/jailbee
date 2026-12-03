@@ -37,10 +37,14 @@ multi-megabyte transcript."""
 class DashboardStaticFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)
-        if path in ("", ".", "index.html"):
+        if path in ("", ".", "index.html", "mermaid-renderer.html"):
             response.headers["Cache-Control"] = "no-cache"
         elif re.fullmatch(r"assets/.+-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+", path):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            # Sandboxed Mermaid modules have an opaque Origin: null. These are
+            # public build artifacts only; never grant CORS to API responses.
+            if path.endswith(".js"):
+                response.headers["Access-Control-Allow-Origin"] = "*"
         return response
 
 

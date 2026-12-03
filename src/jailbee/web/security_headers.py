@@ -34,6 +34,20 @@ CONTENT_SECURITY_POLICY = "; ".join(
     )
 )
 
+# Mermaid measures styled SVG in a dedicated opaque-origin frame. Only this
+# shipped document may use inline styles; it has no network, storage or app DOM.
+MERMAID_SECURITY_POLICY = "; ".join(
+    (
+        "sandbox allow-scripts",
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'unsafe-inline'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'self'",
+    )
+)
+
 HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"content-security-policy", CONTENT_SECURITY_POLICY.encode()),
     (b"x-content-type-options", b"nosniff"),
@@ -58,6 +72,12 @@ class SecurityHeaders:
                 names = {name for name, _ in HEADERS}
                 kept = [(k, v) for k, v in message.get("headers", []) if k.lower() not in names]
                 headers = list(HEADERS)
+                if scope.get("path") == "/mermaid-renderer.html":
+                    overrides = {
+                        b"content-security-policy": MERMAID_SECURITY_POLICY.encode(),
+                        b"x-frame-options": b"SAMEORIGIN",
+                    }
+                    headers = [(k, overrides.get(k, v)) for k, v in headers]
                 # Container bytes must never inherit the app's script/style permissions.
                 if scope.get("path", "").startswith("/api/containers/") and scope["path"].endswith(
                     "/files/raw"
