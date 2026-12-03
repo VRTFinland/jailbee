@@ -8,7 +8,7 @@ from jailbee.dashboard import model as dmodel
 from jailbee.dashboard.tui import session as tsession
 from jailbee.egress_scope import EntryRow
 from tests.dashboard_fixtures import ci
-from tests.dashboard_pilot import container_egress_keys, drive, keys, patch_pause
+from tests.dashboard_pilot import container_egress_keys, drive, keys, patch_pause, repo_menu_keys
 
 
 def test_egress_add_prompts_inline_then_runs_the_scoped_cli(mocker, tmp_path):
@@ -109,10 +109,7 @@ def test_repo_egress_dispatch_uses_repo_scope_and_explicit_config(mocker, tmp_pa
     child.return_value.returncode = 0
 
     steps = [
-        "enter",
-        *["j"] * 5,  # past New container…, New from PR…, Credential group…, Accounts…, Agent…
-        "enter",
-        "enter",
+        *repo_menu_keys(group, "net egress ls"),
         "a",
         *keys("repo.example:443"),
         "enter",

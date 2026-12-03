@@ -15,7 +15,6 @@ import {
     type ActionView,
     type GrantEdit,
     type ActionMenuEntry,
-    type ActionMenuItem,
     type MenuSection,
     type BulkVerb,
     type ActionEntry,
@@ -71,7 +70,8 @@ export interface DashboardState {
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuEntry[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
-    globalActions: ActionMenuItem[]
+    globalActions: ActionMenuEntry[]
+    sessionMenus: Record<string, ActionMenuEntry[]>
     /** Server descriptors for the item `section` paths of every menu above. */
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
@@ -167,6 +167,7 @@ function emptyState(): DashboardState {
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
+        sessionMenus: {},
         menuSections: [],
         actionEntries: [],
         toasts: [],
@@ -873,6 +874,7 @@ export class Dashboard {
                 this.state.actionMenus = message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
+                this.state.sessionMenus = message.sessions ?? {}
                 this.state.menuSections = message.sections ?? []
                 break
             case "action_started":

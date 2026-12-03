@@ -400,13 +400,10 @@ def test_restart_with_menu_is_adjacent_and_permission_gated(mocker, tmp_path):
     menu = tm.open_menu([_choice_group(tmp_path)], "alpha-x")
     verbs = [v for _, v in menu.actions]
     assert verbs[verbs.index("restart") + 1] == "restart-with"
-    original = tm.permitted
-    mocker.patch.object(
-        tm,
-        "permitted",
-        side_effect=lambda argv, *a, **kw: argv[0] != "restart" and original(argv, *a, **kw),
-    )
-    menu = tm.open_menu([_choice_group(tmp_path)], "alpha-x")
+    policy = RemoteSSHConfig(commands={"mode": "allowlist", "allow": ["shell"]})
+    menu = tm.open_menu([_choice_group(tmp_path)], "alpha-x", ssh_policy=policy, transport="ssh")
+    lifecycle = next(n for n in menu.tree if n.label == "Lifecycle →")
+    assert next(n for n in lifecycle.children if n.verb == "restart-with").reason
     assert "restart-with" not in [v for _, v in menu.actions]
 
 
@@ -757,6 +754,11 @@ def test_combined_menu_has_unique_leaves_groups_and_hotkeys(mocker, tmp_path, st
     mocker.patch("jailbee.background.clearable", return_value=not live)
     menu = tm.open_menu([group], "alpha-x")
     root = tm.menu_entries(menu)
+    root = [
+        i
+        for i in root
+        if not (isinstance(i, MenuGroup) and i.label in {"Repository ▸", "Global ▸"})
+    ]
     levels = [root, *(i.actions for i in root if isinstance(i, MenuGroup))]
     leaves = [i for level in levels for i in level if isinstance(i, tuple)]
     verbs = [verb for _, verb in leaves]

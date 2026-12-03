@@ -161,6 +161,11 @@ def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_rea
         reply = client.action_view("egress", "alpha-one")
         assert reply.error is None
         assert [row["source"] for row in reply.rows] == ["repo", "container"]
+        repo_reply = client.action_view("egress", "repo:alpha")
+        assert repo_reply.error is None
+        assert [row["source"] for row in repo_reply.rows] == ["repo"]
+        assert client.action_view("egress", "repo:hidden").error
+        assert client.action_view("egress", "repo:alpha", ["alpha"]).error
         assert client.action_view("egress", "hidden-secret").error
         assert client.action_view("egress", "alpha-one", ["alpha"]).error
 
@@ -453,7 +458,7 @@ def test_service_action_uses_request_environment_not_server_environment(
         (["restart", "x"], {"commands": {"mode": "disabled"}}, "disabled"),
         (["mount", "--", "aws", "x"], {"commands": {"mode": "full"}}, "host"),
         (["orchestrate", "grant", "x"], {"orchestration": "off"}, "orchestration is off"),
-        (["account", "group", "use", "shared", "x"], {"commands": {"mode": "full"}}, "host"),
+        (["account", "group", "create", "shared"], {"commands": {"mode": "full"}}, "host"),
         (["net", "egress", "add", "--container", "x"], {"commands": {"mode": "full"}}, "host"),
         (
             ["net", "egress", "rm", "repo.example", "--repo"],
@@ -1806,7 +1811,8 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
     finally:
         client.close()
         server._stopping = True
-        thread.join(timeout=5)
+        thread.join(timeout=30)
+        assert not thread.is_alive(), "the old server must finish draining persistence"
 
     paths.socket_path().unlink(missing_ok=True)
     restarted = StateServer(FakeGatherer(), version="v1", engine=engine)
@@ -1822,6 +1828,7 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
     recovered.start()
     try:
         recovered.wait_first_snapshot(3)
+        _until(lambda: recovered.action_connection() is not None)
         assert len(recovered.action_entries()) == 100
         assert 1 not in recovered.action_entries()
         assert 102 in recovered.action_entries()

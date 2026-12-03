@@ -9,6 +9,21 @@ Refines [ADR 0004](0004-web-dashboard-stack.md). The web dashboard's look is one
 - **E-ink overrides the design language, split between theme and display profile.** The e-ink theme supplies black-on-white colours and hairlines; the e-ink display profile supplies page turns and suppresses animation, shadows and dimming. E-ink mode switches both together and restores the previous theme when turned off. Under `prefers-reduced-motion`, nothing moves either.
 - **A theme or profile difference is a token, or a rule scoped without `:root`.** Custom properties inherit from the nearest `[data-theme]` or `[data-profile]`, so a gallery panel shows its own theme and profile whatever the page's; a rule that cannot be a token is written `[data-profile="eink"] .x`, never `:root[data-profile="eink"] .x`.
 
+## Shared context menus (2026-12-03)
+
+The shared dashboard core owns the complete session/container/repository/global
+context tree, section headings, view-only entries and case-sensitive hotkeys
+([#213](https://github.com/VRTFinland/jailbee/issues/213)). The terminal and web
+frontends render that tree; browser code does not build ancestor menus or choose
+item placement. Existing eligibility builders retain policy decisions, including
+disabled rows and reasons; dispatch rechecks authorization before execution.
+The web decorates nodes with icons and danger marks, and supplies live session
+rows and browser-local availability (for example a configured screen lock).
+Submenus drill in place with a Back row at all widths, with the same keys in
+normal and e-ink profiles. Quick settings remain a separate block above the
+context tree. Compact container cards reuse the card primitive without nested
+action controls, rather than introducing a second card design.
+
 ## Considered options
 
 - **Keep ADR 0004's own tokens and let each view style its controls.** Rejected. Without shared primitives every view invented its own buttons, rows and dialogs, and the #164 reader chrome drifted from its mockups because the look never reached the implementer.

@@ -1,3 +1,4 @@
+import {CONTEXT_MENU_SECTIONS, menuLabel, repositoryMenuItems, seedContextMenus} from "../test-data/contextMenus"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
@@ -9,7 +10,7 @@ import {withDashboardMode} from "../test-http"
 import {updateSettings} from "../settings"
 import RepoView from "./RepoView.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
-import {MENU_SECTIONS, orchestrationView} from "../test-fixtures"
+import {orchestrationView} from "../test-fixtures"
 import {PROTOCOL_VERSION, type ClientMessage} from "../protocol"
 import type {SocketHandlers} from "../socket"
 import type {HostStatus} from "../protocol"
@@ -204,23 +205,23 @@ describe("RepoView repository menu", () => {
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: m => { sent.push(m) }} })
         dashboard.start()
         handlers.onConnectionChange?.(true)
-        handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, repositories: {alpha: [
-            {id: "new-id", label: "New container…", section: "Repository/Create", danger: false},
-            {label: "Network", icon: "network", section: "Repository/Configure", items: [{id: "egress-id", label: "Egress…", section: "", danger: false}]},
-            {id: "agent-id", label: "Agent…", section: "Repository/Configure", danger: false},
-            {label: "Diagnostics", icon: "doctor", section: "Repository/Maintenance", items: [{id: "doctor-id", label: "Doctor", section: "", danger: false}]},
-        ]}})
+        handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: CONTEXT_MENU_SECTIONS, repositories: {alpha: repositoryMenuItems("alpha", [
+            {id: "new-id", label: "New container…", section: "Create", danger: false},
+            {label: "Network", icon: "network", section: "Configure", items: [{id: "egress-id", label: "Egress…", section: "", danger: false}]},
+            {id: "agent-id", label: "Agent…", section: "Configure", danger: false},
+            {label: "Diagnostics", icon: "doctor", section: "Maintenance", items: [{id: "doctor-id", label: "Doctor", section: "", danger: false}]},
+        ])}})
         dashboard.state.view = orchestrationView()
         const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
         await wrapper.get('button[aria-label="Actions for repository alpha"]').trigger("click")
         await flushPromises()
         const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
         const press = async (label: string) => {
-            rows().find(row => row.textContent?.trim() === label)!.click()
+            rows().find(row => menuLabel(row) === label)!.click()
             await flushPromises()
         }
         // Grouped leaves are not top-level rows: they sit in their submenus.
-        expect(rows().map(row => row.textContent?.trim())).toEqual(["New container…", "Network", "Agent…", "Diagnostics", "Session history"])
+        expect(rows().map(menuLabel)).toEqual(["New container…", "Network", "Agent…", "Diagnostics", "Session history", "Global"])
         await press("Diagnostics")
         await press("Doctor")
         expect(sent).toContainEqual(expect.objectContaining({type: "run_menu_item", item_id: "doctor-id"}))
@@ -229,14 +230,14 @@ describe("RepoView repository menu", () => {
 })
 
 describe("RepoView Session history entry", () => {
-    it("is in the repository menu, also without server items, and opens the page", async () => {
+    it("is declared by the server even without command items and opens the page", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
-        dashboard.state.actionsDisabled = false
+        seedContextMenus(dashboard, {commands: false})
         const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
         await wrapper.get('button[aria-label="Actions for repository alpha"]').trigger("click")
         await flushPromises()
-        const row = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(r => r.textContent?.trim() === "Session history")!
+        const row = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(r => menuLabel(r) === "Session history")!
         expect(row).toBeTruthy()
         row.click()
         await flushPromises()

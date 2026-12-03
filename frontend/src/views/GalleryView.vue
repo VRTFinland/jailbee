@@ -6,6 +6,7 @@
 import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -155,6 +156,11 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
         {agent: "claude", state: "waiting", activity_age_seconds: 360},
     ]}})
 
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+    {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
+    {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
+]}}
+const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
 const detailOpen = reactive<Record<string, boolean>>({})
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
@@ -450,6 +456,16 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
+                        <h4 class="sample-title">Compact card</h4>
+                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Breadcrumb popups</h3>
+                        <div class="breadcrumb-samples">
+                            <BreadcrumbPopup label="Repository breadcrumb" :repo="BREADCRUMB_REPO"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Container breadcrumb" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                        </div>
                     </div>
 
                     <div class="group">
@@ -712,6 +728,7 @@ function typeStyle(token: string): Record<string, string> {
 <style scoped>
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
+.breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {
     padding: var(--md-space-16);
 }
@@ -744,6 +761,7 @@ function typeStyle(token: string): Record<string, string> {
 .group + .group {
     margin-top: var(--md-space-16);
 }
+.sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
 .group-title {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);

@@ -1,3 +1,4 @@
+import {seedContextMenus} from "../test-data/contextMenus"
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {getByRole, queryByRole} from "@testing-library/dom"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -74,7 +75,17 @@ const transcript: TranscriptView = {
 
 async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, composer?: Component) {
     setToken("tok")
-    vi.stubGlobal("fetch", withDashboardMode(fetchMock))
+    vi.stubGlobal("fetch", withDashboardMode(async (input, init) => {
+        const response = (await fetchMock(input, init)).clone()
+        if (String(input).endsWith('/summary') && response.ok) {
+            const body = await response.clone().json()
+            if ('session_id' in body) return Response.json({...body, container: 'box'})
+        }
+        return response
+    }))
+    const fixture = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    seedContextMenus(fixture)
+    if (dashboard) Object.assign(dashboard.state, {globalActions: fixture.state.globalActions, actionMenus: fixture.state.actionMenus, sessionMenus: fixture.state.sessionMenus, repositoryMenus: fixture.state.repositoryMenus, menuSections: fixture.state.menuSections})
     const router = createAppRouter(createMemoryHistory())
     await router.push("/repos/alpha/sessions/claude/s-1")
     await router.isReady()
@@ -117,6 +128,26 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("uses only the current session's matching live state age in the status trigger", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 1, state_age_seconds: 181}
+        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [
+            {prefix: "other", containers: [{name: "other-box", card: {sessions: [{...session, state_age_seconds: 900}]}} as never]},
+            {prefix: "alpha", containers: [{name: "alpha-box", card: {sessions: [
+                {...session, agent: "codex", state_age_seconds: 700},
+                {...session, session_id: "s-2", state_age_seconds: 600}, session,
+            ]}} as never]},
+        ]}
+        await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
+        const trigger = getByRole(document.body, "button", {name: "● working · 3m"})
+        expect(trigger.title).toBe("● working · 3m")
+        dashboard.state.view.repos[1]!.containers[0]!.card!.sessions[2]!.state = "waiting"
+        await flushPromises()
+        // Front-page and transcript updates can arrive separately: never attach
+        // the previous state's age to the newly received state.
+        expect(getByRole(document.body, "button", {name: "● working"}).title).toBe("● working")
+    })
+
     it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
         let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
         const view = {repos: [{containers: [{name: "c", card: {sessions: [{session_id: "s-1", cache_state: "cooling", cache_age_seconds: 250}]}}]}]}
@@ -153,6 +184,8 @@ describe("SessionView", () => {
         ])
         await flushPromises()
         await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        document.querySelector<HTMLElement>('[data-submenu="Session"]')!.click()
         await flushPromises()
         document.querySelector<HTMLElement>('[data-action="jump"]')!.click()
         await flushPromises()
@@ -606,13 +639,15 @@ describe("SessionView", () => {
     })
     it("opens jump from the session menu, but not while typing", async () => {
         updateSettings({displayProfile: "eink"})
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)), new Dashboard(() => ({start() {}, stop() {}, send() {}})))
         const input = document.createElement("input")
         document.body.append(input)
         input.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}))
         await wrapper.vm.$nextTick()
         expect(queryByRole(document.body, "button", {name: "Latest answer"})).toBeNull()
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        getByRole(document.body, "button", {name: "Session"}).click()
         await flushPromises()
         getByRole(document.body, "button", {name: "Jump to…"}).click()
         await flushPromises()
@@ -727,8 +762,10 @@ describe("SessionView", () => {
     })
 
     it("opens shortcut help from quick settings", async () => {
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)), new Dashboard(() => ({start() {}, stop() {}, send() {}})))
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        getByRole(document.body, "button", {name: "Global"}).click()
         await flushPromises()
         getByRole(document.body, "button", {name: "Keyboard shortcuts"}).click()
         await flushPromises()

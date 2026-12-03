@@ -171,6 +171,8 @@ _VERB_ICONS: dict[str, str] = {
     "credential-group": "credential-group",
     "extra:memory": "memory",
     "extra:agent": "agent",
+    "extra:agent-window": "agent",
+    "extra:agent-close": "cancel",
     # Network
     "net strict": "network-strict",
     "net loose": "network-loose",

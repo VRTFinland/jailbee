@@ -92,6 +92,12 @@ The browser frontend of the dashboard, served from the host, reachable from any
 device that can log in.
 _Avoid_: web UI, web app, web GUI
 
+**Context menu**:
+The one menu a session, container, repository or global context shows wherever
+it is opened. Container actions stay inline; Session, Repository and Global
+ancestors open as submenus. Both dashboards draw the shared core tree, including
+its per-level hotkeys, inline section headings and disabled-action reasons.
+
 **Theme**:
 The colours and typography a dashboard frontend is drawn with. E-ink mode
 selects the e-ink theme; otherwise the user chooses the theme.
@@ -121,6 +127,10 @@ The web dashboard's `/ui` page that shows every design token and UI primitive
 under each theme and display profile; the visual reference the dashboard is
 checked against.
 _Avoid_: style guide, storybook
+
+**Compact card**:
+A container card variant whose entire surface links to the container view, with
+no separate action menu or other interactive controls.
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared

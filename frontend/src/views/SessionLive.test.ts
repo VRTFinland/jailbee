@@ -1,3 +1,4 @@
+import {contextMenus} from "../test-data/contextMenus"
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
@@ -39,7 +40,7 @@ const answer: RenderedEntry = {
 async function mountLive(path: string) {
     setToken("tok")
     const fetchMock = vi.fn().mockImplementation(async () =>
-        new Response(JSON.stringify(transcript), {
+        new Response(JSON.stringify({...transcript, container: "box"}), {
             status: 200,
             headers: {"Content-Type": "application/json"},
         }),
@@ -54,6 +55,7 @@ async function mountLive(path: string) {
     dashboard.start()
     handlers!.onConnectionChange?.(true)
     handlers!.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+    handlers!.onMessage(contextMenus())
 
     const router = createAppRouter(createMemoryHistory())
     await router.push(path)
@@ -168,11 +170,11 @@ describe("SessionView live follow", () => {
     it("shows the live session state and updates it without transcript entries", async () => {
         const {wrapper, state} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await state("busy")
-        expect(wrapper.get('header [aria-label="working"]').attributes('title')).toContain('working')
+        expect(wrapper.get('header [aria-label="● working"]').attributes('title')).toContain('working')
         await state("waiting")
-        expect(wrapper.get('header [aria-label="waiting for you"]').attributes('title')).toContain('waiting for you')
+        expect(wrapper.get('header [aria-label="◆ waiting for you"]').attributes('title')).toContain('waiting for you')
         await state(null)
-        expect(wrapper.find('header [aria-label="waiting for you"]').exists()).toBe(false)
+        expect(wrapper.find('header [aria-label="◆ waiting for you"]').exists()).toBe(false)
     })
     it("announces paused following and exposes the unseen-message badge", async () => {
         setPageGeometry(5000, 100)
@@ -564,8 +566,10 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
         await wrapper.get('button[aria-label="Quick settings, 2 new messages"]').trigger("click")
         await flushPromises()
-        const jump = document.querySelector<HTMLButtonElement>('button[aria-label^="Jump to end"][aria-label$="2 new messages"]')
-        expect(jump).not.toBeNull()
+        document.querySelector<HTMLButtonElement>('[data-submenu="Session"]')!.click()
+        await flushPromises()
+        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Jump to end, 2 new messages')
+        expect(jump).toBeDefined()
         jump!.click()
         await flushPromises()
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(2)

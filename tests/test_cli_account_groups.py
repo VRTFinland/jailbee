@@ -85,6 +85,16 @@ def test_use_applies_the_override(group_env, mocker):
     assert setter.call_args.args[3] == "personal"
 
 
+def test_use_rejects_conflicting_container_selectors_before_any_change(group_env, mocker):
+    setter = mocker.patch("jailbee.accounts.groups.set_container_group")
+    result = runner.invoke(
+        app, ["account", "group", "use", "personal", "myrepo-a", "--container", "myrepo-b"]
+    )
+    assert result.exit_code == 2
+    assert "not both" in _flat(result.output)
+    setter.assert_not_called()
+
+
 def test_use_refuses_while_claude_runs(group_env, mocker):
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=True)
     setter = mocker.patch("jailbee.accounts.groups.set_container_group")

@@ -50,7 +50,7 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.goto(f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     nav = page.get_by_role("navigation", name="Breadcrumb")
-    expect(nav.locator("a, h1")).to_have_count(3)
+    expect(nav.locator("a, button, h1")).to_have_count(3)
     # The root crumb is the logo: it keeps its own size, and the text crumbs
     # after it share what is left.
     logo = nav.get_by_role("link", name="JailBee", exact=True)
@@ -59,7 +59,7 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
         "el => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]"
     )
     assert image[0] >= 24 and abs(image[0] - image[1]) < 1
-    labels = nav.locator("a:not(.logo), h1")
+    labels = nav.locator("a:not(.logo), button, h1")
     expect(labels).to_have_count(2)
     labels.evaluate_all(
         "els => els.forEach(el => (el.querySelector('span') || el).textContent = "

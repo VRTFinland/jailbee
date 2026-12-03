@@ -979,10 +979,13 @@ def test_ssh_topology_does_not_offer_other_repo_candidates(mocker, tmp_path):
             "orchestration": "ssh",
         }
     )
-    assert (
-        tmenu.open_menu(session.groups, "alpha-one", ssh_policy=session.ssh_policy, transport="ssh")
-        is None
+    outer = tmenu.open_menu(
+        session.groups, "alpha-one", ssh_policy=session.ssh_policy, transport="ssh"
     )
+    assert outer is not None  # Disabled leaves and ancestor menus remain visible.
+    assert outer.actions == []
+    orchestration = next(node for node in outer.tree if node.verb == "orchestration")
+    assert orchestration.reason is not None
     assert session.open_orchestration("alpha-one") is None
 
 

@@ -439,7 +439,12 @@ def test_secret_is_masked_in_the_dashboard(mocker, tmp_path):
     seen: dict[str, Any] = {}
 
     async def script(app, pilot):
-        await _until(pilot, lambda: isinstance(app.screen, pm.TextModal), "the input")
+        await _until(
+            pilot,
+            lambda: isinstance(app.screen, pm.TextModal) and app.screen.is_mounted,
+            "the mounted input",
+        )
+        await pilot.pause()  # Deferred focus must settle before typing.
         seen["masked"] = app.screen.query_one(Input).password
         await pilot.press(*"s3cret", "enter")
         await _until(pilot, lambda: _finished(app), "the finished entry")

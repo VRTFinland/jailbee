@@ -42,9 +42,9 @@ from textual.widgets.selection_list import Selection
 
 from jailbee.dashboard.accounts import AccountRow, AccountsState, account_lines
 from jailbee.dashboard.commands import apply_completion
+from jailbee.dashboard.context_menu import MenuNode
 from jailbee.dashboard.egress import EgressState, egress_label
 from jailbee.dashboard.hit import HOVER_STYLE
-from jailbee.dashboard.menus import MenuGroup, MenuItem
 from jailbee.dashboard.outbox import OutboxState
 from jailbee.dashboard.overlays import (
     SUGGESTION_ROWS,
@@ -62,8 +62,7 @@ from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
     RepoMenuState,
-    menu_entries,
-    menu_hotkeys,
+    menu_nodes,
     menu_option_text,
     menu_title,
     menu_width,
@@ -942,28 +941,17 @@ class MenuBox(OverlayBox):
     def __init__(self, spec: ActionMenuState, *, mouse_enabled: Callable[[], bool]) -> None:
         super().__init__(spec, mouse_enabled=mouse_enabled)
         self.menu = spec
-        levels = {item.label for item in menu_entries(spec) if isinstance(item, MenuGroup)}
-        # A start level the menu does not have opens at the root, cursor at the top.
-        known = spec.start_group in levels
+        known = spec.start_group is None or bool(menu_nodes(spec, spec.start_group))
         self.group = spec.start_group if known else None
-        self._start_index = spec.start_index if known or spec.start_group is None else 0
-        # Esc from a level returns to that group's own row at the root.
-        self._parent_index = next(
-            (
-                i
-                for i, item in enumerate(menu_entries(spec))
-                if isinstance(item, MenuGroup) and item.label == spec.start_group
-            ),
-            0,
-        )
+        self._start_index = spec.start_index if known else 0
         self.border_title = _one_line(menu_title(spec, self.group), "bold")
 
-    def _entries(self) -> Sequence[MenuItem]:
-        return menu_entries(self.menu, self.group)
+    def _entries(self) -> Sequence[MenuNode]:
+        return menu_nodes(self.menu, self.group)
 
     @staticmethod
-    def _identity(item: MenuItem) -> str:
-        return item.label if isinstance(item, MenuGroup) else item[1]
+    def _identity(item: MenuNode) -> str:
+        return item.verb
 
     def show(self, spec: Overlay) -> None:
         """New entries for the same menu: the cursor stays on its entry when it is still there."""
@@ -975,7 +963,7 @@ class MenuBox(OverlayBox):
             return
         # `show` runs on every frame sync and a reload posts `Changed`, which
         # syncs again: reload only when the entries really differ.
-        if list(old_entries) == list(menu_entries(spec, self.group)) and (
+        if list(old_entries) == list(menu_nodes(spec, self.group)) and (
             menu_title(previous, self.group) == menu_title(spec, self.group)
         ):
             return
@@ -984,10 +972,8 @@ class MenuBox(OverlayBox):
         followed = (
             self._identity(old_entries[at]) if at is not None and at < len(old_entries) else None
         )
-        if self.group is not None and not any(
-            isinstance(item, MenuGroup) and item.label == self.group for item in menu_entries(spec)
-        ):
-            self.group, followed = None, None  # the level it was in is gone
+        if self.group is not None and not menu_nodes(spec, self.group):
+            self.group, followed = None, None
         entries = self._entries()
         cursor = next(
             (i for i, item in enumerate(entries) if self._identity(item) == followed),
@@ -996,11 +982,17 @@ class MenuBox(OverlayBox):
         self._load(self.group, cursor)
 
     def _options(self) -> list[Option]:
-        entries = self._entries()
-        return [
-            Option(menu_option_text(item, key))
-            for item, key in zip(entries, menu_hotkeys(entries), strict=True)
-        ]
+        options = []
+        previous_section = ""
+        for item in self._entries():
+            text = menu_option_text((item.label, item.verb), item.key)
+            if item.reason:
+                text.append(f" — {item.reason}", style="dim")
+            if item.section and item.section != previous_section:
+                text = Text(item.section + "\n", style="dim") + text
+            previous_section = item.section
+            options.append(Option(text, disabled=item.reason is not None))
+        return options
 
     def compose(self) -> ComposeResult:
         yield OverlayList(*self._options(), mouse_enabled=self.mouse_enabled)
@@ -1023,11 +1015,13 @@ class MenuBox(OverlayBox):
         if index is None or not 0 <= index < len(entries):
             return None
         item = entries[index]
-        if isinstance(item, MenuGroup):
-            self._parent_index = index
-            self._load(item.label, 0)
+        if item.reason:
             return None
-        return self.Chosen(self.key, item[1], self.group, index)
+        if item.children:
+            path = f"{self.group} / {item.label}" if self.group else item.label
+            self._load(path, 0)
+            return None
+        return self.Chosen(self.key, item.verb, self.group, index)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         event.stop()
@@ -1040,14 +1034,26 @@ class MenuBox(OverlayBox):
         if event.key == "escape":
             if self.group is None or self.menu.direct:
                 return self.Cancelled(self.key)
-            self._load(None, self._parent_index)
+            parent, _, label = self.group.rpartition(" / ")
+            label = label if parent else self.group
+            cursor = next(
+                (
+                    i
+                    for i, n in enumerate(menu_nodes(self.menu, parent or None))
+                    if n.label == label
+                ),
+                0,
+            )
+            self._load(parent or None, cursor)
             return True
         if event.key == "enter":
             return self._choose(lst.highlighted) or True
-        keys = menu_hotkeys(self._entries())
+        keys = [item.key for item in self._entries()]
         if isinstance(self.menu, GlobalMenuState) and event.key in ("f2", "S", "question_mark"):
             shortcut = {"f2": "F2", "S": "F2", "question_mark": "h"}[event.key]
-            return self._choose(keys.index(shortcut)) or True
+            return (self._choose(keys.index(shortcut)) or True) if shortcut in keys else True
+        if event.key == "f2" and "F2" in keys:
+            return self._choose(keys.index("F2")) or True
         if event.character is not None and event.character in keys:
             # An entry's own key is Enter on that entry.
             index = keys.index(event.character)
@@ -1056,7 +1062,13 @@ class MenuBox(OverlayBox):
         return await super().handle_key(event)
 
     def content_rows(self) -> int:
-        return max(1, len(self._entries()))
+        previous = ""
+        rows = len(self._entries())
+        for item in self._entries():
+            if item.section and item.section != previous:
+                rows += 1
+            previous = item.section
+        return max(1, rows)
 
     def natural_width(self) -> int | None:
         return menu_width(self.menu) + 5  # border 2 + padding 2 + scrollbar 1

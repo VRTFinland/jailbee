@@ -1,0 +1,341 @@
+"""Placement and keys at the public context-menu seam (spec B appendix)."""
+
+from dataclasses import replace
+
+import pytest
+
+from jailbee.config.models_remote import RemotePolicy
+from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
+from jailbee.dashboard.model import RepoGroup
+from tests.dashboard_fixtures import ci
+
+
+def test_historical_reader_keeps_session_and_repository_navigation_without_container() -> None:
+    group = RepoGroup("alpha", "/repo", None, [])
+    tree = context_menu_tree("session", group=group, frontend="web", container=None)
+    assert [node.label for node in tree] == ["Session ▸", "Repository ▸", "Global ▸"]
+    session = tree[0].children
+    assert {node.view for node in session} >= {"jump", "jump-end", "more-sessions"}
+    assert next(node for node in session if node.view == "close-session").reason
+
+
+def test_global_menu_exposes_sections_and_hotkeys() -> None:
+    tree = context_menu_tree("global", resumable_repos=("alpha",))
+    assert [(node.label, node.key, node.section) for node in tree] == [
+        ("Stop all…", "s", "System"),
+        ("Resume…", "r", "System"),
+        ("Accounts", "A", "Views"),
+        ("Notifications", "Q", "Views"),
+        ("Global config", "E", "Settings"),
+        ("Settings", "F2", "Settings"),
+        ("Help", "h", "Settings"),
+        ("Quit", "q", "Settings"),
+    ]
+
+
+def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")], sent_count=3)
+    tree = context_menu_tree("repository", group=group, resumable_repos=("alpha",))
+    assert [(node.label, node.key, node.section) for node in tree] == [
+        ("New container…", "n", "Create"),
+        ("New from PR…", "p", "Create"),
+        ("Credential group…", "c", "Configure"),
+        ("Agent…", "g", "Configure"),
+        ("Network →", "w", "Configure"),
+        ("Apply config…", "y", "Configure"),
+        ("Diagnostics →", "d", "Maintenance"),
+        ("Prune stale containers…", "X", "Maintenance"),
+        ("Remove repo…", "R", "Maintenance"),
+        ("Fold", "f", "Maintenance"),
+        ("Global ▸", ".", ""),
+    ]
+    network = next(node for node in tree if node.label == "Network →")
+    assert [(node.label, node.key) for node in network.children] == [("Egress…", "e")]
+    assert tree[-1].children == context_menu_tree("global", resumable_repos=("alpha",))
+
+
+@pytest.mark.parametrize("kind", ["container", "session"])
+def test_container_ancestors_and_existing_groups(kind) -> None:
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(kind, group=group, container="alpha-one")
+    assert [(n.label, n.key) for n in tree] == [
+        ("Attach tmux", "t"),
+        ("Open shell", "s"),
+        ("Outbox", "o"),
+        ("Git →", "g"),
+        ("PR →", "p"),
+        ("Lifecycle →", "l"),
+        ("Network →", "w"),
+        ("Fork…", "f"),
+        ("Rename…", "R"),
+        ("Memory: unknown…", "z"),
+        ("Snapshots…", "N"),
+        ("Orchestration…", "G"),
+        ("Agent for this container…", "i"),
+        ("Open a new agent window now", "Y"),
+        ("Close an agent session…", "K"),
+        ("Credential group…", "c"),
+        *([("Session ▸", "S")] if kind == "session" else []),
+        ("Repository ▸", ","),
+        ("Global ▸", "."),
+    ]
+    assert tree[-2].children == context_menu_tree("repository", group=group)[:-1]
+    assert tree[-1].children == context_menu_tree("global")
+
+
+def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
+    row = replace(ci("alpha-one", "alpha", state="Stopped"), repo_dir="/repo")
+    group = RepoGroup("alpha", "/repo", None, [row])
+    tree = context_menu_tree(
+        "session",
+        group=group,
+        container=row.name,
+        frontend="web",
+        transport="web",
+        policy=RemotePolicy(),
+        files_enabled=True,
+        lock_available=True,
+        session_items=(
+            MenuNode("Yesterday", "view:session:old", None, web_only=True, view="session"),
+        ),
+    )
+    assert [(n.label, n.key) for n in tree[:3]] == [
+        ("Start", "s"),
+        ("Files", "F"),
+        ("Sessions", None),
+    ]
+    assert tree[1].reason == "Files require a running container with a repository directory"
+    assert tree[1].web_only and tree[1].view == "files"
+    session = next(n for n in tree if n.label == "Session ▸")
+    assert [(n.label, n.key) for n in session.children] == [
+        ("Yesterday", None),
+        ("More sessions", None),
+        ("Jump to…", "j"),
+        ("Jump to end", None),
+        ("Close session…", "K"),
+    ]
+    global_nodes = tree[-1].children
+    assert [(n.label, n.key) for n in global_nodes[-4:]] == [
+        ("Settings", "F2"),
+        ("Lock now", None),
+        ("Keyboard shortcuts", "?"),
+        ("Help", "h"),
+    ]
+    history = next(n for n in tree[-2].children if n.label == "Session history")
+    assert history.key == "v" and history.web_only and history.view == "session-history"
+
+
+@pytest.mark.parametrize("kind", ["global", "repository", "container", "session"])
+def test_refused_actions_remain_visible_with_a_reason(kind) -> None:
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(
+        kind,
+        group=group,
+        container="alpha-one",
+        policy=RemotePolicy(commands={"mode": "disabled"}),
+        frontend="web",
+        transport="web",
+        resumable_repos=("alpha",),
+    )
+
+    def walk(nodes):
+        for node in nodes:
+            yield node
+            yield from walk(node.children)
+
+    nodes = list(walk(tree))
+    stop_all = next(n for n in nodes if n.verb == "global-stop-all")
+    assert stop_all.reason and "disabled for remote use" in stop_all.reason
+    if kind != "global":
+        apply = next(n for n in nodes if n.verb == "apply")
+        assert apply.reason and "disabled for remote use" in apply.reason
+    if kind in ("container", "session"):
+        loose = next(n for n in nodes if n.verb == "net loose")
+        assert loose.reason and "disabled for remote use" in loose.reason
+
+
+def test_terminal_tree_drills_into_ancestors_and_keeps_keys(tmp_path) -> None:
+    from jailbee.dashboard.tui.menu_state import (
+        menu_entries,
+        menu_hotkeys,
+        open_menu,
+        open_repo_menu,
+    )
+
+    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
+    menu = open_menu([group], "alpha-one", resumable_repos=("alpha",))
+    assert menu is not None
+    root = menu_entries(menu)
+    assert [getattr(n, "label", n[0] if isinstance(n, tuple) else "") for n in root][-2:] == [
+        "Repository ▸",
+        "Global ▸",
+    ]
+    assert menu_hotkeys(root)[-2:] == [",", "."]
+    assert menu_hotkeys(menu_entries(menu, "Repository ▸")) == [
+        "n",
+        "p",
+        "c",
+        "g",
+        "w",
+        "y",
+        "d",
+        "X",
+        "R",
+        "f",
+    ]
+    assert list(menu_entries(menu, "Repository ▸ / Network →")) == [("Egress…", "net egress ls")]
+    assert menu_hotkeys(menu_entries(menu, "Global ▸")) == ["s", "r", "A", "Q", "E", "F2", "h", "q"]
+    repo = open_repo_menu([group], "alpha", frozenset())
+    assert repo is not None and menu_hotkeys(menu_entries(repo))[-1] == "."
+
+
+@pytest.mark.usefixtures("no_real_branch_listing")
+def test_terminal_navigates_nested_ancestors_and_dispatches_repo_scope(mocker, tmp_path) -> None:
+    from jailbee.dashboard.egress import EgressState
+    from tests.dashboard_pilot import drive
+
+    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
+    run = drive(mocker, ["down", "enter", ",", "w", "e"], [group])
+    states = [s.overlay for s in run.trace if isinstance(s.overlay, EgressState)]
+    assert states and states[-1].container is None and states[-1].prefix == "alpha"
+
+
+def test_terminal_refused_hotkey_cannot_dispatch(mocker, tmp_path) -> None:
+    from tests.dashboard_pilot import drive
+
+    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
+    run = drive(
+        mocker,
+        ["f10", "s"],
+        [group],
+        transport="ssh",
+        remote=True,
+        ssh_policy=RemotePolicy(commands={"mode": "disabled"}),
+    )
+    assert not run.entries
+    assert run.natives[-1] is not None and run.natives[-1].kind == "menu"
+
+
+@pytest.mark.parametrize(
+    "state,mode,pr,pending",
+    [
+        ("Running", "clone", None, 0),
+        ("Stopped", "clone", None, 0),
+        ("Running", "mount", None, 0),
+        ("Running", "clone", 42, 0),
+        ("Running", "clone", 42, 3),
+    ],
+)
+@pytest.mark.parametrize("frontend", ["terminal", "web"])
+@pytest.mark.parametrize("kind", ["session", "container", "repository", "global"])
+def test_appendix_paths_keys_and_uniqueness_across_context_states(
+    state, mode, pr, pending, frontend, kind
+):
+    row = replace(
+        ci("alpha-one", "alpha", state, mode=mode, pr_number=pr),
+        repo_dir="/repo",
+        outbox_pr=pending,
+        outbox_issue=0,
+    )
+    group = RepoGroup(
+        "alpha",
+        "/repo",
+        None,
+        [row],
+        optional_mounts=("aws",),
+        autostart_services=("api",),
+        autostart_profiles=("full",),
+    )
+    tree = context_menu_tree(
+        kind,
+        group=group,
+        container=row.name,
+        frontend=frontend,
+        transport="web" if frontend == "web" else "none",
+        policy=RemotePolicy() if frontend == "web" else None,
+        resumable_repos=("alpha",),
+        files_enabled=True,
+    )
+
+    def walk(nodes, path=()):
+        keys = [n.key for n in nodes if n.key]
+        assert len(keys) == len(set(keys)), (path, keys)
+        for n in nodes:
+            yield path, n
+            yield from walk(n.children, (*path, n.label))
+
+    placements = list(walk(tree))
+    by_verb = {n.verb: (path, n.key) for path, n in placements if not n.children}
+    global_path = () if kind == "global" else ("Global ▸",)
+    assert by_verb["global-stop-all"] == (global_path, "s")
+    assert by_verb["global-resume"] == (global_path, "r")
+    assert by_verb["global-accounts"] == (global_path, "A")
+    assert by_verb["global-queue"] == (global_path, "Q")
+    if kind != "global":
+        repo_path = () if kind == "repository" else ("Repository ▸",)
+        for verb, path, key in [
+            ("new", repo_path, "n"),
+            ("new-pr", repo_path, "p"),
+            ("apply", repo_path, "y"),
+            ("doctor", (*repo_path, "Diagnostics →"), "d"),
+        ]:
+            assert by_verb[verb] == (path, key)
+        assert ((*repo_path, "Network →"), "e") in [
+            (path, n.key) for path, n in placements if n.verb == "net egress ls"
+        ]
+        assert "accounts" not in by_verb and "sent" not in by_verb
+    if kind in ("container", "session"):
+        if frontend == "web":
+            assert "shell" not in by_verb and "tmux" not in by_verb
+            assert by_verb["view:files"] == ((), "F")
+            assert by_verb["extra:agent"] == ((), "i")
+            assert next(n.key for n in tree if n.label == "Snapshots →") == "N"
+            if state == "Running":
+                assert next(n.key for n in tree if n.label == "Services →") == "V"
+        else:
+            assert by_verb["snapshots"] == ((), "N")
+        assert ("git push" in by_verb) == (state == "Running" and mode == "clone")
+        assert ("git push --pr" in by_verb) == (
+            state == "Running" and mode == "clone" and pr is not None
+        )
+        if pending:
+            assert [(n.label, n.key) for n in tree[:2]] == [
+                ("Outbox (3 pending)", "o"),
+                ("Clear outbox…", "X"),
+            ]
+
+
+def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    tree = context_menu_tree(
+        "container",
+        group=group,
+        container="alpha-one",
+        frontend="web",
+        container_actions=[("Rename…", "rename"), ("Credential group…", "credential-group")],
+        container_refused=[("Stop", "stop", "policy forbids stop")],
+        repository_actions=[("Credential group…", "credential-group")],
+        repository_refused=[("Apply config…", "apply", "policy forbids apply")],
+        global_actions=[("Notifications", "global-queue")],
+        global_refused=[],
+    )
+    assert [(n.verb, n.hotkey, n.context) for n in tree[:3]] == [
+        ("rename", "R", "container"),
+        ("credential-group", "c", "container"),
+        ("stop", "H", "container"),
+    ]
+    assert tree[2].reason == "policy forbids stop"
+    assert tree[0].kind == "action" and tree[-1].kind == "submenu"
+    assert [(n.verb, n.hotkey, n.context) for n in tree[-2].children] == [
+        ("credential-group", "c", "repository"),
+        ("apply", "y", "repository"),
+        ("view:session-history", "v", "repository"),
+    ]
+    assert [n.verb for n in tree[-1].children] == [
+        "global-queue",
+        "view:settings",
+        "view:shortcuts",
+    ]
+    assert all(n.context == "global" for n in tree[-1].children)
+    empty = context_menu_tree("global", global_actions=[], global_refused=[])
+    assert empty == ()

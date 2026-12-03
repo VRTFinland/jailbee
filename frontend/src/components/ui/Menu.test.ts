@@ -83,13 +83,42 @@ describe("Menu", () => {
         await flushPromises()
         await user.click(row("Snapshots"))
         await flushPromises()
-        expect(iconPath(row("Snapshots"))).toBe(ICON_PATHS["photo-camera"])
+        expect(row("Back")).toBeTruthy()
         const restore = row("Restore snapshot…")
         expect(restore.getAttribute("data-variant")).toBe("danger")
-        expect(row("Rename…").getAttribute("data-variant")).toBeNull()
+        expect(document.querySelector('[role="menuitem"][data-submenu="More"]')).toBeNull()
         await user.click(restore)
         await flushPromises()
         expect(wrapper.get("output").text()).toBe("restore")
+    })
+
+    it("shows case-sensitive keycaps and owns letters, arrows, Enter and Escape", async () => {
+        const wrapper = await open([
+            {value: 'disabled', label: 'Refused', hotkey: 'x', disabled: true, hint: 'Not permitted'},
+            {kind: 'submenu', label: 'Repository', hotkey: ',', items: [
+                {value: 'new', label: 'New container', hotkey: 'n'},
+                {value: 'rename', label: 'Rename', hotkey: 'R'},
+            ]},
+        ])
+        const user = userEvent.setup()
+        expect(row('Repository').querySelector('kbd')?.textContent).toBe(',')
+        await user.keyboard('x')
+        expect(wrapper.get('output').text()).toBe('')
+        await user.keyboard(',')
+        await flushPromises()
+        expect(row('New container')).toBeTruthy()
+        await user.keyboard('r')
+        expect(wrapper.get('output').text()).toBe('')
+        await user.keyboard('{Escape}')
+        await flushPromises()
+        expect(row('Repository')).toBeTruthy()
+        await user.keyboard(',')
+        await flushPromises()
+        row('New container').focus()
+        await user.keyboard('{ArrowDown}{Enter}')
+        await flushPromises()
+        expect(wrapper.get('output').text()).toBe('rename')
+        expect(document.querySelector('[role="menu"]')).toBeNull()
     })
 
     it("keeps a flat item list flat", async () => {

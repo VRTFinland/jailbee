@@ -1,3 +1,4 @@
+import {containerMenuItems, menuLabel, sessionMenuItems} from "../test-data/contextMenus"
 import {config, flushPromises, mount} from '@vue/test-utils'
 import {MENU_SECTIONS} from "../test-fixtures"
 import {getByRole} from '@testing-library/dom'
@@ -24,24 +25,23 @@ it('offers the card actions in the conversation and displays their shared confir
         {id: 'opaque-stop', label: 'Stop', section: '', danger: true},
         {id: 'opaque-restart', label: 'Restart', section: '', danger: false},
     ]
-    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: items}})
+    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: containerMenuItems('box', 'alpha', items)}, sessions: {box: sessionMenuItems('box', 'alpha', items)}})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
     const wrapper = mount({components: {ContainerActions, QuickSettings, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     try {
         await wrapper.get('[aria-label="Actions for box"]').trigger('click')
         await flushPromises()
-        const cardLabels = [...document.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())
-        expect(cardLabels).toEqual(['Stop', 'Restart'])
+        const cardLabels = [...document.querySelectorAll('[role="menuitem"]')].map(el => menuLabel(el))
+        expect(cardLabels).toEqual(['Stop', 'Restart', 'Repository', 'Global'])
         ;(getByRole(document.body, 'menuitem', {name: 'Stop'}) as HTMLElement).click()
         await flushPromises()
         const cardRequest = sent.find(message => message.type === 'run_menu_item')!
         expect(cardRequest).toMatchObject({type: 'run_menu_item', item_id: 'opaque-stop'})
         await wrapper.get('[aria-label="Quick settings"]').trigger('click')
-        await wrapper.get('[data-action="container-actions"]').trigger('click')
-        const labels = wrapper.findAll('.quick-panel button').map(button => button.text().trim()).filter(label => cardLabels.includes(label))
+        const labels = wrapper.findAll('.quick-panel button').map(button => menuLabel(button.element)).filter(label => cardLabels.includes(label))
         expect(labels).toEqual(cardLabels)
-        await wrapper.findAll('.quick-panel button').find(button => button.text() === 'Stop')!.trigger('click')
+        await wrapper.findAll('.quick-panel button').find(button => menuLabel(button.element) === 'Stop')!.trigger('click')
         const request = sent.filter(message => message.type === 'run_menu_item').at(-1)!
         expect(request).toMatchObject({type: 'run_menu_item', item_id: 'opaque-stop'})
         if (request.type !== 'run_menu_item') throw new Error('Expected action request')

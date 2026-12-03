@@ -38,7 +38,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             // own panel's side panel, never its look-alikes'.
             const panels = wrapper.findAll('section[data-palette][aria-label]')
             for (const panel of [panels[0]!, panels[3]!]) {
-                for (const link of panel.findAll('li[data-container] a.list-row-link')) {
+                for (const link of panel.findAll('li[data-container]:not(.compact) a.list-row-link')) {
                     await link.trigger('click')
                     await flushPromises()
                     expect(send).not.toHaveBeenCalled()

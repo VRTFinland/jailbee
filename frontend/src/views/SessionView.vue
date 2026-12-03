@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
-import StatusChip from "../components/ui/StatusChip.vue"
-import {agentStatus} from "../components/ui/status"
+import SessionStatusMenu from "../components/SessionStatusMenu.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
@@ -98,6 +97,13 @@ provide("quick-jump", {
     select: (target: string) => selectJump(target),
     register: (opener: ((origin: HTMLElement | null) => void) | null) => { quickJumpOpener = opener },
 })
+let sessionStatusOpener: ((origin: HTMLElement | null, header: string) => void) | null = null
+provide("session-status-menu", {
+    register: (opener: typeof sessionStatusOpener) => { sessionStatusOpener = opener },
+})
+function openSessionStatus(origin: HTMLElement, header: string) {
+    sessionStatusOpener?.(origin, header)
+}
 const shortcutsOpen = ref(false)
 const shortcutsOrigin = ref<HTMLElement | null>(null)
 function openShortcuts(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
@@ -112,7 +118,7 @@ function restoreShortcutsFocus(event: Event) {
 function jumpKey(event: KeyboardEvent) {
     const target = event.target
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey ||
-        document.querySelector('[role="dialog"], dialog[open]') ||
+        document.querySelector('[role="dialog"], [role="menu"], dialog[open]') ||
         (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
     const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
     if (!shortcut || !("action" in shortcut)) return
@@ -166,13 +172,21 @@ const olderStart = ref(0)
 const sessionPrompts = ref<PromptRef[]>([])
 const loadingOlder = ref(false)
 const olderFailed = ref(false)
-const agentState = computed(() => agentStatus(transcript.value?.agent_state ?? null))
 const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.value, sessionId.value, agentId.value]))
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
 const attachments = ref<File[]>([])
 trackUnsentWork(computed(() => attachments.value.length > 0))
 const dashboard = useDashboard()
+const agentStateAge = computed(() => {
+    if (agentId.value !== null) return null
+    const repo = dashboard?.state.view?.repos.find(repo => repo.prefix === prefix.value)
+    const session = repo?.containers.flatMap(container => container.card?.sessions ?? [])
+        .find(session => session.agent === agent.value && session.session_id === sessionId.value)
+    // Transcript and front-page updates arrive independently; never display
+    // another session's age, or an age from before this state changed.
+    return session?.state === transcript.value?.agent_state ? session?.state_age_seconds ?? null : null
+})
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,
     async text => {
@@ -946,8 +960,8 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
-            <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" :icon-only="iconOnlyStatus" pulse />
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript">
+            <SessionStatusMenu :state="transcript?.agent_state ?? null" :age="agentStateAge" @open="openSessionStatus" />
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>

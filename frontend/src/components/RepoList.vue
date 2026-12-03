@@ -11,12 +11,10 @@ import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
-import {actionMenuEntries, type MenuEntry} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, type MenuEntry} from "./ui/menuTree"
+import {presentContextActions, useContextActions} from '../composables/contextActions'
+import ContextActionViews from './ContextActionViews.vue'
 import IconButton from "./ui/IconButton.vue"
-import OutboxDialog from './OutboxDialog.vue'
-import {flatMenuItems} from './ui/menuTree'
-const outboxRepo = ref('')
-const outboxOpen = ref(false)
 
 const dashboard = useDashboard()
 const route = useRoute()
@@ -24,13 +22,14 @@ const router = useRouter()
 const SESSION_HISTORY = "client:session-history"
 /** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
 function repoItems(prefix: string): MenuEntry[] {
-    const actions = dashboard?.state.actionsDisabled ? [] : actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
-    const history: MenuEntry = {value: SESSION_HISTORY, label: "Session history", icon: "history"}
-    return [...actions, actions.length ? {kind: "group", items: [history]} : history]
+    const actions = actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[prefix] ?? []), dashboard?.state.menuSections)
+    return actions
 }
+const contextActions = useContextActions()
 function selectRepoItem(prefix: string, value: string) {
+    const item = flatMenuItems(dashboard?.state.repositoryMenus[prefix] ?? []).find(item => item.id === value)
+    if (item) { contextActions.select(item); return }
     if (value === SESSION_HISTORY) void router.push({name: "repo-sessions", params: {prefix}})
-    else if (flatMenuItems(dashboard?.state.repositoryMenus[prefix] ?? []).find(item => item.id === value)?.view === 'outbox') { outboxRepo.value = prefix; outboxOpen.value = true }
     else void dashboard?.runMenuItem(value)
 }
 
@@ -176,7 +175,7 @@ function counts(rows: ContainerRow[]) {
 </script>
 
 <template>
-    <OutboxDialog v-model:open="outboxOpen" :name="outboxRepo" />
+    <ContextActionViews :actions="contextActions" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">

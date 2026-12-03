@@ -653,11 +653,21 @@ class StateServer:
                     groups, query.name, query.argv, lambda argv: self._check_policy(client, argv)
                 )
             else:
+                repository = (query.name or "").startswith("repo:")
                 group = next(
-                    (g for g in groups if any(c.name == query.name for c in g.containers)), None
+                    (
+                        g
+                        for g in groups
+                        if (
+                            g.prefix == (query.name or "").removeprefix("repo:")
+                            if repository
+                            else any(c.name == query.name for c in g.containers)
+                        )
+                    ),
+                    None,
                 )
                 if group is None or query.name is None:
-                    raise ValueError("Container unavailable or outside repository scope")
+                    raise ValueError("Target unavailable or outside repository scope")
                 if query.view == "mounts":
                     from jailbee.config import load_repo_config
 
@@ -668,7 +678,7 @@ class StateServer:
                         for kind, mount in cfg.optional_mounts.items()
                     ]
                 else:
-                    rows = egress_rows(group, query.name, self._view_incus)
+                    rows = egress_rows(group, None if repository else query.name, self._view_incus)
             # Config can change during a domain read. Never return data acquired
             # under a wider scope than the policy currently permits.
             if scope_before != scope_key(self._view_groups(client, query)):

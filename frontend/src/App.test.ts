@@ -10,6 +10,7 @@ import {DASHBOARD, Dashboard, type SocketLike} from "./dashboard"
 import {PROTOCOL_VERSION} from "./protocol"
 import {createAppRouter, takeResumePath} from "./router"
 import type {SocketHandlers} from "./socket"
+import {contextMenus, globalMenuItems, menuLabel} from "./test-data/contextMenus"
 import {reloadSettings, settings} from "./settings"
 
 const closeAllPushed = vi.hoisted(() => vi.fn())
@@ -42,13 +43,14 @@ function harness() {
 const mounted: {unmount(): void}[] = []
 
 async function mountAt(path: string) {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", {status: 404})))
+    vi.stubGlobal("fetch", vi.fn(async input => String(input).endsWith("/summary") ? Response.json({title: "Session", container: "box"}) : new Response("{}", {status: 404})))
     const {dashboard, sockets} = harness()
     const router = createAppRouter(createMemoryHistory())
     await router.push(path)
     await router.isReady()
     const wrapper = mount(App, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
+    sockets[0]?.handlers.onMessage(contextMenus({names: ["alpha-1", "box"]}))
     await flushPromises()
     return {wrapper, router, dashboard, sockets}
 }
@@ -362,7 +364,8 @@ describe("App", () => {
         await router.push("/repos/alpha/sessions/claude/session-1")
         await flushPromises()
         await icon().trigger("click")
-        await wrapper.get('.settings-action').trigger("click")
+        await wrapper.get('[data-submenu="Global"]').trigger("click")
+        await wrapper.findAll("button").find(button => menuLabel(button.element) === "Settings")!.trigger("click")
         await flushPromises()
         expect(wrapper.find('[aria-label="Show thinking"]').exists()).toBe(true)
     })
@@ -528,7 +531,7 @@ describe("App", () => {
             await flushPromises()
             await wrapper.get('[aria-label="Actions for repository alpha"]').trigger('click')
             await flushPromises()
-            const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent?.trim() === 'New container…')!
+            const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => menuLabel(item) === 'New container…')!
             expect(item).toBeDefined()
             item.click()
             await flushPromises()
@@ -541,12 +544,12 @@ describe("App", () => {
             push({type: 'action_questions', v: 17, questions: []})
             await flushPromises()
         }
-        push({type: 'action_menus', v: 17, disabled: true})
+        push(contextMenus({commands: false}))
         await flushPromises()
-        // Session history needs no command permission: the menu stays, with that entry alone.
+        // Session history needs no command permission: the server keeps it beside the Global submenu.
         await wrapper.get('[aria-label="Actions for repository alpha"]').trigger('click')
         await flushPromises()
-        expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map(item => item.textContent?.trim())).toEqual(['Session history'])
+        expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map(item => menuLabel(item))).toEqual(['Session history', 'Global'])
     })
 
     it('offers server global actions, Notifications queue, scoped Accounts data and Help with docs', async () => {
@@ -556,17 +559,18 @@ describe("App", () => {
         const socket = sockets[0]
         socket.handlers.onConnectionChange?.(true)
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: false, global_actions: [
-            {id: 'stop', label: 'Stop all…', section: '', danger: true},
-            {id: 'resume', label: 'Resume…', section: '', danger: false},
-            {id: 'accounts', label: 'Accounts', section: '', danger: false, view: 'accounts'},
-            {id: 'queue', label: 'Notifications', section: '', danger: false, view: 'notifications'},
-            {id: 'help', label: 'Help', section: '', danger: false, view: 'help'},
+            ...globalMenuItems().filter(item => 'view' in item && ['settings', 'shortcuts', 'lock'].includes(item.view!)),
+            {id: 'stop', label: 'Stop all…', section: '', danger: true, context: 'global'},
+            {id: 'resume', label: 'Resume…', section: '', danger: false, context: 'global'},
+            {id: 'accounts', label: 'Accounts', section: '', danger: false, view: 'accounts', context: 'global'},
+            {id: 'queue', label: 'Notifications', section: '', danger: false, view: 'notifications', context: 'global'},
+            {id: 'help', label: 'Help', section: '', danger: false, view: 'help', context: 'global'},
         ]})
         await flushPromises()
         const open = async () => { await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger('click'); await flushPromises() }
         const choose = async (label: string) => {
             await open()
-            await wrapper.findAll('.quick-panel button').find(button => button.text() === label)!.trigger('click')
+            await wrapper.findAll('.quick-panel button').find(button => menuLabel(button.element) === label)!.trigger('click')
             await flushPromises()
         }
         await choose('Resume…')
@@ -602,7 +606,7 @@ describe("App", () => {
         expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')
         expect(wrapper.find('a[href="https://jailbee.gisgro.io/docs/web-dashboard/"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Close Help"]').trigger('click')
-        socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: true})
+        socket.handlers.onMessage(contextMenus({commands: false}))
         await choose('Keyboard shortcuts')
         // Command controls are hidden, without removing the existing reader shortcut entry.
         expect(wrapper.find('[role="group"][aria-label="Actions"]').exists()).toBe(false)

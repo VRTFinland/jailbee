@@ -71,7 +71,13 @@ from jailbee.state_service.protocol import UserNotification
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
 #    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
-PROTOCOL_VERSION = 36
+# 36 (#214) adds scoped Outbox and Mounts views to ``GetActionView`` (``dialog_id``,
+#    ``intent``, ``key``, ``value``), ``QuestionAttention.top_surface`` and
+#    ``TranscriptView.profile``.
+# 37 (#213) sends complete recursive context trees, shared hotkeys and session
+#    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
+#    (The #213 branch numbered this 36 before it met #214's 36.)
+PROTOCOL_VERSION = 37
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -278,7 +284,8 @@ class ActionMenus(_Message):
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
-    global_actions: list[dict[str, str | bool]] | None = None
+    global_actions: list[dict[str, Any]] | None = None
+    sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
 
 
@@ -507,6 +514,7 @@ class CardSession(BaseModel):
     agent: str
     state: str
     activity_age_seconds: float | None
+    state_age_seconds: float | None = None
     session_id: str | None = None
     latest_task: str | None = None
     context_tokens: int | None = None

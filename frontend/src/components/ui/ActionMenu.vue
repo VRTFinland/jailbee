@@ -18,7 +18,7 @@ const entries = computed(() => actionMenuEntries(props.items, props.sections))
 <template>
     <span @click.stop @pointerdown.stop>
         <Menu v-model:open="open" :label="label" :items="entries" @select="$emit('select', $event)">
-            <template #trigger><IconButton icon="menu" :label="label" /></template>
+            <template #trigger><IconButton icon="menu" :label="label" title="Context menu (Ctrl+K / Cmd+K)" /></template>
         </Menu>
     </span>
 </template>

@@ -105,12 +105,20 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
         expect(page.get_by_role("link", name=f"Back to {label}")).to_have_count(0)
+        global_row = page.get_by_role("button", name="Global", exact=True)
+        if global_row.count():
+            global_row.click()
         page.get_by_role("button", name="Settings", exact=True).click()
         page.get_by_role("switch", name="Show title bar").check()
         page.get_by_role("button", name="Close settings").click()
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-            "link", name=label, exact=True
-        ).click()
+        breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+        if label == "work":
+            breadcrumb.get_by_role("button", name=label, exact=True).click()
+            page.get_by_role("dialog", name=label, exact=True).get_by_role(
+                "link", name="Repository view", exact=True
+            ).click()
+        else:
+            breadcrumb.get_by_role("link", name=label, exact=True).click()
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()

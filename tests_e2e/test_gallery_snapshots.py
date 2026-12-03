@@ -251,6 +251,8 @@ def test_gallery_snapshot(
             ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
             ("drawer", "Open drawer", "dialog"),
             ("preferences", "Open preferences", "dialog"),
+            ("breadcrumb-repository", "Repository breadcrumb", "dialog"),
+            ("breadcrumb-container", "Container breadcrumb", "dialog"),
             ("menu", "Container actions", "menu"),
             ("select", "Theme", "listbox"),
         ]
@@ -259,13 +261,13 @@ def test_gallery_snapshot(
                 "combobox" if name == "select" else "button", name=trigger, exact=True
             )
             trigger_box = None
-            if name == "preferences":
+            if name == "preferences" or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
             control.click()
             overlay = page.get_by_role(role)
             expect(overlay).to_be_visible()
-            if name == "preferences":
+            if name == "preferences" or name.startswith("breadcrumb-"):
                 box = overlay.bounding_box()
                 assert box is not None and trigger_box is not None
                 assert 0 <= box["y"] - (trigger_box["y"] + trigger_box["height"]) <= 8

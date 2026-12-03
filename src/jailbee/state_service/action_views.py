@@ -193,7 +193,7 @@ def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
     return result
 
 
-def egress_rows(group: RepoGroup, name: str, incus: Incus) -> list[dict[str, Any]]:
+def egress_rows(group: RepoGroup, name: str | None, incus: Incus) -> list[dict[str, Any]]:
     from jailbee.dashboard.egress_data import load_egress_rows
 
     if group.repo_root is None:
@@ -201,4 +201,5 @@ def egress_rows(group: RepoGroup, name: str, incus: Incus) -> list[dict[str, Any
     return [
         {"entry": row.entry, "source": row.source, "redundant": row.redundant}
         for row in load_egress_rows(Path(group.repo_root), incus, name)
+        if name is not None or row.source != "container"
     ]

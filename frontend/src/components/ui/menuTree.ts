@@ -11,8 +11,8 @@ import MENU_ICONS from "./menu-icons.json"
 
 export type {MenuSection}
 
-export interface MenuItem {kind?: "item"; value: string; label: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
-export interface MenuSubmenu {kind: "submenu"; label: string; icon?: IconName; items: MenuEntry[]}
+export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
+export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; items: MenuEntry[]}
 export type MenuEntry = MenuItem | MenuSubmenu | MenuGroup
@@ -32,7 +32,7 @@ export function flatMenuItems(entries: readonly ActionMenuEntry[]): ActionMenuIt
 }
 
 function leafEntry(member: ActionMenuItem): MenuItem {
-    return {value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true, ...(member.reason ? {hint: member.reason} : {})} : {})}
+    return {value: member.id, label: member.label, ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true, ...(member.reason ? {hint: member.reason} : {})} : {})}
 }
 
 /**
@@ -49,7 +49,7 @@ export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: M
             const section = member.section ?? ""
             if (section === prefix) {
                 entries.push(isGroup(member)
-                    ? {kind: "submenu", label: member.label, icon: menuIcon(member.icon), items: member.items.map(leafEntry)}
+                    ? {kind: "submenu", label: member.label, ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), items: level(member.items, "")}
                     : leafEntry(member))
                 continue
             }
@@ -124,5 +124,5 @@ const LIFECYCLE_ICONS = new Set(["start", "restart", "stop", "destroy"])
 export function lifecycleEntries(items: readonly ActionMenuEntry[]): MenuItem[] {
     const group = items.find((entry): entry is ActionMenuGroup => isGroup(entry) && entry.label === "Lifecycle")
     const top = items.filter((entry): entry is ActionMenuItem => !isGroup(entry) && entry.icon !== undefined && LIFECYCLE_ICONS.has(entry.icon))
-    return [...top, ...(group?.items ?? [])].map(leafEntry)
+    return [...top, ...flatMenuItems(group?.items ?? [])].map(leafEntry)
 }

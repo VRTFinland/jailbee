@@ -28,6 +28,18 @@ before editing `## Unreleased`.
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted
   code at the configured size in every theme.
+- Both dashboards share one context-menu hierarchy
+  ([#213](https://github.com/VRTFinland/jailbee/issues/213)): container actions
+  stay inline with Repository and Global submenus; the transcript reader adds
+  Session actions and a compact container card. Global actions, including Stop
+  all and Resume, are available from every context. Repository Egress opens its
+  rules panel and Credential group uses the command's policy-checked picker.
+  Web breadcrumb popups switch between containers and sessions; container pages
+  show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
+  menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard
+  navigable ([#205](https://github.com/VRTFinland/jailbee/issues/205)). The
+  reader's state indicator opens its session actions with the state duration.
+
 - Both dashboards' Notifications offer a way out of a background job
   ([#210](https://github.com/VRTFinland/jailbee/issues/210)): **Cancel
   autostart…** for a live autostart run and **Clear job** for a failed or dead

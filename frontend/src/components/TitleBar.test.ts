@@ -1,3 +1,4 @@
+import {seedContextMenus} from "../test-data/contextMenus"
 import {h, nextTick, reactive} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
@@ -5,9 +6,9 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
-import {DASHBOARD, type Dashboard} from "../dashboard"
+import {DASHBOARD, Dashboard} from "../dashboard"
 import samples from "../test-data/protocol-samples.json"
-import type {HostStatus} from "../protocol"
+import type {FrontPageView, HostStatus} from "../protocol"
 import {reloadSettings, settings, updateSettings} from "../settings"
 import {getByRole} from "@testing-library/dom"
 import userEvent from "@testing-library/user-event"
@@ -22,10 +23,12 @@ async function titleBar() {
         {path: "/parent", component: {template: "<div />"}},
     ]})
     await router.push("/")
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    seedContextMenus(dashboard)
     const wrapper = mount(TitleBar, {props: {
         title: "Subagent",
         crumbs: [{label: "JailBee", to: "/"}, {label: "Repository", to: "/repo"}, {label: "Parent session", to: "/parent"}],
-    }, global: {plugins: [router]}})
+    }, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     return {wrapper, router}
 }
@@ -83,6 +86,81 @@ describe("TitleBar host row with the title bar off, and without host data", () =
 })
 
 describe("TitleBar breadcrumbs", () => {
+    it("opens a repository crumb with its container and repository destinations", async () => {
+        const view = samples.front_page.view
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', name: 'front', component: {template: '<div />'}},
+            {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        ]})
+        await router.push('/')
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'alpha-one', crumbs: [
+            {label: 'JailBee', to: {name: 'front'}}, {label: 'alpha', to: {name: 'repo', params: {prefix: 'alpha'}}},
+        ]}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD as symbol]: {state: {view}} as unknown as Dashboard}}})
+        mounted.push(wrapper)
+        await userEvent.setup().click(getByRole(wrapper.element, 'button', {name: 'alpha'}))
+        expect(getByRole(document.body, 'link', {name: /Repository view/})).toBeTruthy()
+        expect(getByRole(document.body, 'link', {name: 'one'}).getAttribute('href')).toBe('/containers/alpha-one')
+    })
+    it("uses route identity for renamed crumbs and navigates popup destinations with arrows", async () => {
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', name: 'front', component: {template: '<div />'}},
+            {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        ]})
+        await router.push('/')
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', crumbs: [
+            {label: 'My repository', to: {name: 'repo', params: {prefix: 'alpha'}}},
+        ]}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD as symbol]: {state: {view: samples.front_page.view}} as unknown as Dashboard}}})
+        mounted.push(wrapper)
+        const user = userEvent.setup()
+        const trigger = getByRole(wrapper.element, 'button', {name: 'My repository'})
+        await user.click(trigger)
+        const popup = getByRole(document.body, 'dialog', {name: 'My repository'})
+        expect(getByRole(popup, 'link', {name: 'Repository view'})).toBe(document.activeElement)
+        await user.keyboard('{ArrowDown}')
+        expect(getByRole(popup, 'link', {name: 'one'})).toBe(document.activeElement)
+        await user.keyboard('{Enter}')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-one')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    it("lists scoped live sessions with state, age and current destination, and keeps missing context navigable", async () => {
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        const row = view.repos[0]!.containers[0]!
+        row.card!.sessions = [
+            {agent: 'claude', state: 'idle', activity_age_seconds: 7200, session_id: 'idle', latest_task: 'Earlier task'},
+            {agent: 'claude', state: 'busy', activity_age_seconds: 120, session_id: 'current', latest_task: 'Current task'},
+            {agent: 'claude', state: 'waiting', activity_age_seconds: 600, session_id: null, latest_task: 'Unaddressable'},
+        ]
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', name: 'front', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+            {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
+        ]})
+        await router.push('/')
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', session: {agent: 'claude', models: [], id: 'current'}, crumbs: [
+            {label: 'Container', to: {name: 'container', params: {name: row.name}}},
+        ]}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD as symbol]: {state: {view}} as unknown as Dashboard}}})
+        mounted.push(wrapper)
+        const user = userEvent.setup()
+        const trigger = getByRole(wrapper.element, 'button', {name: 'Container'})
+        await user.click(trigger)
+        const popup = getByRole(document.body, 'dialog', {name: 'Container'})
+        expect(Array.from(popup.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual([
+            '/containers/work-one', '/repos/work/sessions/claude/current', '/repos/work/sessions/claude/idle',
+        ])
+        const current = getByRole(popup, 'link', {name: /Current task/})
+        expect(current.getAttribute('aria-current')).toBe('true')
+        expect(getByRole(current, 'img', {name: /working.*2m/})).toBeTruthy()
+        expect(getByRole(popup, 'link', {name: /Earlier task/}).textContent).toContain('2h')
+        expect(popup.querySelector('button')).toBeNull()
+        await user.keyboard('{Escape}')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(trigger).toBe(document.activeElement)
+        await wrapper.setProps({crumbs: [{label: 'Missing', to: {name: 'container', params: {name: 'missing'}}}]})
+        expect(getByRole(wrapper.element, 'link', {name: 'Missing'}).getAttribute('href')).toBe('/containers/missing')
+    })
     it("shows a named icon-only status in the session title bar", async () => {
         const {default: StatusChip} = await import("./ui/StatusChip.vue")
         const wrapper = mount(TitleBar, {props: {title: "Session", context: "session"},
@@ -108,11 +186,13 @@ describe("TitleBar breadcrumbs", () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
         const {wrapper} = await titleBar()
-        await wrapper.setProps({context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
+        await wrapper.setProps({container: "box", context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
         const trigger = wrapper.get('button[aria-label="Quick settings, 2 new messages"]')
         expect(wrapper.text()).toContain("2")
         await trigger.trigger("click")
-        await wrapper.get('button[aria-label="Jump to end, 2 new messages"]').trigger("click")
+        await wrapper.get('[data-submenu="Session"]').trigger("click")
+        getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
+        await flushPromises()
         expect(wrapper.emitted("jump-to-end")).toHaveLength(1)
         updateSettings({showTitleBar: true})
     })

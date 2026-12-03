@@ -21,15 +21,12 @@ from jailbee.orchestration.view import GrantView
 from tests.test_web_menu_layout import menus_for
 from tests.web_fakes import container, flat_items, repo_group
 
-# Entries a browser never offers: terminal attaches, the host's own browser
-# and app windows, and the host-only credential group picker.
+# Entries a browser never offers: terminal attaches and the host's own browser
+# and app windows.
 TERMINAL_ONLY = {
     "Attach tmux",
     "Open shell",
     "Open PR",
-    "Credential group…",
-    "Open a new agent window now",
-    "Close an agent session…",
 }
 # Terminal entries that open a picker of their own; the browser shows the
 # picker's choices as a submenu of this name in the same place.
@@ -81,6 +78,8 @@ def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
     out: list[Any] = []
     for entry in entries:
         if isinstance(entry, MenuGroup):
+            if entry.label in {"Repository ▸", "Global ▸"}:
+                continue
             label = entry.label.removesuffix(" →")
             if label != "Launch":
                 out.append((label, [a[0] for a in entry.actions if a[0] not in TERMINAL_ONLY]))
@@ -92,6 +91,8 @@ def _terminal_skeleton(entries: list[MenuItem]) -> list[Any]:
 def _web_skeleton(items: list[dict[str, Any]]) -> list[Any]:
     out: list[Any] = []
     for item in items:
+        if item["label"] in {"Repository", "Global"}:
+            continue
         if "items" in item:
             if item["label"] in PICKER_SUBMENUS.values():
                 out.append(item["label"])
@@ -129,6 +130,7 @@ def test_no_more_submenu_and_no_container_sections() -> None:
     for state in STATES:
         web, _ = _both(state)
         assert all(i["label"] != "More" for i in web), state
+        web = [i for i in web if i["label"] not in {"Repository", "Global"}]
         nested = [leaf for entry in web for leaf in entry.get("items", [])]
         assert all(i.get("section", "") == "" for i in [*web, *nested]), state
 
@@ -139,7 +141,7 @@ def test_a_stopped_container_leads_with_start_outside_lifecycle() -> None:
     lifecycle = next(i for i in web if i["label"] == "Lifecycle")
     assert "Start" not in {i["label"] for i in lifecycle["items"]}
     # The browser views follow the contextual Start.
-    assert [i["label"] for i in web[1:3]] == ["Files", "Sessions"]
+    assert [i["label"] for i in web[1:3]] == ["Sessions", "Files"]
 
 
 def test_pending_outbox_leads_a_running_menu_then_the_views() -> None:

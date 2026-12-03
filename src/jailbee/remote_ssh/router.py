@@ -317,9 +317,10 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
         "account rm",
         "account group create",
         "account group rm",
-        "account group set",
+        # Assignment of an existing group is repo-scoped, not pool management.
+        # Excluded-repository sessions still refuse it below: reconciliation
+        # can inspect other members of the shared credential holder.
         "account group unset",
-        "account group use",
         "account group reset",
         "mount",
         "port to-container",
@@ -459,6 +460,8 @@ _CONTAINER_COMMANDS = frozenset(
         "service restart",
         "account ls",
         "account group ls",
+        "account group set",
+        "account group use",
         "orchestrate ls",
         "orchestrate revoke",
         "orchestrate release",

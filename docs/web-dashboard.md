@@ -344,10 +344,17 @@ repositories are hidden from this session says "unavailable while repositories
 are hidden from this session"). The server still refuses to run it.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
-menu is the terminal dashboard's container menu, in the same order and with the
-same groups, minus what only a terminal can do (attach, shell, app launches, the
-credential group). It opens with what the container's state makes likely:
+permitted action. The card, container page and transcript reader use one context
+menu tree from the shared dashboard core: container actions are inline, followed
+by **Repository** and **Global** submenus. A reader also has **Session** for its
+recent sessions, Jump to, Jump to end and Close session. Repository menus show
+repository actions inline followed by **Global**; the front page shows global
+actions inline. Submenus drill in place at every width, with a **Back** row;
+Escape steps back, then closes. The terminal dashboard draws the same hierarchy
+and keeps its existing Enter, F10 and table letters. Terminal-only operations
+(attach, shell, app launches and host config editors) do not appear in the web.
+**Credential group…** is offered under the web command policy and asks through
+the command's prompt channel. It opens with what the container's state makes likely:
 **Start** for a stopped container, the pending outbox when manifests wait, then
 **Files** and **Sessions** where the terminal has its attach and shell entries.
 The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
@@ -360,20 +367,24 @@ the web offers sit next to their terminal counterpart: **Update and merge from
 base** after **Update from base** in **Git**, **Clear name** after Rename. **Lifecycle** holds Restart, Restart with,
 Stop and Destroy whenever the terminal makes that group (Start is never in it; a lone
 Destroy stays a plain row). **Autostart** holds Re-run, Status, Cancel and
-Profile, each when it applies. A menu taller than the screen scrolls. In a session or chat,
-the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
-card menu's server-owned actions, confirmations and execution path for the
-session's container, and offers only its browser views (Files, Sessions) under a
-read-only policy.
+Profile, each when it applies. A menu taller than the screen scrolls (or pages
+whole rows on e-ink). Disabled entries retain their policy reason. Under a
+read-only policy browser views remain available, never a hidden command path.
+The reader menu shows its container's compact card below the quick settings.
+The reader's agent-state indicator opens the session actions; its header and
+tooltip give the state and age.
 Repository headings offer repository actions grouped as creating (New container,
 New from PR), configuring (a **Network** submenu with Egress, then Agent and
 Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
-terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **System**
-(Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
-shortcuts and Help. System is the front page's alone: a container page and the
-session read view omit Resume and Stop all (the read view's **Actions** submenu
-keeps the other global actions). A container card's status chip (stopped,
+terminal dashboard's repository menu. Repository **Network → Egress…** opens a
+read-only rules panel for that repository rather than starting a background
+listing. The global menu has **System** (Stop all, Resume), **Views**
+(Notifications, Accounts) and **Settings** (Settings, Lock now when configured,
+Keyboard shortcuts, Help). These actions are available from **Global** in every
+context under the same policy; Resume appears only when recovery candidates
+exist. The front-page **Show:** filter stays with the quick settings, outside
+the action hierarchy. A container card's status chip (stopped,
 booting, ...) opens that container's lifecycle actions: the contextual Start
 (stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
 Destroy, as the card's own menu offers them. A plainly running card shows an
@@ -662,6 +673,15 @@ during a send, expanding again shows its result only while it is still fresh
 (within five seconds); no toast is shown. Programmatic text-field focus is limited
 to fine-pointer devices; touch users choose when to open the keyboard.
 
+
+Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
+card's context menu, or the current view's menu when no card is focused. On
+card pages, arrows and `j`/`k` move focus in visual order, Enter opens that
+card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
+keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
+dialog in every view. Text fields, editable content and dialogs own their keys;
+no dashboard shortcut runs behind them. Reader shortcuts apply only while no
+menu is open.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
 devices, `.` opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -1199,11 +1219,11 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-It starts with theme and scale buttons, then daily navigation, with
-**Settings** and **Keyboard shortcuts** rows. Front-page and repository menus keep
-the container filter behind their **Show:** row. In the transcript
-reader it starts with up to three other live sessions most recently opened on
-this device, filled by recent activity when needed. Ended sessions are omitted.
+Notification summaries, theme and scale buttons stay above the context menu;
+**Settings** and **Keyboard shortcuts** belong to its Global level. The front
+page keeps the container filter in a **Show:** quick-settings row. In the
+transcript reader, **Session** contains up to three other live sessions most
+recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
 that transcript. **More sessions** lists every live session, grouped waiting,
 working and idle, highlights the current session and counts waiting sessions.
@@ -1211,7 +1231,8 @@ This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
 **Jump to** opens an in-place submenu with Start, Latest answer, End and user
-prompts. A back row or Escape returns to the main menu; Escape there closes it.
+prompts. A back row or Escape returns to Session; Escape then returns to the
+context root and closes it from there.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
@@ -1400,5 +1421,12 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar provides breadcrumb links to parent views. In a transcript,
-the title tooltip shows the agent, models and session ID.
+The compact title bar keeps every breadcrumb level. A repository crumb opens a
+popover with **Repository view** first, then that repository's compact container
+cards. A container crumb opens its compact card (a link to the container page),
+then the container's sessions with state and age; the current session is marked.
+Escape or an outside press closes the popup. These lists use the live front-page
+snapshot, not another server query. Compact cards reuse the real card with one
+container-view link and no nested three-dot button. The container page shows its
+card and extended details inline. In a transcript, the title tooltip shows the
+agent, models and session ID.

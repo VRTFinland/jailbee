@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from jailbee.prompt_channel import Prompt
+from jailbee.prompt_channel import Prompt, WireOption
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
@@ -36,6 +36,94 @@ def test_container_actions_button_meets_card_right_edge(
     button_box = button.bounding_box()
     assert card_box is not None and button_box is not None
     assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
+
+
+def test_repository_credential_group_completes_command_question(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["account group set"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
+    page.get_by_role("menuitem", name="Credential group…", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    source = server.snapshots.only
+    request = source.runs[-1]
+    assert request.argv == ["account", "group", "set"]
+    assert request.cwd == "/repos/alpha"
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.entries[entry.entry_id] = entry
+    source.questions[entry.entry_id] = ActionQuestion(
+        entry.entry_id,
+        1,
+        Prompt(
+            1,
+            "choose_one",
+            "Select credential group:",
+            options=(
+                WireOption("personal", "personal", "personal"),
+                WireOption("none", "none — no group", "none — no group"),
+            ),
+        ),
+        True,
+    )
+    server.push(snapshot("alpha-one", seq=2))
+    question = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(question).to_contain_text("Select credential group:")
+    question.get_by_role("radio", name="personal", exact=True).check()
+    question.get_by_role("button", name="OK", exact=True).click()
+    wait_until(lambda: bool(source.answers))
+    assert source.answers[-1] == (entry.entry_id, 1, "personal")
+    source.questions.clear()
+    source.entries[entry.entry_id] = replace(
+        entry,
+        finished=True,
+        state="done",
+        status=0,
+        output="This repo now uses group `personal`.\n",
+    )
+    server.push(snapshot("alpha-one", seq=3))
+    expect(question).to_have_count(0)
+    queue = open_notifications(page)
+    expect(queue.get_by_text("done · alpha", exact=True)).to_be_visible()
+    choose_row_action(queue, "account group set", "Show log")
+    expect(page.get_by_text("This repo now uses group `personal`.", exact=True)).to_be_visible()
+    # The current card schema has no credential-group field; completion/output
+    # is the browser's observable result, not a fabricated card annotation.
+
+
+def test_repository_egress_opens_rules_without_background_command(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    server.snapshots.only.view_rows["egress"] = [
+        {"entry": "repo.example", "source": "repo", "redundant": False},
+    ]
+    page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
+    page.get_by_role("menuitem", name="Network", exact=True).click()
+    page.get_by_role("menuitem", name="Egress…", exact=True).click()
+    panel = page.get_by_role("dialog", name="Egress for repository alpha", exact=True)
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text("repo.example")
+    expect(panel.get_by_role("button", name="Add rule")).to_have_count(0)
+    assert server.snapshots.only.view_queries[-1][1] == "repo:alpha"
+    assert not server.snapshots.only.runs
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
@@ -648,10 +736,10 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
     sheet.get_by_role("button", name="Actions for alpha-live", exact=True).click()
-    expect(page.get_by_role("menuitem")).to_have_text(["Job log", "Cancel…"])
+    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Job log", "Cancel…"])
     page.keyboard.press("Escape")
     sheet.get_by_role("button", name="Actions for alpha-dead", exact=True).click()
-    expect(page.get_by_role("menuitem")).to_have_text(["Clear failed job", "Job log"])
+    expect(page.get_by_role("menuitem").locator('.ui-menu-label')).to_have_text(["Clear failed job", "Job log"])
     page.get_by_role("menuitem", name="Job log", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[0].argv == ["job", "log", "alpha-dead"]

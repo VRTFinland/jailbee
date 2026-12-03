@@ -476,9 +476,22 @@ severe unread state); its summary rows open the shared notification sheet with
 All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A single
 action is shown directly; multiple actions use the card's right-edge menu.
 Question cards open the answer dialog and session cards open the transcript.
-Panels fill the viewport height except for a visible reader composer. A **Container actions** submenu in a conversation's ⋮ menu
-uses the same policy-filtered server actions, confirmation prompts and execution
-path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
+Panels fill the viewport height except for a visible reader composer.
+One shared context tree places container actions inline on cards, container pages
+and in the reader, followed by Repository and Global submenus; the reader also
+has Session. Repository menus end with Global. Accounts and Notifications occur
+only at global level, as do Stop all and Resume in every context. Quick settings
+stay above the hierarchy; the reader includes a compact container card there.
+Repository Egress opens a read-only scoped rules panel; the repository's Outbox (N)
+and the container's Outbox and Mounts open their dialogs. Credential group uses the
+command's group picker when the remote policy permits it; refused rows keep their
+reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
+Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
+? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
+arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
+suppress dashboard keys. Breadcrumb repo/container popups navigate compact cards
+and sibling sessions from the current snapshot, without another query.
+Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
 actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
@@ -496,8 +509,9 @@ orchestration widening requires its unlock; mounts also support exact permitted
 `mount_roots`. Independently allowed unmount/revoke actions remain available.
 More groups snapshots, services, mounts, orchestration and autostart; their missing
 values use CLI questions. Per-container Agent is available when allowed, while
-credential-group mutation stays hidden as a host-only command under today's
-policy. Shell, tmux, IDE, browser,
+Credential group permits only `account group set` and `account group use`
+under full or explicit allowlist policy (repository exclusions still refuse
+both). Other account mutations remain host-only. Shell, tmux, IDE, browser,
 app launches, config editors and host-browser PR opening remain terminal-only.
 
 HTTP(S) links open in a new tab. In an attributed transcript, path links and
@@ -1411,7 +1425,7 @@ panel and the menu behind it; a failed one keeps the panel open for a retry.
 Over SSH, the read panel requires `net egress ls`; add/remove require their own permitted command leaves, and
 `restrict_host: true` keeps them unavailable even under a full command policy.
 
-`A` (or `Accounts…` in the repo menu) opens the credential-group overlay — every credential group and stored
+`A` (or `Accounts` under `Global ▸`, not the repository menu) opens the credential-group overlay — every credential group and stored
 login on the host, as `jailbee account ls` lists them. `Enter` on a row offers
 what applies to it: use a stored login in a group, park a group's live login,
 use a parked login in a group, delete a parked login, or remove an unused group
@@ -1503,6 +1517,17 @@ same command `apps run` documents above, with the container passed as its
 `--container` option rather than a positional — regardless of whether the
 entry set `top_level: true`, so it launches correctly either way.
 
+The terminal draws the shared context menu tree. A container menu ends with
+`Repository ▸` (`,`), then `Global ▸` (`.`); a repository menu ends with
+`Global ▸` (`.`). Repository sections are Create, Configure, Maintenance and
+Base image; global sections are System, Views and Settings. Stop all and Resume
+are available under Global from every context (Resume only when eligible).
+Accounts and Notifications are global; the separate repository Accounts and
+Sent entries are removed (the repository Outbox slot is reserved for its dialog).
+Refused actions stay visible but disabled with their reason. Esc returns one
+submenu level, or to the table when opened there by a direct letter. Enter,
+F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
+
 A row's actions are its menu's letters; most work in the table without
 Enter: `g` opens Git → on a container or the Agent picker on a repo row.
 F10 / the title's left-edge ☰ opens Global: Stop all…, Resume…,
@@ -1521,7 +1546,7 @@ configs offer local-only Resume for saved containers or running containers
 needing setup, so the command can report the error and recovery hint. No guest
 boot marker is probed on refresh. Stale interrupted-stop entries for running
 containers do not count as saved work. An unreadable journal offers local-only
-Resume so the command can report the error. Remote policy hides disallowed commands and
+Resume so the command can report the error. Remote policy disables refused menu actions and
 limits stop/resume to visible repositories. Escape or
 an outside click closes it.
 With a container highlighted, `l` opens `Lifecycle →`, `t`
@@ -2696,7 +2721,10 @@ credential group (or, with `none`, out of grouping entirely) for as long
 as that container exists — it never touches `global.yaml` and never
 affects any other container. `reset` drops the override so the container
 inherits the repo's group again; destroying the container also drops it.
-Omit `<container>` to pick from this repo's containers. Same `--force`
+Omit `<container>` to pick from this repo's containers. `use --container NAME`
+selects the container while leaving the group omitted for the command's picker;
+the old positional form remains valid. Supplying different positional and
+`--container` targets is refused. Same `--force`
 gate and same "restart the agent to pick up the new login" caveat as
 `set`/`unset`.
 
