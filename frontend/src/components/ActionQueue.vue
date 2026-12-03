@@ -132,7 +132,7 @@ const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.
 const displayActive = computed(() => {
     const entry = active.value
     if (!entry) return undefined
-    const name = containerName(dashboard?.state.view, entry.target)
+    const name = containerName(dashboard?.state.view, entry.target, true)
     return {...entry, target: name, argv: entry.argv.map(arg => arg === entry.target ? name : arg), output: rendered[entry.entry_id]}
 })
 const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)

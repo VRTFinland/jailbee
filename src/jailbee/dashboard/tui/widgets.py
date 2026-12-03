@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import cached_property
@@ -702,12 +703,15 @@ class DashboardFrame(Vertical):
         box = self._sync_native(overlay)
         if box is not None and box.border_title:
             title = str(box.border_title)
-            for container in sorted(
-                (c for group in view.groups for c in group.containers),
-                key=lambda c: len(c.name),
-                reverse=True,
-            ):
-                title = title.replace(container.name, container.shown_name)
+            names = {c.name: c.shown_name for group in view.groups for c in group.containers}
+            title = re.sub(
+                r"[\w./\\:@%+~-]+",
+                lambda match: (
+                    names.get(match.group().rstrip(".:"), match.group().rstrip(".:"))
+                    + match.group()[len(match.group().rstrip(".:")) :]
+                ),
+                title,
+            )
             box.border_title = title
         floating = box is not None and box.floating
         if floating != self.behind_dialog:

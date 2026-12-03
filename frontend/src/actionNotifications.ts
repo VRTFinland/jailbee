@@ -5,7 +5,7 @@
 import type {NotificationSettings} from './browserNotifications'
 import {defaultNotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
-import {displayContainerText} from './containerNames'
+import {containerName, displayContainerText} from './containerNames'
 import {flatMenuItems} from './components/ui/menuTree'
 
 /** `message`: an agent message or child report, news but no finished work. */
@@ -71,7 +71,7 @@ export function jobMenuItems(menu: readonly ActionMenuEntry[] = []): ActionMenuI
  *  is running, a dead or failed one failed. They go when the job does. */
 export function jobRows(view: FrontPageView | null | undefined, menus: Record<string, ActionMenuEntry[]> = {}): NotificationRow[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap((container): NotificationRow[] => container.job
-        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: container.short_name, detail: container.job.label,
+        ? [{key: `job:${container.name}`, kind: container.job.failed ? 'failed' : 'running', title: containerName(view, container.name, true), detail: container.job.label,
             target: container.name, job: {container: container.name, items: jobMenuItems(menus[container.name])}}]
         : []))
 }
@@ -157,8 +157,7 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
     const display = (row: NotificationRow, text: string) => {
         const name = row.target
         if (!name) return text
-        const short = state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === name)?.short_name
-        return short ? displayContainerText(text, new Map([[name, short]])) : text
+        return displayContainerText(text, new Map([[name, containerName(state.view, name, true)]]))
     }
     return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
 }

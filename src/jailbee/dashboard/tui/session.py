@@ -679,8 +679,7 @@ class DashboardSession:
                         notice.key not in self._toast_seen
                         and not notice.resolved
                         and not queue_open
-                        and notice.type
-                        in {"questions", "waiting", "action_failed", "action_succeeded", "agent"}
+                        and notice.type in {"questions", "waiting", "action_failed", "agent"}
                         and self.toast is not None
                     ):
                         self.toast(self._display_container_names(notice.title))
@@ -5430,14 +5429,28 @@ class DashboardSession:
 
     def _display_container_names(self, text: str) -> str:
         """Convert standalone identity tokens once, preserving paths and aliases."""
-        names = {c.name: c.shown_name for group in self.groups for c in group.containers}
+        repos: dict[str, set[str]] = {}
+        for group in self.groups:
+            for container in group.containers:
+                repos.setdefault(container.display_name, set()).add(group.prefix)
+        names = {
+            c.name: f"{group.prefix}/{c.shown_name}"
+            if len(repos[c.display_name]) > 1
+            else c.shown_name
+            for group in self.groups
+            for c in group.containers
+        }
 
         def display(match: re.Match[str]) -> str:
             token = match.group()
             word = token.rstrip(".:")
             return names.get(word, word) + token[len(word) :]
 
-        return re.sub(r"[\w./\\:@%+~-]+", display, text)
+        return re.sub(
+            r"(['\"])(?:jailbee|jb)\s+.*?\1|[\w./\\:@%+~-]+",
+            lambda match: match.group() if match.group(1) else display(match),
+            text,
+        )
 
     def _merge_display(self, names: Sequence[str]) -> str:
         """``names`` as the table shows them, comma-separated."""

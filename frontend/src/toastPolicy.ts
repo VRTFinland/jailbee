@@ -6,7 +6,7 @@ export interface ToastRoute {name: unknown; params: Readonly<Record<string, unkn
 /** Previous includes every observed id, including suppressed and historical notices. */
 export function attentionToasts(previous: readonly UserNotification[], next: readonly UserNotification[], drawerOpen: boolean, route: ToastRoute, view?: FrontPageView | null): UserNotification[] {
     const seen = new Set(previous.map(notice => notice.key))
-    const kinds: UserNotification['type'][] = ['questions', 'waiting', 'action_failed', 'action_succeeded', 'agent']
+    const kinds: UserNotification['type'][] = ['questions', 'waiting', 'action_failed', 'agent']
     return next.filter(notice => {
         if (seen.has(notice.key) || notice.resolved || drawerOpen || !kinds.includes(notice.type)) return false
         const target = notificationTarget(notice, view)

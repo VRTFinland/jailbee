@@ -23,6 +23,7 @@ const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
 const actions = useContextActions()
 provide('compact-context-actions', actions)
+const siblings = computed(() => (props.repo?.containers ?? []).filter(container => container.name !== props.row?.name))
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const path = ref<MenuSubmenu[]>([])
@@ -106,8 +107,8 @@ function select(id: string) {
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow section-start>Other containers</MenuRow>
-                        <ContainerCard v-for="sibling in (repo?.containers ?? []).filter(c => c.name !== row?.name)" :key="sibling.name"
+                        <MenuRow v-if="siblings.length" section-start>Other containers</MenuRow>
+                        <ContainerCard v-for="sibling in siblings" :key="sibling.name"
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
                     <template v-else>

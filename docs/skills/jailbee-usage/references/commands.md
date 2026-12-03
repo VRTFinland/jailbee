@@ -510,11 +510,15 @@ and session popups also put actions before siblings. Inside the quick menu,
 it digits are unbound. Sessions has key `e`. Remove repo… in the web repository
 menu runs `repo rm` with its existing command confirmation and refusals.
 Container labels throughout both dashboards omit the repository prefix, keeping
-aliases as `alias (short-name)`; full names remain in tooltips/details and routes.
+aliases as `alias (short-name)`; cross-repository surfaces qualify ambiguous
+labels as `repo/short`. Full names remain in tooltips/details and routes;
+quoted commands and paths keep their literal identities.
 Notification details are clamped to two lines with the full tooltip. New
 attention notifications (questions, waiting/done agents, failures and explicit
-agent messages) toast once, sharing the action stack (at most three, about six
-seconds) on the web. Open navigates to the target. An open notification sheet or
+agent messages, not successful action notifications) toast once, sharing the
+action stack (at most three) on the web. Attention and failure toasts stay until
+dismissed, acted on or displaced by the stack limit; only a running action's own
+successful completion expires after about six seconds. Open navigates to the target. An open notification sheet or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
 do not replay on connection. Compact cards keep live PR,

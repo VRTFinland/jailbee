@@ -791,7 +791,6 @@ export class Dashboard {
         const entryId = this.nextNoticeToastId--
         const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
         this.state.toasts.push({entryId, label, kind, notice})
-        this.toastTimers.set(entryId, setTimeout(() => this.dismissToast(entryId), 6000))
     }
 
     dismissToast(entryId: number): void {
@@ -851,7 +850,7 @@ export class Dashboard {
                 if (timer) clearTimeout(timer)
                 this.toastTimers.delete(entry.entry_id)
             }
-            if (kind !== 'running' && !this.toastTimers.has(entry.entry_id)) {
+            if (kind === 'done' && !this.toastTimers.has(entry.entry_id)) {
                 this.toastTimers.set(entry.entry_id, setTimeout(() => this.dismissToast(entry.entry_id), 6000))
             }
         }

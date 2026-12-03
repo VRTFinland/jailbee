@@ -17,6 +17,21 @@ describe('action notifications', () => {
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'running', {target: 'alpha-dev', argv: ['restart', 'alpha-dev']})]})
         expect(rows[0]).toMatchObject({title: 'restart work (dev)', detail: 'running · work (dev)', target: 'alpha-dev'})
     })
+    it('qualifies colliding short names across repositories without changing targets', () => {
+        const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main', job: null}]}))} as never
+        const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: ['alpha', 'beta'].map((prefix, index) => entry(index, 'running', {target: `${prefix}-main`, argv: ['restart', `${prefix}-main`]}))})
+        expect(rows.map(row => [row.title, row.detail, row.target])).toEqual([
+            ['restart alpha/main', 'running · alpha/main', 'alpha-main'],
+            ['restart beta/main', 'running · beta/main', 'beta-main'],
+        ])
+    })
+    it('qualifies colliding lifecycle job names without changing job action targets', () => {
+        const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main', job: {label: 'creating', failed: false}}]}))} as never
+        const rows = dashboardNotificationRows({actionsDisabled: false, view})
+        expect(rows.map(row => [row.title, row.target, row.job?.container])).toEqual([
+            ['alpha/main', 'alpha-main', 'alpha-main'], ['beta/main', 'beta-main', 'beta-main'],
+        ])
+    })
     it('shortens only whole target tokens, never paths, other identities or replacement labels', () => {
         const view = {repos: [{containers: [{name: 'alpha-dev', short_name: 'work (dev)', job: null}]}]} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'failed', {

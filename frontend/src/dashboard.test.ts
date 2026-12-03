@@ -336,7 +336,7 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
-    it('shares the three-toast stack and expires notification toasts independently', () => {
+    it('bounds notification toasts and retains attention until explicitly dismissed', () => {
         vi.useFakeTimers()
         const {dashboard} = setup()
         const notice = {key: 'a', type: 'agent', container: 'box', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Message', body: 'Hello', created_at: '2026-11-28T00:00:00Z', resolved: false} as const
@@ -345,7 +345,9 @@ describe("Dashboard", () => {
         dashboard.addNotificationToast({...notice, key: 'c'}, 'Third')
         dashboard.addNotificationToast({...notice, key: 'd'}, 'Fourth')
         expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Second', 'Third', 'Fourth'])
-        vi.advanceTimersByTime(6000)
+        vi.advanceTimersByTime(60000)
+        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Second', 'Third', 'Fourth'])
+        for (const toast of [...dashboard.state.toasts]) dashboard.dismissToast(toast.entryId)
         expect(dashboard.state.toasts).toEqual([])
         dashboard.stop()
         vi.useRealTimers()
@@ -379,7 +381,7 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
-    it("offers a six-second answer toast only for this tab's deferred question", () => {
+    it("retains an answer toast until acted on only for this tab's deferred question", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -393,8 +395,9 @@ describe("Dashboard", () => {
         const question = {entry_id: 7, question_id: 1, prompt: {kind: 'confirm', question: 'Continue?'}, can_answer: true, reason: null, show_now: false} as never
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
         expect(dashboard.state.toasts).toMatchObject([{entryId: 7, kind: 'question'}])
-        vi.advanceTimersByTime(6000)
-        expect(dashboard.state.toasts).toEqual([])
+        vi.advanceTimersByTime(60000)
+        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, kind: 'question'}])
+        dashboard.dismissToast(7)
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
         expect(dashboard.state.toasts).toEqual([])
         expect(dashboard.state.commandQuestions).toEqual([question])
@@ -404,7 +407,7 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
-    it("limits toasts and expires failures while ongoing actions remain", () => {
+    it("limits toasts and retains failures while ongoing actions remain", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -420,8 +423,8 @@ describe("Dashboard", () => {
             socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [...entries]})
         }
         expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([1, 3, 4])
-        vi.advanceTimersByTime(6000)
-        expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([3, 4])
+        vi.advanceTimersByTime(60000)
+        expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([1, 3, 4])
         dashboard.dismissToast(1)
         expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([3, 4])
         dashboard.openToast(3)

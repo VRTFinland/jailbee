@@ -191,6 +191,21 @@ describe("App", () => {
         expect(wrapper.get('.toast-stack').text()).toContain('work (one) finished /tmp/alpha-one/log; alpha-one-long remains')
     })
 
+    it('qualifies ambiguous notification toast names across visible repositories', async () => {
+        setToken('tok')
+        const {dashboard, sockets, wrapper} = await mountAt('/')
+        const view = structuredClone(samples.front_pages.agent_sessions) as import('./protocol').FrontPageView
+        const row = view.repos[0]!.containers[0]!
+        view.repos = ['alpha', 'beta'].map(prefix => ({...view.repos[0]!, prefix, containers: [{...row, name: `${prefix}-main`, short_name: 'main'}]}))
+        dashboard.state.view = view
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: []})
+        await flushPromises()
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: ['alpha', 'beta'].map(prefix => ({key: prefix, type: 'agent', container: `${prefix}-main`, session: null, title: `${prefix}-main needs attention`, body: null, created_at: '2026-12-03T00:00:00Z', resolved: false, prefix, repo_root: null, agent: null, source: null}))})
+        await flushPromises()
+        expect(wrapper.get('[role="status"][aria-label="Action feedback"]').text()).toContain('alpha/main needs attention')
+        expect(wrapper.get('[role="status"][aria-label="Action feedback"]').text()).toContain('beta/main needs attention')
+    })
+
     const oneShot = {key: 'k', type: 'agent' as const, container: 'alpha-one', session: null as string | null, title: 'Done', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null as string | null, source: null}
     const resolved = (sent: import('./protocol').ClientMessage[]) => sent.filter(m => m.type === 'resolve_notification').map(m => (m as {key: string}).key)
 

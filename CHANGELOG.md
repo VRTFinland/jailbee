@@ -63,9 +63,12 @@ before editing `## Unreleased`.
   Remote repository removal requires the new `remote.ssh.repo_remove` or
   `remote.web.repo_remove` unlock (off by default), keeps repository scope checks
   and refuses paths, `--force`, `--purge` and `--yes`; `repo ls` stays host-only.
-  Both dashboards use short container names, show attention toasts once, and
-  preserve full identities in tooltips/details; web notification details clamp to
-  two lines and notification toasts share the bounded action stack.
+  Both dashboards use short container names (qualified by repository when
+  ambiguous), show attention toasts once, and preserve full identities in
+  tooltips/details, paths and quoted commands. Web notification details clamp to
+  two lines; notification toasts share the bounded action stack, announce politely,
+  and retain attention/failures until dismissed or acted on. Successful action
+  notifications do not raise attention toasts.
   The logo lists repositories by recent activity. Container pages
   show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
   menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard
