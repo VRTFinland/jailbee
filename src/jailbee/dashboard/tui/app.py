@@ -604,7 +604,9 @@ class DashboardApp(App[int], inherit_bindings=False):
                 self._after(None)
                 await self.frame.settle_native()
                 if self.frame.native_box is not None:
-                    outcome = await self.frame.native_box.handle_key(event)
+                    box = self.frame.native_box
+                    key = events.Key("enter", None) if isinstance(box, MenuBox) else event
+                    outcome = await box.handle_key(key)
                     if isinstance(outcome, Message):
                         self._apply(outcome)
         else:

@@ -57,7 +57,7 @@ def test_fork_prompt_runs_the_background_fork(mocker, tmp_path):
     child.return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", "f", *keys("b"), "enter"], [group])
+    run = drive(mocker, ["j", "enter", "l", "f", *keys("b"), "enter"], [group])
     assert run.rc == 0
 
     prompts = _prompts(run)
@@ -76,7 +76,7 @@ def test_rename_prompt_starts_on_the_current_alias_and_runs_the_cli(mocker, tmp_
 
     run = drive(
         mocker,
-        ["j", "enter", "R", *["backspace"] * 3, *keys("login"), "enter"],
+        ["j", "enter", "l", "R", *["backspace"] * 3, *keys("login"), "enter"],
         [group],
     )
     assert run.rc == 0
@@ -103,7 +103,7 @@ def test_rename_prompt_with_an_empty_answer_clears_the_alias(mocker, tmp_path):
     child.return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", "R", *["backspace"] * 3, "enter"], [group])
+    run = drive(mocker, ["j", "enter", "l", "R", *["backspace"] * 3, "enter"], [group])
     assert run.rc == 0
 
     cfg = str(tmp_path / ".jailbee" / "config.yaml")
@@ -167,7 +167,7 @@ def test_open_rename_for_a_vanished_container_notices(mocker, tmp_path):
     assert "'alpha-x' is gone" in str(session.notice)
 
 
-_FORK_KEYS = ["j", "enter", "f", *keys("b"), "enter"]
+_FORK_KEYS = ["j", "enter", "l", "f", *keys("b"), "enter"]
 
 
 def test_a_failed_background_fork_is_noticed_as_a_fork(mocker, tmp_path):
@@ -205,13 +205,14 @@ def test_a_failed_attended_fork_is_noticed_as_a_fork(mocker, tmp_path):
     assert entry.status == 3
 
 
+@pytest.mark.parametrize("opener", [[], ["enter", "l"]], ids=["table", "menu"])
 @pytest.mark.parametrize(("key", "purpose"), [("f", "container-fork"), ("R", "container-rename")])
-def test_prompt_titles_name_the_short_container_name(mocker, tmp_path, key, purpose):
+def test_prompt_titles_name_the_short_container_name(mocker, tmp_path, key, purpose, opener):
     group, _ = _target(tmp_path)
     mocker.patch.object(tsession.subprocess, "run").return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", key, "escape"], [group])
+    run = drive(mocker, ["j", *opener, key, "escape"], [group])
 
     prompt = next(p for p in _prompts(run) if p.purpose == purpose)
     assert "'x'" in prompt.title
@@ -224,7 +225,7 @@ def test_rename_prompt_without_an_alias_starts_on_the_short_name(mocker, tmp_pat
     child.return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", "R", *keys("-login"), "enter"], [group])
+    run = drive(mocker, ["j", "enter", "l", "R", *keys("-login"), "enter"], [group])
     assert run.rc == 0
 
     prompts = _prompts(run)
@@ -239,7 +240,7 @@ def test_ctrl_r_in_rename_runs_clear_without_submitting_the_prefilled_alias(mock
     child.return_value.returncode = 0
     patch_pause(mocker)
 
-    run = drive(mocker, ["j", "enter", "R", "ctrl+r"], [group])
+    run = drive(mocker, ["j", "enter", "l", "R", "ctrl+r"], [group])
     assert run.rc == 0
 
     cfg = str(tmp_path / ".jailbee" / "config.yaml")
@@ -261,7 +262,7 @@ def test_ctrl_r_does_not_submit_a_fork_prompt(mocker, tmp_path):
     group, _ = _target(tmp_path)
     child = mocker.patch.object(tsession.subprocess, "run")
     patch_pause(mocker)
-    drive(mocker, ["j", "enter", "f", "ctrl+r", "escape"], [group])
+    drive(mocker, ["j", "enter", "l", "f", "ctrl+r", "escape"], [group])
     child.assert_not_called()
 
 
@@ -273,7 +274,7 @@ def test_rename_output_is_a_queue_entry_and_no_screen(mocker, tmp_path, rc):
     child = mocker.patch.object(tsession.subprocess, "run")
     child.return_value.returncode = rc
 
-    run = drive(mocker, ["j", "enter", "R", *keys("x"), "enter"], [group])
+    run = drive(mocker, ["j", "enter", "l", "R", *keys("x"), "enter"], [group])
 
     child.assert_called_once()
     ((_command, _text, failed),) = run.entries

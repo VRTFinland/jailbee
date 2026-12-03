@@ -59,6 +59,40 @@ def test_a_dispatch_goes_through_the_terminal_hand_off(mocker, tmp_path):
     child.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("letter", "state", "verb", "path"),
+    [
+        ("s", "Stopped", "start", "Lifecycle →"),
+        ("f", "Running", "fork", "Lifecycle →"),
+        ("R", "Running", "rename", "Lifecycle →"),
+        ("c", "Running", "credential-group", "Agent →"),
+        ("i", "Running", "container-agent", "Agent →"),
+    ],
+)
+def test_table_accelerators_follow_regrouped_leaves(mocker, tmp_path, letter, state, verb, path):
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha", state=state)])
+    session, _ = bare_session(mocker, [group])
+    session.handle_key("down")
+    assert session.open_menu_for_letter(letter)
+    menu = session.overlay
+    assert isinstance(menu, MenuState)
+    assert menu.start_group == path
+    assert tmenu.menu_nodes(menu, path)[menu.start_index].verb == verb
+    assert menu.direct
+
+
+def test_table_accelerator_does_not_open_a_disabled_leaf(mocker, tmp_path):
+    from jailbee.config.models_remote import RemoteSSHConfig
+
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
+    session, _ = bare_session(mocker, [group])
+    session.transport = "ssh"
+    session.ssh_policy = RemoteSSHConfig(commands={"mode": "disabled"})
+    session.handle_key("down")
+    assert not session.open_menu_for_letter("f")
+    assert session.overlay is None
+
+
 def test_the_offset_clamp_uses_the_tables_own_width(mocker, tmp_path):
     clamp = mocker.spy(tsession, "clamp_column_offset")
     session, terminal = bare_session(mocker, [wide_group(tmp_path)])
@@ -984,7 +1018,9 @@ def test_ssh_topology_does_not_offer_other_repo_candidates(mocker, tmp_path):
     )
     assert outer is not None  # Disabled leaves and ancestor menus remain visible.
     assert outer.actions == []
-    orchestration = next(node for node in outer.tree if node.verb == "orchestration")
+    orchestration = next(
+        node for parent in outer.tree for node in parent.children if node.verb == "orchestration"
+    )
     assert orchestration.reason is not None
     assert session.open_orchestration("alpha-one") is None
 
@@ -1871,7 +1907,7 @@ def test_services_menu_order_and_ssh_action_gates(mocker, tmp_path):
     menu = tmenu.open_menu([group], "alpha-one")
     entries = tmenu.menu_entries(menu)
     labels = [i.label if isinstance(i, MenuGroup) else i[0] for i in entries]
-    assert labels.index("Mounts…") < labels.index("Services…") < labels.index("Network →")
+    assert labels.index("Mounts…") < labels.index("Network →") < labels.index("Services…")
     assert tmenu.menu_hotkeys(entries)[labels.index("Services…")] == "V"
     session, _ = bare_session(mocker, [group])
     session.transport = "ssh"

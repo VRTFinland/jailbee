@@ -184,11 +184,10 @@ from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
     RepoMenuState,
-    menu_entries,
-    menu_hotkeys,
     open_global_menu,
     open_menu,
     open_repo_menu,
+    table_letter_target,
 )
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (
@@ -5145,8 +5144,10 @@ class DashboardSession:
         if self.marked:
             return False
         menu = self._selection_menu()
-        if menu is None or char not in menu_hotkeys(menu_entries(menu)):
+        target = table_letter_target(menu, char) if menu is not None else None
+        if menu is None or target is None:
             return False
+        menu.start_group, menu.start_index = target
         menu.direct = True
         self.overlay = menu
         return True

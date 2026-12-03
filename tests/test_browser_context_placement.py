@@ -31,8 +31,8 @@ def test_browser_container_views_and_ancestors_are_placed() -> None:
     assert files["view"] == "files"
 
 
-@pytest.mark.parametrize("label", ["PR", "Snapshots"])
-def test_browser_submenu_order_is_independent_of_allowlist(label: str) -> None:
+@pytest.mark.parametrize("path", [("Git & PR",), ("Lifecycle", "Snapshots")])
+def test_browser_submenu_order_is_independent_of_allowlist(path: tuple[str, ...]) -> None:
     group = repo_group("alpha", container("alpha-one", repo_dir="/repo", pr_number=42))
 
     def menu(mode, allow):
@@ -52,8 +52,10 @@ def test_browser_submenu_order_is_independent_of_allowlist(label: str) -> None:
 
     full = menu("full", [])
     restricted = menu("allowlist", ["pr fetch", "snapshot restore"])
-    full_group = next(item for item in full if item["label"] == label)
-    restricted_group = next(item for item in restricted if item["label"] == label)
+    for label in path:
+        full_group = next(item for item in full if item["label"] == label)
+        restricted_group = next(item for item in restricted if item["label"] == label)
+        full, restricted = full_group["items"], restricted_group["items"]
     assert [item["label"] for item in restricted_group["items"]] == [
         item["label"] for item in full_group["items"]
     ]

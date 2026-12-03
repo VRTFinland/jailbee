@@ -77,8 +77,17 @@ ActionMenuState = MenuState | RepoMenuState | GlobalMenuState
 
 def _items(nodes: Sequence[MenuNode]) -> list[MenuItem]:
     """Legacy leaf/group view used by table letters and non-widget callers."""
+
+    def leaves(children: Sequence[MenuNode]) -> list[tuple[str, str]]:
+        return [
+            leaf
+            for child in children
+            if not child.web_only
+            for leaf in (leaves(child.children) if child.children else [(child.label, child.verb)])
+        ]
+
     return [
-        MenuGroup(node.label, tuple((child.label, child.verb) for child in node.children))
+        MenuGroup(node.label, tuple(leaves(node.children)))
         if node.children
         else (node.label, node.verb)
         for node in nodes
@@ -205,6 +214,40 @@ def menu_entries(menu: ActionMenuState, group: str | None = None) -> Sequence[Me
     """Compatibility view of one shared tree level, without losing ancestor paths."""
     items = _items(menu_nodes(menu, group))
     return tuple(items) if group else items
+
+
+def table_letter_target(menu: ActionMenuState, char: str) -> tuple[str | None, int] | None:
+    """Keep table accelerators stable when shared menus regroup their entries."""
+    if isinstance(menu, MenuState):
+        legacy = group_menu_actions(menu.actions, include_network=True, terminal_order=True)
+        item = next(
+            (item for item, key in zip(legacy, menu_hotkeys(legacy), strict=True) if key == char),
+            None,
+        )
+        if item is None:
+            return None
+        if isinstance(item, MenuGroup):
+            label = "Git & PR →" if item.label in {"Git →", "PR →"} else item.label
+            verb = None
+        else:
+            label, verb = item
+    else:
+        entry = next((node for node in menu_nodes(menu) if node.key == char), None)
+        if entry is None:
+            return None
+        label, verb = entry.label, entry.verb
+
+    def find(path: str | None) -> tuple[str | None, int] | None:
+        for index, node in enumerate(menu_nodes(menu, path)):
+            if node.verb == verb if verb is not None else node.label == label:
+                return (path, index) if not node.reason else None
+            if node.children and not node.reason:
+                nested = find(f"{path} / {node.label}" if path else node.label)
+                if nested is not None:
+                    return nested
+        return None
+
+    return find(None)
 
 
 def menu_title(menu: ActionMenuState, group: str | None) -> str:
