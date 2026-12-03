@@ -166,6 +166,10 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             "alpha-one",
             "alpha-two",
         ]
+        assert [(row["title"], row["state"]) for row in tree if row["role"] == "header"] == [
+            ("one", "running"),
+            ("two", ""),
+        ]
 
 
 def test_preview_sanitizes_markdown_and_preserves_manifest():

@@ -310,6 +310,8 @@ def _locked_view(
     state = controller.state
     cursor = dob.active_cursor(state)
     rows = []
+    group = runner.group()
+    headers = iter(c for c in state.containers if c.error or len(state.containers) > 1)
     for row in dob.visible_rows(state, 2000):
         item: dict[str, Any] = {
             "key": row.key,
@@ -328,6 +330,16 @@ def _locked_view(
             state="",
             has_children=dob.has_children(state, row.key),
         )
+        if row.role == "header":
+            header = next(headers, None)
+            if header is not None:
+                live = next((container for container in group.containers if container.name == header.name), None)
+                from jailbee.outbox.sent import short_name
+
+                item.update(
+                    title=safe_text(short_name(header.name, state.prefix)),
+                    state=safe_text(live.state.lower()) if live else "",
+                )
         if found and row.key:
             _, proposal = found
             action = next((a for a in proposal.actions if a.index == row.key[2]), None)
