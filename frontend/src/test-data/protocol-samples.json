@@ -2449,7 +2449,7 @@
    ]
   },
   "type": "action_menus",
-  "v": 41
+  "v": 42
  },
  "action_state": {
   "entries": [
@@ -2472,7 +2472,7 @@
    }
   ],
   "type": "action_state",
-  "v": 41
+  "v": 42
  },
  "answers": {
   "content_blocks": {
@@ -3013,7 +3013,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 41,
+  "v": 42,
   "view": {
    "columns": [
     {
@@ -3049,6 +3049,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -3169,6 +3170,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -3457,6 +3459,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -3608,6 +3611,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [],
@@ -3666,6 +3670,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -4120,6 +4125,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -4336,6 +4342,7 @@
      }
     ]
    },
+   "quota": [],
    "repos": [],
    "repository_activity_order": [],
    "seq": 1
@@ -4369,6 +4376,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [],
    "repository_activity_order": [],
    "seq": 1
@@ -4408,6 +4416,7 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
+   "quota": [],
    "repos": [
     {
      "containers": [
@@ -4557,7 +4566,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 41
+  "v": 42
  },
  "orchestration_editor": {
   "add": null,
@@ -4774,7 +4783,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 41
+  "v": 42
  },
  "transcript": {
   "agent": "claude",
