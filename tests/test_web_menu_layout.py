@@ -259,6 +259,7 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     assert by_section["Maintenance"] == [
         "Diagnostics",
         "Prune stale containers…",
+        "Remove repo…",
         "Session history",
     ]
     sections = {s["path"]: s for s in menus["sections"]}

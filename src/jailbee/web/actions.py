@@ -616,6 +616,17 @@ class BrowserActions:
                 group, self.ctx.deps.action_policy.policy, transport="web"
             )
             allowed[group.prefix], denied[group.prefix] = self.filtered(permitted, refused)
+            if group.repo_root is not None:
+                reason = refusal_reason(
+                    dact.repo_remove_argv(group.prefix),
+                    self.ctx.deps.action_policy.policy,
+                    transport="web",
+                    excluded_prefixes=self.ctx.scope.excluded,
+                )
+                if reason is None:
+                    allowed[group.prefix].append(("Remove repo…", dact.REPO_REMOVE))
+                else:
+                    denied[group.prefix].append(("Remove repo…", dact.REPO_REMOVE, reason))
             if (
                 group.repo_root is not None
                 and group.prefix not in self.ctx.deps.action_policy.excluded_repos
@@ -965,7 +976,11 @@ class BrowserActions:
                     raise ValueError("Repository unavailable")
                 root, prefix = group.repo_root, group.prefix
                 if kind == "repository":
-                    argv = repository_action_argv(verb)
+                    argv = (
+                        dact.repo_remove_argv(prefix)
+                        if verb == dact.REPO_REMOVE
+                        else repository_action_argv(verb)
+                    )
                 else:
                     container = next(c for c in group.containers if c.name == name)
                     commands = dact.container_prompt_commands(
