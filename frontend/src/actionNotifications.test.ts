@@ -25,6 +25,13 @@ describe('action notifications', () => {
             ['restart beta/main', 'running · beta/main', 'beta-main'],
         ])
     })
+    it('qualifies colliding lifecycle job names without changing job action targets', () => {
+        const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main', job: {label: 'creating', failed: false}}]}))} as never
+        const rows = dashboardNotificationRows({actionsDisabled: false, view})
+        expect(rows.map(row => [row.title, row.target, row.job?.container])).toEqual([
+            ['alpha/main', 'alpha-main', 'alpha-main'], ['beta/main', 'beta-main', 'beta-main'],
+        ])
+    })
     it('shortens only whole target tokens, never paths, other identities or replacement labels', () => {
         const view = {repos: [{containers: [{name: 'alpha-dev', short_name: 'work (dev)', job: null}]}]} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'failed', {
