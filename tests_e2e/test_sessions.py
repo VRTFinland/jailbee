@@ -36,7 +36,10 @@ def session_list_preferences(page: Page) -> None:
 
     Default live filtering is a Vitest case (RepoView, ContainerView).
     """
-    page.add_init_script("localStorage.setItem('jailbee.liveSessionsOnly', '0')")
+    # Keep dashboard preferences out of the gallery's opaque-origin Mermaid frame.
+    page.add_init_script(
+        "if (window === window.top) localStorage.setItem('jailbee.liveSessionsOnly', '0')"
+    )
 
 
 @pytest.fixture

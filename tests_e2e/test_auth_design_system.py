@@ -73,7 +73,10 @@ def test_auth_controls_match_the_gallery(
     reference_server = make_server()
     reference = browser.new_page(viewport={"width": width, "height": 900})
     try:
-        reference.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+        # The gallery's Mermaid frame deliberately has no storage access.
+        reference.add_init_script(
+            "if (window === window.top) localStorage.setItem('jailbee.interfaceScale', '100')"
+        )
         log_in_with_pin(reference, reference_server.url, reference_server.pin.current)
         reference.goto(reference_server.url + "/#/ui")
         panel = reference.get_by_role(

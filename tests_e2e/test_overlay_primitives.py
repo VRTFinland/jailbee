@@ -9,7 +9,10 @@ from playwright.sync_api import Page, expect
 @pytest.fixture(autouse=True)
 def reference_scale(page: Page) -> None:
     # These primitive contracts use unscaled CSS pixels; zoom has its own suite.
-    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    # Playwright also runs init scripts inside the opaque-origin Mermaid sandbox.
+    page.add_init_script(
+        "if (window === window.top) localStorage.setItem('jailbee.interfaceScale', '100')"
+    )
 
 
 @pytest.mark.parametrize(
