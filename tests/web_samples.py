@@ -502,7 +502,12 @@ def protocol(home: Path) -> dict[str, Any]:
         menus = _receive(ws, "action_menus")
     orchestration = _orchestration_editor()
     # Menu item ids are random per connection; the label names an item stably.
-    groups = [menus.get("containers"), menus.get("repositories"), menus.get("sessions"), {"": menus.get("global_actions")}]
+    groups = [
+        menus.get("containers"),
+        menus.get("repositories"),
+        menus.get("sessions"),
+        {"": menus.get("global_actions")},
+    ]
     for items in (items for group in groups for items in (group or {}).values()):
         for item in flat_items(items or []):
             item["id"] = item["label"]
