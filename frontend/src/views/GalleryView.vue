@@ -23,6 +23,7 @@ import QueueEntry from "../components/ui/QueueEntry.vue"
 import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
+import MenuRowList from "../components/MenuRowList.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
@@ -46,7 +47,7 @@ import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import ScreenLockSettings from "../components/ScreenLockSettings.vue"
 import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostStatus} from "../protocol"
-import type {MenuEntry} from "../components/ui/menuTree"
+import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
@@ -195,9 +196,10 @@ function cardDetails(sample: ContainerRow): ContainerDetailsView {
 // The menu primitive: icons, a headed group, dividers, a submenu inside a
 // submenu, a disabled row, one with the reason it is disabled, and a danger row.
 const MENU_SAMPLE: MenuEntry[] = [
-    {kind: "group", items: [
-        {value: "files", label: "Files", icon: "folder-open"},
-        {value: "outbox", label: "Outbox", icon: "outbox"},
+    {kind: "group", quick: true, items: [
+        {value: "files", label: "Files", icon: "folder-open", hotkey: "F"},
+        {value: "sessions", label: "Sessions", icon: "chat"},
+        {value: "outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
     ]},
     {kind: "group", heading: "Git", items: [
         {value: "pull", label: "Send commits to host", icon: "download"},
@@ -395,6 +397,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Actions</h3>
+                        <MenuRowList :rows="menuRows(MENU_SAMPLE.slice(0, 1))" />
                         <SelectionBar :count="2" :actions="[{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'git pull', label: 'Send commits to host'}, {verb: 'destroy', label: 'Destroy…', danger: true}]" />
                         <SelectionBar :count="0" :actions="[]" />
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
@@ -464,7 +467,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" compact /></ul>
+                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" prefix="sample" compact /></ul>
                     </div>
 
                     <div class="group">
