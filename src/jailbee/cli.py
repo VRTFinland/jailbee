@@ -8467,17 +8467,13 @@ def _eligible_merge_containers(cfg: "Config", incus: "IncusType") -> list["Conta
     offering such a row means offering a choice that can only error. The two
     ends therefore share one candidate list.
 
-    `with_git_status=True` because the picker rows render the git columns; it
-    costs one `incus exec` per running container, as it does for
-    `jailbee destroy` and `jailbee git pull`.
+    Interactive rows reuse gathered git columns; the merge itself still checks
+    both selected ends. Non-interactive candidate reporting stays unchanged.
     """
-    from jailbee.lifecycle import list_containers
+    from jailbee import prompting
+    from jailbee.merge_picker import candidates
 
-    return [
-        c
-        for c in list_containers(cfg, incus, with_git_status=True)
-        if c.mode != "mount" and c.state == "Running"
-    ]
+    return candidates(cfg, incus, interactive=prompting.is_interactive())
 
 
 def _without_containers(
