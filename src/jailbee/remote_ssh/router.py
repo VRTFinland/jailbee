@@ -847,6 +847,8 @@ def policy_allows(
                 raise RouteError(f"Jailbee command is not allowed: {help_path or '--help'}")
         return help_path
     path = command_path(argv)
+    if path == "repo ls":
+        raise HostCommandRouteError("`repo ls` is available only on the host")
     if path == "agent say" and not unlocks.agent_chat:
         raise RouteError(f"remote.{unlocks.transport}.agent_chat is off")
     if policy.mode == "allowlist" and path not in policy.allow:

@@ -71,6 +71,21 @@ def test_credential_group_unlock_is_host_global_and_survives_policy_projection(t
     assert getattr(GlobalConfig().remote, transport).credential_groups is False
 
 
+@pytest.mark.parametrize("transport", ["ssh", "web"])
+def test_repo_remove_unlock_defaults_off_and_survives_policy_projection(tmp_path, transport):
+    from jailbee.remote_ssh.router import RemoteUnlocks
+
+    default = getattr(GlobalConfig().remote, transport)
+    assert default.repo_remove is False
+    assert default.policy.repo_remove is False
+    path = tmp_path / "global.yaml"
+    path.write_text(yaml.safe_dump({"remote": {transport: {"repo_remove": True}}}))
+    config = getattr(load_global_config(path)[0].remote, transport)
+    assert config.repo_remove is True
+    assert config.policy.repo_remove is True
+    assert RemoteUnlocks.of(config.policy, transport=transport).repo_remove is True
+
+
 def test_web_and_ssh_share_the_remote_transport_defaults():
     assert RemoteWebConfig().policy == RemoteSSHConfig().policy
 

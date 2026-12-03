@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from jailbee import repo_commands, repo_remove
 from jailbee.cli import app
 from jailbee.repo_remove import RepoEntry
+from tests.test_prompt_channel import channel as channel
 
 
 @pytest.fixture(autouse=True)
@@ -208,25 +209,83 @@ def test_yes_reports_loaded_config_git_risks(monkeypatch, mocker, tmp_path, make
     execute.assert_called_once()
 
 
-def test_remote_path_and_excluded_prefix_never_plan(monkeypatch, tmp_path):
-    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+@pytest.fixture(params=["ssh", "web"])
+def remote_removal_session(monkeypatch, request):
+    from jailbee.remote_ssh.session import child_environment
 
-    monkeypatch.setenv("JAILBEE_REMOTE_SESSION", "1")
-    monkeypatch.setattr(
-        repo_commands, "scope_for_session", lambda: RemoteRepoScope(frozenset({"secret"}))
-    )
-    planned = []
-    monkeypatch.setattr(repo_remove, "plan_removal", lambda *a, **kw: planned.append(a) or _plan())
-    monkeypatch.setattr(repo_commands, "list_repos", lambda *a, **kw: [])
+    env = child_environment({}, transport=request.param, excluded_repos=("secret",))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_remote_excluded_prefix_never_plans(remote_removal_session, mocker):
+    planned = mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
+    execute = mocker.patch.object(repo_remove, "execute_removal", return_value=[])
+
+    result = CliRunner().invoke(app, ["repo", "rm", "secret", "--dry-run"])
+    assert result.exit_code == 2, result.output
+    assert "Invalid or unavailable repository prefix" in result.output
+    planned.assert_not_called()
+    execute.assert_not_called()
+
+    # The same valid session reaches planning for a visible repository.
+    result = CliRunner().invoke(app, ["repo", "rm", "demo", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    planned.assert_called_once_with("demo", mocker.ANY, mocker.ANY, purge=False)
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_remote_path_never_resolves_config(
+    remote_removal_session, mocker, tmp_path, excluded
+):
     from jailbee import config
 
-    monkeypatch.setattr(
-        config, "load_repo_config", lambda root: SimpleNamespace(container_prefix="secret")
+    planned = mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
+    mocker.patch.object(repo_commands, "list_repos", return_value=[])
+    loaded = mocker.patch.object(
+        config,
+        "load_repo_config",
+        return_value=SimpleNamespace(container_prefix="secret" if excluded else "demo"),
     )
-    for target in (str(tmp_path), "secret"):
-        result = CliRunner().invoke(app, ["repo", "rm", target, "--dry-run"])
-        assert result.exit_code == 2, result.output
-        assert not planned
+    result = CliRunner().invoke(app, ["repo", "rm", str(tmp_path), "--dry-run"])
+    assert result.exit_code == 2, result.output
+    assert "Repository paths are unavailable remotely" in result.output
+    loaded.assert_not_called()
+    planned.assert_not_called()
+
+
+@pytest.mark.parametrize("flag", ["--force", "--purge", "--yes"])
+def test_remote_command_cannot_bypass_removal_guards(remote_removal_session, mocker, flag):
+    planned = mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
+    execute = mocker.patch.object(repo_remove, "execute_removal", return_value=[])
+    result = CliRunner().invoke(app, ["repo", "rm", "demo", "--dry-run", flag])
+    assert result.exit_code == 2, result.output
+    assert "Remote repository removal requires confirmation without force or purge" in result.output
+    planned.assert_not_called()
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_remote_removal_uses_command_confirmation(
+    remote_removal_session, mocker, channel, answer
+):
+    peer = channel(lambda prompt: answer)
+    mocker.patch.object(repo_remove, "plan_removal", return_value=_plan())
+    execute = mocker.patch.object(repo_remove, "execute_removal", return_value=[])
+
+    result = CliRunner().invoke(app, ["repo", "rm", "demo"])
+    assert result.exit_code == (0 if answer else 1), result.output
+    assert len(peer.prompts) == 1
+    prompt = peer.prompts[0]
+    assert (prompt.kind, prompt.question, prompt.default, prompt.destructive) == (
+        "confirm", "Remove repository demo?", False, True,
+    )
+    if answer:
+        execute.assert_called_once()
+        assert execute.call_args.kwargs["force"] is False
+    else:
+        execute.assert_not_called()
 
 
 def test_removal_requires_confirmation(monkeypatch):
