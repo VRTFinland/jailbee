@@ -61,6 +61,7 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(make_server: C
     initial.groups[0].web_mountable = ("data",)
     server.push(initial)
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     source = server.snapshots.only
     source.view_rows["mounts"] = [{"kind": "aws", "description": "AWS credentials", "path": "/root/.aws"}, {"kind": "data", "description": "Work data", "path": "/data"}]
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()

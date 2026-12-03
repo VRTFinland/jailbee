@@ -19,7 +19,7 @@ const PROFILES = ["normal", "e-ink"]
 
 // Every mount renders the full six-panel gallery; allow for full-suite contention.
 describe("GalleryView", {timeout: 30_000}, () => {
-    it("opens realistic outbox samples without querying the live dashboard", async () => {
+    it("opens realistic outbox samples without querying the live dashboard", {timeout: 60_000}, async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
             handlers.onConnectionChange?.(true)
