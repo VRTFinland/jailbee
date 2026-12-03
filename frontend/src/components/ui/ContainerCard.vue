@@ -128,7 +128,14 @@ function withoutPanel() {
 }
 const panelRoute = computed(() => ({query: {...withoutPanel(), details: props.row.name}, hash: route.hash}))
 /** The panel opened at one of its sections (the exception row's links). */
-function sectionRoute(section: string) { return {query: {...withoutPanel(), details: props.row.name, section}, hash: route.hash} }
+function sectionRoute(section: string) {
+    const query = {details: props.row.name, section}
+    // A compact card can unmount with its popup; navigate to a persistent card host.
+    if (props.compact) return props.prefix
+        ? {name: 'repo', params: {prefix: props.prefix}, query}
+        : {name: 'front', query}
+    return {query: {...withoutPanel(), ...query}, hash: route.hash}
+}
 const panelSection = computed(() => panelOpen.value && typeof route.query.section === "string" ? route.query.section : undefined)
 /** The baseline deviations, only when there is one (#200). */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
