@@ -1,6 +1,7 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
 import re
+from dataclasses import replace
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -134,7 +135,11 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
         session_ids=(SESSION,),
         sessions=(SessionMark("busy", session_id=SESSION),),
     )
-    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    work = replace(
+        container("work-1", pr_number=42, pr_state="open", agent_status=(summary,)),
+        pr_slug="acme/widgets",
+    )
+    server.push(snapshot_of(repo_group("work", work)))
     page.get_by_role("button", name="Hide composer").click()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("Control+k")
@@ -147,9 +152,14 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
     card = quick.locator('[data-container="work-1"].compact')
     expect(card).to_be_visible()
-    expect(card.get_by_role("button")).to_have_count(0)
-    expect(card.get_by_role("link")).to_have_count(1)
-    expect(card.get_by_role("link")).to_have_attribute("href", "#/containers/work-1")
+    card.get_by_role("button", name="Actions for work-1").click()
+    nested = page.get_by_role("menu", name="Actions for work-1")
+    expect(nested).to_be_visible()
+    expect(nested.get_by_role("menuitem", name="Repository", exact=True)).to_be_visible()
+    expect(nested.get_by_role("menuitem", name="Global", exact=True)).to_be_visible()
+    expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
     assert quick.get_by_role("slider", name="Content width").evaluate(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
@@ -167,6 +177,17 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Escape")
     expect(quick).not_to_be_visible()
     expect(page.locator("button.quick-trigger")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
+    pr = quick.locator('[data-container="work-1"] a.pr')
+    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    original_url = page.url
+    page.context.route("https://github.com/acme/widgets/pull/42", lambda route: route.fulfill(status=200, body="PR"))
+    with page.expect_popup() as popup:
+        pr.click()
+    expect(quick).not_to_be_visible()
+    assert page.url == original_url
+    popup.value.close()
 
 
 def test_card_menu_omits_ancestors_but_container_context_keeps_them(

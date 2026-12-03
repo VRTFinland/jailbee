@@ -10,9 +10,13 @@ const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const items = computed(() => presentContextActions((props.includeAncestors ? dashboard?.state.actionMenus[props.name] : dashboard?.state.cardActionMenus?.[props.name] ?? dashboard?.state.actionMenus[props.name]) ?? []))
 const actions = useContextActions()
+const emit = defineEmits<{select: []}>()
 function select(id: string) {
     const item = flatMenuItems(items.value).find(entry => entry.id === id)
-    if (item) actions.select(item, props.name)
+    if (item && !item.disabled) {
+        actions.select(item, props.name)
+        emit('select')
+    }
 }
 </script>
 <template>

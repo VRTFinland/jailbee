@@ -60,6 +60,7 @@ let pressStart: {x: number; y: number} | undefined
 let suppressClick = false
 function cancelPress() { clearTimeout(pressTimer); pressTimer = undefined; pressStart = undefined }
 function selectClick(event: MouseEvent) {
+    if (props.compact && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
     if (suppressClick) {
         suppressClick = false
         event.preventDefault(); event.stopImmediatePropagation()
