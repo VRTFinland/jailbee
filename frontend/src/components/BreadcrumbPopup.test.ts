@@ -37,7 +37,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
 }
 
 describe('breadcrumb sibling switcher', () => {
-    it.each(['global', 'repository'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
+    it.each(['global'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
         const {dialog, user, router} = await popup(level)
         const links = getAllByRole(dialog, 'link')
         expect(links.map(link => link.textContent?.trim())).toEqual([repo.prefix, 'other'])
@@ -47,6 +47,16 @@ describe('breadcrumb sibling switcher', () => {
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/repos/other')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    it('shows recent repositories including the current one and a More submenu', async () => {
+        const {wrapper, dialog, user} = await popup('repository')
+        await wrapper.setProps({repos: ['a', 'b', 'c', repo.prefix, 'd'].map(prefix => ({...repo, prefix}))})
+        expect(getByRole(dialog, 'link', {name: 'Open repository view'})).toBeTruthy()
+        const links = getAllByRole(dialog, 'link')
+        expect(links.slice(1).map(link => link.textContent?.trim())).toEqual(['a', 'b', repo.prefix])
+        expect(links[3]!.getAttribute('aria-current')).toBe('true')
+        await user.click(getByRole(dialog, 'button', {name: /More/}))
+        expect(getAllByRole(dialog, 'link').map(link => link.textContent?.trim())).toEqual(['c', 'd'])
     })
     it('puts the container view and actions before compact sibling cards', async () => {
         const {dialog} = await popup('container')

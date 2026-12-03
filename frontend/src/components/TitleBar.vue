@@ -101,12 +101,12 @@ onBeforeUnmount(() => {
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
-                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" v-bind="crumb.popup" :repos="repos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
                         <button type="button" class="crumb-trigger ui-focus-ring" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
                     </BreadcrumbPopup></span>
                     <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
-                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup :label="title" v-bind="currentPopup" :repos="repos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
                     <button type="button" class="crumb-trigger ui-focus-ring" :title="titleTooltip" :aria-label="title"><span>{{ title }}</span></button>
                 </BreadcrumbPopup></h1>
                 <h1 v-else :title="titleTooltip" :aria-label="title" aria-current="page">{{ title }}</h1>

@@ -169,7 +169,7 @@ describe("TitleBar breadcrumbs", () => {
         const trigger = getByRole(wrapper.element, 'button', {name: 'My repository'})
         await user.click(trigger)
         const popup = getByRole(document.body, 'dialog', {name: 'My repository'})
-        expect(getByRole(popup, 'link', {name: 'alpha'})).toBe(document.activeElement)
+        expect(getByRole(popup, 'link', {name: 'Open repository view'})).toBe(document.activeElement)
         await user.keyboard('{ArrowDown}')
         expect(getByRole(popup, 'link', {name: 'alpha'})).toBe(document.activeElement)
         await user.keyboard('{Enter}')
