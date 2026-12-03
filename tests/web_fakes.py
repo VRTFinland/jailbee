@@ -289,8 +289,13 @@ def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
 
 
 def snapshot_of(*groups: RepoGroup, seq: int = 1) -> Snapshot:
-    return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=list(groups),
-                    repository_activity_order=repository_activity_order(list(groups)))
+    return Snapshot(
+        seq=seq,
+        gathered_at=START,
+        git_enabled=False,
+        groups=list(groups),
+        repository_activity_order=repository_activity_order(list(groups)),
+    )
 
 
 def snapshot(*names: str, seq: int = 1) -> Snapshot:

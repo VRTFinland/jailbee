@@ -149,7 +149,6 @@ def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
     return (latest is None, -latest if latest is not None else 0.0, group.prefix)
 
 
-
 def repository_activity_order(groups: list[RepoGroup]) -> list[str]:
     return [group.prefix for group in sorted(groups, key=_repository_activity_key)]
 

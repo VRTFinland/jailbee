@@ -138,7 +138,6 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     )
 
 
-
 def _scoped_system(
     system: SystemStatus | None, allowed: list[RepoGroup], scope: RemoteRepoScope
 ) -> SystemStatus | None:
