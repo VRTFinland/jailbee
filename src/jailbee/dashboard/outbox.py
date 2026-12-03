@@ -652,15 +652,18 @@ def sent_preview_lines(state: OutboxState, key: RowKey | None) -> list[Text]:
 def visible_rows(state: OutboxState, width: int) -> tuple[Row, ...]:
     if state.tab == "sent":
         return sent_rows(state, width)
+    from jailbee.outbox.sent import short_name
+
     rows: list[Row] = []
     many = len(state.containers) > 1
     for container in state.containers:
+        display = _clean(short_name(container.name, state.prefix))
         if container.error:
-            header = Text(f"{_clean(container.name)}  ⚠ {_clean(container.error)}", style="yellow")
+            header = Text(f"{display}  ⚠ {_clean(container.error)}", style="yellow")
             rows.append(Row(None, 0, _fit(header, width, 0), False, "header"))
             continue
         if many:
-            header = Text(_clean(container.name), style="bold")
+            header = Text(display, style="bold")
             rows.append(Row(None, 0, _fit(header, width, 0), False, "header"))
         for proposal in container.proposals:
             rows.append(_build_proposal_row(container, proposal, state, width))
@@ -773,11 +776,13 @@ def preview_lines(state: OutboxState, key: RowKey | None, width: int) -> tuple[T
 
 
 def delete_scope_lines(state: OutboxState, keys: Iterable[RowKey]) -> tuple[str, ...]:
+    from jailbee.outbox.sent import short_name
+
     chosen = set(keys)
     many = len(state.containers) > 1
     lines: list[str] = []
     for container in state.containers:
-        prefix = f"{_clean(container.name)}: " if many else ""
+        prefix = f"{_clean(short_name(container.name, state.prefix))}: " if many else ""
         for proposal in container.proposals:
             whole = (container.name, proposal.id, None, None)
             pid = _clean(proposal.id)
