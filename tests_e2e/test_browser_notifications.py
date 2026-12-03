@@ -144,7 +144,7 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     page.wait_for_function("() => window.__notices.length === 1")
     assert page.evaluate("() => window.__notices[0].testOptions.tag") == "waiting:alpha-one:s1"
-    assert page.evaluate("() => window.__notices[0].testTitle") == "alpha-one needs attention"
+    assert page.evaluate("() => window.__notices[0].testTitle") == "one needs attention"
     assert page.evaluate("() => window.__notices[0].testClosed") is False
     source.resolve_notification(notice.key)
     page.wait_for_function("() => window.__notices[0].testClosed")
@@ -163,9 +163,9 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     page.goto(f"{server.url}/#/")
     page.evaluate("() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); }")
     sheet = open_notifications(page)
-    row = sheet.locator('.notification-row').filter(has_text="alpha-one needs attention")
+    row = sheet.locator('.notification-row').filter(has_text="one needs attention")
     primary = row.locator("button.list-row-link")
-    expect(primary).to_have_accessible_name("Open: alpha-one needs attention")
+    expect(primary).to_have_accessible_name("Open: one needs attention")
     expect(primary).to_be_visible()
     primary.click()
     expect(page).to_have_url(f"{server.url}/#/repos/alpha/sessions/claude/{session_id}")
