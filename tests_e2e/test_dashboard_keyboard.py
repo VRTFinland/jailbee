@@ -193,9 +193,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     popup.value.close()
     page.keyboard.press("Control+k")
     expect(quick).to_be_visible()
-    quick.locator('[data-container="work-1"]').get_by_role(
-        "button", name="Actions for 1"
-    ).click()
+    quick.locator('[data-container="work-1"]').get_by_role("button", name="Actions for 1").click()
     page.get_by_role("menu", name="Actions for 1").get_by_role(
         "menuitem", name="Outbox", exact=True
     ).click()

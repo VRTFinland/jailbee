@@ -49,7 +49,7 @@ def test_hierarchy_links_counts_and_live_renesting(
     expect(page.locator('[data-section="sessions"]')).to_be_visible()
     expect(page.locator('[data-section="activity"]')).to_be_visible()
     expect(page.locator('[data-section="git"]')).to_be_visible()
-    expect(page.locator('[data-container-panel]')).to_have_count(0)
+    expect(page.locator("[data-container-panel]")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator(".parent").get_by_role("link", name="orch", exact=True).click()
     expect(page.get_by_role("heading", name="Children (2)")).to_be_visible()
@@ -117,7 +117,9 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
     expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute("aria-label", "job, lifecycle of work-job")
+    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute(
+        "aria-label", "job, lifecycle of work-job"
+    )
     expect(boot.locator('.status-chip[data-status="booting"]')).to_have_attribute(
         "aria-label", "booting, lifecycle of work-boot"
     )

@@ -58,13 +58,19 @@ def test_attention_toast_opens_notification_target(
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
     notice = UserNotification(
-        key="agent:toast-test", type="agent", container="alpha-one", session=None,
-        title="Agent message", body="Ready for review", created_at=datetime.now(UTC),
-        prefix="alpha", agent="claude",
+        key="agent:toast-test",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Agent message",
+        body="Ready for review",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
     )
     server.snapshots.only.user_notifications = {notice.key: notice}
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
-    toast = page.locator('.toast').filter(has_text="Agent message")
+    toast = page.locator(".toast").filter(has_text="Agent message")
     expect(toast).to_be_visible()
     toast.get_by_role("button", name="Open", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
@@ -161,9 +167,12 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     # Waiting notices are cause-resolved, never acknowledged just by opening.
     assert source.user_notifications[notice.key].resolved is False
     page.goto(f"{server.url}/#/")
-    page.evaluate("() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); }")
+    page.evaluate(
+        "() => { Object.defineProperty(document, 'hidden', "
+        "{configurable: true, get: () => false}); }"
+    )
     sheet = open_notifications(page)
-    row = sheet.locator('.notification-row').filter(has_text="one needs attention")
+    row = sheet.locator(".notification-row").filter(has_text="one needs attention")
     primary = row.locator("button.list-row-link")
     expect(primary).to_have_accessible_name("Open: one needs attention")
     expect(primary).to_be_visible()
