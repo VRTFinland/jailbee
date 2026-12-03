@@ -738,7 +738,7 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         reason="`claude-jb` records and exports its resolved profile for session quota",
     ),
     UpgradeNote(
-        version=(1, 8, 11),
+        version=(1, 8, 10),
         actions=frozenset({"apply"}),
         reason=(
             "`jailbee apply` stages Claude statusline quota collection; restart Claude "
