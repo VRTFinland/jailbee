@@ -305,10 +305,17 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   handling, with fresh-token and cache-read totals shown separately. No per-card
   queries: compact history stays bounded to 32 samples. Unknown data stays absent.
 - Keep every breadcrumb level: root, repo, known container, session, subagent.
-  Logo, repository, container and session open sibling popovers with the current
-  destination highlighted, a separator and that level's own menu without
-  ancestors. The logo lists repositories by recent activity. Siblings and
-  activity come from shared dashboard state, never frontend gathering.
+  Breadcrumb popovers put actions before siblings. Repository and container
+  popovers start with Open repository/container view; then that level's own menu
+  without ancestors. Repositories lists three recent entries, always including
+  and marking the current repository, with the rest in More. Other containers
+  excludes the current container and renders compact cards with live links and
+  their own nested menus. Logo and session retain their content after actions.
+  Siblings and activity come from shared dashboard state, never frontend
+  gathering. Inside the quick menu, digits 1–4 open available logo, repository,
+  container and session popovers; tooltips and shortcut help document them.
+  Container labels use the server's `short_name` everywhere; routes and action
+  identities keep `name`, available in the title tooltip and details metadata.
   Use the session summary's optional `container`, not a guessed route/name.
   Labels have natural widths when space permits and share shrinking space evenly
   with ellipsis, including the root and current title. No segment gets a special
