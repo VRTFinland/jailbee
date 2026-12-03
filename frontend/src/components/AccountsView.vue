@@ -4,6 +4,7 @@ import {useDashboard} from '../dashboard'
 import type {AccountRow} from '../protocol'
 import Button from './ui/Button.vue'
 import ListRow from './ui/ListRow.vue'
+import QuotaRow from './ui/QuotaRow.vue'
 const dashboard = useDashboard()
 const rows = ref<AccountRow[]>([])
 const error = ref<string | null>(null)
@@ -30,6 +31,9 @@ onBeforeUnmount(() => cancel())
 <template>
     <section aria-label="Account overview">
         <p>Read-only logins and credential groups in the visible repositories. Manage logins on the host.</p>
+        <section v-if="dashboard?.state.view?.quota?.length" aria-label="Account quotas">
+            <QuotaRow v-for="quota in dashboard.state.view.quota" :key="`${quota.agent}:${quota.account}:${quota.group}`" :row="quota" />
+        </section>
         <p v-if="loading" role="status">Loading accounts…</p>
         <p v-else-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!rows.length">No accounts in this repository scope.</p>

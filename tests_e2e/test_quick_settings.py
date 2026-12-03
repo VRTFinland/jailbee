@@ -2,13 +2,41 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.quota import AccountQuota
+from jailbee.quota_records import QuotaWindow
+from tests.web_fakes import snapshot
+from tests_e2e.server import E2EServer
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings_overlay,
 )
+
+
+def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
+    now = datetime.now(UTC)
+    row = AccountQuota(
+        agent="claude",
+        account="example@example.test",
+        group="team",
+        repos=("alpha",),
+        containers=("alpha-one",),
+        observed_at=now,
+        windows=(QuotaWindow("five_hour", 91, now + timedelta(hours=2)),),
+    )
+    server.push(replace(snapshot("alpha-one"), quota=[row]))
+    open_quick_settings(logged_in)
+    panel = logged_in.get_by_role("dialog", name="Quick settings")
+    quota = panel.get_by_role("button", name="Quota for claude example@example.test")
+    expect(quota).to_be_visible()
+    expect(quota).to_contain_text("91%")
+    quota.click()
+    expect(logged_in.get_by_role("dialog", name="Accounts")).to_be_visible()
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

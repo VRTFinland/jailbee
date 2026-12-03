@@ -899,3 +899,62 @@ def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(
     assert isinstance(snap, Snapshot)
     (summary,) = snap.groups[0].containers[0].agent_status
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]
+
+
+def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
+    import threading
+
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+
+    clock = _Clock()
+    now = datetime(2026, 10, 4, tzinfo=UTC)
+    wall = [now]
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    calls = []
+    row = AccountQuota(
+        "claude",
+        "account",
+        None,
+        ("alpha",),
+        ("x",),
+        now,
+        (QuotaWindow("five_hour", 99, now + timedelta(seconds=10)),),
+    )
+
+    def read(_groups):
+        calls.append(1)
+        entered.set()
+        assert release.wait(5)
+        finished.set()
+        return [row]
+
+    mocker.patch("jailbee.state_service.gatherer.sample_activity")
+    g = Gatherer(
+        mocker.Mock(),
+        CAD,
+        gather=lambda *a, **k: [],
+        clock=clock,
+        sleep=lambda _: None,
+        wall_clock=lambda: wall[0],
+        quota_read=read,
+    )
+    first = g.tick(active=True, refresh=True, roots=[])
+    assert first.quota == []
+    assert entered.wait(1)
+    second = g.tick(active=True, refresh=True, roots=[])
+    assert second.quota == [] and len(calls) == 1
+    release.set()
+    assert finished.wait(1)
+    # The next tick observes the worker's published cache.
+    for _ in range(1000):
+        result = g.tick(active=True, refresh=True, roots=[])
+        if result.quota:
+            break
+        threading.Event().wait(0.001)
+    assert result.quota == [row]
+    wall[0] += timedelta(seconds=11)
+    assert g.tick(active=True, refresh=True, roots=[]).quota[0].windows == ()
+    assert len(calls) == 1
