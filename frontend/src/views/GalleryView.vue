@@ -599,6 +599,7 @@ function typeStyle(token: string): Record<string, string> {
                         <Toast label="Refresh from PR head" kind="running" />
                         <Toast label="Refresh from PR head" kind="done" />
                         <Toast label="Publish" kind="question" />
+                        <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
                         <Toast label="Refresh failed" kind="failed" />
                     </div>
                     <div class="group">

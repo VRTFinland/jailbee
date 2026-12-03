@@ -57,7 +57,7 @@ const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. Th
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
 
 export interface DashboardState {
     notifications: UserNotification[]
@@ -752,6 +752,16 @@ export class Dashboard {
             offset: entry.offset,
             meta: entry.meta,
         })
+    }
+
+    private nextNoticeToastId = -1
+
+    addNotificationToast(notice: UserNotification, label: string): void {
+        if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
+        const entryId = this.nextNoticeToastId--
+        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
+        this.state.toasts.push({entryId, label, kind, notice})
+        this.toastTimers.set(entryId, setTimeout(() => this.dismissToast(entryId), 6000))
     }
 
     dismissToast(entryId: number): void {

@@ -219,6 +219,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             auto_optimize=auto_optimize,
         )
         self.session.url_opener = self.open_url
+        self.session.toast = lambda message: self.notify(message, timeout=6)
         self.session.desktop_notifier.emit = self._write_terminal
         # Who is at the other end of a remote session (the SSH key's fingerprint);
         # written into the audit record of every action this dashboard runs.

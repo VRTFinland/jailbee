@@ -315,6 +315,21 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
+    it('shares the three-toast stack and expires notification toasts independently', () => {
+        vi.useFakeTimers()
+        const {dashboard} = setup()
+        const notice = {key: 'a', type: 'agent', container: 'box', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Message', body: 'Hello', created_at: '2026-11-28T00:00:00Z', resolved: false} as const
+        dashboard.addNotificationToast(notice, 'Message')
+        dashboard.addNotificationToast({...notice, key: 'b'}, 'Second')
+        dashboard.addNotificationToast({...notice, key: 'c'}, 'Third')
+        dashboard.addNotificationToast({...notice, key: 'd'}, 'Fourth')
+        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Second', 'Third', 'Fourth'])
+        vi.advanceTimersByTime(6000)
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+
     it("shows a menu action toast through completion and hides successful results", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()

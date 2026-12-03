@@ -560,6 +560,8 @@ class DashboardSession:
         self.engine = startup.engine
         self.client = startup.client
         self._notices_primed = False
+        self._toast_seen: set[str] = set()
+        self.toast: Callable[[str], object] | None = None
         self.desktop_notifier = TerminalNotifier(
             settings=global_config_or_defaults().dashboard.notifications
         )
@@ -666,12 +668,26 @@ class DashboardSession:
         """
         self.jobs.poll()
         if self.client.notification_connection() is not None:
-            # The first authoritative replay is history: seen, never shown.
+            notices = self.client.notifications()
             if self._notices_primed:
-                self.desktop_notifier.update(self.client.notifications())
+                self.desktop_notifier.update(notices)
+                queue_open = isinstance(self.overlay, Picker) and self.overlay.purpose.startswith(
+                    "queue"
+                )
+                for notice in notices.values():
+                    if (
+                        notice.key not in self._toast_seen
+                        and not notice.resolved
+                        and not queue_open
+                        and notice.type
+                        in {"questions", "waiting", "action_failed", "action_succeeded", "agent"}
+                        and self.toast is not None
+                    ):
+                        self.toast(notice.title)
             else:
-                self.desktop_notifier.prime(self.client.notifications())
+                self.desktop_notifier.prime(notices)
                 self._notices_primed = True
+            self._toast_seen.update(notices)
         self._sync_shared_actions()
         snapshot = self.client.latest()
         assert snapshot is not None  # `wait_first_snapshot` returned
@@ -1143,7 +1159,7 @@ class DashboardSession:
             PickerEntry(
                 _job_label(job).replace(job.target, self._merge_display((job.target,)), 1),
                 QUEUE_JOB_PREFIX + job.target,
-                tone="error" if job.failed else None
+                tone="error" if job.failed else None,
             )
             for job in self.queue.jobs
         ]
@@ -1188,7 +1204,10 @@ class DashboardSession:
             entry.command.replace(entry.target, self._merge_display((entry.target,))),
             tuple(entries),
             carry=(str(entry.id),),
-            detail=(f"{self._merge_display((entry.target,))}: {_queue_state(entry)}", *_tail(entry.output)),
+            detail=(
+                f"{self._merge_display((entry.target,))}: {_queue_state(entry)}",
+                *_tail(entry.output),
+            ),
             back=self.queue_picker(),
         )
 
