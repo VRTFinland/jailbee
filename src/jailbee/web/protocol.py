@@ -79,6 +79,7 @@ from jailbee.state_service.protocol import UserNotification
 #    menus (``ActionMenus.sessions``) and ``CardSession.state_age_seconds``.
 #    (The #213 branch numbered this 36 before it met #214's 36.)
 # 38 adds card-specific context menus without ancestor submenus.
+# 39 adds inline quick-action sections and nested menu sections.
 # 40 adds server-owned repository activity order and breadcrumb own-menu trees.
 PROTOCOL_VERSION = 40
 

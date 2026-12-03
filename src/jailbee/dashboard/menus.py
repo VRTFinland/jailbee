@@ -651,7 +651,7 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
         actions.append(("Bind to PR…", "pr bind"))
         if ctx.pr_number is not None:
             actions.append((f"Unbind PR #{ctx.pr_number}", "pr unbind"))
-            actions.append(("Refresh PR head", "pr fetch"))
+            actions.append(("Fetch PR from GitHub", "pr fetch"))
     if _bridge_possible(ctx):
         actions.append(("Merge into…", "merge"))
         if _has_commits_for_host(ctx.git_status):
@@ -919,7 +919,7 @@ def container_actions_and_refusals(
                 actions.extend(
                     (
                         (f"Unbind PR #{container.pr_number}", "pr unbind"),
-                        ("Refresh PR head", "pr fetch"),
+                        ("Fetch PR from GitHub", "pr fetch"),
                     )
                 )
         commands = dact.container_prompt_commands(
@@ -1271,14 +1271,15 @@ _MENU_KEYS: dict[str, str] = {
     "merge": "m",
     "git pull": "l",
     "git push": "u",
+    "git push --merge": "M",
     "git push --pr": "r",
     "git retarget": "b",
     "git diff": "d",
     # PR →
     "pr open": "p",
     "pr push": "P",
-    "pr bind": "b",
-    "pr unbind": "u",
+    "pr bind": "B",
+    "pr unbind": "U",
     "pr fetch": "F",
     # Lifecycle → (each also alone at the root when the SSH policy hides the rest)
     "restart": "r",

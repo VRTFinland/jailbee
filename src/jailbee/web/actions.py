@@ -481,8 +481,13 @@ class BrowserActions:
             sections=[
                 {
                     "path": label,
-                    "label": label,
+                    "label": "" if label in {"Quick", "Housekeeping", "Ancestors"} else label,
                     "icon": {
+                        "Quick": "list",
+                        "Git": "list",
+                        "Pull request": "list",
+                        "Housekeeping": "list",
+                        "Ancestors": "list",
                         "Create": "new",
                         "Configure": "config",
                         "Maintenance": "doctor",
@@ -494,6 +499,11 @@ class BrowserActions:
                     "kind": "group",
                 }
                 for label in (
+                    "Quick",
+                    "Git",
+                    "Pull request",
+                    "Housekeeping",
+                    "Ancestors",
                     "Create",
                     "Configure",
                     "Maintenance",

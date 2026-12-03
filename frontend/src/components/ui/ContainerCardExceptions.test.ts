@@ -17,6 +17,7 @@ function stubRouter() {
     const stub = {template: "<div />"}
     return createRouter({history: createMemoryHistory(), routes: [
         {path: "/", name: "front", component: stub},
+        {path: "/repos/:prefix", name: "repo", component: stub},
         {path: "/containers/:name", name: "container", component: stub},
         {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub},
     ]})
@@ -103,6 +104,18 @@ describe("Mount letters open the side panel at its mounts section", () => {
         handlers.onConnectionChange?.(true)
         return {dashboard, send, handlers: () => handlers}
     }
+    it("a compact card in a session links to the repository panel before its enclosing popup unmounts", async () => {
+        const router = stubRouter()
+        await router.push("/repos/work/sessions/claude/old")
+        await router.isReady()
+        const card = mount(ContainerCard, {props: {row: sample("work-mounts"), prefix: "work", compact: true}, global: {plugins: [router]}})
+        await card.get('[data-exception="mounts"]').trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/repos/work")
+        expect(router.currentRoute.value.query).toEqual({details: "work-mounts", section: "mounts"})
+        expect(card.emitted("navigate")).toHaveLength(1)
+        card.unmount()
+    })
     it("a tap on the letters puts the panel and its mounts section in the route and scrolls there", async () => {
         vi.stubGlobal("innerWidth", 390)
         const scrolled: string[] = []

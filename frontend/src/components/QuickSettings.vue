@@ -204,6 +204,7 @@ const submenuLevel = computed(() => {
     }
     return {label: level.label, rows: menuRows(level.entries)}
 })
+defineExpose({selectContext})
 function selectSubmenu(value: string) { selectContext(value) }
 function selectContext(value: string) {
     if (value.startsWith('recent:')) {

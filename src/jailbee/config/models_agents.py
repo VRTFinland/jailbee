@@ -810,7 +810,7 @@ class PrConfig(BaseModel):
             "passphrase-protected or FIDO/YubiKey-backed SSH key (a background fetch "
             "could poke the agent or hardware token unasked, or fail every time) and "
             "refresh by hand with `jailbee pr fetch` or the dashboard's "
-            "`Refresh PR head`."
+            "`Fetch PR from GitHub`."
         ),
     )
     autofetch_interval: int = Field(
