@@ -20,8 +20,8 @@ from xml.etree.ElementTree import Element
 import markdown
 from markdown.extensions import Extension
 from markdown.extensions.fenced_code import FencedBlockPreprocessor
-from markdown.preprocessors import Preprocessor
 from markdown.inlinepatterns import InlineProcessor
+from markdown.preprocessors import Preprocessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
 
@@ -352,7 +352,9 @@ class _MermaidFences(Preprocessor):
                 continue
             pieces.append(text[end : match.start()])
             source = html.escape(match.group("code"))
-            pieces.append(self.md.htmlStash.store(f'<pre data-mermaid=""><code>{source}</code></pre>'))
+            pieces.append(
+                self.md.htmlStash.store(f'<pre data-mermaid=""><code>{source}</code></pre>')
+            )
             end = match.end()
         pieces.append(text[end:])
         return "".join(pieces).split("\n")

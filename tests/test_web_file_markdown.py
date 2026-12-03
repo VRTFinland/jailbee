@@ -11,14 +11,16 @@ files_client = _files_client
 
 
 def test_mermaid_fence_keeps_escaped_source_and_other_fences_unchanged():
-    html = render_markdown('```mermaid\ngraph LR\n A["<script>alert(1)</script>"] --> B\n```\n\n```text\nhello\n```')
-    root = ET.fromstring('<div>' + html + '</div>')
-    diagram = root.find('.//pre[@data-mermaid]')
+    html = render_markdown(
+        '```mermaid\ngraph LR\n A["<script>alert(1)</script>"] --> B\n```\n\n```text\nhello\n```'
+    )
+    root = ET.fromstring("<div>" + html + "</div>")
+    diagram = root.find(".//pre[@data-mermaid]")
     assert diagram is not None
-    assert '<script>alert(1)</script>' in ''.join(diagram.itertext())
-    assert diagram.find('.//script') is None
-    assert len(root.findall('.//pre[@data-mermaid]')) == 1
-    assert 'hello' in ''.join(root.itertext())
+    assert "<script>alert(1)</script>" in "".join(diagram.itertext())
+    assert diagram.find(".//script") is None
+    assert len(root.findall(".//pre[@data-mermaid]")) == 1
+    assert "hello" in "".join(root.itertext())
 
 
 def test_render_markdown_file_links_and_images():
