@@ -137,7 +137,7 @@ def _git_path(path: Any) -> bool:
 def _valid_result(result: Any, budget: int) -> bool:
     if not _metadata(result) or not isinstance(result.get("files"), list) or not isinstance(result.get("commits"), list):
         return False
-    if result.get("range") is not None and not valid_revision(result["range"]):
+    if result.get("range") is not None and (not isinstance(result["range"], str) or not valid_revision(result["range"])):
         return False
     if not all(_metadata(entry) for entry in result["commits"]):
         return False
@@ -163,7 +163,10 @@ def _valid_result(result: Any, budget: int) -> bool:
                 return False
         if (item["binary"] or item["deferred"]) and item["diff"]:
             return False
-        total += len(item["diff"].encode("utf-8"))
+        try:
+            total += len(item["diff"].encode("utf-8"))
+        except UnicodeError:
+            return False
     return total <= budget * 3
 
 

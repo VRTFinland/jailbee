@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onScopeDispose, reactive, watch} from "vue"
+import {onScopeDispose, reactive, useId, watch} from "vue"
 import Button from "./ui/Button.vue"
 
 export interface FileChange {
@@ -12,6 +12,7 @@ export interface Commit {
     commits?: {sha: string; subject: string; author: string; time: string}[]
 }
 const props = defineProps<{commit: Commit; container: string; fetchDiff?: (file: FileChange) => Promise<FileChange>}>()
+const id = useId()
 const states = reactive<Record<string, {open: boolean; loading: boolean; html: string | null; error: string}>>({})
 let generation = 0
 watch(() => props.commit, () => {
@@ -79,12 +80,12 @@ function fileHref(file: FileChange): string {
             <p v-if="file.old_path && file.old_path !== file.path" class="metadata">Renamed from {{ file.old_path }}</p>
             <p v-if="file.binary">Binary file</p>
             <template v-else>
-                <Button :aria-expanded="state(file).open" :aria-controls="`commit-diff-${index}`" :disabled="state(file).loading" @click="toggle(file)">
+                <Button :aria-expanded="state(file).open" :aria-controls="`${id}-diff-${index}`" :disabled="state(file).loading" @click="toggle(file)">
                     {{ state(file).loading ? 'Loading diff...' : state(file).open ? 'Hide diff' : 'Show diff' }}
                 </Button>
                 <p v-if="file.deferred && !state(file).open" class="metadata">Large diff; load on demand.</p>
                 <p v-if="state(file).error" role="alert">{{ state(file).error }}</p>
-                <div v-if="state(file).open" :id="`commit-diff-${index}`" class="diff" tabindex="0" :aria-label="`Diff for ${file.path}`" v-html="state(file).html ?? file.diff_html" />
+                <div v-if="state(file).open" :id="`${id}-diff-${index}`" class="diff" tabindex="0" :aria-label="`Diff for ${file.path}`" v-html="state(file).html ?? file.diff_html" />
             </template>
         </section>
     </article>
@@ -92,11 +93,12 @@ function fileHref(file: FileChange): string {
 
 <style scoped>
 .commit-review { min-width: 0; overflow-wrap: anywhere; color: var(--md-on-surface); }
-h1 { font-size: var(--md-type-title-large-size); line-height: var(--md-type-title-large-line-height); }
-h2 { font-size: var(--md-type-title-medium-size); line-height: var(--md-type-title-medium-line-height); }
-.metadata { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
-.message { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-code); }
-.file-list, .commit-list { padding-inline-start: var(--md-space-24); }
+h1 { margin: 0 0 var(--md-space-16); font-size: var(--md-type-title-large-size); line-height: var(--md-type-title-large-line-height); }
+h2 { margin: 0 0 var(--md-space-8); font-size: var(--md-type-title-medium-size); line-height: var(--md-type-title-medium-line-height); }
+p { margin-block: var(--md-space-8); }
+.metadata { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); }
+.message { margin-block: var(--md-space-16); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-code); }
+.file-list, .commit-list { margin-block: var(--md-space-16); padding-inline-start: var(--md-space-24); }
 .file-list li { margin-block: var(--md-space-8); }
 .stats { display: inline-block; margin-inline-start: var(--md-space-8); white-space: nowrap; font-family: var(--md-font-mono); }
 .file-diff { margin-block-start: var(--md-space-24); padding-block-start: var(--md-space-16); border-top: 1px solid var(--md-outline-variant); }

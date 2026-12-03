@@ -6,6 +6,21 @@
 import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import CommitReview, {type Commit, type FileChange} from "../components/CommitReview.vue"
+
+const COMMIT_SAMPLE: Commit = {
+    sha: 'a1b2c3d'.padEnd(40, '0'), subject: 'Keep review changes readable', message: 'Keep review changes readable\n\nShow the intent and the patch together.',
+    author: 'Example author', time: '2026-12-03T10:00:00Z', repo: '/work/repo',
+    range: 'a1b2c3d..e4f5a6b', commits: [{sha: 'e4f5a6b'.padEnd(40, '0'), subject: 'Keep review changes readable', author: 'Example author', time: '2026-12-03T10:00:00Z'}],
+    files: [
+        {path: 'src/review.py', status: 'M', added: 1, removed: 1, binary: false, diff_html: '<div class="highlight"><pre><span class="gu">@@ -1 +1 @@</span>\n<span class="gd">-old_value = False</span>\n<span class="gi">+new_value = True</span>\n</pre></div>'},
+        {path: 'assets/diagram.png', status: 'A', added: null, removed: null, binary: true, diff_html: ''},
+        {path: 'generated/long-file-name-for-responsive-review.txt', status: 'A', added: 40000, removed: 0, binary: false, deferred: true, diff_html: ''},
+    ],
+}
+async function sampleDiff(file: FileChange): Promise<FileChange> {
+    return {...file, deferred: false, diff_html: '<div class="highlight"><pre><span class="gi">+Loaded on demand</span>\n</pre></div>'}
+}
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
 import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -701,6 +716,10 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group">
+                        <h3 class="group-title">Commit review</h3>
+                        <CommitReview :commit="COMMIT_SAMPLE" container="sample-reader" :fetch-diff="sampleDiff" />
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Pagination</h3>
                         <nav class="pagination-sample" aria-label="Earlier sessions example">

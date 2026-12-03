@@ -144,6 +144,24 @@ def test_merge_uses_first_parent_and_rename_stats_stay_per_file(tmp_path: Path) 
     assert files["another\tfile.txt"]["removed"] == 0
 
 
+def test_repository_diff_drivers_are_never_executed(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Tester")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    marker = tmp_path / "executed"
+    git(tmp_path, "config", "diff.external", f"touch {marker}")
+    git(tmp_path, "config", "diff.unsafe.textconv", f"touch {marker}")
+    (tmp_path / ".gitattributes").write_text("*.txt diff=unsafe\n")
+    (tmp_path / "value.txt").write_text("before\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Base")
+    (tmp_path / "value.txt").write_text("after\n")
+    git(tmp_path, "commit", "-qam", "Change")
+    result = render_commit(LocalIncus(), "c", str(tmp_path), "HEAD", uid=os.getuid(), gid=os.getgid())
+    assert "after" in result["files"][0]["diff_html"]
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize("data", [b"null", b"[]", b'{}', b'{"sha":1}', b'{"error":"other"}'])
 def test_invalid_container_output_fails_closed(data: bytes) -> None:
     class InvalidIncus:
