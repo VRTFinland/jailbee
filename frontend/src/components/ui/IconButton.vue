@@ -3,6 +3,7 @@
 // required: it names the button for assistive technology and as a tooltip.
 // The default slot holds decorations drawn over the icon (MenuButton's dot).
 import Icon from "./Icon.vue"
+import Spinner from "./Spinner.vue"
 import type {IconName} from "./material-symbols/paths"
 
 withDefaults(defineProps<{
@@ -13,6 +14,7 @@ withDefaults(defineProps<{
     /** Larger target for reader actions; phone-row applies only below 600px. */
     target?: "min" | "row" | "phone-row"
     disabled?: boolean
+    busy?: boolean
     variant?: "text" | "tonal" | "danger" | "error"
 }>(), {compact: false, disabled: false, variant: "text"})
 defineEmits<{click: [event: MouseEvent]}>()
@@ -21,7 +23,8 @@ defineEmits<{click: [event: MouseEvent]}>()
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
-        <Icon :name="icon" />
+        <Spinner v-if="busy" />
+        <Icon v-else :name="icon" />
         <slot />
     </button>
 </template>

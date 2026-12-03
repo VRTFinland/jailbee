@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 48
+export const PROTOCOL_VERSION = 49
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -318,6 +318,7 @@ export interface ServerHello {
     device_name: string
     build_id?: string | null
     uploads?: UploadSettings
+    view_timeout_seconds?: number
 }
 
 export interface FrontPage {

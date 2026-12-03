@@ -93,7 +93,7 @@ from jailbee.state_service.protocol import UserNotification
 #    ``structured_preview``; focused-row keyboard intents.
 # 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
 # 48 (#221 review) adds the on-demand quota action view (merged after 47).
-PROTOCOL_VERSION = 48
+PROTOCOL_VERSION = 49
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1009,11 +1009,16 @@ class FrontPageView(BaseModel):
     """None when the state service could not read the host."""
 
 
+# The browser waits longer than the state-service query so its error can arrive.
+VIEW_TIMEOUT_SECONDS = 70
+
+
 class ServerHello(_Message):
     type: Literal["hello"] = "hello"
     device_name: str
     build_id: str | None = None
     uploads: dict[str, bool | int] = Field(default_factory=dict)
+    view_timeout_seconds: int = VIEW_TIMEOUT_SECONDS
 
 
 class FrontPage(_Message):

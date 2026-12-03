@@ -24,7 +24,7 @@ class FakeSocket implements SocketLike {
     }
     hello() {
         this.handlers.onConnectionChange?.(true)
-        this.handlers.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+        this.handlers.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox", view_timeout_seconds: 70})
     }
     drop() {
         this.handlers.onConnectionChange?.(false)
@@ -46,6 +46,24 @@ function setup() {
 
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", subagent_id: null}
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
+
+describe('Dashboard view timeout', () => {
+    it('uses the server timeout rather than abandoning a slow view', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const receive = vi.fn()
+        dashboard.actionView('outbox', 'box', receive)
+        vi.advanceTimersByTime(6001)
+        expect(receive).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(63999)
+        expect(receive).toHaveBeenCalledWith(expect.objectContaining({error: 'View request timed out; refresh to retry'}))
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+})
 
 describe('Dashboard quota refresh', () => {
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {

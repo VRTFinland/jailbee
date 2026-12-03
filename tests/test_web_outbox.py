@@ -1,6 +1,7 @@
 """Outbox dialog behavior through the browser action boundary."""
 
 import json
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,44 @@ from jailbee.web.auth import PinHolder
 from tests.test_dashboard_outbox_flow import _action, _listing, _proposal
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSourceFactory, snapshot
+
+
+def test_abandoned_outbox_view_does_not_block_next_dialog():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    entered = threading.Event()
+    release = threading.Event()
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        hello = receive(ws, "hello")
+        assert hello["view_timeout_seconds"] > 65
+        source = factory.only
+        source.view_rows["outbox"] = [{"listing": {"schema": 1, "containers": []}, "sent": []}]
+        original = source.action_view
+        calls = 0
+
+        def gated(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                entered.set()
+                release.wait(5)
+            return original(*args, **kwargs)
+
+        source.action_view = gated
+        try:
+            send(ws, "get_action_view", request_id="old", view="outbox", name="alpha-one", dialog_id="old")
+            assert entered.wait(2)
+            send(ws, "get_action_view", request_id="close", view="outbox", name="alpha-one", dialog_id="old", intent="close")
+            assert receive(ws, "action_view")["request_id"] == "close"
+            send(ws, "get_action_view", request_id="new", view="outbox", name="alpha-one", dialog_id="new")
+            reply = receive(ws, "action_view")
+            assert reply["request_id"] == "new"
+            assert reply["error"] is None
+        finally:
+            release.set()
 
 
 def test_outbox_opens_scoped_tree_and_keeps_each_dialog_cursor():

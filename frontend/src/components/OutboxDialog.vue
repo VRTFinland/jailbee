@@ -9,6 +9,7 @@ import Icon from './ui/Icon.vue'
 import OutboxKindChip from './ui/OutboxKindChip.vue'
 import StatusChip from './ui/StatusChip.vue'
 import TabStrip from './ui/TabStrip.vue'
+import Skeleton from './ui/Skeleton.vue'
 const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
 const open = defineModel<boolean>('open', {default: false})
 const dashboard = useDashboard()
@@ -33,6 +34,7 @@ let id = ''
 let cancel = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
 let pending = false
+const refreshing = ref(false)
 const queued: {intent: string; key: OutboxKey | null; value?: string}[] = []
 function sameKey(a: OutboxKey | null | undefined, b: OutboxKey | null | undefined) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b) }
 function intent(intent = 'state', key: OutboxKey | null = null, value?: string) {
@@ -46,10 +48,12 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string) 
         return
     }
     pending = true
+    if (intent === 'refresh') refreshing.value = true
     const dialogId = id
     cancel = dashboard.actionView('outbox', props.name, reply => {
         if (dialogId !== id || !open.value) return
         pending = false
+        refreshing.value = false
         error.value = reply.error
         if (!reply.error) {
             view.value = reply.editor as unknown as OutboxView
@@ -94,7 +98,7 @@ function treeKey(event: KeyboardEvent) {
     if (event.key.startsWith('Arrow')) tree.value?.focus()
 }
 function closeSession() {
-    cancel(); pending = false; queued.length = 0; navigationCursor.value = null
+    cancel(); pending = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null
     if (id && !props.sample) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'})
     id = ''
 }
@@ -126,9 +130,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
     <Dialog v-model:open="open" v-model:size="size" :title="view ? `Outbox · ${view.repo} · ${view.container_count} containers` : 'Outbox'" placement="dialog" maximizable fixed :data-action-surface="`outbox:${id}`" close-label="Close Outbox">
         <template #leading><IconButton v-if="preview" class="outbox-back" icon="back" label="Back to list" @click="back" /></template>
         <template #title><span class="outbox-title">Outbox <span v-if="view" class="outbox-crumb">· {{ view.repo }} · {{ view.container_count }} {{ view.container_count === 1 ? 'container' : 'containers' }}</span></span><span v-if="preview" class="outbox-phone-title">{{ view?.structured_preview?.title || current?.title || 'Preview' }}</span></template>
-        <template #controls><IconButton icon="refresh" label="Refresh Outbox" :disabled="!!view?.busy" @click="intent('refresh')" /></template>
+        <template #controls><IconButton icon="refresh" label="Refresh Outbox" :busy="refreshing" :disabled="!!view?.busy || refreshing" :aria-busy="refreshing" @click="intent('refresh')" /></template>
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-else-if="!view" role="status">Reading the Outbox…</p>
+        <div v-else-if="!view" class="outbox-loading" role="status" aria-label="Reading the Outbox"><Skeleton v-for="n in 3" :key="n" /><Skeleton variant="text" /></div>
         <template v-else>
             <TabStrip class="outbox-tabs" :class="{'outbox-preview-tabs': preview}" :model-value="view.tab" label="Outbox tabs" :tabs="tabs" @update:model-value="changeTab" />
             <p v-if="preview" class="outbox-phone-preview-label">Preview</p>
@@ -193,6 +197,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
     </Dialog>
 </template>
 <style scoped>
+.outbox-loading { display: grid; gap: var(--md-space-8); padding: var(--md-space-16); }
 .outbox-title { display: block; font-size: var(--md-type-title-medium-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-crumb { color: var(--md-on-surface-variant); font-weight: var(--md-type-body-medium-weight); }
 .outbox-content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); flex: 1; min-height: 0; overflow: hidden; }
