@@ -151,7 +151,7 @@ describe("SessionView", () => {
     it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
         let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
         const view = {repos: [{containers: [{name: "c", card: {sessions: [{session_id: "s-1", cache_state: "cooling", cache_age_seconds: 250}]}}]}]}
-        const dashboard = {state: {connected: true, view}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const dashboard = {state: {connected: true, view}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         handler?.([], undefined, undefined, {context_tokens: 124000, context_window: 200000, context_level: 'ok'})
@@ -176,7 +176,7 @@ describe("SessionView", () => {
     })
     it("lists a live prompt that is only a paste, or only answers, by its first line or answers, not as empty", async () => {
         let handler: ((entries: unknown[]) => void) | undefined
-        const dashboard = {state: {connected: true, view: {repos: []}}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const dashboard = {state: {connected: true, view: {repos: []}}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         handler?.([
             {kind: "user", id: "live-paste", timestamp: null, html: "", meta: false, label: null, expandable: false, pasted: ['<pre class="pasted-raw">\nTraceback (most recent call last):\n  File x</pre>']},
