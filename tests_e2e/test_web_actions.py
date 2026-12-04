@@ -349,8 +349,9 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     source.entries[request.entry_id] = replace(entry, finished=True, status=0, state="done")
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
-    title = " ".join(["merge", *request.argv[1:]])
-    expect(sheet.get_by_role("button", name=f"Dismiss {title}", exact=True)).to_have_count(1)
+    assert request.argv[0] == "merge"
+    # One row for the one run (titled by the verb and the short container name).
+    expect(sheet.get_by_role("button", name="Dismiss merge one", exact=True)).to_have_count(1)
     expect(sheet.get_by_text("timed out")).to_have_count(0)
     assert len(source.runs) == 1
 
