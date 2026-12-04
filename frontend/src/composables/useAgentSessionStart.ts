@@ -33,9 +33,14 @@ export function useAgentSessionStart(container: () => string) {
     onBeforeUnmount(() => { if (!followingRestart) generation++ })
 
     const sessionsOf = (name: string) => apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
+    const report = (message: string) => {
+        notice.value = message
+        if (dashboard) dashboard.state.actionNotice = message
+    }
 
     async function start(options: {agent?: string | null; sessionId?: string | null}) {
         if (!dashboard) return
+        if (starting.value) { report('A session action is already running.'); return }
         const current = ++generation
         const name = container()
         notice.value = null
@@ -43,7 +48,8 @@ export function useAgentSessionStart(container: () => string) {
         const finish = (message: string | null) => {
             if (current !== generation) return
             starting.value = false
-            notice.value = message
+            if (message) report(message)
+            else notice.value = null
         }
         let before: Set<string>
         try {
@@ -81,7 +87,9 @@ export function useAgentSessionStart(container: () => string) {
     }
 
     async function restart(options: {sessionId?: string; menuId?: string}) {
-        if (!dashboard || starting.value) return
+        if (!dashboard) return
+        if (starting.value) { report('A session action is already running.'); return }
+        if (!options.sessionId && !options.menuId) { report('The session is unavailable; refresh and try again.'); return }
         const current = ++generation
         const name = container()
         const prefix = dashboard.state.view?.repos.find(repo => repo.containers.some(c => c.name === name))?.prefix
@@ -100,7 +108,7 @@ export function useAgentSessionStart(container: () => string) {
                 ? await dashboard.restartAgentSession(name, options.sessionId)
                 : await dashboard.runMenuItemTracked(options.menuId!)
             if (current !== generation) return
-            if ("reason" in reply) { followingRestart = false; starting.value = false; notice.value = reply.reason; return }
+            if ("reason" in reply) { followingRestart = false; starting.value = false; report(reply.reason); return }
             // Confirmation may be deferred in the shared action queue indefinitely.
             // Do not mistake a different newly opened session for this restart.
             let missingSince: number | null = null
@@ -108,14 +116,14 @@ export function useAgentSessionStart(container: () => string) {
                 await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
                 if (current !== generation) return
                 if (!dashboard.state.connected || (prefix && dashboard.state.view && !dashboard.state.view.repos.some(repo => repo.prefix === prefix))) {
-                    notice.value = "Connection or repository unavailable; check the container's sessions."
+                    report("Connection or repository unavailable; check the container's sessions.")
                     return
                 }
                 const run = dashboard.state.actionEntries.find(entry => entry.entry_id === reply.entryId)
                 if (!run) {
                     missingSince ??= Date.now()
                     if (Date.now() - missingSince >= 10_000) {
-                        notice.value = "Restart action is no longer available; check the container's sessions."
+                        report("Restart action is no longer available; check the container's sessions.")
                         return
                     }
                     continue
@@ -123,7 +131,7 @@ export function useAgentSessionStart(container: () => string) {
                 missingSince = null
                 if (!run.finished) continue
                 starting.value = false
-                if (run.status !== 0) { followingRestart = false; notice.value = run.refused || run.error || "The session was not restarted."; return }
+                if (run.status !== 0) { followingRestart = false; report(run.refused || run.error || "The session was not restarted."); return }
                 for (const line of (run.output ?? '').split('\n')) {
                     try {
                         const result = JSON.parse(line).jailbee_agent_restart
@@ -138,7 +146,7 @@ export function useAgentSessionStart(container: () => string) {
                                     if (stayedInView) {
                                         await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
                                     } else {
-                                        notice.value = "Session restarted; open the container's sessions to continue."
+                                        report("Session restarted; open the container's sessions to continue.")
                                     }
                                     return
                                 }
@@ -146,11 +154,11 @@ export function useAgentSessionStart(container: () => string) {
                             await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
                         }
                         followingRestart = false
-                        notice.value = "The restarted session has not appeared yet; check the container's sessions."
+                        report("The restarted session has not appeared yet; check the container's sessions.")
                         return
                     } catch { /* Ordinary command output is not a result record. */ }
                 }
-                notice.value = "Restart finished; open the container's sessions to continue."
+                report("Restart finished; open the container's sessions to continue.")
                 return
             }
         } finally {

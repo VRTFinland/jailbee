@@ -836,6 +836,20 @@ describe("Dashboard agent session requests", () => {
         }
     })
 
+    it("keeps restart pending after acceptance until its run starts", async () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = connected()
+            const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+            const id = requestId(socket)
+            socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: id})
+            await vi.advanceTimersByTimeAsync(7_000)
+            expect(await settled(reply)).toBe('pending')
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: id, entry_id: 9})
+            expect(await settled(reply)).toEqual({entryId: 9})
+        } finally { vi.useRealTimers() }
+    })
+
     it("reports a slow orchestration edit as still running, not refused, and still resolves a late reply", async () => {
         vi.useFakeTimers()
         try {

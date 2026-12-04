@@ -510,7 +510,7 @@ export class Dashboard {
     restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
             type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }), undefined, {label: "Restart session", target: container, asks: true})
+        }), () => {}, {label: "Restart session", target: container, asks: true})
     }
 
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {

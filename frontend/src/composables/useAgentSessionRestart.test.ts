@@ -12,6 +12,33 @@ const sessionId = '11111111-1111-4111-8111-111111111111'
 beforeEach(() => { setToken('tok'); vi.stubGlobal('fetch', withDashboardMode(vi.fn())) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
+it('reports a restart without a session or menu', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({})">Restart</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
+    wrapper.unmount()
+})
+
+it('reports a repeated restart and a refusal through shared feedback', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    let resolve!: (value: {reason: string}) => void
+    const restart = vi.spyOn(dashboard, 'restartAgentSession').mockImplementation(() => new Promise(r => { resolve = r }))
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    await wrapper.get('button').trigger('click')
+    expect(restart).toHaveBeenCalledTimes(1)
+    expect(dashboard.state.actionNotice).toMatch(/already/i)
+    resolve({reason: 'Not allowed'})
+    await flushPromises()
+    expect(dashboard.state.actionNotice).toBe('Not allowed')
+    wrapper.unmount()
+})
+
 it('waits for successful restart and opens only the exact reported id, not another new session', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
