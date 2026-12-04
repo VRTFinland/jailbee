@@ -471,25 +471,39 @@ names, or none) for every tab in that context. It rebuilds only for a new
 snapshot, never for a front page whose only change is its card ages; requests
 made during a build coalesce into one follow-up build, and menus reach a tab
 only when their digest changed (an explicit `get_action_menus` is answered from
-the cache). Each connection's receive loop reads every message at once: a light
+the cache), each push checked against the session gate like any send. A context
+no tab watches any more keeps its item ids valid for a minute, because a tab that
+switched context shows the old menus until the new ones arrive; a failed build is
+retried once. A run checks only the clicked container's leaves, not the whole
+dashboard's. Each connection's receive loop reads every message at once: a light
 one (a run's acknowledgement, a dismissal, an answer) is handled there and then,
 anything that waits on a worker thread or the state service goes to a per-
 connection lane that keeps its own order. Every request carrying a `request_id`
 is answered: `run_menu_item` gets `action_accepted` (or `action_rejected`) as
 soon as it is read, then `action_started` or `action_rejected`, so the browser
 needs no timer to guess. A request kind that later adopts this contract adds
-its own acceptance reply to the same receive-loop branch.
-Dismiss and notification-resolution requests receive removed/refused results,
-including already-gone notifications. The browser retains optimistic hiding
-until explicit refusal and replays unacknowledged dismissals after reconnect.
+its own acceptance reply to the same receive-loop branch. A lane job that fails
+unexpectedly cannot answer in its own reply type, so it closes the socket (1011)
+instead: the browser reconnects, resyncs and replays what it still waits for.
+Dismiss and notification-resolution requests receive removed/refused results;
+an item another tab or a replayed request settled first is reported removed.
+The browser hides a row optimistically, restores it on refusal, keeps an
+accepted one hidden through stale lists and unhides it once the lists show it
+gone, so a reused notice key (a session waiting again) shows anew. It replays
+unacknowledged dismissals after reconnect. On the service, a waiting notice the
+user resolved stays resolved until the session leaves `waiting`.
 Job dismissals carry the observed job incarnation through to the state service,
 which checks it at the removal boundary; replay cannot dismiss a replacement job.
 Container details have a shared per-container browser cache and in-flight request;
-container snapshot changes coalesce refreshes without discarding useful in-flight
-results. Age-only front-page ticks do not refetch. Each socket tracks concurrent
+lifecycle changes (state, phase, job, relations) coalesce refreshes without
+discarding useful in-flight results; the live card and resource samples come from
+the front page, so neither they nor age ticks refetch. At most eight unshown
+containers' details are kept. Each socket tracks concurrent
 details requests by request id rather than cancelling its previous caller.
 Chat availability is remembered across subscriptions and reconnects in a bounded
-per-server session cache, while every send still checks current availability.
+per-server session cache, reported only while younger than three poll intervals
+(at least 30 s), while every send still checks current availability. A state
+client request whose connection drops fails at once rather than at its timeout.
 
 A connection establishes the requesting transport. The service resolves that
 transport's host-side remote policy and repository visibility before starting an
