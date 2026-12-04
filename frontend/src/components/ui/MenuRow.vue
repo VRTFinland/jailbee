@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {RouterLink, type RouteLocationRaw} from "vue-router"
 import Icon from "./Icon.vue"
+import "./state-layer.css"
+import "./overlays.css"
 import type {IconName} from "./material-symbols/paths"
 withDefaults(defineProps<{
     action?: boolean
@@ -24,8 +26,6 @@ defineEmits<{click: [event: MouseEvent]}>()
         :data-section-start="sectionStart || undefined" @click="$emit('click', $event)"><Icon v-if="icon" :name="icon" size="small" /><slot /></component>
 </template>
 
-<style src="./state-layer.css"></style>
-<style src="./overlays.css"></style>
 <style scoped>
 .ui-menu-row {
     width: 100%;

@@ -111,6 +111,7 @@ describe('breadcrumb sibling switcher', () => {
     it('puts the container view and actions before compact sibling cards', async () => {
         const {dialog} = await popup('container')
         expect(getByRole(dialog, 'link', {name: 'Open container view'}).getAttribute('href')).toBe(`/containers/${row.name}`)
+        expect(getByRole(dialog, 'heading', {name: 'Other containers'}).classList.contains('ui-menu-row-heading')).toBe(true)
         expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf('Other containers'))
         expect(dialog.querySelector(`[data-container="${row.name}"]`)).toBeNull()
         for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()

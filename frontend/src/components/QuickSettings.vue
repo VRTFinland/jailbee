@@ -601,7 +601,7 @@ onBeforeUnmount(() => {
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
                 <template v-for="group in groups" :key="group.state">
-                    <MenuRow class="menu-row" role="heading" aria-level="2">{{ group.label }}</MenuRow>
+                    <MenuRow class="menu-row" heading>{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
                         <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>

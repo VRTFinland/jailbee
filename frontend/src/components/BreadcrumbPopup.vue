@@ -112,7 +112,7 @@ function select(id: string) {
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow v-if="siblings.length" section-start>Other containers</MenuRow>
+                        <MenuRow v-if="siblings.length" heading section-start>Other containers</MenuRow>
                         <ContainerCard v-for="sibling in siblings" :key="sibling.name"
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
