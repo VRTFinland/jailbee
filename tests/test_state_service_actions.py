@@ -1907,7 +1907,10 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
         return client
 
     first = connect("one")
-    request = RunAction(55, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+    request = RunAction(
+        55, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo",
+        request_id="tab-a-restart-uuid",
+    )
     first.run_action(request)
     _until(
         lambda: first.action_entries().get(55) is not None and first.action_entries()[55].finished
@@ -1919,6 +1922,7 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
         _until(lambda: 55 in again.action_entries())
         assert 55 not in other.action_entries()
         assert again.action_entries()[55].finished
+        assert again.action_entries()[55].request_id == "tab-a-restart-uuid"
         again.run_action(request)
         _until(lambda: again.action_rejection(55) is not None)
         assert again.action_entries()[55].status == 0

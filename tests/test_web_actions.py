@@ -955,12 +955,14 @@ def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
             "alpha",
             output="first\n",
             merge_targets=["destination"],
+            request_id="tab-a-restart-uuid",
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
         published = receive(ws, "action_state")["entries"][0]
         assert published["output"] == "first\n"
         assert published["merge_targets"] == ["destination"]
+        assert published["request_id"] == "tab-a-restart-uuid"
         factory.only.entries[123] = replace(entry, output="first\nsecond\n")
         factory.only.push(snapshot("alpha-one", seq=3))
         update = ws.receive_json()

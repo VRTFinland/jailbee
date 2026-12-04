@@ -167,6 +167,7 @@ def test_restart_runs_policy_checked_command_through_action_runner():
         assert answer["request_id"] == "restart-1"
         [run] = factory.only.runs
         assert run.argv == ["agent", "restart", "alpha-one", SESSION]
+        assert run.request_id == "restart-1"
         assert run.transport == "web"
     with opened(ALLOWED) as (_, ws, factory, _deps):
         send(

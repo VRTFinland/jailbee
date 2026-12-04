@@ -885,6 +885,7 @@ class StateServer:
         entry = replace(
             entry,
             owner_id=client.dashboard_id,
+            request_id=request.request_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
                 sorted(

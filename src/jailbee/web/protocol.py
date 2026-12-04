@@ -99,6 +99,7 @@ from jailbee.state_service.protocol import UserNotification
 # 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
 #    removed entry/notice/job lists to the batch dismissal result.
 # 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
+# 55 adds shared merge targets and originating request IDs to action entries.
 PROTOCOL_VERSION = 55
 
 CLOSE_UNAUTHORIZED = 4001
