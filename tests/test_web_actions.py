@@ -249,10 +249,10 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
     assert [item["label"] for item in session[-3:]] == ["Session", "Repository", "Global"]
     assert session[-3].get("hotkey") is None
     assert [item["label"] for item in session[-3]["items"]] == [
-        "More sessions",
+        "Close session…",
         "Jump to…",
         "Jump to end",
-        "Close session…",
+        "More sessions",
     ]
 
 
