@@ -273,7 +273,11 @@ class BrowserActions:
                 }
                 from jailbee.dashboard.bulk import ASKS_ITSELF
 
-                item["asks_itself"] = bare_verb(verb) in ASKS_ITSELF or bare_verb(verb) in {"fork", "agent-restart"} or verb == "view:restart-session"
+                item["asks_itself"] = (
+                    bare_verb(verb) in ASKS_ITSELF
+                    or bare_verb(verb) in {"fork", "agent-restart"}
+                    or verb == "view:restart-session"
+                )
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:

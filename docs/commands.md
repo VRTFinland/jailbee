@@ -871,9 +871,10 @@ and keeps drawing while it runs; the status line names the running command.
   The queue lives as long as the dashboard.
   Background jobs (create, start/restart, autostart, destroy) the snapshot
   shows, whoever started them, are listed above the entries as read-only
-  rows (`target: phase · job`): they cannot be dismissed, count as running
-  in the badge (a failed job or a dead worker counts as ✗) and go when the
-  job does. Liveness belongs to the gathered snapshot: a normally finishing
+  rows (`target: phase · job`): running jobs cannot be dismissed and count as
+  running in the badge (a failed job or a dead worker counts as ✗). Clear
+  finished hides finished job records without changing the underlying job;
+  a new job on the same container is visible again. Liveness belongs to the gathered snapshot: a normally finishing
   worker does not turn its older row into a dead-job warning between refreshes.
   A worker killed mid-job is reported as dead on the next snapshot while its
   tracking row remains. `jailbee ls` and `jailbee job ls` use the same observation
@@ -881,6 +882,11 @@ and keeps drawing while it runs; the status line names the running command.
   dead worker too. Choosing one offers `Show job log` (`l`), and, as the
   container menu does, `Cancel autostart…` (`c`) for a live autostart run and
   `Clear job` (`x`, `jailbee job clear`) for a failed or dead one.
+- **Preparing and cancellation.** A single action known to ask opens a
+  Preparing modal immediately, with Cancel enabled, then replaces it with the
+  first question. Cancel records a neutral Cancelled row without a failure
+  notice; Stop remains interrupted. Clear finished batches completed actions,
+  notices and failed job records, retaining running work and unanswered questions.
 - **Merge, pull and PR push run in the background.** Their output stays in
   the queue, failures show a notice with the last output line and a failed
   entry, and running actions do not block terminal hand-offs.
