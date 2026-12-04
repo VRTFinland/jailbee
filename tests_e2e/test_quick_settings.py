@@ -97,6 +97,10 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
     expect(runner).to_be_visible()
     page.evaluate("document.documentElement.style.zoom = '1.5'")
+    assert runner.evaluate(
+        "el => parseFloat(getComputedStyle(el, '::before').width) >= "
+        "parseFloat(getComputedStyle(el, '::before').height)"
+    )
     assert not any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
     runner.hover()
     tooltip = page.locator("[data-quota-tooltip]")
@@ -111,6 +115,11 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     tooltip.hover()
     expect(tooltip).to_be_visible()
     page.keyboard.press("Escape")
+    expect(tooltip).to_have_count(0)
+    runner.dispatch_event("pointerdown", {"pointerType": "touch"})
+    runner.dispatch_event("click")
+    expect(tooltip).to_be_visible()
+    page.locator("h1").click()
     expect(tooltip).to_have_count(0)
 
 

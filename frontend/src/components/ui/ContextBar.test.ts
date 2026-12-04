@@ -84,6 +84,26 @@ describe('ContextBar quota tooltip', () => {
             expect(refreshQuota).toHaveBeenCalledTimes(2)
         } finally { wrapper.unmount() }
     })
+    it('keeps a hovered tooltip after runner blur and restores keyboard opening after an abandoned press', async () => {
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, model: 'opus', quota: [quota]}})
+        try {
+            const runner = wrapper.get('button.runner-label')
+            await runner.trigger('focus')
+            document.querySelector('[data-quota-tooltip]')!.dispatchEvent(new Event('mouseenter'))
+            await runner.trigger('blur')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+            const tooltip = document.querySelector<HTMLElement>('[data-quota-tooltip]')!
+            await runner.trigger('blur', {relatedTarget: tooltip})
+            tooltip.focus()
+            expect(document.activeElement).toBe(tooltip)
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+            await nextTick()
+            await runner.trigger('pointerdown', {pointerType: 'mouse'})
+            document.body.dispatchEvent(new Event('pointerup', {bubbles: true}))
+            await runner.trigger('focus')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+        } finally { wrapper.unmount() }
+    })
     it('lets the pointer move into the tooltip and inherits its nearest theme and profile', async () => {
         vi.useFakeTimers()
         const host = document.createElement('div')

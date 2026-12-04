@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed, useId} from 'vue'
 import {useClock} from '../../composables/useClock'
 import type {QuotaRow} from '../../protocol'
 import NotificationTime from './NotificationTime.vue'
@@ -7,6 +7,7 @@ import NotificationTime from './NotificationTime.vue'
 const props = defineProps<{row: QuotaRow; action?: boolean; now?: number}>()
 const emit = defineEmits<{click: []}>()
 const now = useClock(() => props.now)
+const descriptionId = useId()
 const windows = computed(() => ['five_hour', 'seven_day'].flatMap(name => {
     const window = props.row.windows.find(item => item.name === name && Date.parse(item.resets_at) > now.value)
     return window ? [{...window, short: name === 'five_hour' ? '5h' : '7d', label: name === 'five_hour' ? '5-hour' : '7-day'}] : []
@@ -14,7 +15,7 @@ const windows = computed(() => ['five_hour', 'seven_day'].flatMap(name => {
 </script>
 
 <template>
-    <component :is="action ? 'button' : 'div'" class="compact-quota" :class="{'ui-state-layer': action, 'ui-focus-ring': action}" :type="action ? 'button' : undefined" :aria-label="action ? `Quota for ${row.agent} ${row.account}` : undefined" @click="action && emit('click')">
+    <component :is="action ? 'button' : 'div'" class="compact-quota" :class="{'ui-state-layer': action, 'ui-focus-ring': action}" :type="action ? 'button' : undefined" :aria-label="action ? `Quota for ${row.agent} ${row.account}` : undefined" :aria-describedby="action ? descriptionId : undefined" @click="action && emit('click')">
         <span class="compact-heading">{{ row.agent }} · {{ row.account }}<template v-if="row.group"> · {{ row.group }}</template></span>
         <span v-for="window in windows" :key="window.name" class="compact-window" :title="`Resets ${new Date(window.resets_at).toLocaleString()}`">
             <span class="compact-track" role="meter" :aria-label="`${window.label} quota`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="window.used_percentage" :aria-valuetext="`${window.used_percentage}% used${window.used_percentage >= 90 ? ', high usage' : ''}. Resets ${new Date(window.resets_at).toLocaleString()}`">
@@ -24,6 +25,7 @@ const windows = computed(() => ['five_hour', 'seven_day'].flatMap(name => {
         </span>
         <span v-if="!windows.length" class="compact-age">No reported windows</span>
         <span class="compact-age">updated <NotificationTime :at="row.observed_at" :now="now" /></span>
+        <span v-if="action" :id="descriptionId" hidden><template v-for="window in windows" :key="window.name">{{ window.short }} {{ window.used_percentage }}% used<template v-if="window.used_percentage >= 90">, high usage</template>. Resets {{ new Date(window.resets_at).toLocaleString() }}. </template><template v-if="!windows.length">No reported windows. </template>Observed {{ new Date(row.observed_at).toLocaleString() }}.</span>
     </component>
 </template>
 

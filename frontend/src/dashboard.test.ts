@@ -111,6 +111,22 @@ describe('Dashboard quota refresh', () => {
         expect(complete).toHaveBeenLastCalledWith(expect.stringContaining('disconnected'))
         dashboard.stop()
     })
+    it('does not replace a newer account observation with a late overlapping refresh', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [], quota: []}})
+        dashboard.refreshQuota()
+        const first = socket.sent.at(-1) as {request_id: string}
+        dashboard.refreshQuota()
+        const second = socket.sent.at(-1) as {request_id: string}
+        const row = {agent: 'claude', account: 'work', group: null, repos: [], containers: ['box'], observed_at: '2026-12-04T12:00:00Z', windows: []}
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: second.request_id, rows: [row] as never, error: null, add: null})
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: first.request_id, rows: [{...row, observed_at: '2026-12-04T11:00:00Z'}] as never, error: null, add: null})
+        expect(dashboard.state.view?.quota).toEqual([row])
+        dashboard.stop()
+    })
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

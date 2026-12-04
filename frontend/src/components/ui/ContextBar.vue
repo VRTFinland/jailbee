@@ -25,10 +25,18 @@ let leaveTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let pointerPress = false
 let touching = false
+let tooltipHovered = false
+function resetPress() { pointerPress = false; document.removeEventListener('pointerup', resetPress, true) }
 function keepQuota() { clearTimeout(leaveTimer) }
-function positionQuota() {
+async function positionQuota() {
     if (!quotaOpen.value || !runner.value || !tooltip.value) return
     const bounds = viewportBounds()
+    const current = generation
+    placement.value = {...placement.value,
+        maxWidth: `${Math.max(0, bounds.right - bounds.left - 16 * bounds.scale) / bounds.scale}px`,
+        maxHeight: `${Math.max(0, bounds.bottom - bounds.top - 16 * bounds.scale) / bounds.scale}px`}
+    await nextTick()
+    if (!quotaOpen.value || current !== generation || !runner.value || !tooltip.value) return
     const edge = 8 * bounds.scale
     const box = runner.value.getBoundingClientRect()
     const width = Math.min(tooltip.value.getBoundingClientRect().width, Math.max(0, bounds.right - bounds.left - 2 * edge))
@@ -40,6 +48,7 @@ function positionQuota() {
 }
 function hideQuota() {
     keepQuota()
+    resetPress(); tooltipHovered = false
     generation++
     cancelRefresh?.(); cancelRefresh = undefined
     quotaOpen.value = false; updating.value = false
@@ -64,10 +73,18 @@ async function showQuota() {
     await nextTick()
     positionQuota()
 }
-function leaveQuota() { keepQuota(); leaveTimer = setTimeout(() => { if (document.activeElement !== runner.value) hideQuota() }, 200) }
+function leaveQuota() { keepQuota(); leaveTimer = setTimeout(() => { if (document.activeElement !== runner.value && !tooltip.value?.contains(document.activeElement)) hideQuota() }, 200) }
 function outsideQuota(event: Event) { if (!runner.value?.contains(event.target as Node) && !tooltip.value?.contains(event.target as Node)) hideQuota() }
-function escapeQuota(event: KeyboardEvent) { if (event.key === 'Escape' && quotaOpen.value) { event.preventDefault(); event.stopPropagation(); hideQuota() } }
-function runnerDown(event: PointerEvent) { pointerPress = true; touching = event.pointerType === 'touch' }
+function escapeQuota(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !quotaOpen.value) return
+    event.preventDefault(); event.stopPropagation()
+    if (tooltip.value?.contains(document.activeElement)) runner.value?.focus({preventScroll: true})
+    hideQuota()
+}
+function runnerDown(event: PointerEvent) { pointerPress = true; touching = event.pointerType === 'touch'; document.addEventListener('pointerup', resetPress, true) }
+function runnerBlur(event: FocusEvent) { if (!tooltipHovered && !tooltip.value?.contains(event.relatedTarget as Node | null)) hideQuota() }
+function tooltipEnter() { tooltipHovered = true; keepQuota() }
+function tooltipLeave() { tooltipHovered = false; leaveQuota() }
 function runnerFocus() { if (!pointerPress) void showQuota() }
 function runnerClick() { if (quotaOpen.value && touching) hideQuota(); else void showQuota(); pointerPress = false; touching = false }
 watch(() => [props.quotaKey, props.profile, props.model], hideQuota, {flush: 'sync'})
@@ -92,9 +109,9 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
         </div>
         <div v-else class="context-bar" role="img" aria-label="Context usage unknown"><div class="context-track" /><span>—</span></div>
         <button v-if="model" ref="runner" type="button" class="runner-label ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
-            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="hideQuota" @pointerdown="runnerDown" @pointercancel="pointerPress = false; touching = false" @click="runnerClick"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</button>
+            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</button>
         <Teleport to="body">
-            <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" :style="placement" @mouseenter="keepQuota" @mouseleave="leaveQuota">
+            <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
                 <div class="quota-tooltip-heading">Quota <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
                 <CompactQuota v-for="row in quota" :key="`${row.agent}:${row.account}:${row.group}`" :row="row" />
                 <p v-if="!quota?.length">No reported quota for this session</p>
@@ -108,7 +125,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .context-strip { --strip-icon: var(--md-type-label-small-size); position: relative; height: var(--md-space-12); display: flex; align-items: center; }
 .runner-label { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 var(--md-space-8) 0 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--md-type-label-small-size); line-height: 1; cursor: pointer; text-decoration: underline dotted; text-underline-offset: var(--md-space-4); touch-action: manipulation; }
 /* Extend upwards, never into the composer; arriving context data cannot move the runner. */
-.runner-label::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
+.runner-label::before { content: ''; position: absolute; inset: auto 0 0 auto; width: max(100%, var(--md-target-min)); height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
 .quota-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); padding-inline: var(--md-space-16); }
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }

@@ -466,7 +466,14 @@ export class Dashboard {
         }, {flush: 'sync'})
         cancel = this.actionView('quota', undefined, reply => {
             if (!active) return
-            if (!reply.error && this.state.view) this.state.view.quota = reply.rows as unknown as QuotaRow[]
+            if (!reply.error && this.state.view) {
+                const previous = this.state.view.quota ?? []
+                this.state.view.quota = (reply.rows as unknown as QuotaRow[]).map(row => {
+                    const newer = previous.find(known => known.agent === row.agent && known.account === row.account && known.group === row.group && Date.parse(known.observed_at) > Date.parse(row.observed_at))
+                    // Retain a newer reading, never older account memberships from a previous scope.
+                    return newer ? {...row, observed_at: newer.observed_at, windows: newer.windows} : row
+                })
+            }
             finish(reply.error)
         })
         if (!active) cancel()
