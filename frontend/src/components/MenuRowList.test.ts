@@ -22,14 +22,13 @@ it("reserves matching key and chevron slots for items and submenus", () => {
 
 it('explains unavailable rows and chips on touch without selecting them', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('matchMedia', () => ({matches: true}))
     const wrapper = mount(MenuRowList, {props: {rows: [
         {kind: 'quick', label: 'Quick actions', divider: false, items: [{value: 'files', label: 'Files', disabled: true, hint: 'Files unavailable'}]},
         {kind: 'item', label: 'Stop', divider: false, entry: {value: 'stop', label: 'Stop', disabled: true, hint: 'Stop unavailable'}},
     ]}})
     try {
-        for (const reason of ['Files unavailable', 'Stop unavailable']) {
-            await wrapper.get(`button[title="${reason}"]`).trigger('click')
+        for (const [selector, reason] of [['button[aria-label="Files"]', 'Files unavailable'], ['button[title="Stop unavailable"]', 'Stop unavailable']]) {
+            await wrapper.get(selector!).trigger('pointerup', {pointerType: 'touch'})
             expect(menuFeedback.value).toBe(reason)
             expect(wrapper.emitted('select')).toBeUndefined()
         }
