@@ -677,6 +677,7 @@ describe('pending actions', () => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()
         dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('box'))]).view
         dashboard.runMenuItem('merge')
         const request = socket.sent.at(-1)!
         if (request.type !== 'run_menu_item') throw new Error('wrong request')
@@ -696,15 +697,28 @@ describe('pending actions', () => {
     it('matches merge source short names within the action repository only', () => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()
-        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one')), repoGroup('beta', container('beta-one', 'beta'))]).view
-        const entry = {entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}
+        dashboard.state.view = snapshotOf([repoGroup('beta', container('beta-one', 'beta')), repoGroup('alpha', container('alpha-one'), container('alpha-three'))]).view
+        const entry = {entry_id: 9, argv: ['merge', 'alpha-one', 'alpha-three'], target: 'alpha-one, alpha-three', origin: 'web', state: 'awaiting', finished: false}
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
-        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: [], context: {repo: 'alpha'}}})
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one, three into two?', options: [], context: {repo: 'alpha'}}})
         dashboard.answerQuestion('answer', true)
         expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        expect(busyContainer(dashboard.state, 'alpha-three')).toBe('Merging into two…')
         expect(busyContainer(dashboard.state, 'beta-one')).toBeNull()
+        socket.drop(); socket.hello()
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
         socket.deliver({type: 'question_refused', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, reason: 'Denied'})
         expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
+    })
+
+    it('shows confirmed merge when its action state arrives after the question', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one'))]).view
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: []}})
+        dashboard.answerQuestion('answer', true)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}]})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
     })
 
     it('shows busy only while a non-question action is pending or running', () => {

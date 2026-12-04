@@ -92,6 +92,7 @@ export interface DashboardState {
     actionEntries: ActionEntry[]
     pendingActions: PendingAction[]
     confirmedMerges: Record<number, {sources: string[]; label: string}>
+    mergeAnswers: Record<number, {names: string[]; label: string}>
     preparingAction: PendingAction | null
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
@@ -195,6 +196,7 @@ function emptyState(): DashboardState {
         actionEntries: [],
         pendingActions: [],
         confirmedMerges: {},
+        mergeAnswers: {},
         preparingAction: null,
         toasts: [],
         commandQuestions: [],
@@ -330,7 +332,6 @@ export class Dashboard {
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
                 if (!connected) {
-                    this.state.confirmedMerges = {}
                     this.failClear('Disconnected; retry clearing finished')
                     this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 }
@@ -827,6 +828,19 @@ export class Dashboard {
         this.state.questionSending = false
     }
 
+    private resolveMergeAnswer(entry: ActionEntry): void {
+        const answer = this.state.mergeAnswers[entry.entry_id]
+        if (!answer || !(entry.argv[0] === 'merge' || entry.argv[0] === 'git' && entry.argv[1] === 'merge')) return
+        const targets = entry.target.split(', ')
+        const repo = this.state.view?.repos.find(group => group.containers.some(row => targets.includes(row.name)))
+        if (!repo) return
+        const sources = answer.names.flatMap(name => {
+            const row = repo.containers.find(row => row.short_name === name || row.name === name)
+            return row ? [row.name] : []
+        })
+        this.state.confirmedMerges[entry.entry_id] = {sources, label: answer.label}
+    }
+
     answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
         const question = this.state.activeQuestion
         if (!question) return
@@ -843,11 +857,9 @@ export class Dashboard {
             this.state.questionSending = true
             const entry = this.state.actionEntries.find(e => e.entry_id === question.entry_id)
             const match = question.prompt.question.match(/^Merge (.+) into (.+)\?$/)
-            if (value === true && question.prompt.kind === 'confirm' && (entry?.argv[0] === 'merge' || entry?.argv[0] === 'git' && entry.argv[1] === 'merge') && match) {
-                const repo = this.state.view?.repos.find(group => group.containers.some(row => row.name === entry.target))
-                const names = match[1]!.split(', ')
-                const sources = names.map(name => repo?.containers.find(row => row.short_name === name || row.name === name)?.name ?? name)
-                this.state.confirmedMerges[question.entry_id] = {sources, label: `Merging into ${match[2]}…`}
+            if (value === true && question.prompt.kind === 'confirm' && match) {
+                this.state.mergeAnswers[question.entry_id] = {names: match[1]!.split(', '), label: `Merging into ${match[2]}…`}
+                if (entry) this.resolveMergeAnswer(entry)
             }
         }
     }
@@ -1089,6 +1101,7 @@ export class Dashboard {
                 break
             case 'question_refused':
                 delete this.state.confirmedMerges[message.entry_id]
+                delete this.state.mergeAnswers[message.entry_id]
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
                     this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
@@ -1190,7 +1203,12 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
-                for (const entry of message.entries) if (entry.finished) delete this.state.confirmedMerges[entry.entry_id]
+                for (const entry of message.entries) {
+                    if (entry.finished) {
+                        delete this.state.confirmedMerges[entry.entry_id]
+                        delete this.state.mergeAnswers[entry.entry_id]
+                    } else this.resolveMergeAnswer(entry)
+                }
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
                     if (entry?.finished || (entry && !pending.asks)) this.finishPending(pending.requestId)
