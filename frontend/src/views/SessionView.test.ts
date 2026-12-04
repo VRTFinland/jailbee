@@ -482,6 +482,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('textarea').setValue('First team')
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
         updateSettings({agentContext: 'collapsed'})
         await flushPromises()
@@ -529,6 +530,7 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
         await vi.waitFor(() => expect(wrapper.get('[aria-label="Send (Enter)"]').attributes('disabled')).toBeUndefined())
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         await flushPromises()
         view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
         updateSettings({agentContext: 'collapsed'})
@@ -555,6 +557,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('input[value="b"]').setValue()
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         await flushPromises()
         const send = getByRole(wrapper.element, 'button', {name: 'Send (Enter)'})
         const description = document.getElementById(send.getAttribute('aria-describedby') ?? '')
@@ -563,6 +566,7 @@ describe("SessionView", () => {
         expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
         fail = false
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         await flushPromises()
         const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts.map(([, init]) => init?.body)).toEqual([JSON.stringify({text: 'Q1: b'}), JSON.stringify({text: 'Q1: b'})])
@@ -577,6 +581,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('input[value="b"]').setValue()
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         await flushPromises()
         expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))[0][1]?.body).toBe(JSON.stringify({text: 'Q1: b'}))
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
@@ -600,6 +605,7 @@ describe("SessionView", () => {
             await wrapper.get('textarea.ui-input-auto-grow').setValue("sent note")
         }
         await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
         else {
             if (reset === "new questions") view.entries.push({kind: "assistant", id: "new-question", message_id: "new-message", timestamp: null, model: "m", html: "", text: "❓ **Q2** - **New owner**: Who?"})

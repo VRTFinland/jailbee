@@ -4,6 +4,7 @@ import {useId} from "vue"
 import {DropdownMenuItem, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator} from "reka-ui"
 import {showUnavailable} from "../../menuFeedback"
 import Icon from "./Icon.vue"
+import MenuRow from "./MenuRow.vue"
 import type {MenuEntry} from "./menuTree"
 
 defineProps<{entries: MenuEntry[]; scope: Record<string, string>}>()
@@ -23,7 +24,7 @@ function key(entry: MenuEntry, index: number) {
             </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuGroup v-else-if="entry.kind === 'group'">
-            <DropdownMenuLabel v-if="entry.heading" class="ui-menu-heading">{{ entry.heading }}</DropdownMenuLabel>
+            <DropdownMenuLabel v-if="entry.heading" as-child><MenuRow heading>{{ entry.heading }}</MenuRow></DropdownMenuLabel>
             <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" @enter="emit('enter', $event)" />
         </DropdownMenuGroup>
         <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" @select.prevent="emit('enter', entry)">

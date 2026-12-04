@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
+import {computed} from 'vue'
+import {useClock} from '../../composables/useClock'
 import type {QuotaRow} from '../../protocol'
 
 const props = defineProps<{row: QuotaRow; action?: boolean; now?: number}>()
 const emit = defineEmits<{click: []}>()
-const clock = ref(Date.now())
-const now = computed(() => props.now ?? clock.value)
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => { if (props.now === undefined) timer = setInterval(() => { clock.value = Date.now() }, 1000) })
-onBeforeUnmount(() => clearInterval(timer))
+const now = useClock(() => props.now)
 const windows = computed(() => ['five_hour', 'seven_day'].map(name => {
     const window = props.row.windows.find(item => item.name === name && Date.parse(item.resets_at) > now.value)
     return {name, label: name === 'five_hour' ? '5-hour' : 'Weekly', window}

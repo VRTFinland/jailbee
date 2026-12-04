@@ -148,19 +148,21 @@ const egressOpen = ref(false)
 const egressTarget = ref('')
 const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
-const {restart, starting: restarting, notice: restartNotice} = useAgentSessionStart(() => props.container || '')
-watch(restartNotice, notice => { if (notice && dashboard) dashboard.state.actionNotice = notice })
+const {restart} = useAgentSessionStart(() => props.container || '')
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
     const item = flatMenuItems(contextItems.value).find(entry => entry.id === id)
-    if (!dashboard || !item || item.disabled) return
+    if (!dashboard || !item) return
     void close(false)
     if (item.view === 'mounts') { mountsTarget.value = item.target || props.container!; mountsOpen.value = true }
     else if (item.view === 'outbox') { outboxTarget.value = (item.target || props.container!).replace(/^repo:/, ''); outboxOpen.value = true }
     else if (item.view === 'egress') egressOpen.value = true
     else if (item.view === 'orchestration') orchestrationOpen.value = true
-    else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
+    else if (!openView(props.container!, item)) {
+        if (dashboard.state.actionsDisabled) dashboard.reportActionNotice('Actions are unavailable.')
+        else dashboard.runMenuItem(item.id)
+    }
 }
 // The System group (Stop all, Resume) belongs to the front page only.
 const globalItems = computed(() => flatMenuItems(dashboard?.state.globalActions ?? []))
@@ -251,18 +253,21 @@ function selectContext(value: string) {
     if (value.startsWith('recent:')) {
         const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
         if (session) openSession(session)
+        else if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
         return
     }
     const item = flatMenuItems(contextItems.value).find(item => item.id === value)
-    if (!item || item.disabled) return
+    if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
     if (item.view === 'more-sessions') { void setView('sessions'); return }
     if (item.view === 'jump') { showJump(); return }
     if (item.view === 'restart-session') {
         const target = closable.value
-        if (!restarting.value && (item.context === 'container' || target)) {
-            void close(false)
-            void restart(item.context === 'container' ? {menuId: item.id} : {sessionId: target!.id})
+        if (item.context !== 'container' && !target) {
+            if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
+            return
         }
+        void close(false)
+        void restart(item.context === 'container' ? {menuId: item.id} : {sessionId: target!.id})
         return
     }
     if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
@@ -601,7 +606,7 @@ onBeforeUnmount(() => {
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
                 <template v-for="group in groups" :key="group.state">
-                    <MenuRow class="menu-row" role="heading" aria-level="2">{{ group.label }}</MenuRow>
+                    <MenuRow class="menu-row" heading>{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
                         <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>

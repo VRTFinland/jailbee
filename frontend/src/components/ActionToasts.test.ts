@@ -4,6 +4,18 @@ import {createMemoryHistory, createRouter} from 'vue-router'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import ActionToasts from './ActionToasts.vue'
 
+it('shows action refusals visibly in the shared toast stack', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    dashboard.reportActionNotice('Actions are unavailable.')
+    await flushPromises()
+    expect(wrapper.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
+    await wrapper.get('button[aria-label="Close notification"]').trigger('click')
+    wrapper.unmount()
+})
+
 it('keeps a polite status region mounted before and after attention arrives', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
@@ -16,6 +28,9 @@ it('keeps a polite status region mounted before and after attention arrives', as
         await flushPromises()
         expect(region.text()).toContain('alpha/main needs attention')
         expect(region.text()).toContain('Please review')
+        expect(region.find('time').exists()).toBe(false)
+        expect(region.text()).not.toContain('ago')
+        expect(region.text()).not.toContain('12/3/2026')
         dashboard.dismissToast(dashboard.state.toasts[0]!.entryId)
         await flushPromises()
         expect(region.text()).toBe('')

@@ -33,12 +33,23 @@ before editing `## Unreleased`.
   lifecycle toasts; confirmations open over their originating surface in both
   dashboards and publication questions include the plan. Preparing dialogs and
   container busy markers acknowledge actions immediately; Cancel closes at once
-  and records a neutral cancelled result. Both dashboards batch-clear finished
+  and records a neutral cancelled result. The web server acknowledges each
+  action request as soon as it reads it, Preparing stays until the first question,
+  finish or refusal (a neutral "Still waiting for the server…" line after 30 s, no
+  timeout error), and action menus are built once off the socket's receive loop
+  for every tab and pushed only when they change, so starting, dismissing and
+  details never wait behind a menu rebuild
+  ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Both dashboards batch-clear finished
   actions, notices and job records without changing the underlying jobs. Outbox
   loads show skeletons and Refresh progress with a server-negotiated timeout,
   and read host stores directly instead of starting one CLI per container.
   Merge pickers reuse gathered state, and web context menus offer both explicit
   cross-container directions ([#225](https://github.com/VRTFinland/jailbee/issues/225)).
+  Confirmed merges show their target on the source card and action-button spinner
+  until completion or failure. Slow session restarts retain their acknowledgement
+  and reader follow instead of timing out after six seconds; duplicate or unavailable
+  action clicks show running feedback or their refusal reason
+  ([#228](https://github.com/VRTFinland/jailbee/issues/228)).
   Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted
@@ -70,7 +81,9 @@ before editing `## Unreleased`.
   Every web breadcrumb level exposes its actions before siblings
   ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository and
   container popups start with an Open view link, repositories show three recents
-  plus More, and other containers retain compact cards with live controls.
+  plus More, and container popups show their own compact card before actions
+  and other containers with live controls. Menu category headings share one style
+  ([#227](https://github.com/VRTFinland/jailbee/issues/227)).
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
   Remote repository removal requires the new `remote.ssh.repo_remove` or
@@ -79,7 +92,8 @@ before editing `## Unreleased`.
   Both dashboards use short container names (qualified by repository when
   ambiguous), show attention toasts once, and preserve full identities in
   tooltips/details, paths and quoted commands. Web notification details clamp to
-  two lines; notification toasts share the bounded action stack, announce politely,
+  two lines and rows show relative event times with exact local timestamps on
+  hover; notification toasts share the bounded action stack, announce politely,
   and retain attention/failures until dismissed or acted on. Successful action
   notifications do not raise attention toasts.
   The logo lists repositories by recent activity, with Dashboard navigation,
@@ -237,7 +251,7 @@ before editing `## Unreleased`.
   listed row but running actions, so nothing is counted that the list cannot
   show or clear. A destroyed container's unanswered question set no longer
   stays unresolved.
-- Web dashboard: a failed send is shown only on the send button (error state with a tooltip; a touch tap opens a dialog with the message, Retry and Close and never resends by itself), and the composer's Copy and the answer panel's last-step send are icon buttons.
+- Web dashboard: a failed send is shown only on the send button (error state with a tooltip; a touch tap opens a dialog with the message, Retry and Close and never resends by itself), and the composer's Copy and the answer panel's last-step send are icon buttons. Answer sending requires two activations; Escape, an answer change or five seconds cancels confirmation.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the

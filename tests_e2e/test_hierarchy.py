@@ -54,16 +54,15 @@ def test_hierarchy_links_counts_and_live_renesting(
     page.locator(".parent").get_by_role("link", name="orch", exact=True).click()
     expect(page.get_by_role("heading", name="Children (2)")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    expect(
-        page.get_by_role("region", name="Children").get_by_role(
-            "link", name="first State: working Runner: codex/opus", exact=True
-        )
-    ).to_be_visible()
-    child_row = (
-        page.get_by_role("region", name="Children")
-        .get_by_role("listitem")
-        .filter(has=page.get_by_role("link", name="second State: imported", exact=True))
+    children_region = page.get_by_role("region", name="Children")
+    first_row = children_region.get_by_role("listitem").filter(
+        has=page.get_by_role("link", name="first", exact=True)
     )
+    expect(first_row).to_contain_text("State: working · Runner: codex/opus")
+    child_row = children_region.get_by_role("listitem").filter(
+        has=page.get_by_role("link", name="second", exact=True)
+    )
+    expect(child_row).to_contain_text("State: imported")
     box = child_row.bounding_box()
     assert box
     # The padding, not just the name, opens the child container.
@@ -163,7 +162,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") > 0
     page.get_by_role("region", name="Children").get_by_role(
-        "link", name="task-20 State: working", exact=True
+        "link", name="task-20", exact=True
     ).click()
     expect(page.get_by_role("heading", name="task-20", exact=True)).to_have_count(1)
     page.wait_for_function("window.scrollY === 0")

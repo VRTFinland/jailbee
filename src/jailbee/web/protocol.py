@@ -93,7 +93,10 @@ from jailbee.state_service.protocol import UserNotification
 #    ``structured_preview``; focused-row keyboard intents.
 # 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
 # 48 (#221 review) adds the on-demand quota action view (merged after 47).
-PROTOCOL_VERSION = 50
+# 51 adds action notification timestamps (start, or completion when terminal).
+# 52 (#226) adds ``action_accepted``, the immediate first reply to
+#    ``run_menu_item``; action menus are pushed on change, not per front page.
+PROTOCOL_VERSION = 52
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -333,6 +336,20 @@ class ActionMenus(_Message):
     own_repositories: dict[str, list[dict[str, Any]]] | None = None
     own_sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None
+
+
+class ActionAccepted(_Message):
+    """The first reply to `RunMenuItem`, sent as soon as the request is read.
+
+    The server knows the item and resolves it next, off the receive loop:
+    `ActionStarted` or `ActionRejected` follows with the same ``request_id``.
+    A request it cannot accept gets `ActionRejected` instead, as promptly.
+    Every request with a ``request_id`` is answered: the browser needs no timer
+    to guess (#226).
+    """
+
+    type: Literal["action_accepted"] = "action_accepted"
+    request_id: str
 
 
 class ActionStarted(_Message):

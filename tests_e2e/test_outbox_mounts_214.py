@@ -66,7 +66,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
         }
     ]
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Outbox (1 pending)", exact=True).click()
+    page.get_by_role("menuitem", name="Outbox (1 pending) · o", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("checkbox", name="Mark", exact=False).check()
@@ -145,7 +145,7 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
         {"kind": "data", "description": "Work data", "path": "/data"},
     ]
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Mounts", exact=True).click()
+    page.get_by_role("menuitem", name="Mounts · m", exact=True).click()
     dialog = page.get_by_role("dialog", name="Mounts — one", exact=True)
     expect(dialog.get_by_role("switch", name="Mount aws", exact=True)).to_be_disabled()
     expect(dialog).to_contain_text("disabled by remote policy")

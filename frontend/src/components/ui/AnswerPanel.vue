@@ -4,7 +4,8 @@ let panelInstances = 0
 </script>
 
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from "vue"
+import {computed, inject, nextTick, onUnmounted, ref, watch} from "vue"
+import {ANNOUNCEMENT} from '../../announcement'
 import Button from "./Button.vue"
 import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
@@ -20,13 +21,27 @@ type PanelQuestion = Question & Partial<AnswerStep>
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const announcement = inject(ANNOUNCEMENT, null)
+const armed = ref(false)
+let armTimer: ReturnType<typeof setTimeout> | undefined
+function disarm() {
+    armed.value = false
+    clearTimeout(armTimer)
+    armTimer = undefined
+}
+onUnmounted(disarm)
+watch([() => props.visible, () => props.available, () => props.busy], ([visible, available, busy]) => {
+    if (!visible || !available || busy) disarm()
+}, {flush: 'sync'})
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
+watch(() => JSON.stringify(answers.value), disarm, {flush: 'sync'})
 function choose(value: string) {
     updateAnswer(step.value, 'value', value, false)
     emit('choose', step.value, value)
 }
 function updateAnswer(index: number, key: 'value' | 'note', value: string, other?: boolean) {
+    if (answers.value[index]?.[key] !== value || (other !== undefined && answers.value[index]?.other !== other)) disarm()
     const updated = answers.value.map((answer, i) => i === index ? {...answer, [key]: value, ...(other === undefined ? {} : {other})} : {...answer})
     localAnswers.value = updated
     emit("update:answers", updated)
@@ -50,13 +65,14 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     const oldAnswers = localAnswers.value
     localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
+    disarm()
     const shared = sharedStep()
     step.value = shared >= 0 ? shared : retained >= 0 ? retained : 0
 })
 // Another device opened a question: follow it, without placing the conversation (view-local).
 watch(() => props.openQuestion, () => {
     const shared = sharedStep()
-    if (shared >= 0) step.value = shared
+    if (shared >= 0 && shared !== step.value) { disarm(); step.value = shared }
 })
 const question = computed(() => props.set.questions[step.value])
 const sourceSuffix = computed(() => {
@@ -67,6 +83,7 @@ const sourceSuffix = computed(() => {
 })
 function selectStep(index: number, place = true) {
     const moved = index !== step.value
+    if (moved) disarm()
     step.value = index
     if (moved && question.value) emit('update:openQuestion', questionKey(question.value))
     if (place && props.visible && question.value) emit('show', index)
@@ -123,14 +140,21 @@ const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
     !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
 const nextLabel = computed(() => {
-    const label = lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
+    const label = armed.value ? 'Press Enter again to send' : lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
     return nextReason.value ? `${label}: ${nextReason.value}` : label
 })
 function next() {
     if (nextReason.value) return
     if (!lastStep.value) selectStep(step.value + 1)
     else if (unanswered.value >= 0) selectStep(unanswered.value)
-    else emit('send', preview.value)
+    else if (!armed.value) {
+        armed.value = true
+        if (announcement) announcement.value = {text: 'Press Enter again to send'}
+        armTimer = setTimeout(disarm, 5000)
+    } else {
+        disarm()
+        emit('send', preview.value)
+    }
 }
 function answerKey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return
@@ -146,6 +170,7 @@ function answerKey(event: KeyboardEvent) {
     const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
     if (event.key === 'Escape') {
         event.preventDefault()
+        if (armed.value) { disarm(); return }
         if (textField && question.value && (target.tagName !== 'TEXTAREA' || target.hasAttribute('data-answer-note'))) void focusAnswer()
         else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
@@ -153,8 +178,9 @@ function answerKey(event: KeyboardEvent) {
         return
     }
     if (event.key === 'Enter') {
-        if (target.closest('button')) return
         if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
+        if (event.repeat) { event.preventDefault(); return }
+        if (target.closest('button')) return
         event.preventDefault()
         if (props.busy) return
         if (event.shiftKey) selectStep(Math.max(0, step.value - 1))
@@ -215,7 +241,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl v-if="question && lastStep" icon-only :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
+                        <SendControl v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

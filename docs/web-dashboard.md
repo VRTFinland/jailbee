@@ -404,7 +404,11 @@ below a separator. A reader also has **Session** for its recent sessions, Jump
 to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
 and opens that specific new session once it is live, unless the user has left the
-source view. The action queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
+source view. A slow start keeps Preparing visible until the server acknowledges
+and starts the action; there is no six-second restart timeout. Repeated clicks
+show that the session action is already running, and unavailable or stale action
+targets show their reason through the shared action-feedback toast. The action
+queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
 when the first and latest observed response models match the alias's family. Model
 switches keep the launch context suffix; an unreadable baseline uses the latest model,
 and plain Claude without a recorded model uses its default. A same-family switch
@@ -433,6 +437,8 @@ The reader menu puts quick chips first, followed by quick settings, its containe
 compact card, notifications summary and the remaining actions, separated by dividers.
 The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
+After confirming a merge, its source card and three-dot action button show
+**Merging into target…** until the action finishes or fails.
 The reader's agent-state indicator opens the session actions; its header and
 tooltip give the state and age.
 Repository headings offer repository actions grouped as creating (New container,
@@ -461,7 +467,12 @@ dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for
 a confirmation, **OK** for a choice, text or secret. Actions known to ask open
 **Preparing ‹action›…** immediately, with a spinner and enabled Cancel; the first
-question replaces that state. **Cancel** closes immediately and aborts the
+question replaces that state. The server acknowledges every action request as
+soon as it reads it, and Preparing stays open until the first question, the
+action's finish or a refusal, never closed by a timer. If no acknowledgement
+arrives within 30 s, a neutral **Still waiting for the server…** line appears;
+it is not an error, and Cancel keeps working. Action menus are pushed by the
+server when they change, so an open dashboard does not re-request them. **Cancel** closes immediately and aborts the
 question (or preparation), recording a neutral **Cancelled** result without a
 failure notice. A rejected cancellation raises an error toast. **Later** leaves
 an arrived question waiting in the queue on this tab. Questions from an action started here open while you
@@ -482,7 +493,12 @@ summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waitin
 and on the dashboard "N agents waiting for you", which opens the first waiting
 container. In the reader these summaries follow the compact container card. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
-All, Running, Questions and Failed. Cards fill the panel's inner width. A sole
+All, Running, Questions and Failed. Notice rows show their creation time; action
+rows show their start time while running and completion time when finished.
+Times are relative through one day (for example, "2 min ago"), then a local date;
+hovering the timestamp shows the exact local date and time. Times update without
+reopening the list. Older records without a timestamp omit it; toasts have no
+timestamps. Cards fill the panel's inner width. A sole
 action is a direct icon-only button with its name in a tooltip and accessible label; multiple actions use a three-dot menu
 at the card's right edge. **Answer** opens a question, **Show log** opens an
 action's live output with its origin device and Dismiss, and **Open** goes to a
@@ -742,8 +758,8 @@ inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
 section's free-text field, Enter advances to the next question; on the last question
-the last-question forward control becomes **Send** and submits completed answers
-directly. It never fills the message field.
+the last-question forward control becomes **Send** and requires two activations to
+submit completed answers. It never fills the message field.
 When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field is disabled with a reason
 when the session is no longer live, the agent is unsupported, or its pane cannot
@@ -793,7 +809,7 @@ menu is open.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
 devices, `.` opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances (the last-question forward control sends completed answers), and Shift+Enter goes back.
+Enter advances; on the last question, Enter or Send arms confirmation and a second activation sends. Escape, changing an answer or five seconds disarms it. Shift+Enter goes back.
 Opening answers focuses the selected option or first option immediately. New
 questions do not take focus from text entry, dialogs or controls outside the composer.
 Inside the sheet, Tab and Shift+Tab follow the normal control order, including
@@ -1542,8 +1558,10 @@ from the proxy, which is why [source addresses are never trusted](security.md#we
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
 The compact title bar keeps every breadcrumb level. Repository and container
-popups start with **Open repository view** or **Open container view**, followed by
-that level's actions without ancestors and then its siblings. The repository
+popups start with **Open repository view** or **Open container view**. The container
+popup then shows the current container's compact card before that level's actions
+without ancestors and its siblings. Category headings across menus use the same
+style as the logo menu. The repository
 popup lists three recently active repositories, always including and marking the
 current one; **More** holds the rest in activity order. The container popup shows
 **Other containers** from the same repository as compact cards with their own

@@ -39,8 +39,23 @@ it("shows the shared busy pill for a pending container action", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha", asks: false, cancelRequested: false}]
     const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    dashboard.state.actionMenus = {alpha: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
+    await flushPromises()
     expect(card.get('[role="status"]').text()).toBe("Restarting…")
+    expect(card.find('[aria-label="Actions for alpha, working"]').exists()).toBe(true)
     dashboard.state.pendingActions = []
+    await flushPromises()
+    expect(card.find('[role="status"]').exists()).toBe(false)
+})
+
+it("shows the merge on the card and its action button", async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionMenus = {alpha: [{id: 'merge', label: 'Merge', section: '', danger: false}]}
+    dashboard.state.confirmedMerges = {9: {sources: ['alpha'], label: 'Merging into dev…'}}
+    const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.get('[role="status"]').text()).toBe('Merging into dev…')
+    expect(card.find('[aria-label="Actions for alpha, Merging into dev…, working"] .menu-button-ring').exists()).toBe(true)
+    dashboard.state.confirmedMerges = {}
     await flushPromises()
     expect(card.find('[role="status"]').exists()).toBe(false)
 })
@@ -257,6 +272,17 @@ describe("ContainerCard side panel", () => {
         const {card, router} = await mountAt('/')
         await card.setProps({selectionEnabled: true, selecting: true})
         await card.get('a.list-row-link').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.query.details).toBeUndefined()
+        expect(card.emitted('select')).toHaveLength(1)
+        card.unmount()
+    })
+    it("selects rather than navigates from a short plain-status touch in selection mode", async () => {
+        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped'}})
+        await card.setProps({selectionEnabled: true, selecting: true})
+        const chip = card.get('[data-status-gesture]')
+        await chip.trigger('pointerdown', {pointerType: 'touch'})
+        await chip.trigger('pointerup', {pointerType: 'touch'})
         await flushPromises()
         expect(router.currentRoute.value.query.details).toBeUndefined()
         expect(card.emitted('select')).toHaveLength(1)

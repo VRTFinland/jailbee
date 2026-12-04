@@ -14,7 +14,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, enabled_items, flat_items, snapshot
+from tests.web_fakes import START, FakeSourceFactory, enabled_items, flat_items, snapshot
 
 
 def receive(ws, kind):
@@ -490,6 +490,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert "argv" not in item
             if label in {"Restore snapshot…", "Delete snapshot…"}:
                 assert item["danger"] is True
+                assert item["asks_itself"] is True
             # A picker leaf sits in its submenu, where the terminal has its picker entry.
             family = {
                 "snapshot": "Snapshots",
@@ -826,7 +827,7 @@ def test_restart_menu_resolves_current_target_and_audits_device():
         assert any(row.event == "action_refused" and row.device_name == "Phone" for row in rows)
 
 
-def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
+def test_unknown_or_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -849,8 +850,10 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
         menu_two = receive(two, "action_menus")
         id_one = enabled_items(menu_one["containers"]["alpha-one"])[1]["id"]
         id_two = enabled_items(menu_two["containers"]["alpha-one"])[1]["id"]
-        assert id_one != id_two
-        send(two, "run_menu_item", request_id="foreign", item_id=id_one)
+        # Tabs share one menu computation (#226): the handle is the same, and
+        # every run is still checked against the live policy and scope.
+        assert id_one == id_two
+        send(two, "run_menu_item", request_id="unknown", item_id="not-an-item")
         assert "stale" in receive(two, "action_rejected")["reason"]
         send(one, "run_menu_item", request_id="own", item_id=id_one)
         receive(one, "action_started")
@@ -1652,18 +1655,26 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             "web",
             "/repos/alpha",
             "alpha",
+            started_at=START,
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
-        assert receive(one, "action_state")["entries"][0]["origin"] == "Phone"
+        running = receive(one, "action_state")["entries"][0]
+        assert running["origin"] == "Phone"
+        assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")
             receive(two, "hello")
             assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
-            factory.only.entries[123] = replace(entry, finished=True, state="done", status=0)
+            finished_at = START.replace(minute=2)
+            factory.only.entries[123] = replace(
+                entry, finished=True, state="done", status=0, finished_at=finished_at
+            )
             factory.only.push(snapshot("alpha-one", seq=3))
             for ws in (one, two):
-                assert receive(ws, "action_state")["entries"][0]["finished"] is True
+                finished = receive(ws, "action_state")["entries"][0]
+                assert finished["finished"] is True
+                assert finished["timestamp"] == finished_at.isoformat().replace("+00:00", "Z")
 
 
 def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):

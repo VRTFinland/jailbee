@@ -6,6 +6,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {getByRole} from "@testing-library/dom"
 import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
+import ActionToasts from './ActionToasts.vue'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
@@ -80,6 +81,47 @@ async function globalMenu(context: "containers" | "container" | "session", setup
     const button = (label: string) => wrapper.findAll('button').find(b => menuLabel(b.element) === label)!
     return {wrapper, dashboard, router, rows, button}
 }
+
+it('reports stale and disabled context selections through shared feedback', async () => {
+    const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+        dashboard.state.actionMenus.box = [{id: 'disabled', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'}]
+    })
+    wrapper.vm.selectContext('missing')
+    expect(dashboard.state.actionNotice).toBe('This action is unavailable.')
+    dashboard.state.actionNotice = null
+    wrapper.vm.selectContext('disabled')
+    expect(dashboard.state.actionNotice).toBe('Not permitted')
+    dashboard.state.actionNotice = null
+    wrapper.vm.selectContext('recent:missing')
+    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
+})
+
+it('reports when a selected command becomes disabled', async () => {
+    const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
+        dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]
+    })
+    const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(toasts)
+    const run = vi.spyOn(dashboard, 'runMenuItem')
+    dashboard.state.actionsDisabled = true
+    wrapper.vm.selectContext('command')
+    await flushPromises()
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
+    await toasts.get('[aria-label="Close notification"]').trigger('click')
+    expect(toasts.get('[aria-label="Action feedback"]').text()).not.toContain('Actions are unavailable.')
+    wrapper.vm.selectContext('command')
+    await flushPromises()
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
+    await toasts.get('[aria-label="Close notification"]').trigger('click')
+    expect(run).not.toHaveBeenCalled()
+})
+
+it('reports a restart whose live session is missing', async () => {
+    const {wrapper, dashboard} = await globalMenu('session')
+    dashboard.state.sessionMenus.box = [{id: 'restart-missing', label: 'Restart', section: '', danger: false, context: 'session', view: 'restart-session'}]
+    wrapper.vm.selectContext('restart-missing')
+    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
+})
 
 describe("Global menu", () => {
     it('places session quick actions before display controls and other actions', async () => {
@@ -620,6 +662,9 @@ describe("Quick settings", () => {
         expect(wrapper.text()).toContain("1 waiting")
         await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
         expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
+        const headings = wrapper.findAll('[role="heading"]')
+        expect(headings.map(heading => heading.text())).toEqual(['Waiting', 'Idle'])
+        expect(headings.every(heading => heading.classes().includes('ui-menu-row-heading'))).toBe(true)
     })
 
     it("marks the current session and navigates to another session", async () => {

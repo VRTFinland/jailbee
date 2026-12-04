@@ -196,7 +196,7 @@ button.list-row-link {
    pressing one does not light the row. Text and chips beside them stay part
    of the row's link. */
 .list-row-body :deep(:is(a, button, input, select, textarea, summary, label, [tabindex])),
-.list-row-trailing :deep(:is(a, button, input, select, textarea, summary, label, [tabindex])) {
+.list-row-trailing :deep(:is(a, button, input, select, textarea, summary, label, [tabindex], [data-status-gesture])) {
     position: relative;
 }
 .list-row.linked:has(:is(.list-row-body, .list-row-trailing) :is(a, button, input, select, textarea, summary, label, [tabindex]):hover)::before {

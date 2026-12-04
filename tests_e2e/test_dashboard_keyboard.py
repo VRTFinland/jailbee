@@ -33,12 +33,16 @@ def test_card_keys_context_chord_and_global_help(
     page.keyboard.press("Enter")
     expect(page.get_by_role("menu", name="Actions for one", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_focused()
     page.keyboard.press("Control+k")
     expect(page.get_by_role("menu", name="Actions for one", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.get_by_role("menu")).to_have_count(0)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_focused()
     page.locator('[data-container="alpha-one"]').focus()
     page.keyboard.press("Escape")
+    expect(page.locator('[data-container="alpha-one"]')).not_to_be_focused()
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
@@ -145,7 +149,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
-    for label in ("Sessions", "Session", "Repository", "Global"):
+    for label in ("Sessions · e", "Session", "Repository", "Global"):
         expect(quick.get_by_role("button", name=label, exact=True)).to_be_visible()
     for old_root in ("Container", "Actions"):
         expect(quick.get_by_role("button", name=old_root, exact=True)).to_have_count(0)
@@ -172,7 +176,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick.get_by_role("button", name="Session", exact=True)).to_be_focused()
     page.keyboard.press(".")
     expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Notifications", exact=True)).to_have_count(1)
+    expect(quick.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(quick).not_to_be_visible()
@@ -195,7 +199,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick).to_be_visible()
     quick.locator('[data-container="work-1"]').get_by_role("button", name="Actions for 1").click()
     page.get_by_role("menu", name="Actions for 1").get_by_role(
-        "menuitem", name="Outbox", exact=True
+        "menuitem", name="Outbox · o", exact=True
     ).click()
     expect(quick).not_to_be_visible()
     outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)

@@ -3,6 +3,7 @@ import {computed, nextTick, reactive, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
+import {useClock} from '../composables/useClock'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import NotificationRowControls from './NotificationRowControls.vue'
@@ -10,6 +11,7 @@ import type {MenuItem} from './ui/Menu.vue'
 import {actionMenuEntries} from './ui/menuTree'
 import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
+import NotificationTime from './ui/NotificationTime.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
 import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
@@ -20,6 +22,7 @@ import {notificationTarget} from '../browserNotifications'
 import type {UserNotification} from '../protocol'
 const dashboard = useDashboard()
 const router = useRouter()
+const now = useClock()
 const logSize = ref<'normal' | 'maximized' | 'minimized'>('normal')
 try {
     if (localStorage.getItem('jailbee.actionLogSize') === 'maximized') logSize.value = 'maximized'
@@ -159,6 +162,7 @@ watch([entries, () => settings.displayProfile], () => {
                 :action="!!primaryAction(row)" :link-label="primaryLabel(row)" @activate="runAction(row, primaryAction(row)!)">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
+                    <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" :now="now" />
                     <NotificationRowControls :title="row.title" :items="menuItems(row)" :dismissable="dismissable(row)"
                         @select="value => runAction(row, value)" @dismiss="dismiss(row.entry?.entry_id, row.notice)" />
                 </template>

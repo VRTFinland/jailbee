@@ -113,6 +113,7 @@ describe("answering", () => {
         await user().click(getByRole(panel(), "button", {name: "Optional note"}))
         await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "An exact note.")
         await user().click(getByRole(panel(), "button", {name: "Send (Enter)"}))
+        await user().click(getByRole(panel(), "button", {name: "Press Enter again to send"}))
         await flushPromises()
         expect(posts).toEqual(["Q50: a – An exact note."])
         expect(queryByRole(document.body, "complementary", {name: "Answer questions"})).toBeNull()

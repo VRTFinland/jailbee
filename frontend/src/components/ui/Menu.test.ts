@@ -108,7 +108,9 @@ describe("Menu", () => {
         await open(ENTRIES)
         const menu = getByRole(document.body, "menu", {name: "Actions"})
         expect(getAllByRole(menu, "separator")).toHaveLength(2)
-        const order = [...menu.querySelectorAll('[role="separator"], [role="menuitem"], .ui-menu-heading')]
+        expect(getByRole(menu, 'group', {name: 'Git'}).contains(getByRole(menu, 'heading', {name: 'Git'}))).toBe(true)
+        expect(getByRole(menu, 'heading', {name: 'Git'}).classList.contains('ui-menu-row-heading')).toBe(true)
+        const order = [...menu.querySelectorAll('[role="separator"], [role="menuitem"], [role="heading"]')]
             .map(element => element.getAttribute("role") === "separator" ? "|" : element.textContent?.trim())
         expect(order).toEqual(["Files", "More", "|", "Git", "Send commits to host", "|", "Stop", "Destroy", "No icon"])
     })

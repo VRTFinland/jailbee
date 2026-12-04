@@ -3,6 +3,9 @@ import {afterEach, describe, expect, it} from "vitest"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionAnnouncer from "./ActionAnnouncer.vue"
 import type {ActionEntry} from "../protocol"
+import {defineComponent, h, provide, shallowRef} from 'vue'
+import AnswerPanel from './ui/AnswerPanel.vue'
+import {ANNOUNCEMENT} from '../announcement'
 
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
@@ -18,6 +21,19 @@ function announcer(entries: ActionEntry[] = []) {
     const region = () => wrapper.get('[aria-live="polite"]')
     return {dashboard, region}
 }
+
+it('announces answer confirmation through the app live region', async () => {
+    const host = defineComponent({setup() {
+        provide(ANNOUNCEMENT, shallowRef(null))
+        return () => h('div', [h(ActionAnnouncer), h(AnswerPanel, {available: true, set: {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'First'}], recommendation: 'a', start: 0, end: 1}]}})])
+    }})
+    const wrapper = mount(host)
+    mounted.push(wrapper)
+    await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[aria-live="polite"]')).toHaveLength(1)
+    expect(wrapper.get('.action-announcer').text()).toBe('Press Enter again to send')
+})
 
 describe("Action announcer", () => {
     it("is a polite status region that starts empty", () => {

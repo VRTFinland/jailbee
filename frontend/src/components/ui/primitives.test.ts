@@ -9,10 +9,27 @@ import ListRow from "./ListRow.vue"
 import Skeleton from "./Skeleton.vue"
 import BusyPill from "./BusyPill.vue"
 import PreparingAction from "./PreparingAction.vue"
+import NotificationTime from './NotificationTime.vue'
 
 // The static UI primitives (#167 ticket 05): observable behaviour only. The
 // look (tokens, state layers, focus ring, e-ink) is checked in the browser by
 // tests_e2e/test_design_system.py against the /ui gallery.
+
+describe('Notification time', () => {
+    it.each([
+        [0, 'just now'], [59, 'just now'], [60, '1 min ago'], [3599, '59 min ago'],
+        [3600, '1 hr ago'], [86400, '24 hr ago'],
+        [86401, new Date('2026-12-03T16:00:00Z').toLocaleDateString()],
+    ])('formats an event %s seconds old', (seconds, expected) => {
+        const wrapper = mount(NotificationTime, {props: {at: '2026-12-03T16:00:00Z', now: Date.parse('2026-12-03T16:00:00Z') + Number(seconds) * 1000}})
+        try { expect(wrapper.get('time').text()).toBe(expected) } finally { wrapper.unmount() }
+    })
+
+    it.each([undefined, null, '', 'not-a-date'])('omits an unknown event time (%s)', at => {
+        const wrapper = mount(NotificationTime, {props: {at, now: 1796313600000}})
+        try { expect(wrapper.find('time').exists()).toBe(false) } finally { wrapper.unmount() }
+    })
+})
 
 describe("Pending action primitives", () => {
     it("shows a named busy state", () => {
@@ -24,6 +41,14 @@ describe("Pending action primitives", () => {
     it("shows the action being prepared and emits cancel", async () => {
         const wrapper = mount(PreparingAction, {props: {label: "Merge into…"}})
         expect(wrapper.get('[role="status"]').text()).toContain("Preparing Merge into…")
+        await wrapper.get("button").trigger("click")
+        expect(wrapper.emitted("cancel")).toHaveLength(1)
+        expect(wrapper.text()).not.toContain("Still waiting")
+    })
+
+    it("adds a neutral still-waiting line and keeps Cancel while waiting", async () => {
+        const wrapper = mount(PreparingAction, {props: {label: "Merge into…", waiting: true}})
+        expect(wrapper.get('[role="status"]').text()).toContain("Still waiting for the server…")
         await wrapper.get("button").trigger("click")
         expect(wrapper.emitted("cancel")).toHaveLength(1)
     })

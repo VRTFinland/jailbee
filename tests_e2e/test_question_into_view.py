@@ -257,6 +257,7 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     panel.locator(".question-title").click()
     placed("Choose a deployment.")
     panel.get_by_role("button", name="Send (Enter)").click()
+    panel.get_by_role("button", name="Press Enter again to send").click()
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Operations\nQ12: a"
     with transcript.open("a") as stream:

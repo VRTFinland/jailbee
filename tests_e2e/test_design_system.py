@@ -36,8 +36,13 @@ _MAX_TRANSITION_MS = """
                 /-spin(-|$)/.test(style.animationName) &&
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-profile="eink"]')
+            const loadingShimmer =
+                el.matches('.skeleton') &&
+                style.animationName.startsWith('skeleton-shimmer') &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                !el.closest('[data-theme="eink"], [data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
-                workingPulse || runningSpin ? 0 : ms(style.animationDuration))
+                workingPulse || runningSpin || loadingShimmer ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -247,7 +252,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots and notification marks also expose role=img; count the
         # bundled icon catalogue's swatches only. Check every icon's ink below.
         icons = panel.locator(".swatch-item svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(89)
+        expect(icons).to_have_count(90)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
@@ -275,23 +280,23 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         if name == "JailBee palette, Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
         if name == "JailBee palette, Dark theme, e-ink profile":
-            for icon in panel.locator("svg.icon").all():
-                if (
-                    icon.locator("path").first.evaluate("el => getComputedStyle(el).fill")
-                    != "rgb(0, 0, 0)"
-                ):
-                    continue
-                assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .exception.loose, "
-                    ".metric.pr, button:disabled')"
-                )
-                assert icon.evaluate("""el => {
+            # Inspect every icon in one browser round trip; per-icon protocol
+            # calls turn this into minutes of overhead on a loaded gate.
+            black_icons = panel.locator("svg.icon").evaluate_all("""icons => icons
+                .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
+                .map(el => {
+                    const allowed = !!el.closest(
+                        '.metric[data-load], .exception.loose, .metric.pr, button:disabled');
+                    let white = false;
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
-                        if (bg !== 'rgba(0, 0, 0, 0)') return bg === 'rgb(255, 255, 255)';
+                        if (bg !== 'rgba(0, 0, 0, 0)') {
+                            white = bg === 'rgb(255, 255, 255)'; break;
+                        }
                     }
-                    return false;
-                }""")
+                    return [allowed, white];
+                })""")
+            assert all(allowed and white for allowed, white in black_icons), black_icons
 
     sizes = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile"
@@ -453,12 +458,27 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
         if ms == 1050 and ("menu-button-ring" in where or "spinner" in where)
     }
     assert len(spinners) == 2, spinners
+    # Loading placeholders shimmer over 11 motion durations, not as a state
+    # transition. Keep the exception exact, as for the other busy indicators.
+    skeletons = {where for where, ms in declared if ".skeleton[" in where and ms == 1650}
+    assert len(skeletons) == 1, skeletons
+    for name in PANELS:
+        panel = page.get_by_role("region", name=name, exact=True)
+        animations = panel.locator(".skeleton").evaluate_all(
+            "els => els.map(el => getComputedStyle(el).animationName)"
+        )
+        assert animations, name
+        if "E-ink theme" in name or "e-ink profile" in name:
+            assert set(animations) == {"none"}, name
+        else:
+            assert all(animation.startswith("skeleton-shimmer") for animation in animations), name
     too_long = [
         (where, ms)
         for where, ms in declared
         if "drawer" not in where
         and not ('data-pulse="true"' in where and ms == 2100)
         and where not in spinners
+        and where not in skeletons
         and ms > 150
     ]
     assert too_long == []
@@ -467,6 +487,11 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
 
     page.emulate_media(reduced_motion="reduce")
     assert page.evaluate(_MAX_TRANSITION_MS) == 0
+    assert set(
+        page.locator(".skeleton").evaluate_all(
+            "els => els.map(el => getComputedStyle(el).animationName)"
+        )
+    ) == {"none"}
     page.emulate_media(reduced_motion="no-preference")
 
     open_settings(page)

@@ -1048,7 +1048,10 @@ dashboard prompt channel. Missing values use destructive pickers even for one ca
 the session picker lists only live Claude sessions. The `X` action is under Agent and
 in the web session menu; closed sessions do not offer it. The web opens the exact new
 session reported by the successful command only if the user has not left the source
-view; the result remains in the action queue either way. If the original launch cannot
+view; the result remains in the action queue either way. Web restart waits for the
+server acknowledgement instead of timing out after six seconds; a duplicate session
+action click reports that it is already running, and unavailable actions toast their
+reason. If the original launch cannot
 be recovered safely (including a missing `claude-jb` profile), restart refuses without
 closing it. Resume is unchanged.
 
@@ -1084,8 +1087,8 @@ reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and browser-local drafts per source message. It shows either the
 sheet or the message field: **Write message** switches to text and the **Back to
 questions (N)** question icon with its count badge switches back. Note/discard controls
-group on the left, navigation on the right; last Next becomes primary Send and sends
-completed answers directly. There is no separate summary.
+group on the left, navigation on the right; last Next becomes Send and requires
+two activations to send completed answers. There is no separate summary.
 New questions merge with edited drafts into one number-ordered sequence; the title
 marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
@@ -1101,8 +1104,8 @@ button. The phone keyboard Enter key is labelled Send. Sending appears on the Se
 reason appears on hover/focus or touch long-press. Editing or successful sending
 clears the error. The footer spans the viewport, aligns its content with the
 transcript column and respects the safe area. In answer-section free text,
-Enter advances through questions; the last-question **Send** control submits completed
-answers directly. The note/discard controls are grouped on the left, navigation on
+Enter advances through questions; the last-question **Send** control requires
+two activations to submit completed answers. The note/discard controls are grouped on the left, navigation on
 the right. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
 remembered on the device. Hiding preserves its draft and leaves only a floating
@@ -1135,7 +1138,7 @@ answer status shares the composer row.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends completed answers on the last step, and Shift+Enter goes back.
+Enter advances; on the last step, Enter or Send arms confirmation and a second activation sends. Escape, an answer change or five seconds disarms it. Shift+Enter goes back.
 Opening answers focuses the selected or first option without interrupting message
 typing. Tab or Shift+Tab switches between a focused choice and the message field;
 when a note is open, forward Tab from a choice reaches it instead. Note and

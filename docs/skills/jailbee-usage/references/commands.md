@@ -484,7 +484,10 @@ All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A singl
 action is shown directly; multiple actions use the card's right-edge menu.
 Question cards open the answer dialog (`Answer: …` accessible name) and session
 cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
-the remaining controls sit at the card's right edge.
+the remaining controls sit at the card's right edge. Notification rows show
+relative creation times (actions: start while running, completion when finished),
+a local date after one day and exact local time on hover. Missing timestamps are
+omitted; toasts stay timestamp-free.
 Panels fill the viewport height except for a visible reader composer.
 One shared context tree groups container actions under Agent, Git & PR, Network
 and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
@@ -502,7 +505,9 @@ Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, an
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
 suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
-container popups start with Open view, then actions, then siblings. Repository
+container popups start with Open view; the container popup then shows its current
+compact card before actions and the Other containers heading and sibling cards.
+Menu category headings share the logo menu's heading style. Repository
 recents contain three entries including the current repository, with the rest
 under More; Other containers are compact cards excluding the current one. Logo
 and session popups also put actions before siblings. Inside the quick menu,
@@ -577,8 +582,8 @@ boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
 insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
-Enter advances through questions; the last-question forward control becomes primary
-Send and submits completed answers directly. Note and discard are grouped on the
+Enter advances through questions; the last-question forward control becomes Send
+and requires two activations to submit completed answers. Note and discard are grouped on the
 left, previous and next on the right. Enter does not send during IME composition.
 When chat is opted out, send controls are hidden. The full-width footer aligns its
 contents with the transcript column and respects the safe-area inset. A failed send
@@ -596,7 +601,7 @@ chip switches back, retaining drafts.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends on the last step, and Shift+Enter goes back. Opening
+Enter advances; on the last step, Enter or Send arms confirmation and a second activation sends. Escape, an answer change or five seconds disarms it. Shift+Enter goes back. Opening
 answers focuses the selected or first option without interrupting text entry,
 dialogs or controls outside the composer. Tab follows the sheet's normal control
 order, including notes, discard and navigation; Tab from its last enabled control
@@ -1705,7 +1710,10 @@ Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
 `pr`'s branch-name confirmation) use the shared prompt channel for background
 actions. A single asking action opens **Preparing…** before its first question
-in both dashboards. Cancel records **Cancelled**, not a failed action; Stop
+in both dashboards. The web server acknowledges each action request at once;
+Preparing stays until the first question, finish or refusal, and shows a neutral
+**Still waiting for the server…** line after 30 s without acknowledgement (no
+error notice). Web action menus are pushed when they change, never re-requested. Cancel records **Cancelled**, not a failed action; Stop
 still records **interrupted**. Clear finished batches finished actions,
 notifications and failed job records in one request. Job dismissal is view-only
 and never changes the underlying job. The web sidebar hides rows immediately,
@@ -1722,7 +1730,11 @@ error means retry after another view finishes, including a read whose dialog or
 connection has closed. Reads do not consume database or answer-policy workers.
 With a container/transcript open, another same-repository container's Git menu
 offers both concrete merge directions; normal running/clone and remote command
-checks still apply, and the explicit merge asks only confirmation.
+checks still apply, and the explicit merge asks only confirmation. After confirming,
+the source card and its three-dot action button show **Merging into target…** until
+the action finishes or fails. Session restart uses the same acknowledgement-driven
+Preparing path, not a six-second timeout; duplicate or unavailable action clicks
+show running feedback or a reason toast rather than being ignored.
 Every dashboard shows
 what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from

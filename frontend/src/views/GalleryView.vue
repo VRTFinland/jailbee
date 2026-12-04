@@ -51,6 +51,7 @@ import BusyPill from "../components/ui/BusyPill.vue"
 import PreparingAction from "../components/ui/PreparingAction.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
+import NotificationTime from "../components/ui/NotificationTime.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
 import ListRow from "../components/ui/ListRow.vue"
@@ -376,23 +377,23 @@ function typeStyle(token: string): Record<string, string> {
                         <ul class="notification-rows-sample">
                             <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
                                 <template #leading><NotificationMark kind="question" label="question" /></template>
-                                <template #trailing><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
                             </ListRow>
                             <ListRow title="destroy feat-x" secondary="running · feat-x">
                                 <template #leading><NotificationMark kind="running" label="running" /></template>
-                                <template #trailing><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
                             </ListRow>
                             <ListRow title="fork review-2" secondary="disk quota">
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
-                                <template #trailing><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
                             </ListRow>
                             <ListRow title="Build finished" secondary="A long notification detail that wraps across multiple lines and remains fully available in its tooltip when the row is clamped." clamp-secondary>
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
-                                <template #trailing><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
                             </ListRow>
                             <ListRow title="git pull child-1" secondary="done · child-1">
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
-                                <template #trailing><NotificationRowControls title="git pull child-1" :items="[]" dismissable /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="git pull child-1" :items="[]" dismissable /></template>
                             </ListRow>
                         </ul>
                     </div>
@@ -401,6 +402,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Send controls</h3>
                         <div class="samples">
                             <SendControl label="Send answers sample" />
+                            <SendControl label="Press Enter again to send" icon-only armed />
                             <SendControl label="Retry answers sample" error="Agent terminal is busy" />
                             <SendControl label="Sending answers sample" busy disabled />
                             <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
@@ -410,7 +412,9 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group" data-group="pending-actions">
                         <h3 class="group-title">Pending actions</h3>
                         <PreparingAction label="Merge into…" />
+                        <PreparingAction label="Merge into…" waiting />
                         <div class="pending-sample"><MenuButton label="Actions, working" running /><BusyPill label="Restarting…" /></div>
+                        <div class="pending-sample"><MenuButton label="Actions, Merging into dev…" running /><BusyPill label="Merging into dev…" /></div>
                     </div>
                     <div class="group" data-group="actions">
                         <h3 class="group-title">Queue entries</h3>

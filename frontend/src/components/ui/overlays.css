@@ -77,12 +77,6 @@
 .ui-menu-quick-badge { position: absolute; top: var(--md-space-4); right: var(--md-space-4); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); }
 .ui-menu-key { flex: none; display: flex; justify-content: flex-end; }
 .ui-menu-chevron { flex: none; width: var(--md-icon-small); display: flex; align-items: center; }
-.ui-menu-heading {
-    padding: var(--md-space-8) var(--md-space-12) var(--md-space-4);
-    color: var(--md-on-surface-variant);
-    font-size: var(--md-type-label-small-size);
-    font-weight: var(--md-type-label-small-weight);
-}
 .ui-menu-divider {
     height: 1px;
     margin: var(--md-space-4) 0;

@@ -109,7 +109,8 @@ from jailbee.update_check import UpdateNotice
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
 # 75 adds batch dismissal requests and replies.
 # 77 publishes batch dismissal changes atomically with notification state.
-PROTOCOL = 77
+# 78 adds action start times and propagates completion times on live finishes.
+PROTOCOL = 78
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -386,6 +387,7 @@ class ActionEntry:
     excluded_prefixes: list[str] = field(default_factory=list)
     finished_at: datetime | None = None
     owner_id: str | None = None
+    started_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -475,6 +477,7 @@ class ActionFinish:
     error: str | None = None
     cancelled: bool = False
     declined: bool = False
+    finished_at: datetime | None = None
 
 
 Message = (

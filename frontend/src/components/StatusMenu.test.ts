@@ -60,6 +60,42 @@ describe("StatusMenu", () => {
         expect(run).toHaveBeenCalledWith("stop")
     })
 
+    it("keeps a touch tooltip alive when lifecycle actions arrive mid-gesture", async () => {
+        vi.useFakeTimers()
+        try {
+            const {wrapper, dashboard} = mountChip([], {status: {status: "stopped", label: "stopped"}, iconOnly: true})
+            const chip = wrapper.get('[role="img"]')
+            await chip.trigger("pointerdown", {pointerType: "touch"})
+            dashboard.state.actionMenus = {box: [leaf("start", "Start", "start")]}
+            await flushPromises()
+            await vi.advanceTimersByTimeAsync(500)
+            expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("stopped")
+            expect(wrapper.find('[role="button"]').exists()).toBe(false)
+            await chip.trigger("pointerup", {pointerType: "touch"})
+            await chip.trigger("click")
+            expect(document.body.querySelector('[role="menu"]')).toBeNull()
+            await vi.advanceTimersByTimeAsync(700)
+            await wrapper.get("[data-status-menu]").trigger("click")
+            await flushPromises()
+            expect(document.body.querySelector('[role="menuitem"]')?.textContent).toContain("Start")
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("preserves plain-chip navigation and mouse context menus", async () => {
+        const {wrapper} = mountChip([], {status: {status: "stopped", label: "stopped"}, iconOnly: true})
+        const chip = wrapper.get('[role="img"]')
+        await chip.trigger("click")
+        expect(wrapper.emitted('navigate')).toHaveLength(1)
+        const context = new MouseEvent('contextmenu', {bubbles: true, cancelable: true})
+        chip.element.dispatchEvent(context)
+        expect(context.defaultPrevented).toBe(false)
+        await chip.trigger("pointerdown", {pointerType: "touch"})
+        await chip.trigger("pointerup", {pointerType: "touch"})
+        expect(wrapper.emitted('navigate')).toHaveLength(2)
+    })
+
     it("draws nothing for an optional status with no lifecycle leaf", () => {
         const {wrapper} = mountChip([], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
         expect(wrapper.find("[data-status-menu]").exists()).toBe(false)

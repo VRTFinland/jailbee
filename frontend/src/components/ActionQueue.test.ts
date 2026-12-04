@@ -61,6 +61,31 @@ describe("Notification sheet", () => {
     const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
         created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
 
+    it("shows local exact and relative notice and action times, refreshed without a new snapshot", async () => {
+        vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
+        vi.setSystemTime(new Date('2026-11-28T12:02:00Z'))
+        try {
+            const {panel} = sheet(dashboard => {
+                dashboard.state.actionEntries = [{...running, timestamp: '2026-11-28T12:01:00Z'}, {...done, timestamp: '2026-11-26T12:00:00Z'}]
+                dashboard.state.notifications = [notice({})]
+            })
+            await flushPromises()
+            const times = () => panel().findAll('time')
+            expect(times().map(time => time.text())).toEqual(['1 min ago', new Date('2026-11-26T12:00:00Z').toLocaleDateString(), '2 min ago'])
+            expect(times()[2]!.attributes('datetime')).toBe('2026-11-28T12:00:00Z')
+            expect(times()[2]!.attributes('title')).toBe(new Date('2026-11-28T12:00:00Z').toLocaleString())
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(times()[2]!.text()).toBe('3 min ago')
+        } finally { vi.useRealTimers() }
+    })
+
+    it("does not invent times for old action entries, questions or refusals", async () => {
+        const {panel} = sheet(dashboard => { dashboard.state.actionNotice = 'Request refused' })
+        await flushPromises()
+        expect(panel().findAll('.notification-row')).toHaveLength(5)
+        expect(panel().findAll('time')).toHaveLength(0)
+    })
+
     it("lists unresolved notices that no action row stands for, and opens or dismisses them", async () => {
         setToken('tok')
         const router = createAppRouter(createMemoryHistory())
