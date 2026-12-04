@@ -283,7 +283,8 @@ class BrowserActions:
 
                 item["asks_itself"] = (
                     bare_verb(verb) in ASKS_ITSELF
-                    or bare_verb(verb) in {"fork", "agent-restart", "snapshot:restore", "snapshot:delete"}
+                    or bare_verb(verb)
+                    in {"fork", "agent-restart", "snapshot:restore", "snapshot:delete"}
                     or verb == "view:restart-session"
                 )
                 item["target"] = name

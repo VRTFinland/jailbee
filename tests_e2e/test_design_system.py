@@ -285,11 +285,14 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
             black_icons = panel.locator("svg.icon").evaluate_all("""icons => icons
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
-                    const allowed = !!el.closest('.metric[data-load], .exception.loose, .metric.pr, button:disabled');
+                    const allowed = !!el.closest(
+                        '.metric[data-load], .exception.loose, .metric.pr, button:disabled');
                     let white = false;
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
-                        if (bg !== 'rgba(0, 0, 0, 0)') { white = bg === 'rgb(255, 255, 255)'; break; }
+                        if (bg !== 'rgba(0, 0, 0, 0)') {
+                            white = bg === 'rgb(255, 255, 255)'; break;
+                        }
                     }
                     return [allowed, white];
                 })""")
