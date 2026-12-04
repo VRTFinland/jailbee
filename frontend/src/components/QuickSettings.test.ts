@@ -659,9 +659,11 @@ describe("Quick settings", () => {
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await wrapper.get('[data-submenu="Session"]').trigger("click")
         expect(wrapper.text()).toContain("Needs answer")
+        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toContain('Needs answer')
         expect(wrapper.text()).toContain("1 waiting")
         await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
         expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
+        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toEqual(['Needs answer', 'First task'])
         const headings = wrapper.findAll('[role="heading"]')
         expect(headings.map(heading => heading.text())).toEqual(['Waiting', 'Idle'])
         expect(headings.every(heading => heading.classes().includes('ui-menu-row-heading'))).toBe(true)
@@ -783,12 +785,11 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Latest answer")
     })
 
-    it("offers jump to end only when the title bar is hidden", async () => {
+    it.each([true, false])("offers the shared jump to end action with title bar %s", async showTitleBar => {
         const wrapper = await menu("session")
         await wrapper.get('[data-submenu="Session"]').trigger("click")
         await wrapper.setProps({canJumpToEnd: true, followCount: 2})
-        expect(wrapper.findAll('button').some(button => menuLabel(button.element) === 'Jump to end, 2 new messages')).toBe(false)
-        settings.showTitleBar = false
+        settings.showTitleBar = showTitleBar
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
         await flushPromises()

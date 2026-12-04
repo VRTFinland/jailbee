@@ -43,10 +43,13 @@ export function sessionMenuItems(name: string, prefix: string, items: ActionMenu
     const container = containerMenuItems(name, prefix, items, globals)
     return [...container.slice(0, -2),
         {label: 'Session', hotkey: 'S', context: 'session', items: [
-            {id: 'more-sessions', label: 'More sessions', section: '', danger: false, context: 'session', target: name, view: 'more-sessions', icon: 'sessions'},
+            ...(commands ? [
+                {id: 'restart-session', label: 'Restart session', section: '', danger: false, context: 'session' as const, target: name, view: 'restart-session' as const, hotkey: 'X'},
+                {id: 'close-session', label: 'Close session…', section: '', danger: false, context: 'session' as const, target: name, view: 'close-session' as const, hotkey: 'K'},
+            ] : []),
             {id: 'jump', label: 'Jump to…', section: '', danger: false, context: 'session', target: name, view: 'jump', hotkey: 'j', icon: 'list'},
             {id: 'jump-end', label: 'Jump to end', section: '', danger: false, context: 'session', target: name, view: 'jump-end', icon: 'list'},
-            ...(commands ? [{id: 'close-session', label: 'Close session…', section: '', danger: false, context: 'session' as const, target: name, view: 'close-session' as const, hotkey: 'K'}] : []),
+            {id: 'more-sessions', label: 'More sessions', section: '', danger: false, context: 'session', target: name, view: 'more-sessions', icon: 'sessions'},
         ]},
         ...container.slice(-2),
     ]
@@ -65,7 +68,8 @@ export function contextMenus({prefix = 'alpha', names = ['box'], commands = true
 export function seedContextMenus(dashboard: Dashboard, options: Parameters<typeof contextMenus>[0] = {}): void {
     const message = contextMenus(options)
     Object.assign(dashboard.state, {actionsDisabled: message.disabled, menuSections: message.sections,
-        globalActions: message.global_actions, repositoryMenus: message.repositories, actionMenus: message.containers, sessionMenus: message.sessions})
+        globalActions: message.global_actions, repositoryMenus: message.repositories, actionMenus: message.containers, sessionMenus: message.sessions,
+        ownSessionMenus: Object.fromEntries(Object.entries(message.sessions ?? {}).map(([name, entries]) => [name, entries.flatMap(entry => 'items' in entry && entry.context === 'session' ? entry.items : [])]))})
 }
 
 /** Keycaps are decorative, not part of a row's accessible label. */

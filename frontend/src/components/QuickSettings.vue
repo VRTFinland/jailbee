@@ -8,6 +8,7 @@ import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
+import SessionTitle from "./ui/SessionTitle.vue"
 import ContainerCard from './ui/ContainerCard.vue'
 import ContextActionViews from './ContextActionViews.vue'
 import {useContextActions} from '../composables/contextActions'
@@ -186,35 +187,35 @@ const sections = computed(() => {
 const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
 // Lock now (#206) only while this session has a lock: the store's word, not a guess.
 const hasLock = computed(() => sessionLock.state.available && (sessionLock.state.status?.state ?? "none") !== "none")
-const contextEntries = computed(() => {
-    function decorate(entries: import('./ui/menuTree').MenuEntry[]): import('./ui/menuTree').MenuEntry[] {
-        return entries.flatMap<import('./ui/menuTree').MenuEntry>(entry => {
-            if (entry.kind === 'group' || entry.kind === 'submenu') {
-                const children = decorate(entry.items)
-                if (entry.kind === 'submenu' && entry.label === 'Session') {
-                    const recentRows = recent.value.map(session => ({value: `recent:${session.prefix}:${session.agent}:${session.id}`, label: `${session.title} · ${agentStatus(session.state)?.label ?? session.state}`}))
-                    return [{...entry, items: [...recentRows, ...children]}]
-                }
-                return [{...entry, items: children}]
-            }
-            const item = flatMenuItems(contextItems.value).find(item => item.id === entry.value)
-            if (item?.view === 'lock' && !hasLock.value) return []
-            if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
-            if (item?.view === 'jump-end') {
-                if (settings.showTitleBar || !props.canJumpToEnd) return []
-                return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
-            }
-            return [entry]
-        })
-    }
-    return decorate(actionMenuEntries(contextItems.value, sections.value))
-})
+const ownSessionItems = computed(() => dashboard?.state.ownSessionMenus?.[props.container || `repo:${repositoryPrefix.value}`] ?? [])
+const selectableItems = computed(() => flatMenuItems([...ownSessionItems.value, ...contextItems.value]))
+const recentEntries = computed(() => recent.value.map(session => ({value: `recent:${session.prefix}:${session.agent}:${session.id}`, label: session.title})))
+function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): import('./ui/menuTree').MenuEntry[] {
+    return entries.flatMap<import('./ui/menuTree').MenuEntry>(entry => {
+        if (entry.kind === 'group' || entry.kind === 'submenu') {
+            const children = decorateSessionEntries(entry.items)
+            return [{...entry, items: entry.kind === 'submenu' && entry.label === 'Session' ? [...children, ...recentEntries.value] : children}]
+        }
+        const item = selectableItems.value.find(item => item.id === entry.value)
+        if (item?.view === 'lock' && !hasLock.value) return []
+        if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
+        if (item?.view === 'jump-end') {
+            return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
+        }
+        return [entry]
+    })
+}
+const contextEntries = computed(() => decorateSessionEntries(actionMenuEntries(contextItems.value, sections.value)))
+const sessionEntries = computed(() => [
+    ...decorateSessionEntries(actionMenuEntries(ownSessionItems.value, sections.value)),
+    ...recentEntries.value,
+])
 const dashboardRows = computed(() => menuRows(contextEntries.value))
 const sessionQuickRows = computed(() => props.context === 'session' ? dashboardRows.value.filter(row => row.kind === 'quick') : [])
 const remainingRows = computed(() => props.context === 'session' ? dashboardRows.value.filter(row => row.kind !== 'quick') : dashboardRows.value)
 const localAttrs = computed<Record<string, Record<string, string>>>(() => {
     const result: Record<string, Record<string, string>> = {}
-    for (const item of flatMenuItems(contextItems.value)) {
+    for (const item of selectableItems.value) {
         const attrs: Record<string, string> = {}
         if (item.view === 'settings') attrs.class = 'settings-action'
         const action = ({'more-sessions': 'sessions', 'close-session': 'close-session', jump: 'jump', lock: 'lock-now'} as Record<string, string>)[item.view ?? '']
@@ -231,7 +232,9 @@ function selectFilter(value: typeof filters[number]["value"]) {
 // names the nested submenus entered below the root.
 const submenu = ref<{root: "container" | "global"; path: string[]}>({root: "container", path: []})
 const submenuRoot = computed(() => ({label: 'Context', entries: contextEntries.value}))
+const sessionMenu = ref(false)
 const submenuLevel = computed(() => {
+    if (sessionMenu.value) return {label: 'Session', rows: menuRows(sessionEntries.value)}
     let level = submenuRoot.value
     for (const label of submenu.value.path) {
         const next = level.entries.flatMap(function find(entry): MenuSubmenu[] {
@@ -244,6 +247,7 @@ const submenuLevel = computed(() => {
 })
 defineExpose({selectContext, openContext})
 async function openContext(value: string) {
+    sessionMenu.value = true
     open.value = true
     await nextTick()
     selectContext(value)
@@ -256,7 +260,7 @@ function selectContext(value: string) {
         else if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
         return
     }
-    const item = flatMenuItems(contextItems.value).find(item => item.id === value)
+    const item = selectableItems.value.find(item => item.id === value)
     if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
     if (item.view === 'more-sessions') { void setView('sessions'); return }
     if (item.view === 'jump') { showJump(); return }
@@ -308,6 +312,7 @@ async function refreshView(selector: string) {
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
 const recent = computed(() => recentSessions(live.value, current.value))
+const sessionTitles = computed(() => Object.fromEntries(recent.value.map(session => [`recent:${session.prefix}:${session.agent}:${session.id}`, session.title])))
 const groups = computed(() => (["waiting", "busy", "idle"] as const).map(state => ({state, label: state === "busy" ? "Working" : state === "waiting" ? "Waiting" : "Idle", sessions: live.value.filter(s => s.state === state)})).filter(group => group.sessions.length))
 function isCurrent(session: LiveSession) { return !!current.value && session.prefix === current.value.prefix && session.agent === current.value.agent && session.id === current.value.id }
 function openSession(session: LiveSession) {
@@ -319,7 +324,8 @@ const statusHeader = ref('')
 function openStatus(origin: HTMLElement | null, header: string) {
     openingOrigin = origin
     statusHeader.value = header
-    submenu.value = {root: 'container', path: ['Session']}
+    sessionMenu.value = true
+    submenu.value = {root: 'container', path: []}
     view.value = 'submenu'
     open.value = true
 }
@@ -468,7 +474,7 @@ function returnFocus(event: Event) {
     openingOrigin = null
 }
 watch(open, async value => {
-    if (!value) { view.value = "main"; statusHeader.value = ''; submenu.value.path = []; return }
+    if (!value) { view.value = "main"; statusHeader.value = ''; sessionMenu.value = false; submenu.value.path = []; return }
     dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
@@ -585,7 +591,7 @@ onBeforeUnmount(() => {
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
             </template>
             <template v-else-if="view === 'close'">
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Close session</MenuRow>
+                <MenuRow action type="button" class="menu-row" data-action="back" aria-label="Back to session menu" @click="setView('main')"><Icon name="back" /> Close session</MenuRow>
                 <p class="menu-row">Close this session? Its agent ends; the transcript stays readable.</p>
                 <p v-if="closeNotice" class="menu-row" role="alert">{{ closeNotice }}</p>
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
@@ -593,7 +599,7 @@ onBeforeUnmount(() => {
             <template v-else-if="view === 'submenu'">
                 <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
                 <MenuRow v-else class="menu-row" heading>{{ statusHeader }}</MenuRow>
-                <MenuRowList :rows="submenuLevel.rows" :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectSubmenu" @open="enterSubmenu" />
+                <MenuRowList :rows="submenuLevel.rows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectSubmenu" @open="enterSubmenu" />
             </template>
             <template v-else-if="view === 'filter'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Show</MenuRow>
@@ -608,7 +614,7 @@ onBeforeUnmount(() => {
                 <template v-for="group in groups" :key="group.state">
                     <MenuRow class="menu-row" heading>{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><SessionTitle :title="session.title" /> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
                 </template>
             </template>
@@ -650,7 +656,7 @@ onBeforeUnmount(() => {
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
-.session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waiting-badge { margin-left: auto; padding: var(--md-space-4) var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: var(--md-type-label-small-size); white-space: nowrap; }
 .submenu-label { flex: 1; min-width: 0; }
 .summary-row { gap: var(--md-space-12); }

@@ -3,7 +3,7 @@ import {h, nextTick, reactive} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
@@ -134,6 +134,46 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(dialog, 'link', {name: 'Closed task'}).getAttribute('aria-current')).toBe('true')
         expect(getByRole(dialog, 'button', {name: 'More sessions'})).toBeTruthy()
         expect(dialog.textContent).not.toContain('Close session')
+    })
+    it.each(['breadcrumb', 'status'] as const)('closes the live session from the %s using the pushed own-session list', async surface => {
+        reloadSettings()
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        view.repos[0]!.containers[0]!.card!.sessions[0]!.session_id = 'live'
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        ]})
+        await router.push('/repos/work/sessions/claude/live')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
+        // The pushed session list is sufficient even without the old three-dot tree.
+        dashboard.state.ownSessionMenus['work-one'] = [
+            {id: 'pushed-restart', label: 'Restart session', view: 'restart-session', section: '', danger: false, context: 'session'},
+            {id: 'pushed-close', label: 'Close session…', view: 'close-session', section: '', danger: false, context: 'session'},
+            {id: 'pushed-jump', label: 'Jump to…', view: 'jump', section: '', danger: false, context: 'session'},
+            {id: 'pushed-end', label: 'Jump to end', view: 'jump-end', section: '', danger: false, context: 'session'},
+            {id: 'pushed-more', label: 'More sessions', view: 'more-sessions', section: '', danger: false, context: 'session'},
+        ]
+        const close = vi.spyOn(dashboard, 'closeAgentSession').mockResolvedValue({entryId: 1})
+        let openStatus: ((origin: HTMLElement | null, header: string) => void) | null = null
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Live task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'live', models: []}}, global: {plugins: [router], provide: {
+            [DASHBOARD]: dashboard,
+            'session-status-menu': {register: (opener: typeof openStatus) => { openStatus = opener }},
+        }}})
+        mounted.push(wrapper)
+        const user = userEvent.setup()
+        if (surface === 'breadcrumb') await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
+        else openStatus!(null, 'Working')
+        await flushPromises()
+        const actions = Array.from(getByRole(document.body, 'dialog').querySelectorAll('button')).map(button => button.textContent?.trim())
+        expect(actions.filter(label => ['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'].includes(label!))).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'])
+        await user.click(getByRole(document.body, 'button', {name: 'Close session…'}))
+        expect(close).not.toHaveBeenCalled()
+        const dialog = getByRole(document.body, 'dialog', {name: 'Quick settings'})
+        expect(dialog.textContent).toContain('Close this session?')
+        await user.click(getByRole(dialog, 'button', {name: 'Close session'}))
+        await flushPromises()
+        expect(close).toHaveBeenCalledExactlyOnceWith('work-one', 'live')
     })
     it('opens the session action view from a closed quick menu after a breadcrumb action', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView

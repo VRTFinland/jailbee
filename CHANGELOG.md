@@ -83,7 +83,10 @@ before editing `## Unreleased`.
   container popups start with an Open view link, repositories show three recents
   plus More, and container popups show their own compact card before actions
   and other containers with live controls. Menu category headings share one style
-  ([#227](https://github.com/VRTFinland/jailbee/issues/227)).
+  ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
+  one ordered action list, including Close from the breadcrumb and status pill;
+  session menu titles clamp to two lines with full tooltips. Container-level
+  Restart uses the same session restart path.
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
   Remote repository removal requires the new `remote.ssh.repo_remove` or
