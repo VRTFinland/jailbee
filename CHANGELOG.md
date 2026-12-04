@@ -237,7 +237,7 @@ before editing `## Unreleased`.
   listed row but running actions, so nothing is counted that the list cannot
   show or clear. A destroyed container's unanswered question set no longer
   stays unresolved.
-- Web dashboard: a failed send is shown only on the send button (error state with a tooltip; a touch tap opens a dialog with the message, Retry and Close and never resends by itself), and the composer's Copy and the answer panel's last-step send are icon buttons.
+- Web dashboard: a failed send is shown only on the send button (error state with a tooltip; a touch tap opens a dialog with the message, Retry and Close and never resends by itself), and the composer's Copy and the answer panel's last-step send are icon buttons. Answer sending requires two activations; Escape, an answer change or five seconds cancels confirmation.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the

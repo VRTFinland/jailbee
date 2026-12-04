@@ -401,6 +401,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Send controls</h3>
                         <div class="samples">
                             <SendControl label="Send answers sample" />
+                            <SendControl label="Press Enter again to send" icon-only armed />
                             <SendControl label="Retry answers sample" error="Agent terminal is busy" />
                             <SendControl label="Sending answers sample" busy disabled />
                             <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />

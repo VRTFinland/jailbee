@@ -403,6 +403,9 @@ def test_keyboard_answers_send_full_round(
     page.keyboard.press("Enter")
     page.keyboard.press("b")
     page.keyboard.press("Enter")
+    expect(panel.get_by_role("button", name="Press Enter again to send")).to_be_visible()
+    assert incus.exec_with_input.call_count == 0
+    page.keyboard.press("Enter")
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
 
@@ -560,6 +563,7 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     select_question(panel, 12)
     message = "Q1: Platform\nQ12: b – after review"  # noqa: RUF001
     panel.get_by_role("button", name="Send (Enter)").click()
+    panel.get_by_role("button", name="Press Enter again to send").click()
     composer = page.get_by_role("textbox", name="Message agent")
     expect(panel).to_have_count(0)
     expect(composer).not_to_be_editable()
@@ -613,8 +617,9 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
         route.continue_()
 
     page.route("**/messages", refuse)
+    panel.get_by_role("button", name="Send (Enter)").click()
     with page.expect_response("**/messages") as response:
-        panel.get_by_role("button", name="Send (Enter)").click()
+        panel.get_by_role("button", name="Press Enter again to send").click()
     assert response.value.json()["code"] == "no_pane"
     expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
     select_question(panel, 1)

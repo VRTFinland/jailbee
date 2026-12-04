@@ -577,8 +577,8 @@ boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
 insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
-Enter advances through questions; the last-question forward control becomes primary
-Send and submits completed answers directly. Note and discard are grouped on the
+Enter advances through questions; the last-question forward control becomes Send
+and requires two activations to submit completed answers. Note and discard are grouped on the
 left, previous and next on the right. Enter does not send during IME composition.
 When chat is opted out, send controls are hidden. The full-width footer aligns its
 contents with the transcript column and respects the safe-area inset. A failed send
@@ -596,7 +596,7 @@ chip switches back, retaining drafts.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends on the last step, and Shift+Enter goes back. Opening
+Enter advances; on the last step, Enter or Send arms confirmation and a second activation sends. Escape, an answer change or five seconds disarms it. Shift+Enter goes back. Opening
 answers focuses the selected or first option without interrupting text entry,
 dialogs or controls outside the composer. Tab follows the sheet's normal control
 order, including notes, discard and navigation; Tab from its last enabled control

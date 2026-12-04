@@ -9,6 +9,35 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
+it('arms on Enter and sends only on a second activation', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
+    await wrapper.get('input[value="a"]').trigger('keydown', {key: 'Enter'})
+    expect(wrapper.emitted('send')).toBeUndefined()
+    const confirm = wrapper.get('button[aria-label="Press Enter again to send"]')
+    expect(confirm.attributes('title')).toBe('Press Enter again to send')
+    expect(wrapper.get('[aria-live="polite"]').text()).toBe('Press Enter again to send')
+    await confirm.trigger('click')
+    expect(wrapper.emitted('send')).toEqual([['Q1: a']])
+    wrapper.unmount()
+})
+
+it.each(['escape', 'edit', 'external', 'timer'])('disarms on %s before allowing a send', async trigger => {
+    vi.useFakeTimers()
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First', 'Second'], {recommendation: 'a'})]}, available: true}})
+    try {
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        if (trigger === 'escape') await wrapper.get('input[value="a"]').trigger('keydown', {key: 'Escape'})
+        if (trigger === 'edit') await wrapper.get('input[value="b"]').setValue()
+        if (trigger === 'external') await wrapper.setProps({answers: [{value: 'b', note: ''}]})
+        if (trigger === 'timer') { vi.advanceTimersByTime(5000); await wrapper.vm.$nextTick() }
+        expect(wrapper.find('[aria-label="Press Enter again to send"]').exists()).toBe(false)
+        expect(wrapper.get('[aria-live="polite"]').text()).toBe('')
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        expect(wrapper.emitted('send')).toBeUndefined()
+        expect(wrapper.find('[aria-label="Press Enter again to send"]').exists()).toBe(true)
+    } finally { wrapper.unmount(); vi.useRealTimers() }
+})
+
 it('chooseAt selects a valid option and refuses hidden, busy or invalid choices', async () => {
     const set = {questions: [q('1', ['First']), q('2', ['Second', 'Third'])]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true, visible: true}})
@@ -98,6 +127,7 @@ it("ends every lettered question with Other, which opens a field and sends its t
     await wrapper.get('input[value="other"]').setValue(true)
     await wrapper.get('textarea.ui-input-auto-grow').setValue("my own")
     await wrapper.get('button[aria-label^="Send"]').trigger("click")
+    await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(sent).toEqual(["Q2.1: my own"])
 })
 
@@ -194,6 +224,7 @@ it("marks merged steps with their source and sends the entire sequence", async (
     expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toBe("Q2 - Old")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
+    await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])
 })
 
@@ -259,6 +290,7 @@ it("advances free-text Enter through questions to the summary without sending", 
     await wrapper.get('textarea').setValue("hello")
     await wrapper.get('textarea').trigger('keydown', {key: 'Enter'})
     await wrapper.get('input[value="yes"]').trigger('keydown', {key: 'Enter'})
+    await wrapper.get('input[value="yes"]').trigger('keydown', {key: 'Enter'})
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q1: hello\nQ2: yes"])
 })
 
@@ -269,6 +301,7 @@ it("keeps an answer when collapsed and offers send only in the summary", async (
     await wrapper.get('input[value="b"]').setValue()
     expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('button[aria-label="Send (Enter)"]').trigger("click")
+    await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q1: b"])
 })
 
@@ -315,6 +348,7 @@ it("opens Other as a focused answer and builds its text without a duplicate note
         expect(document.activeElement).toBe(note.element)
         await note.setValue('Not yet')
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
         expect(wrapper.emitted("send")?.[0]).toEqual(['Q2: Not yet'])
     } finally { wrapper.unmount() }
 })
@@ -368,6 +402,7 @@ it("keeps Other selected when its text is yes and explains why empty text cannot
     await wrapper.get('textarea.ui-input-auto-grow').setValue('yes')
     expect((wrapper.get('input[value="other"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+    await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(wrapper.emitted("send")?.[0]).toEqual(['Q2: yes'])
 })
 

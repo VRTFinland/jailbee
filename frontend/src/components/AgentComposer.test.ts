@@ -96,6 +96,7 @@ it("gives the answer panel's last-step send icon-only with the same error behavi
     expect(w.emitted('send-answers')).toBeUndefined()
     expect(w.get('[role="dialog"]').text()).toContain('Agent busy')
     await w.get('[data-send-retry]').trigger('click')
+    await w.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
     await w.get('input[value="b"]').setValue()
     expect(w.find('[role="tooltip"]').exists()).toBe(false)
@@ -274,6 +275,7 @@ describe("agent composer", () => {
         const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
         const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Unsent draft'}})
         await w.get('button[aria-label="Send (Enter)"]').trigger('click')
+        await w.get('[aria-label="Press Enter again to send"]').trigger('click')
         expect(w.emitted('build-answers')).toHaveLength(1)
         expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
         expect(w.emitted('update:draft')).toBeUndefined()

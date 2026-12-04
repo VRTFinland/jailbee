@@ -742,8 +742,8 @@ inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
 section's free-text field, Enter advances to the next question; on the last question
-the last-question forward control becomes **Send** and submits completed answers
-directly. It never fills the message field.
+the last-question forward control becomes **Send** and requires two activations to
+submit completed answers. It never fills the message field.
 When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field is disabled with a reason
 when the session is no longer live, the agent is unsupported, or its pane cannot
@@ -793,7 +793,7 @@ menu is open.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
 devices, `.` opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances (the last-question forward control sends completed answers), and Shift+Enter goes back.
+Enter advances; on the last question, Enter or Send arms confirmation and a second activation sends. Escape, changing an answer or five seconds disarms it. Shift+Enter goes back.
 Opening answers focuses the selected option or first option immediately. New
 questions do not take focus from text entry, dialogs or controls outside the composer.
 Inside the sheet, Tab and Shift+Tab follow the normal control order, including
