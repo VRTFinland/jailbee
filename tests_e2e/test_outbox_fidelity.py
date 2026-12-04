@@ -81,7 +81,7 @@ def open_outbox(
     if delay is not None:
         delay(server.snapshots.only)
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
+    page.get_by_role("menuitem", name="Outbox (2 pending)", exact=False).click()
     if delay is None:
         expect(
             page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
