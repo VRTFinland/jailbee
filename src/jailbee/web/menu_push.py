@@ -22,8 +22,9 @@ Menu item ids are opaque handles drawn by a context's builder; `item` resolves
 one for any connection. A context nobody watches any more is retired, not
 forgotten at once: a tab that switched context keeps showing the old menus
 until the new ones arrive, so their ids stay valid for `RETIRED_GRACE`
-seconds, and a context watched again within it gets its builder (and ids) back. Every run is still checked against the live policy
-and scope (`BrowserActions.run`), so a shared handle grants nothing.
+seconds, and a context watched again within it gets its builder (and ids)
+back. Every run is still checked against the live policy and scope
+(`BrowserActions.run`), so a shared handle grants nothing.
 """
 
 from __future__ import annotations
