@@ -68,16 +68,23 @@ describe("Menu", () => {
         expect(wrapper.find("output").text()).toBe("")
     })
 
-    it("allows keyboard focus on unavailable items and explains them without selecting", async () => {
-        const wrapper = await open([{value: 'yes', label: 'Allowed'}, {value: 'no', label: 'Refused', disabled: true, hint: 'Not permitted'}])
+    it.each([false, true])("explains unavailable items through the keyboard (quick chips: %s)", async quick => {
+        const items = [{value: 'yes', label: 'Allowed'}, {value: 'no', label: 'Refused', disabled: true, hint: 'Not permitted'}]
+        const wrapper = await open(quick ? [{kind: 'group', quick: true, items}] : items)
+        const {menuFeedback} = await import('../../menuFeedback')
         const user = userEvent.setup()
         row('Allowed').focus()
         await user.keyboard('{ArrowDown}')
         expect(document.activeElement).toBe(row('Refused'))
         expect(row('Refused').getAttribute('aria-disabled')).toBe('true')
-        await user.keyboard('{Enter}')
-        expect(wrapper.get('output').text()).toBe('')
-        expect(document.querySelector('[role="menu"]')).not.toBeNull()
+        expect(document.getElementById(row('Refused').getAttribute('aria-describedby')!)?.textContent).toBe('Not permitted')
+        for (const key of ['{Enter}', ' ']) {
+            menuFeedback.value = ''
+            await user.keyboard(key)
+            expect(menuFeedback.value).toBe('Not permitted')
+            expect(wrapper.get('output').text()).toBe('')
+            expect(document.querySelector('[role="menu"]')).not.toBeNull()
+        }
     })
 
     it('shows a reason for touch on a fine-pointer device without selecting', async () => {

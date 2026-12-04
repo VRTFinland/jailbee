@@ -521,7 +521,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" prefix="sample" runner="codex/opus" compact /></ul>
+                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
 
                     <div class="group" data-group="file-path-headers">
