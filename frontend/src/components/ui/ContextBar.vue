@@ -24,7 +24,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             <div class="context-track"><div class="context-fill" :style="{width: `${Math.min(100, percent ?? 0)}%`}" /></div>
             <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
         </div>
-        <div v-else class="context-bar" aria-label="Context usage unknown"><div class="context-track" /><span>—</span></div>
+        <div v-else class="context-bar" role="img" aria-label="Context usage unknown"><div class="context-track" /><span>—</span></div>
         <span v-if="model" class="runner-label"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span>
         <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText }}</span> <span v-if="cacheText">{{ cacheText }}</span></div>
     </div>

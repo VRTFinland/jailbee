@@ -66,6 +66,7 @@ describe('ContextBar (bottom-panel strip)', () => {
         const wrapper = mount(ContextBar, {props: {context: null}})
         expect(wrapper.text()).toContain('—')
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
+        expect(wrapper.get('[role="img"]').attributes('aria-label')).toBe('Context usage unknown')
         await wrapper.setProps({context: {context_tokens: 100, context_window: null, context_level: 'ok'}})
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         await wrapper.setProps({context})
