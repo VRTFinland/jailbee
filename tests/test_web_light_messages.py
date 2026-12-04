@@ -125,14 +125,104 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         assert promptly(ws, "action_accepted")["request_id"] == "run"
         assert promptly(ws, "action_started")["request_id"] == "run"
         send(ws, "dismiss_actions", request_id="dismiss", entry_id=999)
-        assert promptly(ws, "action_rejected")["request_id"] == "dismiss"
+        dismissal = promptly(ws, "dismiss_result")
+        assert dismissal["request_id"] == "dismiss"
+        assert dismissal["removed"] == [999]
+        assert dismissal["refused"] == {}
         send(ws, "container_details", request_id="details", name="alpha-one")
         assert promptly(ws, "container_details")["request_id"] == "details"
-        send(ws, "resolve_notification", key="n-1")
+        send(ws, "resolve_notification", request_id="resolve", key="n-1")
+        resolution = promptly(ws, "resolve_result")
+        assert resolution["request_id"] == "resolve"
+        assert resolution["removed"] == ["n-1"]
+        assert resolution["refused"] == {}
         wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
+        send(ws, "resolve_notification", request_id="again", key="n-1")
+        again = promptly(ws, "resolve_result")
+        assert again["removed"] == ["n-1"]
+        assert again["refused"] == {}
         menus.released.set()
         bulk.released.set()
         assert until(ws, "bulk_actions")["request_id"] == "bulk"
+
+
+def test_dismiss_and_resolve_unexpected_failure_still_reply(mocker):
+    from jailbee.state_service.protocol import ActionEntry, UserNotification
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"), notification_generation=1)
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        factory.only.entries[1] = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        factory.only.user_notifications["n"] = UserNotification(
+            key="n",
+            type="action_failed",
+            container="alpha-one",
+            session=None,
+            title="failed",
+            body=None,
+            created_at=START,
+            prefix="alpha",
+        )
+        mocker.patch.object(factory.only, "dismiss_batch", side_effect=ValueError("unexpected"))
+        mocker.patch.object(
+            factory.only, "resolve_notification", side_effect=ValueError("unexpected")
+        )
+        send(ws, "dismiss_actions", request_id="d", entry_id=1)
+        assert "1" in promptly(ws, "dismiss_result")["refused"]
+        send(ws, "resolve_notification", request_id="r", key="n")
+        assert "n" in promptly(ws, "resolve_result")["refused"]
+
+
+def test_dismissal_source_and_audit_errors_still_reply(mocker):
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.web.actions import BrowserActions
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        read_error = mocker.patch.object(
+            factory.only, "action_entries", side_effect=ValueError("read")
+        )
+        send(ws, "dismiss_actions", request_id="read", entry_id=1)
+        assert "1" in promptly(ws, "dismiss_result")["refused"]
+        mocker.stop(read_error)
+        notice_error = mocker.patch.object(
+            factory.only, "notifications", side_effect=ValueError("read")
+        )
+        send(ws, "resolve_notification", request_id="notice", key="n")
+        assert "n" in promptly(ws, "resolve_result")["refused"]
+        mocker.stop(notice_error)
+        factory.only.entries[1] = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        mocker.patch.object(BrowserActions, "audit", side_effect=ValueError("audit"))
+        send(ws, "dismiss_actions", request_id="audit", entry_id=1)
+        result = promptly(ws, "dismiss_result")
+        assert result["request_id"] == "audit"
+        assert result["removed"] == [1]
+        assert result["refused"] == {}
 
 
 def test_a_run_is_accepted_at_once_while_the_state_service_is_slow_then_started(mocker):
@@ -204,3 +294,23 @@ def test_an_accepted_run_that_fails_unexpectedly_is_still_answered(mocker):
         refusal = promptly(ws, "action_rejected")
         assert refusal["request_id"] == "run"
         assert "Action failed" in refusal["reason"]
+
+
+def test_concurrent_details_keep_both_request_ids(mocker):
+    from tests.web_fakes import FakeSnapshotSource
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        until(ws, "front_page")
+        held = Hold(mocker, FakeSnapshotSource, "container_details")
+        send(ws, "container_details", request_id="first", name="alpha-one")
+        assert held.entered.wait(3)
+        send(ws, "container_details", request_id="second", name="alpha-two")
+        held.released.set()
+        replies = [until(ws, "container_details"), until(ws, "container_details")]
+        assert {reply["request_id"]: reply["details"]["name"] for reply in replies} == {
+            "first": "alpha-one",
+            "second": "alpha-two",
+        }

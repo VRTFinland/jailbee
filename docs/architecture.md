@@ -479,6 +479,17 @@ is answered: `run_menu_item` gets `action_accepted` (or `action_rejected`) as
 soon as it is read, then `action_started` or `action_rejected`, so the browser
 needs no timer to guess. A request kind that later adopts this contract adds
 its own acceptance reply to the same receive-loop branch.
+Dismiss and notification-resolution requests receive removed/refused results,
+including already-gone notifications. The browser retains optimistic hiding
+until explicit refusal and replays unacknowledged dismissals after reconnect.
+Job dismissals carry the observed job incarnation through to the state service,
+which checks it at the removal boundary; replay cannot dismiss a replacement job.
+Container details have a shared per-container browser cache and in-flight request;
+container snapshot changes coalesce refreshes without discarding useful in-flight
+results. Age-only front-page ticks do not refetch. Each socket tracks concurrent
+details requests by request id rather than cancelling its previous caller.
+Chat availability is remembered across subscriptions and reconnects in a bounded
+per-server session cache, while every send still checks current availability.
 
 A connection establishes the requesting transport. The service resolves that
 transport's host-side remote policy and repository visibility before starting an

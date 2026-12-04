@@ -180,7 +180,9 @@ and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
 container**. History covers roughly ten minutes and lives only in the state
 service's memory: restarting that service clears it. Cards receive a bounded,
 downsampled history with the list; full history is fetched only while the panel
-is open, without per-card details subscriptions.
+is open, without per-card details subscriptions. The container view and details
+panel share one browser-side cache and in-flight request per container. Relevant
+container snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
 field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
@@ -520,8 +522,9 @@ including cancelled actions and terminal-started entries, are view-only records
 and may be dismissed within the dashboard's repository scope. Running work,
 unanswered questions and agents still waiting cannot be dismissed. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
-if the server refuses or the connection is down; other open dashboards clear it
-when the server confirms. The sweep
+if the server refuses or the request cannot be sent; a slow confirmation never
+restores it. Browser-local notices are dismissed permanently. Other open dashboards
+clear shared rows when the server confirms. The sweep
 button sends one batch for finished actions, notices and job rows: swept rows
 disappear immediately and the header shows **Clearing…** until confirmation.
 Rejected rows return with a reason; stale updates do not restore accepted rows.
@@ -539,8 +542,9 @@ container or transcript open, other containers in the same repository offer
 explicit endpoints leave only the merge confirmation; both must be running
 clone-mode containers and remote command policy still applies.
 
-Outbox reads show skeleton rows while loading and a Refresh spinner until the
-reply. Their timeout comes from the server handshake; closing and reopening a
+The first Outbox load shows skeleton rows and a Refresh spinner until the
+reply; manual Refresh also spins. The automatic 30-second refresh keeps loaded
+content visible without a spinner. Their timeout comes from the server handshake; closing and reopening a
 view does not queue behind the abandoned dialog's lock.
 Merge, push-and-merge, pull and PR push open their output in the action output dialog
 (after the first question for actions showing Preparing): a wide dialog of
@@ -781,6 +785,11 @@ respects the device safe area. The status line is omitted. An explicit jump to a
 question or reply temporarily adds room to align it beneath the header; returning
 to the transcript end releases that room. Avoid typing into the same pane while
 sending: the paste cannot lock out concurrent terminal typing.
+
+Chat availability keeps its last known value across resubscriptions and reconnects;
+a background probe updates it. Checking is shown only before the server has a
+known value for that session (up to 512 recently checked sessions are retained).
+Availability never authorizes a send: each message is checked again on delivery.
 
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its

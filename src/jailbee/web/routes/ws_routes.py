@@ -48,6 +48,7 @@ from jailbee.web.protocol import (
     ContainerDetailsRequest,
     ContainerDetailsView,
     DismissActions,
+    DismissResult,
     DraftUpdate,
     EditOrchestration,
     FrontPage,
@@ -63,6 +64,7 @@ from jailbee.web.protocol import (
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
+    ResolveResult,
     ResolveUserNotification,
     RestartAgentSession,
     RunBulkAction,
@@ -417,7 +419,7 @@ async def _receive(
 
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
-    pending: asyncio.Task[None] | None = None
+    details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
 
     lanes = _Lanes()
@@ -438,7 +440,7 @@ async def _receive(
             result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
         await outbox.send(result)
 
-    async def clear_finished(message: ClearFinished) -> None:
+    async def clear_finished_impl(message: ClearFinished) -> None:
         if ctx.deps.action_policy.commands.mode == "disabled":
             reason = "Commands disabled"
             for kind, values in (
@@ -470,24 +472,45 @@ async def _receive(
             for key in message.notice_keys
             if key in notices and ctx.scope.allows(notices[key].prefix)
         ]
+        from jailbee.state_service.dismissed_jobs import fingerprint
+
         snapshot = ctx.hub.latest()
-        allowed_jobs = [
-            target
-            for target in message.job_targets
-            if snapshot
-            and any(
-                ctx.scope.allows(group.prefix) and any(c.name == target for c in group.containers)
-                for group in snapshot.groups
+        job_errors: dict[str, str] = {}
+        allowed_jobs = []
+        for target in message.job_targets:
+            info = (
+                next(
+                    (
+                        container
+                        for group in snapshot.groups
+                        if ctx.scope.allows(group.prefix)
+                        for container in group.containers
+                        if container.name == target
+                    ),
+                    None,
+                )
+                if snapshot
+                else None
             )
-        ]
+            expected = message.job_identities.get(target)
+            if info is None:
+                job_errors[target] = "Job outside scope"
+            elif expected is not None and fingerprint(info) != expected:
+                job_errors[target] = "Job changed; review the new job"
+            else:
+                allowed_jobs.append(target)
         try:
             batch_result = await asyncio.to_thread(
-                ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
+                ctx.hub.source.dismiss_batch,
+                allowed_ids,
+                allowed_notices,
+                allowed_jobs,
+                job_identities=message.job_identities,
             )
             entry_errors = {
                 actions.wire_id(entry_id): "Entry unavailable or outside scope"
                 for entry_id in ids
-                if entry_id not in allowed_ids
+                if entry_id in entries and entry_id not in allowed_ids
             }
             entry_errors.update(
                 {
@@ -498,29 +521,37 @@ async def _receive(
             notice_errors = {
                 key: "Notice unavailable or outside scope"
                 for key in message.notice_keys
-                if key not in allowed_notices
+                if key in notices and key not in allowed_notices
             }
             notice_errors.update(batch_result.notice_rejections)
             reply = ClearFinishedResult(
                 request_id=message.request_id,
                 entry_rejections=entry_errors,
                 notice_rejections=notice_errors,
-                job_rejections={
-                    **{
-                        target: "Job outside scope"
-                        for target in message.job_targets
-                        if target not in allowed_jobs
-                    },
-                    **batch_result.job_rejections,
-                },
+                job_rejections={**job_errors, **batch_result.job_rejections},
             )
-        except (RuntimeError, OSError, TimeoutError) as exc:
+        except Exception:
+            log.exception("batch dismissal failed")
+            reason = "Dismissal unavailable; retry"
             reply = ClearFinishedResult(
                 request_id=message.request_id,
-                entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
-                notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
-                job_rejections=dict.fromkeys(message.job_targets, str(exc)),
+                entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                job_rejections=dict.fromkeys(message.job_targets, reason),
             )
+        reply = reply.model_copy(
+            update={
+                "removed_entries": [
+                    value for value in message.entry_ids if value not in reply.entry_rejections
+                ],
+                "removed_notices": [
+                    value for value in message.notice_keys if value not in reply.notice_rejections
+                ],
+                "removed_jobs": [
+                    value for value in message.job_targets if value not in reply.job_rejections
+                ],
+            }
+        )
         outcomes = [
             *(
                 ("entry", str(value), reply.entry_rejections.get(value))
@@ -533,11 +564,137 @@ async def _receive(
             *(("job", value, reply.job_rejections.get(value)) for value in message.job_targets),
         ]
         for kind, value, rejection in outcomes:
-            if rejection is None:
-                actions.audit("action_dismiss", f"{kind} {value}")
-            else:
-                actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
+            try:
+                if rejection is None:
+                    actions.audit("action_dismiss", f"{kind} {value}")
+                else:
+                    actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
+            except Exception:
+                log.exception("dismissal audit failed")
         await outbox.send(reply)
+
+    async def clear_finished(message: ClearFinished) -> None:
+        try:
+            await clear_finished_impl(message)
+        except Exception:
+            log.exception("batch dismissal request failed")
+            reason = "Dismissal unavailable; retry"
+            await outbox.send(
+                ClearFinishedResult(
+                    request_id=message.request_id,
+                    entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                    notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                    job_rejections=dict.fromkeys(message.job_targets, reason),
+                )
+            )
+
+    async def dismiss_actions_impl(message: DismissActions) -> None:
+        entries = ctx.hub.source.action_entries()
+        ids = (
+            [actions.source_id(message.entry_id)]
+            if message.entry_id is not None
+            else [
+                entry.entry_id
+                for entry in entries.values()
+                if entry.finished and ctx.scope.allows(entry.prefix)
+            ]
+        )
+        refused: dict[int, str] = {}
+        allowed = []
+        already_removed = []
+        for entry_id in ids:
+            entry = entries.get(entry_id)
+            if entry is None and ctx.deps.action_policy.commands.mode != "disabled":
+                already_removed.append(actions.wire_id(entry_id))
+                continue
+            if (
+                ctx.deps.action_policy.commands.mode == "disabled"
+                or entry is None
+                or not entry.finished
+                or not ctx.scope.allows(entry.prefix)
+            ):
+                refused[actions.wire_id(entry_id)] = "Entry unavailable or outside scope"
+            else:
+                allowed.append(entry_id)
+        try:
+            result = await asyncio.to_thread(ctx.hub.source.dismiss_batch, allowed, [], [])
+            refused.update(
+                {actions.wire_id(key): reason for key, reason in result.entry_rejections.items()}
+            )
+        except Exception:
+            log.exception("dismissal failed")
+            refused.update(
+                dict.fromkeys(
+                    (actions.wire_id(key) for key in allowed), "Dismissal unavailable; retry"
+                )
+            )
+        removed = already_removed + [
+            actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused
+        ]
+        try:
+            for entry_id in removed:
+                actions.audit("action_dismiss", f"entry {entry_id}")
+            for entry_id, reason in refused.items():
+                actions.audit("action_refused", f"dismiss {entry_id}: {reason}")
+        except Exception:
+            log.exception("dismissal audit failed")
+        await outbox.send(
+            DismissResult(request_id=message.request_id, removed=removed, refused=refused)
+        )
+
+    async def dismiss_actions(message: DismissActions) -> None:
+        try:
+            await dismiss_actions_impl(message)
+        except Exception:
+            log.exception("dismissal request failed")
+            refused = (
+                {message.entry_id: "Dismissal unavailable; retry"}
+                if message.entry_id is not None
+                else {}
+            )
+            await outbox.send(
+                DismissResult(
+                    request_id=message.request_id,
+                    removed=[],
+                    refused=refused,
+                    error="Dismissal unavailable; retry",
+                )
+            )
+
+    async def resolve_notice_impl(message: ResolveUserNotification) -> None:
+        entry = ctx.hub.source.notifications().get(message.key)
+        reason = None
+        if entry is None or entry.resolved:
+            pass  # The dismissal has already taken effect.
+        elif not ctx.scope.allows(entry.prefix):
+            reason = "Notice unavailable or outside scope"
+        else:
+            try:
+                if not await asyncio.to_thread(ctx.hub.source.resolve_notification, message.key):
+                    reason = "Notice already resolved or unavailable"
+            except Exception:
+                log.exception("notification resolution failed")
+                reason = "Notification resolution unavailable; retry"
+        await outbox.send(
+            ResolveResult(
+                request_id=message.request_id,
+                removed=[message.key] if reason is None else [],
+                refused={message.key: reason} if reason else {},
+            )
+        )
+
+    async def resolve_notice(message: ResolveUserNotification) -> None:
+        try:
+            await resolve_notice_impl(message)
+        except Exception:
+            log.exception("notification resolution request failed")
+            await outbox.send(
+                ResolveResult(
+                    request_id=message.request_id,
+                    removed=[],
+                    refused={message.key: "Notification resolution unavailable; retry"},
+                )
+            )
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
@@ -608,14 +765,7 @@ async def _receive(
                 elif isinstance(message, NotificationVisibility):
                     ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
                 elif isinstance(message, ResolveUserNotification):
-                    entry = ctx.hub.source.notifications().get(message.key)
-                    if entry is not None and ctx.scope.allows(entry.prefix):
-                        lanes.submit(
-                            "notifications",
-                            partial(
-                                asyncio.to_thread, ctx.hub.source.resolve_notification, entry.key
-                            ),
-                        )
+                    lanes.submit("notifications", partial(resolve_notice, message))
                 elif isinstance(message, GetActionView):
                     task = asyncio.create_task(send_view(message))
                     view_tasks.add(task)
@@ -628,9 +778,7 @@ async def _receive(
                 elif isinstance(message, ClearFinished):
                     lanes.submit("dismissals", partial(clear_finished, message))
                 elif isinstance(message, DismissActions):
-                    dismiss_refusal = actions.dismiss(message)
-                    if dismiss_refusal is not None:
-                        await outbox.send(dismiss_refusal)
+                    lanes.submit("dismissals", partial(dismiss_actions, message))
                 elif isinstance(message, StopAction):
                     stop_refusal = actions.stop(message)
                     if stop_refusal is not None:
@@ -689,13 +837,20 @@ async def _receive(
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):
-                    # Only one details panel per connection; a newer query supersedes
-                    # the old one without delaying transcript subscribe/unsubscribe.
-                    if pending is not None:
-                        pending.cancel()
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await pending
-                    pending = asyncio.create_task(_details(ctx, message, outbox))
+                    task = asyncio.create_task(_details(ctx, message, outbox))
+                    tasks = details_tasks.setdefault(message.request_id, set())
+                    tasks.add(task)
+
+                    def forget(
+                        done: asyncio.Task[None], request_id: str = message.request_id
+                    ) -> None:
+                        group = details_tasks.get(request_id)
+                        if group is not None:
+                            group.discard(done)
+                            if not group:
+                                details_tasks.pop(request_id, None)
+
+                    task.add_done_callback(forget)
                 elif isinstance(message, DraftUpdate):
                     await drafts.update(message)
                 elif not isinstance(message, ClientAuth):
@@ -710,10 +865,12 @@ async def _receive(
         await lanes.aclose()
         for task in view_tasks:
             task.cancel()
-        if pending is not None:
-            pending.cancel()
+        remaining_details = [task for group in details_tasks.values() for task in group]
+        for task in remaining_details:
+            task.cancel()
+        for task in remaining_details:
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
-                await pending
+                await task
 
 
 @router.websocket("/api/ws")

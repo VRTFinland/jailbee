@@ -1039,7 +1039,9 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         }
         for entry_id in (3, 4):
             send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
-            assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
+            result = receive(ws, "dismiss_result")
+            assert result["request_id"] == f"denied-{entry_id}"
+            assert str(entry_id) in result["refused"]
         send(ws, "dismiss_actions", request_id="one", entry_id=1)
         assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {2, 3, 5}
         send(ws, "dismiss_actions", request_id="finished")
@@ -2002,6 +2004,18 @@ def test_clear_finished_scopes_each_kind_and_audits_results():
         assert factory.only.user_notifications["ok"].resolved
         assert not factory.only.user_notifications["hidden"].resolved
         assert factory.only.dismissed_job_targets == ["alpha-one"]
+        send(
+            ws,
+            "clear_finished",
+            request_id="old-job",
+            entry_ids=[],
+            notice_keys=[],
+            job_targets=["alpha-one"],
+            job_identities={"alpha-one": "previous-incarnation"},
+        )
+        changed = receive(ws, "clear_finished_result")
+        assert "alpha-one" in changed["job_rejections"]
+        assert factory.only.dismissed_job_targets == ["alpha-one"]
         events = recent_events(deps.engine)
         assert sum(e.event == "action_dismiss" for e in events) == 3
-        assert sum(e.event == "action_refused" for e in events) == 3
+        assert sum(e.event == "action_refused" for e in events) == 4

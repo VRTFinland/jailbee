@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import Snapshot
     from jailbee.web.file_watch import WatchFactory
+    from jailbee.web.protocol import ChatAvailability
 
 
 log = logging.getLogger(__name__)
@@ -121,6 +122,8 @@ class WebContext:
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    chat_status: dict[tuple[str, str, str], ChatAvailability] = field(default_factory=dict)
+    """Last observed availability, shared across subscriptions and reconnects (bounded to 512)."""
     view_workers: ViewWorkers = field(default_factory=ViewWorkers)
     sessions: SessionStore = field(init=False)
     session_lock: SessionLock = field(init=False)

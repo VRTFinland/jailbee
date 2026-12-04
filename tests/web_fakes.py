@@ -144,6 +144,8 @@ class FakeSnapshotSource:
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5.0,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
         self.dismissed_job_targets.extend(job_targets or [])
         errors = {}
@@ -158,10 +160,12 @@ class FakeSnapshotSource:
         self.on_update()
         return DismissBatchReply("fake", errors, {})
 
-    def resolve_notification(self, key: str) -> None:
-        if key in self.user_notifications:
+    def resolve_notification(self, key: str) -> bool:
+        if key in self.user_notifications and not self.user_notifications[key].resolved:
             self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
             self.on_update()
+            return True
+        return False
 
     view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     view_error: str | None = None

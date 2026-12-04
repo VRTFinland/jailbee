@@ -56,6 +56,7 @@ from jailbee.state_service.protocol import (
     ProtocolError,
     Refresh,
     ResolveNotification,
+    ResolveNotificationReply,
     RunAction,
     RunActionBatch,
     ServiceActivity,
@@ -566,12 +567,17 @@ class StateServer:
                 elif client is None:
                     continue
                 elif isinstance(message, ResolveNotification):
-                    if any(
+                    visible = any(
                         entry.key == message.key
-                        for entry in self._notification_state(client).entries
-                    ):
-                        if self.notifications.resolve(message.key):
-                            await self.publish_notifications()
+                        for entry in (await self._scoped_notifications(client)).entries
+                    )
+                    resolved = visible and self.notifications.resolve(message.key)
+                    if resolved:
+                        await self.publish_notifications()
+                    if message.request_id:
+                        self._send_action(
+                            client, ResolveNotificationReply(message.request_id, resolved)
+                        )
                 elif isinstance(message, DraftUpdate):
                     draft, evicted, stale = self._store_draft(client, message)
                     if draft is None:
@@ -1207,6 +1213,8 @@ class StateServer:
             key = fingerprint(info) if info and allowed else None
             if row is None or not row.failed or key is None:
                 job_rejections[target] = "Job unavailable, running or missing identity"
+            elif (batch.job_identities or {}).get(target, key) != key:
+                job_rejections[target] = "Job changed; review the new job"
             else:
                 jobs[target] = key
         visible_notices = {
@@ -1458,6 +1466,7 @@ class StateServer:
         | ActionRejected
         | ActionDismissed
         | DismissBatchReply
+        | ResolveNotificationReply
         | ActionSyncStart
         | ActionSyncEnd
         | ActionQuestion
