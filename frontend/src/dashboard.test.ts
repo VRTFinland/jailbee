@@ -246,6 +246,20 @@ describe("Dashboard optimistic dismissal", () => {
         expect(keys(dashboard)).toContain('job:box')
     })
 
+    it("never replays a job dismissal against a replacement job after reconnect", () => {
+        const {dashboard, socket} = ready()
+        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
+        dashboard.clearFinished([3], [], ['box'])
+        socket.drop()
+        socket.hello()
+        const replay = socket.sent.filter(m => m.type === 'clear_finished').at(-1)!
+        expect(replay.job_targets).toEqual([])
+        expect(replay.entry_ids).toEqual([3])
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('new')})
+        expect(keys(dashboard)).toContain('job:box')
+    })
+
     it("resends a pending batch after reconnect", () => {
         const {dashboard, socket} = ready()
         dashboard.clearFinished([3], ['n1'], [])
