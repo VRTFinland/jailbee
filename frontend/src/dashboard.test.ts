@@ -4,6 +4,7 @@ import {Dashboard, busyContainer, type SocketLike} from "./dashboard"
 import {dashboardNotificationRows} from "./actionNotifications"
 import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
+import {container, repoGroup, snapshotOf} from './test-builders'
 
 class FakeSocket implements SocketLike {
     sent: ClientMessage[] = []
@@ -690,6 +691,20 @@ describe('pending actions', () => {
         socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, answered_by: 'web'})
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state, finished: true}]})
         expect(busyContainer(dashboard.state, 'box')).toBeNull()
+    })
+
+    it('matches merge source short names within the action repository only', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one')), repoGroup('beta', container('beta-one', 'beta'))]).view
+        const entry = {entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: [], context: {repo: 'alpha'}}})
+        dashboard.answerQuestion('answer', true)
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        expect(busyContainer(dashboard.state, 'beta-one')).toBeNull()
+        socket.deliver({type: 'question_refused', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, reason: 'Denied'})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
     })
 
     it('shows busy only while a non-question action is pending or running', () => {

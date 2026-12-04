@@ -844,7 +844,10 @@ export class Dashboard {
             const entry = this.state.actionEntries.find(e => e.entry_id === question.entry_id)
             const match = question.prompt.question.match(/^Merge (.+) into (.+)\?$/)
             if (value === true && question.prompt.kind === 'confirm' && (entry?.argv[0] === 'merge' || entry?.argv[0] === 'git' && entry.argv[1] === 'merge') && match) {
-                this.state.confirmedMerges[question.entry_id] = {sources: match[1]!.split(', '), label: `Merging into ${match[2]}…`}
+                const repo = this.state.view?.repos.find(group => group.containers.some(row => row.name === entry.target))
+                const names = match[1]!.split(', ')
+                const sources = names.map(name => repo?.containers.find(row => row.short_name === name || row.name === name)?.name ?? name)
+                this.state.confirmedMerges[question.entry_id] = {sources, label: `Merging into ${match[2]}…`}
             }
         }
     }

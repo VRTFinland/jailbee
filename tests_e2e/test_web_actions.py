@@ -327,16 +327,16 @@ def test_confirmed_merge_shows_progress_until_done(
     )
     source.entries[entry.entry_id] = entry
     source.questions[entry.entry_id] = ActionQuestion(
-        entry.entry_id, 1, Prompt(1, "confirm", "Merge alpha-one into alpha-two?"), True
+        entry.entry_id, 1, Prompt(1, "confirm", "Merge one into two?"), True
     )
     server.push(snapshot("alpha-one", seq=2))
     dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_contain_text("Merge alpha-one into alpha-two?")
+    expect(dialog).to_contain_text("Merge one into two?")
     dialog.get_by_role("button", name="Yes", exact=True).click()
     wait_until(lambda: bool(source.answers))
     card = page.locator('[data-container="alpha-one"]')
-    expect(card.get_by_role("status")).to_have_text("Merging into alpha-two…")
-    button = card.get_by_role("button", name="Actions for one, Merging into alpha-two…, working")
+    expect(card.get_by_role("status")).to_have_text("Merging into two…")
+    button = card.get_by_role("button", name="Actions for one, Merging into two…, working")
     expect(button).to_be_visible()
     source.questions.clear()
     source.entries[entry.entry_id] = replace(entry, state="done", finished=True, status=0)
