@@ -16,6 +16,15 @@ from tests_e2e.test_reading_position import assert_at_transcript_end
 from tests_e2e.test_session_reading import open_transcript, record, wait_for_scroll_settled
 
 
+def test_settings_drawer_reaches_viewport_bottom_on_dashboard(logged_in: Page) -> None:
+    logged_in.set_viewport_size({"width": 1280, "height": 800})
+    open_settings_overlay(logged_in)
+    dialog = logged_in.get_by_role("dialog", name="Settings", exact=True)
+    expect(dialog).to_be_visible()
+    logged_in.wait_for_function("() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0")
+    assert dialog.evaluate("e => e.getBoundingClientRect().bottom") == 800
+
+
 def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
     logged_in: Page,
 ) -> None:
