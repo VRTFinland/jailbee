@@ -33,6 +33,23 @@ it('ignores repeated Enter while holding the key', async () => {
     wrapper.unmount()
 })
 
+it('preserves repeated Shift+Enter newlines but prevents repeated send activation', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1')]}, available: true}})
+    try {
+        const field = wrapper.get('textarea')
+        await field.setValue('A multiline answer')
+        const newline = new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, repeat: true, bubbles: true, cancelable: true})
+        field.element.dispatchEvent(newline)
+        expect(newline.defaultPrevented).toBe(false)
+        for (const target of [field, wrapper.get('[aria-label="Send (Enter)"]')]) {
+            const repeat = new KeyboardEvent('keydown', {key: 'Enter', repeat: true, bubbles: true, cancelable: true})
+            target.element.dispatchEvent(repeat)
+            expect(repeat.defaultPrevented).toBe(true)
+        }
+        expect(wrapper.emitted('send')).toBeUndefined()
+    } finally { wrapper.unmount() }
+})
+
 it.each(['escape', 'edit', 'external', 'timer', 'hidden', 'busy', 'unavailable'])('disarms on %s before allowing a send', async trigger => {
     vi.useFakeTimers()
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First', 'Second'], {recommendation: 'a'})]}, available: true}})

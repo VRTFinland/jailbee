@@ -178,9 +178,9 @@ function answerKey(event: KeyboardEvent) {
         return
     }
     if (event.key === 'Enter') {
+        if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
         if (event.repeat) { event.preventDefault(); return }
         if (target.closest('button')) return
-        if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
         event.preventDefault()
         if (props.busy) return
         if (event.shiftKey) selectStep(Math.max(0, step.value - 1))
