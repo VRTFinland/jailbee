@@ -156,8 +156,15 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     source = server.snapshots.only
     request = source.runs[-1]
     entry = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin,
-        "web", request.repo_root, request.prefix, state="awaiting",
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
     )
     source.entries[entry.entry_id] = entry
     source.questions[entry.entry_id] = ActionQuestion(
@@ -263,9 +270,20 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     source = server.snapshots.only
-    source.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
-        request.origin, "web", request.repo_root, request.prefix, state="awaiting")
-    source.questions[request.entry_id] = ActionQuestion(request.entry_id, 1, Prompt(1, "confirm", "Merge now?"), True)
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.questions[request.entry_id] = ActionQuestion(
+        request.entry_id, 1, Prompt(1, "confirm", "Merge now?"), True
+    )
     server.push(snapshot("alpha-one", seq=2))
     expect(dialog).to_contain_text("Merge now?")
     expect(dialog).not_to_contain_text("Preparing")
@@ -317,7 +335,9 @@ def test_phone_restarts_from_card_and_observes_completion(
     server.push(snapshot("alpha-one"))
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
-    expect(page.get_by_role("button", name="Actions for one", exact=True).locator(".menu-button-ring")).to_have_count(0)
+    expect(
+        page.get_by_role("button", name="Actions for one", exact=True).locator(".menu-button-ring")
+    ).to_have_count(0)
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
