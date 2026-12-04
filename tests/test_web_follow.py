@@ -794,8 +794,11 @@ def test_a_stale_cached_availability_resubscribes_as_checking(started, monkeypat
     try:
         with connect(client, token) as ws:
             subscribe(ws, offset)
-            while (ws.receive_json().get("chat") or {}).get("code") != "available":
-                pass
+            # Both the initial transcript ack and the first probe can report
+            # available. Drain both before testing the next subscription.
+            initial = [ws.receive_json(), ws.receive_json()]
+            assert all(message["type"] == "append" for message in initial)
+            assert any(message["chat"]["code"] == "available" for message in initial)
             release.clear()
             unsubscribe(ws)
             deps.clock.advance(timedelta(hours=2))
