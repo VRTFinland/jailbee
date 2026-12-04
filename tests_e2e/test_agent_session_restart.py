@@ -24,7 +24,7 @@ from tests_e2e.sessions import SESSION_ID
 NEW_SESSION = "22222222-2222-4222-8222-222222222222"
 
 
-@pytest.mark.parametrize("surface", ["reader", "session"])
+@pytest.mark.parametrize("surface", ["reader", "session", "container"])
 def test_restart_replaces_the_session_and_reader_follows(
     make_server: Callable[..., E2EServer],
     page: Page,
@@ -83,6 +83,13 @@ def test_restart_replaces_the_session_and_reader_follows(
     if surface == "reader":
         panel = open_context_submenu(page, "Session")
         panel.get_by_role("button", name="Restart session", exact=True).click()
+    elif surface == "container":
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="main", exact=True
+        ).click()
+        menu = page.get_by_role("dialog", name="main", exact=True)
+        menu.get_by_role("button", name="Agent", exact=True).click()
+        menu.get_by_role("button", name="Restart session…", exact=True).click()
     else:
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="Original session", exact=True

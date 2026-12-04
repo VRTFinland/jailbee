@@ -452,7 +452,7 @@ function turn(delta: number) {
     panel()?.focus({preventScroll: true})
 }
 const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length + summaryRows.value.length + quotaRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
-const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "main" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state])))
+const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : ['main', 'submenu'].includes(view.value) ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
     if (open.value) void nextTick(paginate)
