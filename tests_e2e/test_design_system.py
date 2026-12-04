@@ -462,6 +462,16 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # transition. Keep the exception exact, as for the other busy indicators.
     skeletons = {where for where, ms in declared if ".skeleton[" in where and ms == 1650}
     assert len(skeletons) == 1, skeletons
+    for name in PANELS:
+        panel = page.get_by_role("region", name=name, exact=True)
+        animations = panel.locator(".skeleton").evaluate_all(
+            "els => els.map(el => getComputedStyle(el).animationName)"
+        )
+        assert animations, name
+        if "E-ink theme" in name or "e-ink profile" in name:
+            assert set(animations) == {"none"}, name
+        else:
+            assert all(animation.startswith("skeleton-shimmer") for animation in animations), name
     too_long = [
         (where, ms)
         for where, ms in declared
@@ -477,6 +487,9 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
 
     page.emulate_media(reduced_motion="reduce")
     assert page.evaluate(_MAX_TRANSITION_MS) == 0
+    assert set(page.locator(".skeleton").evaluate_all(
+        "els => els.map(el => getComputedStyle(el).animationName)"
+    )) == {"none"}
     page.emulate_media(reduced_motion="no-preference")
 
     open_settings(page)
