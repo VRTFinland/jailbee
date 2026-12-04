@@ -7,10 +7,27 @@ import Switch from "./Switch.vue"
 import StatusChip from "./StatusChip.vue"
 import ListRow from "./ListRow.vue"
 import Skeleton from "./Skeleton.vue"
+import BusyPill from "./BusyPill.vue"
+import PreparingAction from "./PreparingAction.vue"
 
 // The static UI primitives (#167 ticket 05): observable behaviour only. The
 // look (tokens, state layers, focus ring, e-ink) is checked in the browser by
 // tests_e2e/test_design_system.py against the /ui gallery.
+
+describe("Pending action primitives", () => {
+    it("shows a named busy state", () => {
+        const wrapper = mount(BusyPill, {props: {label: "Restarting…"}})
+        expect(wrapper.get('[role="status"]').text()).toBe("Restarting…")
+        expect(wrapper.findComponent({name: "Spinner"}).exists()).toBe(true)
+    })
+
+    it("shows the action being prepared and emits cancel", async () => {
+        const wrapper = mount(PreparingAction, {props: {label: "Merge into…"}})
+        expect(wrapper.get('[role="status"]').text()).toContain("Preparing Merge into…")
+        await wrapper.get("button").trigger("click")
+        expect(wrapper.emitted("cancel")).toHaveLength(1)
+    })
+})
 
 describe("Skeleton", () => {
     it.each(["row", "text"] as const)("renders decorative %s placeholders", variant => {
