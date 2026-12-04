@@ -618,6 +618,29 @@ def test_long_option_list_scrolls_and_selects_last_option(kind):
 
 
 @pytest.mark.parametrize("readonly", [False, True])
+def test_short_question_stays_compact_on_a_large_terminal(readonly):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(120, 40)) as pilot:
+            prompt = Prompt(1, "confirm", "Go on?")
+            entry = QueueEntry(1, "command", "target")
+            screen = (
+                pm.ReadOnlyQuestion(prompt, entry, "Read only")
+                if readonly
+                else pm.modal_for(prompt, entry=entry)
+            )
+            host.push_screen(screen)
+            await pilot.pause()
+            assert screen.query_one(".dialog").region.height <= 12
+            assert screen.query_one(".question-scroll").region.height <= 1
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("readonly", [False, True])
 def test_long_header_text_remains_in_scroll_region(readonly):
     from jailbee.dashboard.notifications import QueueEntry
 

@@ -31,7 +31,7 @@ from jailbee.prompt_channel import Prompt, WireOption
 _CSS = """
 PromptModal, ReadOnlyQuestion { align: center middle; background: ansi_default 40%; }
 PromptModal > .dialog, ReadOnlyQuestion > .dialog {
-    width: 72; max-width: 95%; height: 90%; max-height: 90%;
+    width: 72; max-width: 95%; height: auto; max-height: 90%;
     border: round ansi_blue; background: ansi_default; padding: 0 1;
 }
 PromptModal.destructive > .dialog { border: heavy ansi_red; }
@@ -45,7 +45,7 @@ ReadOnlyQuestion > .dialog > Static { height: 1; text-overflow: ellipsis; }
 PromptModal > .dialog > .error { height: 1; text-overflow: ellipsis; }
 PromptModal .full-header, ReadOnlyQuestion .full-header { display: none; }
 PromptModal .detail, ReadOnlyQuestion .detail { margin: 1 0; }
-PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: 1fr; overflow-y: auto; }
+PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: auto; overflow-y: auto; }
 PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 40vh; }
 PromptModal Input { margin: 1 0 0 0; }
 PromptModal Horizontal { height: auto; }
@@ -69,11 +69,20 @@ def _row_text(option: WireOption) -> Text:
     return Text(row + (f"  {option.description}" if option.description else ""))
 
 
-def _update_full_headers(screen: ModalScreen[Any]) -> None:
-    width = screen.query_one(".dialog").content_size.width
+def _update_question_layout(screen: ModalScreen[Any]) -> None:
+    dialog = screen.query_one(".dialog")
+    width = dialog.content_size.width
     for widget in screen.query(".full-header").results(Static):
         text = str(widget.render())
         widget.display = "\n" in text or cell_len(text) > width
+    scroll = screen.query_one(".question-scroll", VerticalScroll)
+    # An auto-height dialog stays compact; only the middle yields to its footer.
+    fixed_height = sum(
+        child.outer_size.height + child.styles.margin.height
+        for child in dialog.children
+        if child is not scroll and child.display
+    )
+    scroll.styles.max_height = max(0, int(screen.size.height * 0.9) - dialog.gutter.height - fixed_height)
 
 
 LATER = object()
@@ -164,7 +173,7 @@ class PromptModal(ModalScreen[Any]):
                 yield Static(self.hint, classes="hint", markup=False)
 
     def on_resize(self) -> None:
-        self.call_after_refresh(_update_full_headers, self)
+        self.call_after_refresh(_update_question_layout, self)
 
     def heading(self) -> str:
         return self.prompt.question
@@ -211,7 +220,7 @@ class ReadOnlyQuestion(ModalScreen[None]):
         self.query_one("#close", Button).focus()
 
     def on_resize(self) -> None:
-        self.call_after_refresh(_update_full_headers, self)
+        self.call_after_refresh(_update_question_layout, self)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
