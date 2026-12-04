@@ -66,7 +66,11 @@ def test_card_keys_context_chord_and_global_help(
     expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     page.keyboard.press("2")
-    expect(page.get_by_role("dialog", name="alpha").get_by_role("button", name="New container…", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("dialog", name="alpha").get_by_role(
+            "button", name="New container…", exact=True
+        )
+    ).to_be_visible()
 
 
 def test_card_descendant_enter_activates_only_its_focused_control(
@@ -179,8 +183,18 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick).to_be_visible()
     page.keyboard.press("Escape")
     expect(quick).not_to_be_visible()
-    page.get_by_role("heading", name="Investigate the long session transcript and keep all of this title accessible on a phone").get_by_role("button", name="Investigate the long session transcript and keep all of this title accessible on a phone").click()
-    reader_popup = page.get_by_role("dialog", name="Investigate the long session transcript and keep all of this title accessible on a phone", exact=True)
+    page.get_by_role(
+        "heading",
+        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+    ).get_by_role(
+        "button",
+        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+    ).click()
+    reader_popup = page.get_by_role(
+        "dialog",
+        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        exact=True,
+    )
     expect(reader_popup.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
     expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
@@ -188,7 +202,7 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Control+k")
     expect(quick).to_be_visible()
     card = quick.locator('[data-container="work-1"].compact')
-    pr = card.locator('a.pr')
+    pr = card.locator("a.pr")
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
     page.context.route(
@@ -255,7 +269,9 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     page.keyboard.press("Escape")
     page.goto(f"{server.url}/#/containers/alpha-one")
     page.get_by_role("button", name="Quick settings").click()
-    assert page.locator('[role="dialog"][aria-label="Quick settings"] .ui-menu-key kbd').count() == 0
+    assert (
+        page.locator('[role="dialog"][aria-label="Quick settings"] .ui-menu-key kbd').count() == 0
+    )
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
     assert page.get_by_role("dialog", name="one").locator(".ui-menu-key kbd").count() >= 2

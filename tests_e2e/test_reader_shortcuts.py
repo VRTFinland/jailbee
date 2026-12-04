@@ -53,7 +53,9 @@ def test_keyboard_answer_round_and_shortcut_help(
     expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     page.get_by_role("button", name="JailBee", exact=True).click()
-    page.get_by_role("dialog", name="JailBee").get_by_role("button", name="Keyboard shortcuts").click()
+    page.get_by_role("dialog", name="JailBee").get_by_role(
+        "button", name="Keyboard shortcuts"
+    ).click()
     expect(dialog).to_be_visible()
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)

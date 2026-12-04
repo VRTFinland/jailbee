@@ -52,7 +52,9 @@ def test_system_group_is_global_inline_and_under_global_in_container_and_repo_vi
         global_popup = page.get_by_role("dialog", name="JailBee")
         expect(global_popup.get_by_role("heading", name="Actions", exact=True)).to_be_visible()
         expect(global_popup.get_by_role("button", name="Stop all…")).to_be_visible()
-        expect(global_popup.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
+        expect(global_popup.get_by_role("button", name="Notifications", exact=True)).to_have_count(
+            0
+        )
         page.keyboard.press("Escape")
         expect(global_popup).not_to_be_visible()
 

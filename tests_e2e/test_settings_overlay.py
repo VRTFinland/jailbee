@@ -84,7 +84,10 @@ def test_hide_unavailable_filters_all_menu_kinds(
         elif kind == "Global":
             popup = page.get_by_role("dialog", name="JailBee")
         else:
-            popup = page.get_by_role("dialog", name="Investigate the long session transcript and keep all of this title accessible on a phone")
+            popup = page.get_by_role(
+                "dialog",
+                name="Investigate the long session transcript and keep all of this title accessible on a phone",
+            )
         expect(popup.get_by_text(f"{kind} available", exact=True)).to_be_visible()
         expect(popup.get_by_text(f"{kind} unavailable", exact=True)).to_have_count(
             0 if enabled else 1
@@ -135,7 +138,13 @@ def test_hide_unavailable_filters_all_menu_kinds(
         quick = page.get_by_role("dialog", name="Quick settings")
         expect(quick.get_by_text("Reader available", exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
-        page.get_by_role("heading", name="Investigate the long session transcript and keep all of this title accessible on a phone").get_by_role("button", name="Investigate the long session transcript and keep all of this title accessible on a phone").click()
+        page.get_by_role(
+            "heading",
+            name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        ).get_by_role(
+            "button",
+            name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        ).click()
         check("Reader", enabled)
         if not enabled:
             open_settings_overlay(page)
