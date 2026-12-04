@@ -273,6 +273,32 @@ def test_confirm_navigation_moves_the_highlight_and_enter_answers(key):
     asyncio.run(script())
 
 
+@pytest.mark.parametrize("field", ["error", "question"])
+def test_confirm_without_entry_can_focus_and_scroll_long_content(field):
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            text = "\n".join(f"Long content line {i}" for i in range(40))
+            prompt = Prompt(
+                1,
+                "confirm",
+                text if field == "question" else "Question?",
+                error=text if field == "error" else None,
+            )
+            host.ask(prompt)
+            await pilot.pause()
+            scroll = host.screen.query_one(".question-scroll")
+            assert scroll.max_scroll_y > 0
+            await pilot.press("shift+tab")
+            assert host.focused is scroll
+            await pilot.press("pagedown")
+            await pilot.pause()
+            assert scroll.scroll_y > 0
+
+    asyncio.run(script())
+
+
 @pytest.mark.parametrize("destructive", [False, True])
 def test_confirm_renders_two_compact_rows_with_only_a_full_width_selection_cue(destructive):
     host = Host()
