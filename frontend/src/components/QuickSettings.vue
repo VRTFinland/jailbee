@@ -494,8 +494,8 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled):not([aria-disabled="true"]), a[href]'))
-    const hotkey = rows.find(row => row.dataset.hotkey === event.key)
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
+    const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         const index = rows.indexOf(document.activeElement as HTMLElement)

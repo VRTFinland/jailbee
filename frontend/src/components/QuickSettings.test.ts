@@ -125,6 +125,36 @@ describe("Global menu", () => {
         expect(event.defaultPrevented).toBe(false)
     })
 
+    it('includes unavailable rows and quick chips in keyboard navigation and explains them', async () => {
+        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.actionMenus = {box: [
+                {id: 'files', label: 'Files', section: 'Quick', danger: false, disabled: true, reason: 'Files unavailable', hotkey: 'F'},
+                {id: 'no', label: 'Refused', section: '', danger: false, disabled: true, reason: 'Not permitted', hotkey: 'x'},
+            ]}
+        })
+        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const dialog = wrapper.get('[role="dialog"]')
+        await dialog.trigger('keydown', {key: 'Home'})
+        const chip = wrapper.get('[aria-label="Files · F"]')
+        expect(document.activeElement).toBe(chip.element)
+        expect(chip.attributes('tabindex')).not.toBe('-1')
+        expect(document.getElementById(chip.attributes('aria-describedby')!)?.textContent).toBe('Files unavailable')
+        const {menuFeedback} = await import('../menuFeedback')
+        menuFeedback.value = ''
+        await chip.trigger('keydown', {key: 'Enter'})
+        expect(menuFeedback.value).toBe('Files unavailable')
+        const refused = wrapper.get('button[title="Not permitted"]')
+        refused.element.focus()
+        await dialog.trigger('keydown', {key: 'ArrowUp'})
+        await dialog.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(refused.element)
+        await refused.trigger('keydown', {key: ' '})
+        expect(menuFeedback.value).toBe('Not permitted')
+        expect(run).not.toHaveBeenCalled()
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    })
+
     it('does not consume disabled row hotkeys', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.actionMenus = {box: [{id: 'no', label: 'Refused', section: '', danger: false, disabled: true, hotkey: 'x'}]}
