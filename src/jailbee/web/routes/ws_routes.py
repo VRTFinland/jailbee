@@ -472,16 +472,24 @@ async def _receive(
             for key in message.notice_keys
             if key in notices and ctx.scope.allows(notices[key].prefix)
         ]
+        from jailbee.state_service.dismissed_jobs import fingerprint
+
         snapshot = ctx.hub.latest()
-        allowed_jobs = [
-            target
-            for target in message.job_targets
-            if snapshot
-            and any(
-                ctx.scope.allows(group.prefix) and any(c.name == target for c in group.containers)
-                for group in snapshot.groups
-            )
-        ]
+        job_errors: dict[str, str] = {}
+        allowed_jobs = []
+        for target in message.job_targets:
+            info = next(
+                (container for group in snapshot.groups if ctx.scope.allows(group.prefix)
+                 for container in group.containers if container.name == target),
+                None,
+            ) if snapshot else None
+            expected = message.job_identities.get(target)
+            if info is None:
+                job_errors[target] = "Job outside scope"
+            elif expected is not None and fingerprint(info) != expected:
+                job_errors[target] = "Job changed; review the new job"
+            else:
+                allowed_jobs.append(target)
         try:
             batch_result = await asyncio.to_thread(
                 ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
@@ -507,14 +515,7 @@ async def _receive(
                 request_id=message.request_id,
                 entry_rejections=entry_errors,
                 notice_rejections=notice_errors,
-                job_rejections={
-                    **{
-                        target: "Job outside scope"
-                        for target in message.job_targets
-                        if target not in allowed_jobs
-                    },
-                    **batch_result.job_rejections,
-                },
+                job_rejections={**job_errors, **batch_result.job_rejections},
             )
         except Exception:
             log.exception("batch dismissal failed")

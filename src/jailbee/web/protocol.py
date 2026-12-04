@@ -311,6 +311,7 @@ class ClearFinished(_Message):
     entry_ids: list[int] = Field(max_length=1000)
     notice_keys: list[str] = Field(max_length=1000)
     job_targets: list[str] = Field(default_factory=list, max_length=1000)
+    job_identities: dict[str, str] = Field(default_factory=dict, max_length=1000)
 
 
 class ClearFinishedResult(_Message):

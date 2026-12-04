@@ -271,7 +271,7 @@ export class Dashboard {
         return this.rootsRequest
     }
 
-    private clearBatch: {request: string; rows: string[]; entryIds: number[]; noticeKeys: string[]; jobTargets: string[]} | null = null
+    private clearBatch: {request: string; rows: string[]; entryIds: number[]; noticeKeys: string[]; jobTargets: string[]; jobIdentities: Record<string, string>} | null = null
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
@@ -744,12 +744,14 @@ export class Dashboard {
         this.state.dismissReasons = Object.fromEntries(Object.entries(this.state.dismissReasons).filter(([key]) => !rows.includes(key)))
         this.state.pendingDismiss = [...new Set([...this.state.pendingDismiss, ...rows])]
         this.state.clearingFinished = true
+        const jobIdentities: Record<string, string> = {}
         for (const target of jobTargets) {
             const job = this.state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === target)?.job
             this.dismissedJobs.set(target, job?.identity ?? null)
+            jobIdentities[target] = job?.identity ?? ''
         }
-        this.clearBatch = {request, rows, entryIds, noticeKeys, jobTargets}
-        if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})) {
+        this.clearBatch = {request, rows, entryIds, noticeKeys, jobTargets, jobIdentities}
+        if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets, job_identities: jobIdentities})) {
             this.failClear('Disconnected; retry clearing finished')
         }
     }
@@ -1057,16 +1059,8 @@ export class Dashboard {
             else if (row.startsWith('notice:')) this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, request_id, key: row.slice(7)})
         }
         if (this.clearBatch) {
-            const {request, entryIds, noticeKeys, jobTargets} = this.clearBatch
-            // Jobs are addressed by container, not incarnation. A replay could otherwise
-            // dismiss a replacement job; report the uncertain originals instead.
-            for (const target of jobTargets) {
-                this.restoreRow(`job:${target}`)
-                this.dismissedJobs.delete(target)
-                this.state.dismissReasons[`job:${target}`] = 'Connection lost; check the job before dismissing again'
-            }
-            this.clearBatch.jobTargets = []
-            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: []})
+            const {request, entryIds, noticeKeys, jobTargets, jobIdentities} = this.clearBatch
+            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets, job_identities: jobIdentities})
         }
         this.rootsVersion++
         this.rootsLoaded = false

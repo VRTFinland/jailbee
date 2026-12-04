@@ -111,7 +111,7 @@ export interface ActionEntry {entry_id: number; argv: string[]; target: string; 
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
-export interface ClearFinished {type: 'clear_finished'; v: number; request_id: string; entry_ids: number[]; notice_keys: string[]; job_targets: string[]}
+export interface ClearFinished {type: 'clear_finished'; v: number; request_id: string; entry_ids: number[]; notice_keys: string[]; job_targets: string[]; job_identities?: Record<string, string>}
 export interface DismissResult {type: 'dismiss_result'; v: number; request_id: string; removed: number[]; refused: Record<string, string>; error?: string | null}
 export interface ResolveResult {type: 'resolve_result'; v: number; request_id: string; removed: string[]; refused: Record<string, string>}
 export interface ClearFinishedResult {type: 'clear_finished_result'; v: number; request_id: string; entry_rejections: Record<string, string>; notice_rejections: Record<string, string>; job_rejections: Record<string, string>}

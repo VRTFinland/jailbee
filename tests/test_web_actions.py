@@ -2004,6 +2004,10 @@ def test_clear_finished_scopes_each_kind_and_audits_results():
         assert factory.only.user_notifications["ok"].resolved
         assert not factory.only.user_notifications["hidden"].resolved
         assert factory.only.dismissed_job_targets == ["alpha-one"]
+        send(ws, "clear_finished", request_id="old-job", entry_ids=[], notice_keys=[], job_targets=["alpha-one"], job_identities={"alpha-one": "previous-incarnation"})
+        changed = receive(ws, "clear_finished_result")
+        assert "alpha-one" in changed["job_rejections"]
+        assert factory.only.dismissed_job_targets == ["alpha-one"]
         events = recent_events(deps.engine)
         assert sum(e.event == "action_dismiss" for e in events) == 3
-        assert sum(e.event == "action_refused" for e in events) == 3
+        assert sum(e.event == "action_refused" for e in events) == 4

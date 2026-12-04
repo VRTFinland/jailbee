@@ -254,7 +254,9 @@ describe("Dashboard optimistic dismissal", () => {
         socket.drop()
         socket.hello()
         const replay = socket.sent.filter(m => m.type === 'clear_finished').at(-1)!
-        expect(replay.job_targets).toEqual([])
+        expect(replay.job_targets).toEqual(['box'])
+        expect(replay.job_identities).toEqual({box: 'old'})
+        expect(dashboard.state.pendingDismiss).toContain('job:box')
         expect(replay.entry_ids).toEqual([3])
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('new')})
         expect(keys(dashboard)).toContain('job:box')
