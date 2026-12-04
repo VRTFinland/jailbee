@@ -263,9 +263,7 @@ def test_repository_quota_only_shows_accounts_used_by_its_containers(
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
-def test_title_bar_panel_tracks_its_trigger_target_size(
-    logged_in: Page, theme: str
-) -> None:
+def test_title_bar_panel_tracks_its_trigger_target_size(logged_in: Page, theme: str) -> None:
     page = logged_in
     page.evaluate(
         """theme => {

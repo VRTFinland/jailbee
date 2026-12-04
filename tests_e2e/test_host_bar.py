@@ -147,7 +147,9 @@ def test_host_tooltip_opens_on_tap(server: E2EServer, logged_in: Page) -> None:
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, box
 
 
-def test_host_tooltip_ignores_legacy_hidden_title_bar_preference(server: E2EServer, logged_in: Page) -> None:
+def test_host_tooltip_ignores_legacy_hidden_title_bar_preference(
+    server: E2EServer, logged_in: Page
+) -> None:
     server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
     logged_in.set_viewport_size({"width": 1280, "height": 600})
     logged_in.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
