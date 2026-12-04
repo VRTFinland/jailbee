@@ -12,7 +12,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
-from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+from jailbee.state_service.protocol import ActionEntry, ActionQuestion, DismissBatchReply
 from tests.web_fakes import container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
@@ -722,22 +722,23 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     # Hold the server's handling: the rows must go before any reply.
     release = threading.Event()
-    handle = source.dismiss_action
+    handle = source.dismiss_batch
 
-    def held_dismiss(entry_id: int) -> None:
-        release.wait(timeout=10)
-        handle(entry_id)
+    def held_dismiss(
+        entry_ids: list[int], notice_keys: list[str], timeout: float = 5.0
+    ) -> DismissBatchReply:
+        assert release.wait(timeout=10), "batch was not released"
+        return handle(entry_ids, notice_keys, timeout)
 
-    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
+    source.__dict__["dismiss_batch"] = held_dismiss
     try:
         queue.get_by_role("button", name="Clear finished", exact=True).click()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)
         expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
-        expect(queue.get_by_role("status")).to_have_text(
-            "1 notification needs an answer and stayed."
-        )
+        expect(queue.get_by_role("status").filter(has_text="Clearing…")).to_be_visible()
+        expect(queue.get_by_text("1 notification needs an answer and stayed.")).to_be_visible()
     finally:
         release.set()
     wait_until(lambda: set(source.entries) == {3})
