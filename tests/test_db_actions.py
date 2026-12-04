@@ -12,8 +12,16 @@ from jailbee.state_service.protocol import ActionEntry
 
 def test_merge_targets_survive_action_storage(db_engine):
     entry = ActionEntry(
-        1, ["merge", "a"], "/repo", "a", "web", "web", "/repo", "r",
-        merge_targets=["b"], request_id="tab-a-restart-uuid",
+        1,
+        ["merge", "a"],
+        "/repo",
+        "a",
+        "web",
+        "web",
+        "/repo",
+        "r",
+        merge_targets=["b"],
+        request_id="tab-a-restart-uuid",
     )
     actions.save(db_engine, entry)
     saved = actions.load(db_engine)[0]

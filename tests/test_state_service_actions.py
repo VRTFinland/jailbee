@@ -1908,7 +1908,14 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
 
     first = connect("one")
     request = RunAction(
-        55, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo",
+        55,
+        ["ls"],
+        str(tmp_path),
+        "target",
+        "one",
+        "none",
+        str(tmp_path),
+        "repo",
         request_id="tab-a-restart-uuid",
     )
     first.run_action(request)
