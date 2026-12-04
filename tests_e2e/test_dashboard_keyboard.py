@@ -83,7 +83,7 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     link = card.locator("a.list-row-link")
     link.focus()
     page.keyboard.press("Enter")
-    expect(page).to_have_url(re.compile(r"details=alpha-one"))
+    expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
     expect(page.get_by_role("menu")).to_have_count(0)
 
 

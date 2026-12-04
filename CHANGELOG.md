@@ -88,7 +88,9 @@ before editing `## Unreleased`.
   ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository and
   container popups start with an Open view link, repositories show three recents
   plus More, and container popups show their own compact card before actions
-  and other containers with live controls. Menu category headings share one style
+  and other containers with live controls. Dashboard cards open the container
+  view directly, retaining all details and exception-section links without an
+  intermediate side panel. Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)).
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.

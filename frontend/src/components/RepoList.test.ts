@@ -5,7 +5,7 @@ import {defineComponent} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import {beforeEach, describe, expect, it} from "vitest"
 import {reloadSettings, updateSettings} from "../settings"
-import {createMemoryHistory, createRouter} from "vue-router"
+import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
@@ -41,18 +41,6 @@ function mountList() {
 
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
-
-    it("keeps a directly linked details card visible through filters", async () => {
-        updateSettings({containerFilter: 'active'})
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: RepoList}, {path: '/containers/:name', name: 'container', component: RepoList}, {path: '/repos/:prefix', name: 'repo', component: RepoList}]})
-        await router.push('/?details=alpha-2')
-        await router.isReady()
-        const filtered = {...view, filters: {active: {visible: ['alpha-1'], context: []}}}
-        const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [router]}})
-        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(true)
-        await router.replace('/')
-        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(false)
-    })
 
     it("groups a parent and its children and marks an orphan", async () => {
         const wrapper = mountList()
@@ -188,7 +176,7 @@ describe("RepoList", () => {
         expect(localStorage.getItem('jailbee.containerFilter')).toBe('active')
     })
 
-    it("shows structured card metrics and links the card to its side panel", async () => {
+    it("shows structured card metrics and links the card to its container view", async () => {
         const wrapper = mountList()
         const row = {...view.repos[0].containers[0], card: {
             sessions: [{agent: "claude", state: "waiting", activity_age_seconds: 300}, {agent: "codex", state: "busy", activity_age_seconds: 60}],
@@ -203,7 +191,7 @@ describe("RepoList", () => {
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
         expect(card.findAll('.session-pill').length).toBe(2)
-        expect(card.get("a").attributes("href")).toBe("/?details=alpha-1")
+        expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
         expect(card.find("dl").exists()).toBe(false)
     })
 
@@ -217,7 +205,7 @@ describe("RepoList", () => {
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
         expect(row.find('[data-status="waiting"]').exists()).toBe(false)
-        expect(row.get("a").attributes("href")).toBe("/?details=alpha-1")
+        expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
     })
 
     it("shows the container state only when it is not Running", async () => {
@@ -386,11 +374,11 @@ describe("RepoList", () => {
         expect(links.map((a) => a.attributes("href"))).toEqual(["/repos/alpha", "/repos/empty"])
     })
 
-    it("links each container's name to its side panel", () => {
+    it("links each container's name to its container view", () => {
         const links = mountList().findAll("li.row a.list-row-link")
         expect(links.map((a) => a.attributes("href"))).toEqual([
-            "/?details=alpha-1",
-            "/?details=alpha-2",
+            "/containers/alpha-1",
+            "/containers/alpha-2",
         ])
     })
 

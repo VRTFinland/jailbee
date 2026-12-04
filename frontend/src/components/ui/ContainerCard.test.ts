@@ -161,7 +161,7 @@ describe("Context display", () => {
     })
 })
 
-describe("ContainerCard side panel", () => {
+describe("ContainerCard navigation", () => {
     const panel = () => document.querySelector<HTMLElement>('[data-container-panel="alpha"]')
     async function mountAt(path: string, options: {dashboard?: Dashboard; value?: ContainerRow; prefix?: string} = {}) {
         const router = stubRouter()
@@ -204,71 +204,25 @@ describe("ContainerCard side panel", () => {
         expect(card.find('[aria-label^="Show details for"]').exists()).toBe(false)
         card.unmount()
     })
-    it("opens a docked, non-modal panel from a card-body click and keeps it in the route", async () => {
-        const {dashboard, detailsRequests, handlers} = liveDashboard()
+    it("navigates directly to the container view without a side panel or card details request", async () => {
+        const {dashboard, detailsRequests} = liveDashboard()
         const {card, router} = await mountAt('/', {dashboard})
-        expect(panel()).toBeNull()
         await card.get('a.list-row-link').trigger('click')
-        await flushPromises()
-        expect(router.currentRoute.value.name).toBe('front')
-        expect(router.currentRoute.value.query.details).toBe('alpha')
-        expect(panel()?.getAttribute('role')).toBe('dialog')
-        expect(panel()?.getAttribute('data-placement')).toBe('drawer')
-        expect(panel()?.getAttribute('aria-modal')).toBeNull()
-        expect(document.documentElement.hasAttribute('data-side-panel')).toBe(true)
-        expect(detailsRequests()).toHaveLength(1)
-        const request = detailsRequests()[0]!
-        handlers().onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
-            details: {name: 'alpha', card: {...row.card!, sessions: [{agent: 'one', state: 'waiting', activity_age_seconds: 300, latest_task: 'Review migrations'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
-        await flushPromises()
-        expect(panel()?.textContent).toContain('Review migrations')
-        expect(panel()?.textContent).toContain('Ubuntu')
-        card.unmount()
-        expect(document.documentElement.hasAttribute('data-side-panel')).toBe(false)
-        dashboard.stop()
-    })
-    it("restores the open panel from a reloaded route, for the named container only", async () => {
-        const {card} = await mountAt('/?details=alpha')
-        expect(panel()?.getAttribute('role')).toBe('dialog')
-        card.unmount()
-        const other = await mountAt('/?details=beta')
-        expect(panel()).toBeNull()
-        other.card.unmount()
-    })
-    it("closes from its close button: the route drops it and the page undocks", async () => {
-        const {card, router} = await mountAt('/?details=alpha&file=x')
-        ;(panel()!.querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
-        await flushPromises()
-        expect(router.currentRoute.value.query).toEqual({file: 'x'})
-        expect(panel()).toBeNull()
-        expect(document.documentElement.hasAttribute('data-side-panel')).toBe(false)
-        card.unmount()
-    })
-    it("closes on Escape", async () => {
-        const {card, router} = await mountAt('/?details=alpha')
-        panel()!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
-        await flushPromises()
-        expect(router.currentRoute.value.query.details).toBeUndefined()
-        card.unmount()
-    })
-    it("maximises to the container view", async () => {
-        const {card, router} = await mountAt('/?details=alpha')
-        ;(panel()!.querySelector('button[aria-label="Open container view"]') as HTMLButtonElement).click()
         await flushPromises()
         expect(router.currentRoute.value.name).toBe('container')
         expect(router.currentRoute.value.params).toEqual({name: 'alpha'})
-        expect(router.currentRoute.value.query.details).toBeUndefined()
+        expect(router.currentRoute.value.query).toEqual({})
+        expect(panel()).toBeNull()
+        expect(detailsRequests()).toEqual([])
         card.unmount()
+        dashboard.stop()
     })
-    it("opens as a modal bottom sheet on a phone, which does not dock", async () => {
-        vi.stubGlobal('innerWidth', 390)
+    it("ignores legacy panel query parameters", async () => {
         const {card} = await mountAt('/?details=alpha')
-        expect(panel()?.getAttribute('data-placement')).toBe('sheet')
-        expect(panel()?.getAttribute('aria-modal')).toBe('true')
-        expect(document.documentElement.hasAttribute('data-side-panel')).toBe(false)
+        expect(panel()).toBeNull()
         card.unmount()
     })
-    it("does not open the panel for a click that selects", async () => {
+    it("does not navigate for a click that selects", async () => {
         const {card, router} = await mountAt('/')
         await card.setProps({selectionEnabled: true, selecting: true})
         await card.get('a.list-row-link').trigger('click')
@@ -288,59 +242,7 @@ describe("ContainerCard side panel", () => {
         expect(card.emitted('select')).toHaveLength(1)
         card.unmount()
     })
-    it("requests details only while open and drops a superseded answer", async () => {
-        const {dashboard, detailsRequests, handlers} = liveDashboard()
-        handlers().onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [row]}]}})
-        const {card, router} = await mountAt('/?details=alpha', {dashboard})
-        expect(detailsRequests()).toHaveLength(1)
-        const first = detailsRequests()[0]!
-        handlers().onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '', columns: [], repos: []}})
-        await flushPromises()
-        expect(detailsRequests()).toHaveLength(1)
-        handlers().onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: first.request_id,
-            details: {name: 'alpha', card: row.card!, history: [], uptime_seconds: 1, base_image: 'Stale image', mode: 'clone'}})
-        await flushPromises()
-        expect(detailsRequests()).toHaveLength(1)
-        expect(panel()?.textContent).not.toContain('Stale image')
-        expect(panel()?.textContent).toContain('Container not found')
-        await router.replace('/')
-        await flushPromises()
-        handlers().onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 3, gathered_at: '', columns: [], repos: []}})
-        await flushPromises()
-        expect(detailsRequests()).toHaveLength(1)
-        card.unmount()
-        dashboard.stop()
-    })
-    it("applies Panel field selections live to the panel without trimming the payload", async () => {
-        const {dashboard, send, detailsRequests, handlers} = liveDashboard()
-        const {card} = await mountAt('/?details=alpha', {dashboard})
-        const request = detailsRequests()[0]!
-        handlers().onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
-            details: {name: 'alpha', card: {...row.card!, network: 'strict', pr: {number: 42, state: 'draft'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
-        await flushPromises()
-        expect(panel()!.textContent).toContain('Agent sessions')
-        expect(panel()!.textContent).toContain('CPU')
-        send.mockClear()
-        handlers().onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: ['metadata']})
-        await flushPromises()
-        expect(panel()!.textContent).toContain('Ubuntu')
-        expect(panel()!.textContent).not.toContain('Agent sessions')
-        expect(panel()!.textContent).not.toContain('CPU')
-        expect(panel()!.textContent).not.toContain('Network:')
-        handlers().onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
-        await flushPromises()
-        expect(panel()!.textContent).toContain('Network: strict')
-        expect(panel()!.textContent).toContain('PR #42')
-        expect(send).not.toHaveBeenCalled()
-        card.unmount()
-        dashboard.stop()
-    })
-    it("reports a disconnected query instead of waiting forever", async () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        const {card} = await mountAt('/?details=alpha', {dashboard})
-        expect(panel()?.textContent).toContain('Details unavailable while disconnected')
-        card.unmount()
-    })
+
 })
 
 describe("ContainerCard session links", () => {
@@ -357,7 +259,7 @@ describe("ContainerCard session links", () => {
         await flushPromises()
         return {card, router}
     }
-    it("opens a pill's session on click, not the panel", async () => {
+    it("opens a pill's session on click, not the container view", async () => {
         const {card, router} = await mountCard("work")
         const link = card.findAll('a.pill-link').find(a => a.get('.session-pill').attributes('data-state') === 'busy')!
         await link.trigger('click')
@@ -518,7 +420,7 @@ it("applies shared card field selection without removing navigation", async () =
     handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields: [{name: "cpu", label: "CPU", card_default: true}], card: [], popup: null})
     await card.vm.$nextTick()
     expect(card.find('[aria-label^="CPU "]').exists()).toBe(false)
-    expect(card.find('a.list-row-link').attributes('href')).toBe('/?details=alpha')
+    expect(card.find('a.list-row-link').attributes('href')).toBe('/containers/alpha')
 })
 
 
@@ -548,8 +450,8 @@ it("hides failed-job warnings on Card while retaining status, details and naviga
     expect(card.find('[data-status="failed"]').exists()).toBe(false)
     await card.get('a.list-row-link').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.details).toBe('alpha')
-    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'container_details', name: 'alpha'}))
+    expect(router.currentRoute.value.path).toBe('/containers/alpha')
+    expect(send.mock.calls.some(([message]) => message.type === 'container_details')).toBe(false)
     card.unmount()
     panel.unmount()
     dashboard.stop()
@@ -861,13 +763,13 @@ describe("Container card metric popovers", () => {
         expect(pop.textContent).not.toContain("CPU")
         wrapper.unmount()
     })
-    it("a click on a figure opens the card's details panel like the rest of the row", async () => {
-        const router = createAppRouter(createMemoryHistory())
+    it("a click on a figure opens the container view like the rest of the row", async () => {
+        const router = stubRouter()
         await router.push("/")
         const wrapper = mount(ContainerCard, {props: {row: withHistory}, attachTo: document.body, global: {plugins: [router]}})
         await wrapper.findAll("[data-metric-trigger]")[0].trigger("click")
         await flushPromises()
-        expect(router.currentRoute.value.query.details).toBe(withHistory.name)
+        expect(router.currentRoute.value.path).toBe('/containers/alpha')
         wrapper.unmount()
     })
 })

@@ -136,7 +136,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     }""")
 
 
-def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
+def test_desktop_card_opens_container_view_with_details(
     server: E2EServer, logged_in: Page
 ) -> None:
     from jailbee.agent_status import AgentSummary, SessionMark
@@ -178,75 +178,23 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     page.wait_for_timeout(1200)
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.get_by_role("link", name="main", exact=True).click()
-    expect(page).to_have_url(re.compile(r"#/\?details=work-main$"))
-    panel = page.get_by_role("dialog", name="main", exact=True)
-    expect(panel).to_be_visible()
-    expect(panel).not_to_have_attribute("aria-modal", "true")
-    expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
-    expect(panel.get_by_text("Run focused tests", exact=True)).to_be_visible()
-    expect(panel.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
-    expect(
-        panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
-    ).to_be_visible()
-    expect(panel.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
-    expect(panel.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
-
-    # The panel slides in and its plots size themselves after it settles: poll the
-    # layout rather than measuring a frame of the opening animation under load.
-    def side_by_side() -> bool:
-        # Captions can wrap independently at the drawer width. Compare the
-        # plot figures' grid cells, not SVGs below differently tall captions.
-        return bool(
-            panel.locator(".resources").evaluate("""el => {
-            const [cpu, mem] = [...el.querySelectorAll('figure')]
-                .slice(0, 2).map(figure => figure.getBoundingClientRect());
-            return !!cpu && !!mem && Math.abs(cpu.y - mem.y) < 2 && cpu.right <= mem.x;
-        }""")
-        )
-
-    deadline = time.monotonic() + 5
-    while not side_by_side() and time.monotonic() < deadline:
-        page.wait_for_timeout(100)
-    assert side_by_side(), "CPU and MEM plots should sit side by side without overlap"
-    # Docked at the right edge, from below the title bar to the page bottom,
-    # and the cards keep clear of it.
-    expect(panel).to_have_css("transform", "none")
-    box, title_bar, card = (
-        panel.bounding_box(),
-        page.locator(".title-bar").first.bounding_box(),
-        row.bounding_box(),
-    )
-    assert box and title_bar and card
-    assert abs(box["x"] + box["width"] - 1280) < 2
-    assert abs(box["y"] - (title_bar["y"] + title_bar["height"])) < 2
-    assert abs(box["y"] + box["height"] - 844) < 2
-    assert card["x"] + card["width"] <= box["x"]
-    # The page stays usable beside it.
-    expect(page.get_by_role("button", name="Actions for main")).to_be_enabled()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+    expect(page.locator("[data-container-panel]")).to_have_count(0)
+    expect(page.get_by_text("Review migration", exact=True)).to_be_visible()
+    expect(page.get_by_text("Run focused tests", exact=True)).to_be_visible()
+    expect(page.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
+    expect(page.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)).to_be_visible()
+    expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
+    expect(page.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
     page.reload()
-    expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(panel).to_have_count(0)
-    expect(page).to_have_url(re.compile(r"#/$"))
-    page.get_by_role("link", name="main", exact=True).click()
-    expect(panel).to_be_visible()
-    panel.get_by_role("button", name="Close container details").click()
-    expect(panel).to_have_count(0)
-    expect(page).to_have_url(re.compile(r"#/$"))
-    expect(page.get_by_role("link", name="main", exact=True)).to_be_focused()
-    page.get_by_role("link", name="main", exact=True).click()
-    expect(panel.get_by_role("link", name="Open container")).to_have_attribute(
-        "href", "#/containers/work-main"
-    )
-    panel.get_by_role("button", name="Open container view").click()
-    expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
-    expect(page.get_by_text("Ubuntu test image").first).to_be_visible()
+    expect(page.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(page.get_by_text("Details request timed out")).to_have_count(0)
     page.go_back()
-    expect(panel).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/")
+    expect(page.get_by_role("link", name="main", exact=True)).to_be_visible()
 
 
-def test_phone_tap_opens_the_panel_as_a_bottom_sheet(server: E2EServer, browser: Browser) -> None:
+def test_phone_tap_opens_container_view(server: E2EServer, browser: Browser) -> None:
     server.push(
         snapshot_of(repo_group("work", container("work-main", "work", base_image="Touch image")))
     )
@@ -255,21 +203,10 @@ def test_phone_tap_opens_the_panel_as_a_bottom_sheet(server: E2EServer, browser:
         page = context.new_page()
         log_in_with_pin(page, server.url, server.pin.current)
         page.get_by_role("link", name="main", exact=True).tap()
-        panel = page.get_by_role("dialog", name="main", exact=True)
-        expect(panel).to_have_attribute("aria-modal", "true")
-        expect(
-            panel.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)
-        ).to_be_visible()
-        # Wait for the actual primitive's entry motion before checking its edge.
-        expect(panel).to_have_css("transform", "none")
-        bounds = panel.bounding_box()
-        assert bounds and abs(bounds["y"] + bounds["height"] - 844) < 2
-        assert bounds["width"] == 390 and bounds["y"] > 0
-        expect(page.get_by_role("dialog")).to_have_count(1)
-        panel.get_by_role("button", name="Close container details").tap()
-        expect(panel).to_have_count(0)
-        expect(page.locator("body")).not_to_have_css("pointer-events", "none")
-        expect(page.locator("body")).not_to_have_css("overflow", "hidden")
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        expect(page.locator("[data-container-panel]")).to_have_count(0)
+        expect(page.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
 
@@ -325,7 +262,8 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         phone.route_web_socket("**/api/ws", observe_details)
         log_in_with_pin(phone, server.url, server.pin.current)
         phone.get_by_role("link", name="main", exact=True).tap()
-        sheet = phone.get_by_role("dialog", name="main", exact=True)
+        expect(phone).to_have_url(f"{server.url}/#/containers/work-main")
+        sheet = phone.locator(".page")
         expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
         open_settings(desktop)
         desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
@@ -349,18 +287,15 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         row = desktop.locator('[data-container="work-main"]')
         expect(row.get_by_label(re.compile("^CPU "))).to_have_count(0)
         desktop.get_by_role("link", name="main", exact=True).click()
-        popup = desktop.get_by_role("dialog", name="main", exact=True)
-        expect(popup).not_to_have_attribute("aria-modal", "true")
+        expect(desktop).to_have_url(f"{server.url}/#/containers/work-main")
+        popup = desktop.locator(".page")
         expect(popup.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
         expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(popup.get_by_text("Full task payload", exact=True)).to_have_count(0)
         expect(popup.get_by_text(re.compile("Base image:"))).to_have_count(0)
         # A new document in the second browser reads server preferences, not localStorage.
-        # The open sheet is in the route, so it is open again after the reload.
+        # The container view remains open after reload.
         phone.reload()
-        expect(
-            phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
-        ).to_have_count(0)
         expect(sheet.get_by_text("Full task payload", exact=True)).to_have_count(0)
         expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
@@ -380,7 +315,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
             sheet.get_by_text("Uptime: unknown age · Base image: Shared image", exact=True)
         ).to_be_visible()
         assert len(details_frames) == before_reset
-        sheet.get_by_role("button", name="Close container details").tap()
+        phone.goto(f"{server.url}/#/")
         expect(
             phone.locator('[data-container="work-main"]').get_by_label(
                 re.compile(r"^CPU (?:unknown|[0-9])")
@@ -477,7 +412,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_side_panel_opens_from_row_metadata_not_only_its_name(
+def test_container_view_opens_from_row_metadata_not_only_its_name(
     server: E2EServer, logged_in: Page
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
@@ -488,7 +423,7 @@ def test_side_panel_opens_from_row_metadata_not_only_its_name(
     value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
     assert value
     logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
-    expect(logged_in).to_have_url(re.compile(r"#/\?details=work-main$"))
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-main")
 
 
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
@@ -738,14 +673,15 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
     page.route_web_socket("**/api/ws", connect)
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("link", name="main", exact=True).click()
-    expect(page.get_by_role("dialog", name="main", exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+    expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     deadline = time.monotonic() + 10
     while len(responses) < 2 and time.monotonic() < deadline:
         page.wait_for_timeout(50)
     assert set(responses) == {"parallel-first", "parallel-second"}
 
 
-def test_details_view_and_panel_remain_open_without_timeout(
+def test_concurrent_details_views_remain_open_without_timeout(
     server: E2EServer, logged_in: Page, browser: Browser
 ) -> None:
     server.push(
@@ -755,7 +691,8 @@ def test_details_view_and_panel_remain_open_without_timeout(
     )
     panel_page = logged_in
     panel_page.get_by_role("link", name="main", exact=True).click()
-    panel = panel_page.get_by_role("dialog", name="main", exact=True)
+    expect(panel_page).to_have_url(f"{server.url}/#/containers/work-main")
+    panel = panel_page.locator(".page")
     expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
     context = browser.new_context()
     try:

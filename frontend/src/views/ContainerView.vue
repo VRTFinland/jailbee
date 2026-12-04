@@ -46,6 +46,20 @@ watch(name, (selected, previous) => {
     })
 }, {immediate: true})
 onBeforeUnmount(() => cancelDetails?.())
+const detailsBody = ref<{$el: HTMLElement} | null>(null)
+let scrolledSection: string | null = null
+watch([name, () => route.query.section, details, fields], async ([selected, section, loaded]) => {
+    const key = loaded && typeof section === 'string' ? `${selected}/${section}` : null
+    if (!key) { scrolledSection = null; return }
+    if (scrolledSection === key) return
+    await nextTick()
+    const target = [...(detailsBody.value?.$el.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
+        .find(element => element.dataset.section === section)
+    if (target) {
+        scrolledSection = key
+        target.scrollIntoView({block: 'start'})
+    }
+}, {flush: 'post'})
 const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === name.value))
 function openFiles() {
     if (!fileRoot.value?.path || fileRoot.value.state !== "Running") return
@@ -188,7 +202,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
         <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
-            <ContainerDetails v-if="details" :details="details" :fields="fields" />
+            <ContainerDetails v-if="details" ref="detailsBody" :details="details" :fields="fields" />
             <p v-else-if="dashboard" role="status">{{ detailsError ?? 'Loading details…' }}</p>
             <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">

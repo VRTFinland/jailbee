@@ -6,7 +6,7 @@ import ResourceSparkline from "./ResourceSparkline.vue"
 /**
  * A card figure that opens a small popover with that one metric's history
  * (hover, keyboard focus, long-press). The history is the card's own, the
- * same samples the side panel charts; nothing is fetched.
+ * same samples the container view charts; nothing is fetched.
  */
 const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null}>()
 const HOVER_DELAY = 250

@@ -7,7 +7,6 @@ import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import ContainerView from "./ContainerView.vue"
-import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
@@ -94,12 +93,28 @@ it('shows the container card and live details inline', async () => {
     const request = sent.find(m => m.type === 'container_details')!
     expect(request).toBeTruthy()
     handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
-        details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}, pr: {number: 42, state: 'open'}}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+        details: {name: 'alpha-orch', card: {sessions: [{agent: 'claude', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review migration'}], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}, pr: {number: 42, state: 'open'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}], network: 'strict'}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
     await flushPromises()
     expect(wrapper.find('[data-container="alpha-orch"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('PR #42')
     expect(wrapper.text()).toContain('CPU')
     expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
+    const body = () => wrapper.get('.container-details')
+    for (const text of ['Review migration', 'MEM', 'PR #42', 'Inbox: 2 unread', 'Conflict', 'Network: strict', 'Mode: clone', 'Base image: Ubuntu']) {
+        expect(body().text()).toContain(text)
+    }
+    const requests = sent.filter(message => message.type === 'container_details').length
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: ['metadata']})
+    await flushPromises()
+    expect(body().text()).toContain('Ubuntu')
+    expect(body().text()).not.toContain('Agent sessions')
+    expect(body().text()).not.toContain('CPU')
+    expect(body().text()).not.toContain('Network:')
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
+    await flushPromises()
+    expect(body().text()).toContain('Review migration')
+    expect(body().text()).toContain('Network: strict')
+    expect(sent.filter(message => message.type === 'container_details')).toHaveLength(requests)
     wrapper.unmount()
     dashboard.stop()
 })
@@ -582,20 +597,38 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     wrapper.unmount()
 })
 
-it("shares one request with an open side panel", async () => {
+it("scrolls to a requested details section once after loading and again after navigation", async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
     dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
     const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch')
-    const panel = mount(ContainerPanel, {props: {name: 'alpha-orch', title: 'Alpha', open: true}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-    await flushPromises()
-    const requests = sent.filter(m => m.type === 'container_details')
-    expect(requests).toHaveLength(1)
-    handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests[0]!.request_id,
-        details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}}, history: [], uptime_seconds: 90, base_image: 'Shared image', mode: 'clone'}})
-    await flushPromises()
-    expect(wrapper.text()).toContain('Shared image')
-    expect(panel.text()).toContain('Shared image')
-    panel.unmount(); wrapper.unmount(); dashboard.stop()
+    const scroll = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+        await router.push('/containers/alpha-orch?section=mounts')
+        const request = sent.find(m => m.type === 'container_details')!
+        const details = {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: 1, behind: 0}, exceptions: {loose: true, loose_seconds_left: 120, mounts: [], egress: ['pypi.org']}}, history: [], uptime_seconds: 90, base_image: 'Shared image', mode: 'clone' as const}
+        expect(scroll).not.toHaveBeenCalled()
+        handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id, details})
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
+        // Refreshes must not pull the reader back to the requested section.
+        dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(1)
+        await router.push('/containers/alpha-orch?section=exceptions')
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(2)
+        expect(scroll.mock.instances[1]).toBe(wrapper.get('[data-section="exceptions"]').element)
+        await router.push('/containers/alpha-orch')
+        await router.push('/containers/alpha-orch?section=exceptions')
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(3)
+    } finally {
+        Element.prototype.scrollIntoView = original
+        wrapper.unmount(); dashboard.stop()
+    }
 })

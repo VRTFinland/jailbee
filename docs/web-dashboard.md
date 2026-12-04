@@ -164,28 +164,27 @@ wide layouts use two card columns. These summaries count containers, not session
 The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Click a card (its name or body) to open its details in a side panel docked to the
-right edge, from below the title bar to the bottom of the page; the cards move out
-from under it and stay usable. Nothing opens on hover. The open panel is part of
-the address (`#/?details=<container>`), so a reload or a shared link reopens it, and
-browser Back closes a panel opened by a click. Escape or × closes it; **Open
-container view** in its header goes to the container page. On a phone the panel
-opens as a bottom sheet. Clicking a session pill opens that agent session; when
-some pills are folded into "+N", clicking "+N" offers a picker of the folded
-sessions. On a phone, or a card narrower than about 300 px, only the most urgent
-pill stays beside "+N". The three-dot menu, right-click and long-press work as before.
-The panel shows each agent session's state, activity age and latest task,
+Click a card (its name or body) to open the container view directly on desktop
+and touch devices. Nothing opens on hover, and there is no intermediate details
+side panel. The address is `#/containers/<container>`; reload and shared links
+open the same view, and browser Back returns to the list. Exception links open
+that view at the relevant section (`?section=mounts` or `?section=exceptions`).
+Clicking a session pill opens that agent session; when some pills are folded into
+"+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
+narrower than about 300 px, only the most urgent pill stays beside "+N". The
+three-dot menu, right-click and long-press work as before.
+The container view shows each agent session's state, activity age and latest task,
 side-by-side CPU and memory history plots (stacked only at narrow widths), values
-and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
-container**. History covers roughly ten minutes and lives only in the state
-service's memory: restarting that service clears it. Cards receive a bounded,
-downsampled history with the list; full history is fetched only while the panel
-is open, without per-card details subscriptions. The container view and details
-panel share one browser-side cache and in-flight request per container. Relevant
-container snapshot changes refresh it; card-age-only ticks do not trigger reads.
+and limits, git and PR state, inbox, uptime, base image and mode, plus exceptions
+and prompt-cache/context/token usage. History covers roughly ten minutes and lives
+only in the state service's memory: restarting that service clears it. Cards
+receive a bounded, downsampled history with the list; full history is fetched only
+while the container view is open, without per-card details subscriptions. The
+browser shares a cache and in-flight request per container. Relevant container
+snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
-field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
+field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on; the slot
 order never changes. **Sync slot** chooses what the sync slot counts against: the
 sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the

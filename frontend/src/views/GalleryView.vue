@@ -64,7 +64,6 @@ import MetricPopover from "../components/ui/MetricPopover.vue"
 import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
-import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import ScreenLockSettings from "../components/ScreenLockSettings.vue"
 import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostStatus} from "../protocol"
@@ -194,7 +193,6 @@ const BREADCRUMB_MENUS = {
     container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
     session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
 }
-const detailOpen = reactive<Record<string, boolean>>({})
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
@@ -213,10 +211,6 @@ const HOST_SAMPLE: HostStatus = {segments: [
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
-
-function cardDetails(sample: ContainerRow): ContainerDetailsView {
-    return {...DETAILS_SAMPLE, name: sample.name, card: sample.card!}
-}
 
 // The menu primitive: icons, a headed group, dividers, a submenu inside a
 // submenu, a disabled row, one with the reason it is disabled, and a danger row.
@@ -523,7 +517,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
@@ -548,8 +542,6 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
-                        <Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Open side panel</Button>
-                        <ContainerPanel v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" name="sample-waiting" title="Container side panel" :details="DETAILS_SAMPLE" />
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />

@@ -81,7 +81,7 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_timeout(400)
-        # The click after the release must not open the details panel or close the popover.
+        # The click after the release must not navigate to the container view or close the popover.
         expect(page.locator("[data-metric-popover]")).to_have_count(1)
         assert page.url == url
     finally:
@@ -177,7 +177,7 @@ def test_status_long_press_survives_action_menus_arriving(
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         expect(page.get_by_role("menu")).to_have_count(0)
         expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
-        assert "details=" not in page.url
+        expect(page).to_have_url(f"{server.url}/#/")
     finally:
         context.close()
 
@@ -199,7 +199,7 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     expect(page.get_by_role("menu", name="Actions for main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     chip.click()
-    expect(page.locator("[data-container-panel]")).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
 
 
 @pytest.mark.parametrize("width", [1280, 390])

@@ -178,7 +178,7 @@ function number(event: Event): number {
 
         <fieldset>
             <legend>Container cards</legend>
-            <p class="muted">These choices are shared across devices. Panel choices apply to the container details side panel.</p>
+            <p class="muted">These choices are shared across devices. Panel choices apply to the inline details in the container view.</p>
             <p v-if="dashboard?.state.cardSettingsError" role="alert">{{ dashboard.state.cardSettingsError }}</p>
             <p v-if="!dashboard?.state.cardSettings" role="status">Card settings unavailable until connected.</p>
             <template v-else>

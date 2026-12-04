@@ -737,18 +737,19 @@ labelled warning chips and a loose-network mark expose actionable state. PR stat
 state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
-Click a card to open its details in a side panel docked right, full page height
-(no hover popup); the open panel is in the route (`?details=<container>`), survives
-reload, closes with Escape/×/Back, and its header's Open container view goes to the
-container page. On a phone it is a bottom sheet. A session pill opens that session;
+Click a card to open the container view directly (`#/containers/<container>`),
+on desktop and touch devices, without an intermediate side panel or hover popup.
+Reload and shared links retain that view; Back returns to the list. Exception
+links open its `?section=mounts` or `?section=exceptions` section. A session pill opens that session;
 "+N" opens a picker of the folded sessions. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
-only while open; cards carry bounded downsampled samples without details
+only while the container view is open; cards carry bounded downsampled samples without details
 subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
 Settings > Container cards stores independent Card and Panel field toggles on the
-server, shared by every signed-in web user and device; a card slot shows while any
+server, shared by every signed-in web user and device. Panel toggles control the
+container view's inline details; a card slot shows while any
 of its fields is on, never reordered. Sync slot picks the sync target (default) or
 host branch ahead/behind. Reset to defaults restores the fixed-order per-surface
 defaults and the sync target. Newly introduced fields take their defaults
