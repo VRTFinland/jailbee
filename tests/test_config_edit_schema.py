@@ -317,7 +317,11 @@ def test_build_specs_covers_every_config_leaf():
     # `credentials.repos` retired in 2.0: 80 - 1 = 79.
     # `dashboard.prompt_cache_ttl` (a model-list leaf) makes 80.
     # The SSH and web credential_groups and repo_remove unlocks add four booleans.
-    assert len(specs) == 84
+    # The independent remote terminal notification switch adds one boolean.
+    assert len(specs) == 85
+    remote_notifications = _by_path(specs, "dashboard.notifications.remote.enabled")
+    assert remote_notifications.kind == FieldKind.BOOL
+    assert remote_notifications.default is False
     for transport in ("ssh", "web"):
         spec = _by_path(specs, f"remote.{transport}.repo_remove")
         assert spec.kind == FieldKind.BOOL
