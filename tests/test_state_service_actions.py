@@ -2926,7 +2926,9 @@ def test_preparing_cancel_records_cancelled(runtime_dir, tmp_path):
     connect, children = _stuck_server(tmp_path)
     client = connect("one")
     try:
-        client.run_action(RunAction(80, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo"))
+        client.run_action(
+            RunAction(80, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+        )
         _until(lambda: len(children) == 1)
         client.cancel_action(80, cancelled=True)
         _until(lambda: client.action_entries()[80].finished)
