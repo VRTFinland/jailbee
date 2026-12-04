@@ -591,6 +591,9 @@ export class Dashboard {
         const pending = this.state.preparingAction
         if (!pending) return
         pending.cancelRequested = true
+        const timer = this.pendingTimers.get(pending.requestId)
+        if (timer) clearTimeout(timer)
+        this.pendingTimers.delete(pending.requestId)
         this.state.preparingAction = null
         if (pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
             this.cancelPendingEntry(pending.entryId)

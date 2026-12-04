@@ -77,7 +77,7 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
     _ensure_schema(engine)
     paths.ensure_runtime_dir()
-    Running(Gatherer(), paths.socket_path(), engine=engine)
+    running = Running(Gatherer(), paths.socket_path(), engine=engine)
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     try:
@@ -94,6 +94,20 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
         assert fingerprint(replace(info, uuid="incarnation-2")) not in load(engine)
     finally:
         client.close()
+    running.server._stopping = True
+    running.thread.join(5)
+    assert not running.thread.is_alive()
+    initial.groups[0].containers[0] = replace(info, uuid="incarnation-2")
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    restarted = StateClient(None, version="v1", spawn=lambda: None)
+    restarted.start()
+    try:
+        restarted.wait_first_snapshot(3)
+        replay = restarted.latest()
+        assert fingerprint(info) in replay.dismissed_jobs
+        assert fingerprint(replay.groups[0].containers[0]) not in replay.dismissed_jobs
+    finally:
+        restarted.close()
 
 
 def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path, monkeypatch):
@@ -3166,6 +3180,8 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
 def test_batch_dismiss_persists_and_broadcasts_notifications_once(
     runtime_dir, tmp_path, monkeypatch
 ):
+    from datetime import UTC, datetime
+
     from sqlalchemy import create_engine
 
     from jailbee.db import _ensure_schema
@@ -3189,8 +3205,23 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
     _ensure_schema(engine)
     paths.ensure_runtime_dir()
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+    job = initial.groups[0].containers[0]
+    job.uuid = "job-1"
+    job.job_kind = "create"
+    job.job_phase = "failed"
+    job.job_started_at = datetime.now(UTC)
+    job.job_pid = 25
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
     server = StateServer(
-        FakeGatherer(),
+        Gatherer(),
         version="v1",
         engine=engine,
         action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
@@ -3235,7 +3266,9 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
             raise OSError("disk failed")
 
         monkeypatch.setattr(dismissed_jobs, "save_batch", fail)
-        failed = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
+        failed = client.dismiss_batch([501, 502], [action_key(501), action_key(502)], ["alpha-one"])
+        assert failed.job_rejections == {"alpha-one": "Could not save job dismissal"}
+        assert not dismissed_jobs.load(engine)
         assert set(failed.entry_rejections) == {501, 502}
         assert set(failed.notice_rejections) == {action_key(501), action_key(502)}
         assert len(action_db.load(engine)) == 2
@@ -3244,10 +3277,25 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
             for n in notification_db.load(engine)
             if n.key in {action_key(501), action_key(502)}
         )
+        from jailbee.state_service.protocol import ActionDismissed, Notifications, Snapshot
+
+        publications = []
+        send = server._send_action
+        def observe(recipient, message):
+            if isinstance(message, (Notifications, ActionDismissed, Snapshot)):
+                publications.append(message)
+            return send(recipient, message)
+
+        monkeypatch.setattr(server, "_send_action", observe)
         monkeypatch.setattr(dismissed_jobs, "save_batch", save)
-        reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
-        assert not reply.entry_rejections and not reply.notice_rejections
+        reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)], ["alpha-one"])
+        assert not reply.entry_rejections and not reply.notice_rejections and not reply.job_rejections
         assert writes == [1]
+        assert len(publications) == 1
+        assert isinstance(publications[0], Notifications)
+        assert set(publications[0].dismissed_actions) == {501, 502}
+        assert dismissed_jobs.fingerprint(job) in publications[0].dismissed_jobs
+        assert dismissed_jobs.fingerprint(job) in dismissed_jobs.load(engine)
         assert not action_db.load(engine)
         _until(lambda: not _unresolved(client))
     finally:

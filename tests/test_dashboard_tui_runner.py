@@ -709,6 +709,57 @@ def test_remote_dashboard_action_audit_record_carries_the_ssh_client(mocker, tmp
     assert records[0]["client"] == "SHA256:abc"
 
 
+def test_clear_finished_pilot_remains_responsive_and_restores_rejection(mocker, tmp_path):
+    import threading
+    from types import SimpleNamespace
+
+    from jailbee.dashboard.jobs import JobRunner
+    from jailbee.dashboard.tui.session import QUEUE_DISMISS_FINISHED, PickerEntry
+    from jailbee.state_service.protocol import ActionEntry
+
+    app = make_app(mocker, [_group(tmp_path)], jobs=JobRunner)
+    client = app.session.client
+    client._action_entries[42] = ActionEntry(
+        42, ["ls"], str(tmp_path), "alpha-x", "local", "none", str(tmp_path), "alpha",
+        finished=True, state="done",
+    )
+    started, release = threading.Event(), threading.Event()
+
+    def dismiss(entry_ids, notice_keys, job_targets):
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError("test release missing")
+        return SimpleNamespace(entry_rejections={42: "Denied"}, notice_rejections={}, job_rejections={})
+
+    client.dismiss_batch = dismiss
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.tick()
+            assert app.session.queue.get(42) is not None
+            app.session.open_queue()
+            app.session._queue_chosen(app.session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
+            try:
+                assert await asyncio.to_thread(started.wait, 1)
+                assert app.session.queue.get(42) is None
+                await pilot.press("escape")
+                assert app.session.overlay is None
+                app.session.tick()
+                assert app.session.queue.get(42) is None
+            finally:
+                release.set()
+            deadline = time.monotonic() + 3
+            while app.session.jobs.busy("clear-finished") and time.monotonic() < deadline:
+                app.session.tick()
+                await pilot.pause(0.01)
+            assert not app.session.jobs.busy("clear-finished")
+            app.session.tick()
+            assert app.session.queue.get(42) is not None
+            assert app.session.notice == "Denied"
+
+    asyncio.run(asyncio.wait_for(main(), 15))
+
+
 def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mocker, tmp_path):
     """The service resolves an entry's notification when it is told of the
     dismissal, so the terminal must send every dismissed entry there."""
