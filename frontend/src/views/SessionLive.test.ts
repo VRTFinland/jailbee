@@ -112,7 +112,7 @@ beforeEach(() => localStorage.removeItem("jailbee.readingPositions"))
 
 afterEach(() => {
     localStorage.removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", einkFollow: false, showTitleBar: true, agentContext: 'hidden'})
+    updateSettings({displayProfile: "normal", einkFollow: false, agentContext: 'hidden'})
     document.body.innerHTML = ""
     vi.restoreAllMocks()
 })
@@ -579,23 +579,6 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.findAll(".entry.user")).toHaveLength(1)
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         localStorage.removeItem("jailbee.composerExpanded")
-    })
-
-    it("applies held entries through Jump to when the title bar is hidden", async () => {
-        updateSettings({displayProfile: "eink", showTitleBar: false})
-        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        await append(sessionKey, [answer, second])
-        expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
-        expect(wrapper.find('button[aria-label="Quick settings, 2 new messages"]').exists()).toBe(true)
-        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
-        await flushPromises()
-        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'End')
-        expect(jump).toBeDefined()
-        jump!.click()
-        await flushPromises()
-        expect(wrapper.findAll(".entry.assistant")).toHaveLength(2)
-        expect(wrapper.find('button[aria-label="Quick settings"]').exists()).toBe(true)
-        updateSettings({showTitleBar: true})
     })
 
     it("renders the held entries only when the notice is tapped", async () => {

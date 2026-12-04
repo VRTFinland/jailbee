@@ -39,7 +39,6 @@ export interface Settings {
     bodyFontSize: number
     codeFontSize: number
     showThinking: boolean
-    showTitleBar: boolean
     einkFollow: boolean
     followNewMessages: boolean
     agentContext: MetaMode
@@ -151,12 +150,6 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
     },
     bodyFontSize: sizeField<"bodyFontSize">("jailbee.bodyFontSize", 16),
     codeFontSize: sizeField<"codeFontSize">("jailbee.codeFontSize", 14),
-    showTitleBar: {
-        key: "jailbee.showTitleBar",
-        parse: (raw) => (raw === "1" ? true : raw === "0" ? false : undefined),
-        serialize: (v) => (v ? "1" : "0"),
-        fallback: () => true,
-    },
     showThinking: {
         key: "jailbee.showThinking",
         parse: (raw) => (raw === "1" ? true : raw === "0" ? false : undefined),
@@ -224,7 +217,6 @@ function loadAll(): Settings {
         bodyFontSize: load("bodyFontSize"),
         codeFontSize: load("codeFontSize"),
         showThinking: load("showThinking"),
-        showTitleBar: load("showTitleBar"),
         einkFollow: load("einkFollow"),
         followNewMessages: load("followNewMessages"),
         agentContext: load("agentContext"),

@@ -606,7 +606,6 @@ watch(eink, () => void nextTick(() => {
     pager.measure()
     measureVisibility()
 }))
-watch(() => settings.showTitleBar, () => void nextTick(measureVisibility))
 
 let layoutObserver: ResizeObserver | null = null
 onMounted(() => {

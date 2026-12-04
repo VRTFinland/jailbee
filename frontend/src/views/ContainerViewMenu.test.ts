@@ -18,7 +18,7 @@ import ContainerView from "./ContainerView.vue"
 const sessions = {container: "alpha-1", repo: "alpha", sessions: []}
 
 async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disabled = false) {
-    updateSettings({liveSessionsOnly: false, showTitleBar: true})
+    updateSettings({liveSessionsOnly: false})
     let handlers!: SocketHandlers
     const send = vi.fn()
     const dashboard = new Dashboard(h => {
