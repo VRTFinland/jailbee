@@ -81,44 +81,31 @@ async function globalMenu(context: "containers" | "container" | "session", setup
     return {wrapper, dashboard, router}
 }
 
-it('reports stale and disabled context selections through shared feedback', async () => {
-    const {wrapper, dashboard} = await globalMenu('container', dashboard => {
-        dashboard.state.actionMenus.box = [{id: 'disabled', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'}]
-    })
-    wrapper.vm.selectContext('missing')
+it('reports stale breadcrumb session selections through shared feedback', async () => {
+    const {wrapper, dashboard} = await globalMenu('session')
+    await wrapper.vm.openContext('missing')
     expect(dashboard.state.actionNotice).toBe('This action is unavailable.')
     dashboard.state.actionNotice = null
-    wrapper.vm.selectContext('disabled')
-    expect(dashboard.state.actionNotice).toBe('Not permitted')
-    dashboard.state.actionNotice = null
-    wrapper.vm.selectContext('recent:missing')
+    await wrapper.vm.openContext('recent:missing')
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
-it('reports when a selected command becomes disabled', async () => {
-    const {wrapper, dashboard, router} = await globalMenu('container', dashboard => {
-        dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]
+it('reports a disabled session action from the status menu', async () => {
+    const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
+        dashboard.state.ownSessionMenus.box = [{id: 'jump-denied', label: 'Jump to…', section: '', danger: false, context: 'session', view: 'jump', disabled: true, reason: 'Not permitted'}]
     })
     const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(toasts)
-    const run = vi.spyOn(dashboard, 'runMenuItem')
-    dashboard.state.actionsDisabled = true
-    wrapper.vm.selectContext('command')
-    await flushPromises()
-    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
-    await toasts.get('[aria-label="Close notification"]').trigger('click')
-    expect(toasts.get('[aria-label="Action feedback"]').text()).not.toContain('Actions are unavailable.')
-    wrapper.vm.selectContext('command')
-    await flushPromises()
-    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
-    await toasts.get('[aria-label="Close notification"]').trigger('click')
-    expect(run).not.toHaveBeenCalled()
+    await openSessionActions()
+    await wrapper.get('[data-action="jump"]').trigger('keydown', {key: 'Enter'})
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Not permitted')
+    expect(wrapper.text()).not.toContain('Latest answer')
 })
 
 it('reports a restart whose live session is missing', async () => {
     const {wrapper, dashboard} = await globalMenu('session')
     dashboard.state.ownSessionMenus.box = [{id: 'restart-missing', label: 'Restart', section: '', danger: false, context: 'session', view: 'restart-session'}]
-    wrapper.vm.selectContext('restart-missing')
+    await wrapper.vm.openContext('restart-missing')
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 it.each(['containers', 'container', 'session'] as const)('shows display controls and notifications without action menus in %s', async context => {
@@ -179,6 +166,19 @@ describe("Settings and notifications menu", () => {
         expect(document.activeElement?.textContent).toContain('All notifications (0)')
         await panel.trigger('keydown', {key: 'ArrowUp'})
         expect(document.activeElement?.getAttribute('aria-label')).toBe('Settings')
+    })
+    it.each(['container', 'session'] as const)('includes the compact card in %s arrow navigation', async context => {
+        const {wrapper} = await globalMenu(context, dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box']}]}]} as never
+        })
+        const panel = wrapper.get('[role="dialog"]')
+        ;(wrapper.get('button[aria-label="Settings"]').element as HTMLElement).focus()
+        await panel.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(wrapper.get('.compact-context .list-row-link').element)
+        await panel.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(wrapper.get('button[aria-label="Actions for box"]').element)
+        await panel.trigger('keydown', {key: 'ArrowUp'})
+        expect(document.activeElement).toBe(wrapper.get('.compact-context .list-row-link').element)
     })
     it('does not consume hotkeys from the focused content width input', async () => {
         const {wrapper} = await globalMenu('session')

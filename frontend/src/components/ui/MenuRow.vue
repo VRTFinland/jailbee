@@ -15,13 +15,15 @@ withDefaults(defineProps<{
     icon?: IconName
     /** A section heading inside a flat menu: quiet label type, not an action. */
     heading?: boolean
-}>(), {action: false, as: "div", selected: undefined, sectionStart: false, heading: false})
+    /** Dropdown groups own their accessible label, not a document heading. */
+    headingSemantics?: boolean
+}>(), {action: false, as: "div", selected: undefined, sectionStart: false, heading: false, headingSemantics: true})
 defineEmits<{click: [event: MouseEvent]}>()
 </script>
 
 <template>
     <component :is="to ? RouterLink : action ? 'button' : as" :to="to" class="ui-menu-row ui-option" :class="{'ui-state-layer ui-focus-ring': action || to, 'ui-menu-row-heading': heading}"
-        :role="heading ? 'heading' : undefined" :aria-level="heading ? 2 : undefined"
+        :role="heading && headingSemantics ? 'heading' : undefined" :aria-level="heading && headingSemantics ? 2 : undefined"
         :type="action ? 'button' : undefined" :aria-pressed="selected" :aria-current="current || undefined" :data-state="selected || current ? 'checked' : undefined"
         :data-section-start="sectionStart || undefined" @click="$emit('click', $event)"><Icon v-if="icon" :name="icon" size="small" /><slot /></component>
 </template>
