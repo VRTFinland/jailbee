@@ -531,7 +531,9 @@ def run_action(
         if cancellation is not None:
             cancellation.detach()
         record(f"exit:{status}")
-        return RunResult(status=status or 1, cancelled=cancellation is not None and cancellation.cancelled)
+        return RunResult(
+            status=status or 1, cancelled=cancellation is not None and cancellation.cancelled
+        )
     except BaseException:
         try:
             child.kill()

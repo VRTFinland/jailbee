@@ -16,8 +16,8 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.color import Color
-from textual.css.query import NoMatches
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.filter import LineFilter
 from textual.geometry import Region, Size, Spacing
 from textual.message import Message
