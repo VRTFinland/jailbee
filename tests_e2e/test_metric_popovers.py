@@ -148,7 +148,9 @@ def test_status_long_press_survives_action_menus_arriving(
     try:
         page = context.new_page()
         page.route_web_socket("**/api/ws", connect)
-        server.push(snapshot_of(repo_group("work", container("work-main", "work", state="Stopped"))))
+        server.push(
+            snapshot_of(repo_group("work", container("work-main", "work", state="Stopped")))
+        )
         log_in_with_pin(page, server.url, server.pin.current)
         chip = _card(page).get_by_role("img", name="stopped", exact=True)
         expect(chip).to_be_visible()
@@ -181,13 +183,15 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(
-        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"]))
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])
+        )
     )
     server.push(snapshot_of(repo_group("work", container("work-main", "work", state="Stopped"))))
     page.add_init_script("localStorage.setItem('jailbee.hideUnavailableMenuItems', '1')")
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
-    chip = _card(page).locator('[data-status-gesture]')
+    chip = _card(page).locator("[data-status-gesture]")
     chip.click(button="right")
     expect(page.get_by_role("menu", name="Actions for main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
