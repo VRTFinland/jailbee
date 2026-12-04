@@ -232,9 +232,6 @@ def test_short_container_name_preserves_identity_and_full_tooltip(
     expect(card.locator(".name")).to_have_attribute("title", "work-main")
     expect(card.get_by_role("button", name="Actions for main")).to_be_visible()
     card.get_by_role("link", name="main", exact=True).click()
-    panel = page.get_by_role("dialog")
-    expect(panel.get_by_role("button", name="Open container view")).to_be_visible()
-    panel.get_by_role("button", name="Open container view").click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(

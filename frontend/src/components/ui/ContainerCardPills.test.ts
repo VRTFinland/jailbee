@@ -102,6 +102,7 @@ describe("ContainerCard pill overflow", () => {
         const stub = {template: "<div />"}
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: "/", name: "front", component: stub},
+            {path: "/containers/:name", name: "container", component: stub},
             {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub},
         ]})
         await router.push("/")

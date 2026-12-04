@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, WebSocketRoute, expect
 
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
@@ -92,22 +93,40 @@ def test_slots_share_columns_across_cards(
     logged_in.locator('[data-repo="work"]').screenshot(path=shots / f"card-slots-{width}.png")
 
 
-def test_phone_tap_on_mount_letters_opens_the_panel_at_its_mounts_section(
-    server: E2EServer, logged_in: Page
+@pytest.mark.parametrize(
+    "exception,section", [("mounts", "mounts"), ("egress", "exceptions"), ("loose", "exceptions")]
+)
+def test_exception_link_scrolls_after_details_arrive(
+    server: E2EServer, logged_in: Page, exception: str, section: str
 ) -> None:
-    """The exception row's letters have no hover on a phone: a tap opens the sheet there (#200)."""
     from datetime import UTC, datetime, timedelta
 
     now = datetime.now(UTC)
     mounted = container(
         "work-mounted",
         "work",
+        network="loose",
         configured_mounts=("docs", "ssh"),
         optional_mounts=("docs",),
         mount_until={"docs": now + timedelta(minutes=42, seconds=30)},
         egress_extra=("pypi.org",),
     )
     server.push(snapshot_of(repo_group("work", mounted)))
+    held: list[tuple[WebSocketRoute, str | bytes]] = []
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def receive(message: str | bytes) -> None:
+            if json.loads(message).get("type") == "container_details":
+                held.append((route, message))
+            else:
+                route.send(message)
+
+        route.on_message(upstream.send)
+        upstream.on_message(receive)
+
+    logged_in.route_web_socket("**/api/ws", connect)
     logged_in.set_viewport_size({"width": 390, "height": 500})
     logged_in.goto(server.url)
     card = logged_in.locator('[data-container="work-mounted"]')
@@ -116,10 +135,24 @@ def test_phone_tap_on_mount_letters_opens_the_panel_at_its_mounts_section(
     expect(letters.locator(".mount-letter").first).to_have_attribute(
         "title", "docs — attached, 42 min left"
     )
-    letters.click()
-    sheet = logged_in.locator('[data-container-panel="work-mounted"]')
-    expect(sheet).to_have_attribute("data-placement", "sheet")
-    section = logged_in.locator("#container-work-mounted-mounts")
-    expect(section).to_contain_text("docs — attached, 42 min left")
-    expect(section).to_be_in_viewport()
-    assert "section=mounts" in logged_in.url
+    card.locator(f'[data-exception="{exception}"]').click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-mounted?section={section}")
+    for _ in range(250):
+        if held:
+            break
+        logged_in.wait_for_timeout(20)
+    assert held, "container details never arrived"
+    target = logged_in.locator(f"#container-work-mounted-{section}")
+    expect(target).to_have_count(0)
+    for route, message in held:
+        route.send(message)
+    expect(target).to_contain_text(
+        "docs — attached, 42 min left" if section == "mounts" else "pypi.org"
+    )
+    expect(target).to_be_in_viewport()
+    # The section heading must not hide underneath the sticky title bar.
+    box = target.bounding_box()
+    header = logged_in.locator(".title-bar").bounding_box()
+    assert box and header
+    assert box["y"] >= header["y"] + header["height"] - 1
+    expect(logged_in.locator("[data-container-panel]")).to_have_count(0)

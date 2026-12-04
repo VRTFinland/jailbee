@@ -29,7 +29,6 @@ def open_container_view(page: Page, repo: str = "work", card: str = "main") -> N
     """From the front page, open a container's view: the repository view lists no sessions."""
     page.get_by_role("link", name=repo, exact=True).click()
     page.get_by_role("link", name=card, exact=True).click()
-    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name=card, exact=True)).to_be_visible()
 
 

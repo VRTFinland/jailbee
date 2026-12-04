@@ -541,7 +541,7 @@ def test_overlay_capture_excludes_changing_gallery_content(logged_in: Page, widt
 
 
 @pytest.mark.parametrize("width", [1280, 390])
-def test_group_capture_clears_the_container_side_panel(
+def test_group_capture_clears_the_details_sheet(
     logged_in: Page, width: int, output_path: str
 ) -> None:
     page = logged_in
@@ -564,12 +564,11 @@ def test_group_capture_clears_the_container_side_panel(
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )
-    link = group.get_by_role("link", name="busy", exact=True)
-    link.hover()
+    group.get_by_role("link", name="busy", exact=True).hover()
     page.wait_for_timeout(1000)
     expect(page.get_by_role("dialog")).to_have_count(0)
-    link.click()
-    expect(page.get_by_role("dialog", name="busy", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Open details sheet", exact=True).click()
+    expect(page.get_by_role("dialog", name="Container sheet details", exact=True)).to_be_visible()
     assert_image_matches(
         capture_group(page, group),
         reference=Path(__file__).parent
