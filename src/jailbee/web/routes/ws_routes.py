@@ -413,21 +413,36 @@ async def _receive(
                     entries = ctx.hub.source.action_entries()
                     notices = ctx.hub.source.notifications()
                     ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
-                    allowed_ids = [entry_id for entry_id in ids if entry_id in entries and ctx.scope.allows(entries[entry_id].prefix)]
-                    allowed_notices = [key for key in message.notice_keys if key in notices and ctx.scope.allows(notices[key].prefix)]
+                    allowed_ids = [
+                        entry_id
+                        for entry_id in ids
+                        if entry_id in entries and ctx.scope.allows(entries[entry_id].prefix)
+                    ]
+                    allowed_notices = [
+                        key
+                        for key in message.notice_keys
+                        if key in notices and ctx.scope.allows(notices[key].prefix)
+                    ]
                     try:
                         batch_result = await asyncio.to_thread(
                             ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices
                         )
                         entry_errors = {
                             actions.wire_id(entry_id): "Entry unavailable or outside scope"
-                            for entry_id in ids if entry_id not in allowed_ids
+                            for entry_id in ids
+                            if entry_id not in allowed_ids
                         }
-                        entry_errors.update({
-                            actions.wire_id(entry_id): reason
-                            for entry_id, reason in batch_result.entry_rejections.items()
-                        })
-                        notice_errors = {key: "Notice unavailable or outside scope" for key in message.notice_keys if key not in allowed_notices}
+                        entry_errors.update(
+                            {
+                                actions.wire_id(entry_id): reason
+                                for entry_id, reason in batch_result.entry_rejections.items()
+                            }
+                        )
+                        notice_errors = {
+                            key: "Notice unavailable or outside scope"
+                            for key in message.notice_keys
+                            if key not in allowed_notices
+                        }
                         notice_errors.update(batch_result.notice_rejections)
                         reply = ClearFinishedResult(
                             request_id=message.request_id,
