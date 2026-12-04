@@ -534,8 +534,9 @@ container or transcript open, other containers in the same repository offer
 explicit endpoints leave only the merge confirmation; both must be running
 clone-mode containers and remote command policy still applies.
 
-Outbox reads show skeleton rows while loading and a Refresh spinner until the
-reply. Their timeout comes from the server handshake; closing and reopening a
+The first Outbox load shows skeleton rows and a Refresh spinner until the
+reply; manual Refresh also spins. The automatic 30-second refresh keeps loaded
+content visible without a spinner. Their timeout comes from the server handshake; closing and reopening a
 view does not queue behind the abandoned dialog's lock.
 Merge, push-and-merge, pull and PR push open their output in the action output dialog
 (after the first question for actions showing Preparing): a wide dialog of
@@ -776,6 +777,11 @@ respects the device safe area. The status line is omitted. An explicit jump to a
 question or reply temporarily adds room to align it beneath the header; returning
 to the transcript end releases that room. Avoid typing into the same pane while
 sending: the paste cannot lock out concurrent terminal typing.
+
+Chat availability keeps its last known value across resubscriptions and reconnects;
+a background probe updates it. Checking is shown only before the server has a
+known value for that session (up to 512 recently checked sessions are retained).
+Availability never authorizes a send: each message is checked again on delivery.
 
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its

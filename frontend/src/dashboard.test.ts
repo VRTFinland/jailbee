@@ -1008,3 +1008,81 @@ describe("Dashboard screen lock messages", () => {
         expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
     })
 })
+
+it("shares concurrent container details requests", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const first = vi.fn(), second = vi.fn()
+    dashboard.containerDetails("alpha", first)
+    dashboard.containerDetails("alpha", second)
+    const requests = socket.sent.filter(m => m.type === "container_details")
+    expect(requests).toHaveLength(1)
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[0]!.request_id, message: "not found"})
+    expect(first).toHaveBeenCalledWith(null, "not found")
+    expect(second).toHaveBeenCalledWith(null, "not found")
+    dashboard.stop()
+})
+
+it("refreshes details on container changes but not age ticks", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const page = (state: string, age: number) => ({seq: 1, gathered_at: "2026-01-01", columns: [], repos: [{prefix: "alpha", containers: [{name: "alpha", short_name: "alpha", agent: null, state, phase: null, cells: [`${age}s`], depth: 0, orchestrator: false, child_count: 0, child: null}]}]})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Running", 1)})
+    dashboard.containerDetails("alpha", vi.fn())
+    const requests = () => socket.sent.filter(m => m.type === "container_details")
+    const first = requests()[0]!
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: first.request_id, message: "unavailable"})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Running", 2)})
+    expect(requests()).toHaveLength(1)
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Stopped", 2)})
+    expect(requests()).toHaveLength(2)
+    dashboard.stop()
+})
+
+it("matches details replies to their request", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const first = vi.fn(), second = vi.fn()
+    dashboard.containerDetails("alpha", first)
+    dashboard.containerDetails("beta", second)
+    const requests = socket.sent.filter(m => m.type === "container_details")
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, message: "beta error"})
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith(null, "beta error")
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[0]!.request_id, message: "alpha error"})
+    expect(first).toHaveBeenCalledWith(null, "alpha error")
+    dashboard.stop()
+})
+
+it("clears cached details when a container disappears from scope", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start(); const socket = sockets[0]!; socket.hello()
+    const row = {name: "alpha", short_name: "alpha", agent: null, state: "Running", phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
+    const view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "alpha", containers: [row]}]}
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view})
+    const receive = vi.fn()
+    dashboard.containerDetails("alpha", receive)
+    const req = socket.sent.filter(m => m.type === "container_details")[0]!
+    const details = {name: "alpha", card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: "secret", mode: "clone"}
+    socket.deliver({type: "container_details", v: PROTOCOL_VERSION, request_id: req.request_id, details})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {...view, repos: []}})
+    expect(receive).toHaveBeenLastCalledWith(null, "Container not found")
+    const other = vi.fn(); dashboard.containerDetails("alpha", other)
+    expect(other).not.toHaveBeenCalledWith(details, undefined)
+    dashboard.stop()
+})
+
+it("reports disconnect to existing details subscribers", () => {
+    const {dashboard, sockets} = setup(); dashboard.start()
+    const socket = sockets[0]!; socket.hello()
+    const receive = vi.fn(); dashboard.containerDetails("alpha", receive)
+    socket.drop()
+    expect(receive).toHaveBeenLastCalledWith(null, "Details unavailable while disconnected")
+    dashboard.stop()
+})

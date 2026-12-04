@@ -240,6 +240,8 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     )
     panel.get_by_role("button", name="Open container view").click()
     expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
+    expect(page.get_by_text("Ubuntu test image").first).to_be_visible()
+    expect(page.get_by_text("Details request timed out")).to_have_count(0)
     page.go_back()
     expect(panel).to_be_visible()
 
@@ -696,3 +698,26 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
     assert card_before is not None and card_after is not None
     assert after["height"] == pytest.approx(before["height"], abs=0.5)
     assert card_after["height"] == pytest.approx(card_before["height"], abs=0.5)
+
+
+def test_details_view_and_panel_remain_open_without_timeout(
+    server: E2EServer, logged_in: Page, browser: Browser
+) -> None:
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", base_image="Concurrent image"))))
+    panel_page = logged_in
+    panel_page.get_by_role("link", name="main", exact=True).click()
+    panel = panel_page.get_by_role("dialog", name="main", exact=True)
+    expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
+    context = browser.new_context()
+    try:
+        view = context.new_page()
+        log_in_with_pin(view, server.url, server.pin.current)
+        view.goto(f"{server.url}/#/containers/work-main")
+        expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
+        panel_page.wait_for_timeout(6500)
+        expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
+        expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
+        expect(panel_page.get_by_text("Details request timed out")).to_have_count(0)
+        expect(view.get_by_text("Details request timed out")).to_have_count(0)
+    finally:
+        context.close()

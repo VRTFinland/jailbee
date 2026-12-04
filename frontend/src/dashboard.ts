@@ -288,7 +288,7 @@ export class Dashboard {
     private pendingSettings: string | null = null
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
-    private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
+    private readonly details = new Map<string, {value: ContainerDetailsView | null; error?: string; key: string; requestedKey: string | null; requestId: string | null; timer: ReturnType<typeof setTimeout> | null; listeners: Set<(details: ContainerDetailsView | null, error?: string) => void>}>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
     private unauthorized: () => void = () => {}
@@ -316,6 +316,17 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                for (const entry of this.details.values()) {
+                    if (!connected) {
+                        if (entry.timer) clearTimeout(entry.timer)
+                        entry.timer = null
+                        entry.requestId = null
+                        entry.requestedKey = null
+                        entry.value = null
+                        entry.error = "Details unavailable while disconnected"
+                        for (const receive of entry.listeners) receive(null, entry.error)
+                    }
+                }
                 if (!connected) for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
@@ -373,6 +384,13 @@ export class Dashboard {
         this.rootsSignature = ""
         this.state.fileRoots = null
         this.clearSettingsPending()
+        for (const entry of this.details.values()) {
+            if (entry.timer) clearTimeout(entry.timer)
+            entry.value = null
+            entry.error = undefined
+            entry.requestId = null
+            entry.requestedKey = null
+        }
     }
 
     /**
@@ -821,21 +839,49 @@ export class Dashboard {
         } else if (this.sendUserRequest(message)) this.state.questionSending = true
     }
 
-    /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
-    containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
-        if (!this.socket || !this.state.connected) {
-            receive(null, "Details unavailable while disconnected")
-            return () => {}
+    private detailsKey(name: string): string {
+        const row = this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
+        return JSON.stringify(row ?? null, (key, value) =>
+            ["cells", "agent_recent_idle", "activity_age_seconds", "state_age_seconds", "cache_age_seconds", "seconds_left", "loose_seconds_left"].includes(key) ? undefined : value)
+    }
+
+    private refreshDetails(name: string): void {
+        const entry = this.details.get(name)
+        if (!entry || !entry.listeners.size || entry.requestId || !this.socket || !this.state.connected || this.held) return
+        const requestId = `details-${++this.detailsSerial}`
+        entry.requestId = requestId
+        entry.requestedKey = entry.key
+        entry.timer = setTimeout(() => this.finishDetails(requestId, null, "Details request timed out"), 6000)
+        this.socket.send({type: "container_details", v: PROTOCOL_VERSION, request_id: requestId, name})
+    }
+
+    private finishDetails(requestId: string, value: ContainerDetailsView | null, error?: string): void {
+        for (const [name, entry] of this.details) {
+            if (entry.requestId !== requestId) continue
+            if (entry.timer) clearTimeout(entry.timer)
+            entry.timer = null
+            entry.requestId = null
+            if (entry.key !== entry.requestedKey) { this.refreshDetails(name); return }
+            entry.value = value
+            entry.error = error
+            for (const receive of entry.listeners) receive(value, error)
+            if (entry.key !== entry.requestedKey) this.refreshDetails(name)
+            return
         }
-        const request_id = `details-${++this.detailsSerial}`
-        const timeout = setTimeout(() => {
-            const pending = this.details.get(request_id)
-            this.details.delete(request_id)
-            pending?.(null, "Details request timed out")
-        }, 6000)
-        this.details.set(request_id, (details, error) => { clearTimeout(timeout); receive(details, error) })
-        this.socket.send({type: "container_details", v: PROTOCOL_VERSION, request_id, name})
-        return () => { clearTimeout(timeout); this.details.delete(request_id) }
+    }
+
+    /** Subscribe to shared details; closing one consumer never cancels another. */
+    containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
+        let entry = this.details.get(name)
+        if (!entry) {
+            entry = {value: null, key: this.detailsKey(name), requestedKey: null, requestId: null, timer: null, listeners: new Set()}
+            this.details.set(name, entry)
+        }
+        entry.listeners.add(receive)
+        if (!this.socket || !this.state.connected) receive(null, "Details unavailable while disconnected")
+        else if (entry.value || entry.error) receive(entry.value, entry.error)
+        if (entry.requestedKey !== entry.key || (!entry.value && !entry.error)) this.refreshDetails(name)
+        return () => { entry.listeners.delete(receive) }
     }
 
     /** Saves the card settings; a null sync variant restores the default. */
@@ -1003,6 +1049,7 @@ export class Dashboard {
         this.sendQuestionAttention()
         this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
         this.requestMenus()
+        for (const name of this.details.keys()) this.refreshDetails(name)
         for (const entry of this.follows.values()) this.subscribe(entry)
     }
 
@@ -1211,9 +1258,7 @@ export class Dashboard {
                 break
             case "container_details":
             case "container_details_error": {
-                const receive = this.details.get(message.request_id)
-                this.details.delete(message.request_id)
-                receive?.(message.type === "container_details" ? message.details : null,
+                this.finishDetails(message.request_id, message.type === "container_details" ? message.details : null,
                     message.type === "container_details_error" ? message.message : undefined)
                 break
             }
@@ -1244,6 +1289,21 @@ export class Dashboard {
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
+                for (const [name, entry] of this.details) {
+                    const key = this.detailsKey(name)
+                    if (entry.key !== key) {
+                        entry.key = key
+                        if (key === "null") {
+                            if (entry.timer) clearTimeout(entry.timer)
+                            entry.timer = null
+                            entry.requestId = null
+                            entry.requestedKey = key
+                            entry.value = null
+                            entry.error = "Container not found"
+                            for (const receive of entry.listeners) receive(null, entry.error)
+                        } else this.refreshDetails(name)
+                    }
+                }
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
                     const changed = this.rootsSignature !== ""

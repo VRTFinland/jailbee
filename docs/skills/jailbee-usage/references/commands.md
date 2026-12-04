@@ -585,7 +585,10 @@ insert-newline button; the phone keyboard Enter key is labelled Send. In answer-
 Enter advances through questions; the last-question forward control becomes Send
 and requires two activations to submit completed answers. Note and discard are grouped on the
 left, previous and next on the right. Enter does not send during IME composition.
-When chat is opted out, send controls are hidden. The full-width footer aligns its
+Chat availability retains its last known value across resubscriptions and
+reconnects while a background probe updates it; Checking is used only before a
+value is known (the server retains up to 512 recently checked sessions). Every
+send still rechecks availability. When chat is opted out, send controls are hidden. The full-width footer aligns its
 contents with the transcript column and respects the safe-area inset. A failed send
 turns Send into an error-styled retry control without changing layout; hover or focus
 on fine pointers and a touch long-press expose the reason. Editing text or a successful
@@ -1725,8 +1728,10 @@ Web Clear finished is unavailable with commands disabled and audits each accepte
 or refused row. Preparing's close button and Escape both cancel; once a question
 arrives, Later leaves it pending instead.
 
-Web Outbox reads show skeleton rows and a Refresh spinner, use the timeout
-advertised by the server, and do not serialize retries behind a closed dialog.
+The first Web Outbox load shows skeleton rows and a Refresh spinner; manual
+Refresh spins too, but the automatic 30-second refresh is silent and retains the
+content. Reads use the timeout advertised by the server and do not serialize
+retries behind a closed dialog.
 View reads are bounded (four globally, two per connection in each server); a busy
 error means retry after another view finishes, including a read whose dialog or
 connection has closed. Reads do not consume database or answer-policy workers.

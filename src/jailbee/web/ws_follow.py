@@ -75,7 +75,6 @@ class ConnectionFollows:
         self._authorized = authorized
         self._followers: dict[FollowKey, Follower] = {}
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
-        self._chat_status: dict[FollowKey, ChatAvailability] = {}
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
 
@@ -127,7 +126,7 @@ class ConnectionFollows:
                     available=False, code="permission_denied", message="Agent chat is disabled"
                 )
                 if not ctx.deps.agent_chat
-                else self._chat_status.get(key)
+                else ctx.chat_status.get(SessionRef.of(key))
                 or ChatAvailability(
                     available=False, code="checking", message="Checking availability"
                 )
@@ -227,7 +226,7 @@ class ConnectionFollows:
 
         previous = await availability()
         if previous is not None:
-            self._chat_status[key] = previous
+            self._remember_chat(key, previous)
         if previous is not None and await self._authorized() and key in self._followers:
             await self._send(
                 TranscriptAppend(
@@ -245,7 +244,7 @@ class ConnectionFollows:
                 return
             current = await availability()
             if current is not None:
-                self._chat_status[key] = current
+                self._remember_chat(key, current)
             if current != previous and key in self._followers:
                 previous = current
                 await self._send(
@@ -259,8 +258,15 @@ class ConnectionFollows:
                     )
                 )
 
+    def _remember_chat(self, key: FollowKey, status: ChatAvailability) -> None:
+        cache = self._ctx.chat_status
+        session = SessionRef.of(key)
+        cache.pop(session, None)
+        cache[session] = status
+        if len(cache) > 512:
+            cache.pop(next(iter(cache)))
+
     def _drop(self, key: FollowKey) -> None:
-        self._chat_status.pop(key, None)
         self._states.pop(key, None)
         self._contexts.pop(key, None)
         task = self._chat_tasks.pop(key, None)

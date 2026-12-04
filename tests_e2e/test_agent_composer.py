@@ -23,6 +23,40 @@ from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_f
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
 
+def test_chat_availability_does_not_flash_checking_after_browser_reload(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    def availability(*args: object) -> ChatAvailability:
+        return ChatAvailability(available=True, code="available", message="Available")
+
+    monkeypatch.setattr("jailbee.web.chat.availability", availability)
+    page.add_init_script("""(() => {
+        window.chatCodes = [];
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('message', event => {
+                    const message = JSON.parse(event.data);
+                    if (message.type === 'append' && message.chat)
+                        window.chatCodes.push(message.chat.code);
+                });
+            }
+        };
+    })()""")
+    open_transcript(page, make_server, tmp_path)
+    page.wait_for_function("() => window.chatCodes.includes('available')")
+    page.reload()
+    page.wait_for_function("() => window.chatCodes.length > 0")
+    assert page.evaluate("() => window.chatCodes[0]") == "available"
+    assert page.evaluate("() => window.chatCodes.includes('checking')") is False
+
+
 def test_composer_delivery_and_refusal(
     page: Page,
     make_server: Callable[..., E2EServer],

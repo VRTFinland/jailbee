@@ -36,9 +36,9 @@ const fields = computed(() => {
     return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
 })
 let cancelDetails: (() => void) | undefined
-watch([name, () => dashboard?.state.view, () => dashboard?.state.connected], ([selected], previous) => {
+watch(name, (selected, previous) => {
     cancelDetails?.()
-    if (!previous || previous[0] !== selected) details.value = null
+    if (!previous || previous !== selected) details.value = null
     detailsError.value = null
     cancelDetails = dashboard?.containerDetails(selected, (value, message) => {
         details.value = value
