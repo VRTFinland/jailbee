@@ -473,9 +473,10 @@ class DashboardApp(App[int], inherit_bindings=False):
             show = self.session.question_arrived(
                 entry_id, question.prompt, on_top=on_top, queue_key="Q"
             )
+            if preparing is not None:
+                self.finish_preparing(entry_id)
             if show and origin:
                 if preparing is not None:
-                    self.finish_preparing(entry_id)
                     self.call_later(self.show_question, entry_id)
                 else:
                     self.show_question(entry_id)

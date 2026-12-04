@@ -26,6 +26,8 @@ All live in `src/components/ui/`.
 
 | Job | Primitive | Notes |
 |---|---|---|
+| A compact busy indicator | `BusyPill` | Displays an action in progress with its label. |
+| An action preparing its first question | `PreparingAction` | Shows preparation progress and allows cancellation. |
 | A collapsible tool summary | `Disclosure` | `label`, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. |
 | A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail with a minimum touch target, and a scrollable original-pixel image in a `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan and `meta`; user prompts use primary-container, meta uses a quiet hairline. Sanitised Markdown remains document content in its slot, not primitive internals. The containing view owns outer entry spacing. |

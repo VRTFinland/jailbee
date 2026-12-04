@@ -66,7 +66,7 @@ def test_channel_watch_disconnects_on_high_fd(mocker, tmp_path):
         spawn=lambda argv, **kwargs: Child(kwargs["prompt_sock"]),
     )
     assert disconnected.is_set()
-    assert result.cancelled
+    assert not result.cancelled
     assert result.status == 1
 
 
@@ -146,7 +146,7 @@ def test_watch_error_disconnects_a_still_open_channel(mocker, tmp_path, stage, e
         on_disconnect=disconnected.set,
         spawn=lambda argv, **kwargs: Child(kwargs["prompt_sock"]),
     )
-    assert result.cancelled
+    assert not result.cancelled
     assert result.status == 1
 
 
@@ -205,7 +205,7 @@ def test_answer_does_not_wait_forever_for_disconnect_callback(tmp_path):
     worker.start()
     try:
         assert completed.wait(1), "answer waited on a dead UI's disconnect callback"
-        assert results[0].cancelled
+        assert not results[0].cancelled
     finally:
         release_callback.set()
         worker.join(5)

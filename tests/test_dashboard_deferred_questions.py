@@ -219,7 +219,7 @@ def test_merge_question_waits_when_another_screen_is_on_top(mocker, tmp_path):
             try:
                 app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
                 await pilot.pause()
-                assert len(app.screen_stack) == 1
+                assert isinstance(app.screen, pm.PreparingModal)
                 app.show_output("Other", "Output", failed=False, live=True)
                 await pilot.pause()
                 other_screen = app.screen
