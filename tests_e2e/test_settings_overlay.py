@@ -15,7 +15,13 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings_overlay
 from tests_e2e.server import E2EServer
 from tests_e2e.test_reading_position import assert_at_transcript_end
-from tests_e2e.test_session_reading import SESSION, open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import (
+    SESSION,
+    TITLE,
+    open_transcript,
+    record,
+    wait_for_scroll_settled,
+)
 
 
 def test_hide_unavailable_filters_all_menu_kinds(
@@ -86,7 +92,7 @@ def test_hide_unavailable_filters_all_menu_kinds(
         else:
             popup = page.get_by_role(
                 "dialog",
-                name="Investigate the long session transcript and keep all of this title accessible on a phone",
+                name=TITLE,
             )
         expect(popup.get_by_text(f"{kind} available", exact=True)).to_be_visible()
         expect(popup.get_by_text(f"{kind} unavailable", exact=True)).to_have_count(
@@ -140,10 +146,10 @@ def test_hide_unavailable_filters_all_menu_kinds(
         page.keyboard.press("Escape")
         page.get_by_role(
             "heading",
-            name="Investigate the long session transcript and keep all of this title accessible on a phone",
+            name=TITLE,
         ).get_by_role(
             "button",
-            name="Investigate the long session transcript and keep all of this title accessible on a phone",
+            name=TITLE,
         ).click()
         check("Reader", enabled)
         if not enabled:

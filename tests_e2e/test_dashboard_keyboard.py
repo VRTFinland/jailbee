@@ -14,6 +14,7 @@ from tests.web_fakes import snapshot
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
+from tests_e2e.test_session_reading import TITLE
 
 
 def test_card_keys_context_chord_and_global_help(
@@ -185,14 +186,14 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(quick).not_to_be_visible()
     page.get_by_role(
         "heading",
-        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        name=TITLE,
     ).get_by_role(
         "button",
-        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        name=TITLE,
     ).click()
     reader_popup = page.get_by_role(
         "dialog",
-        name="Investigate the long session transcript and keep all of this title accessible on a phone",
+        name=TITLE,
         exact=True,
     )
     expect(reader_popup.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
