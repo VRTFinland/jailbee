@@ -791,9 +791,9 @@ The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
-The same filters remain in the menu's View section when the title bar is hidden,
-including on e-ink. On signed-in pages the menu starts with the device name and
-ends with Log out, which returns to login. The terminal dashboard is unchanged.
+With the title bar hidden, change the container filter in Settings; the same
+control works on e-ink. The Settings overlay also shows the device name and
+Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
 web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
@@ -801,9 +801,10 @@ web names omit terminal tree glyphs. Each child shows its state/runner, and abse
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
-and each child's own action menu. Reader menus start with icon-only quick chips,
-quick settings (theme, scale, content width, then quota), the compact card,
-notifications and remaining actions. Unavailable menu leaves put reasons in
+and each child's own action menu. Three-dot menus share theme, scale and Settings
+controls, content width, the current compact card where applicable, the three
+newest notifications with All notifications, and compact quota last. Container
+and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
