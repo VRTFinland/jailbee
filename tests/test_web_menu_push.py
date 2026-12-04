@@ -364,3 +364,50 @@ def test_a_request_during_an_unchanged_rebuild_is_still_answered(mocker):
         pushed = menus_in(collect(two, "action_menus", wait=5.0))
         assert pushed, "the waiting request was never answered"
         assert set(pushed[0]["containers"]) == {"alpha-one"}
+
+
+def test_a_locked_session_gets_no_menu_push(mocker):
+    """A push is gate-checked like every other send (finding 226/08-2).
+
+    The lock poll is slow here, so only the push's own gate check can see the
+    lock before the menus go out.
+    """
+    builds = Builds(mocker)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            pin=PinHolder(),
+            action_policy=RemoteWebConfig(commands={"mode": "full"}),
+            front_page_refresh_seconds=None,
+            lock_poll_seconds=3600,
+        )
+    )
+    ctx = app.state.web
+    token, desk = ctx.sessions.create("phone"), ctx.sessions.create("desk")
+    ctx.session_lock.configure(token, "2468")
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/ws") as ws,
+        client.websocket_connect("/api/ws") as other,
+    ):
+        send(ws, "auth", token=token)
+        until(ws, "hello")
+        switch(ws, None)
+        # Another device's session stays open: its pushes drive the rebuild.
+        send(other, "auth", token=desk)
+        until(other, "hello")
+        switch(other, None)
+        builds.hold()
+        factory.push(snapshot("alpha-one", "alpha-two", seq=2))
+        assert builds.started.wait(5)
+        # Locked after every push loop saw the new snapshot, before the build ends.
+        collect(ws, "never", wait=0.2)
+        ctx.session_lock.lock_now(token)
+        builds.release.set()
+        time.sleep(0.3)  # time for a (wrong) delivery to go out
+        assert ctx.session_lock.unlock(token, "2468").ok
+        seen = collect(ws, "never", wait=0.2)
+        assert "action_menus" not in [m["type"] for m in seen]
+        assert "action_menus" in [m["type"] for m in collect(other, "action_menus")]

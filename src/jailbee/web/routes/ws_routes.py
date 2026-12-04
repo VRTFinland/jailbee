@@ -424,6 +424,13 @@ async def _receive(
 
     lanes = _Lanes()
 
+    async def push_menus(menus: _Message) -> None:
+        """A menu push asks the session gate like every other send: a lock that
+        came after this connection last asked is honoured, not the cached flag."""
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            if await gate.state() == "active":
+                await outbox.send_menus(menus)
+
     async def send_view(message: GetActionView) -> None:
         await outbox.send(await actions.read_view(message))
 
@@ -820,7 +827,7 @@ async def _receive(
                     # An explicit load (first, resync, a context change) is
                     # served from the shared cache; later changes are pushed.
                     actions.context_container = message.context_container
-                    cached = ctx.menus.watch(outbox, message.context_container, outbox.send_menus)
+                    cached = ctx.menus.watch(outbox, message.context_container, push_menus)
                     if cached is not None:
                         await outbox.send_menus(cached)
                 elif isinstance(message, RunMenuItem):
