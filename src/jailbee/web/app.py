@@ -85,6 +85,8 @@ def create_app(deps: WebDeps) -> FastAPI:
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
+        # JailBee does not collect native FastAPI telemetry.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
     )
     app.state.web = ctx
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)

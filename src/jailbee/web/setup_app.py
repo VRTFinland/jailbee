@@ -174,7 +174,14 @@ def register_complete(
 
 def create_setup_app(deps: SetupDeps) -> FastAPI:
     """A new setup-mode app over ``deps``. Holds no state outside the returned object."""
-    app = FastAPI(title="JailBee setup", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="JailBee setup",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        # Setup has the same telemetry opt-out as the dashboard.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
+    )
     app.state.setup = SetupContext(deps)
     app.add_middleware(SecurityHeaders)
     app.include_router(router)
