@@ -1680,8 +1680,21 @@ Output is not lost when an action prints something. `git diff` opens in
 `git push`, `git pull` and `job log` run in the foreground and then wait for
 Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
-`pr`'s branch-name confirmation) work exactly as on the command line — the TUI
-hands over the real terminal. Every dashboard shows
+`pr`'s branch-name confirmation) use the shared prompt channel for background
+actions. A single asking action opens **Preparing…** before its first question
+in both dashboards. Cancel records **Cancelled**, not a failed action; Stop
+still records **interrupted**. Clear finished batches finished actions,
+notifications and failed job records in one request. Job dismissal is view-only
+and never changes the underlying job. The web sidebar hides rows immediately,
+shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
+finished entries can also be dismissed from the web within repository scope.
+
+Web Outbox reads show skeleton rows and a Refresh spinner, use the timeout
+advertised by the server, and do not serialize retries behind a closed dialog.
+With a container/transcript open, another same-repository container's Git menu
+offers both concrete merge directions; normal running/clone and remote command
+checks still apply, and the explicit merge asks only confirmation.
+Every dashboard shows
 what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from
 `dashboard.refresh` (`interval` 3s, `git_interval` 10s, `git`, `agent_activity`) in the *global*
