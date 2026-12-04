@@ -107,7 +107,7 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
-watch(() => [expanded.value, mode.value, props.answerKey, answerPanel.value, props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId] as const, async ([expandedNow, modeNow, , panel]) => {
+watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId], async ([expandedNow, modeNow, , panel]) => {
     if (!expandedNow || modeNow !== 'answer' || !panel || !safeToFocusAnswers()) return
     await panel.focusAnswer()
 }, {flush: 'post', immediate: true})

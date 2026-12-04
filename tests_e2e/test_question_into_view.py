@@ -70,6 +70,8 @@ def test_same_source_stream_preserves_highlight_step_and_panel(
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.locator('input[value="b"]').check()
     panel.evaluate("el => el.dataset.testIdentity = 'retained'")
+    discard = panel.get_by_role("button", name="Discard answers", exact=True)
+    discard.focus()
     # Claude streams text blocks as separate records sharing the API message id.
     streamed = json.loads(record(3, "assistant", "\n\n❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later"))
     streamed["message"]["id"] = "entry-2"
@@ -84,6 +86,7 @@ def test_same_source_stream_preserves_highlight_step_and_panel(
         "All at once"
     )
     assert panel.get_attribute("data-test-identity") == "retained"
+    expect(discard).to_be_focused()
 
 
 def test_streamed_earlier_number_retains_placed_question_on_resize(

@@ -46,18 +46,28 @@ def test_new_source_focuses_when_body_active(
     ).to_have_count(1)
 
 
-def test_new_source_does_not_steal_external_text_focus(
+@pytest.mark.parametrize("target", ["input", "textarea", "select", "contenteditable", "button", "dialog"])
+def test_new_source_does_not_steal_external_focus(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    target: str,
 ) -> None:
     server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, latest=LATEST)
     page.evaluate(
-        """() => {
-            const input = document.createElement('input'); input.id = 'external-input';
-            document.body.append(input); input.focus()
-        }"""
+        """target => {
+            const field = document.createElement(target === 'contenteditable' ? 'div' :
+                target === 'dialog' ? 'button' : target);
+            field.id = 'external-input';
+            if (target === 'contenteditable') field.contentEditable = 'true';
+            if (target === 'dialog') {
+                const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog');
+                dialog.append(field); document.body.append(dialog);
+            } else document.body.append(field);
+            field.focus();
+        }""",
+        target,
     )
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q4** - **New**: Choose.\n\na) One\nb) Two"))
