@@ -39,7 +39,13 @@ before editing `## Unreleased`.
   timeout error), and action menus are built once off the socket's receive loop
   for every tab and pushed only when they change, so starting, dismissing and
   details never wait behind a menu rebuild
-  ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Both dashboards batch-clear finished
+  ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Dismissals receive
+  explicit removed/refused results, and only a refusal restores an optimistically
+  dismissed row; browser-local notices stay dismissed. Container views share a
+  details cache and in-flight request, refreshing on container changes rather than
+  card-age ticks. Chat availability survives resubscriptions and reconnects while
+  probes update it, and automatic Outbox refreshes keep loaded content without
+  spinning Refresh. Both dashboards batch-clear finished
   actions, notices and job records without changing the underlying jobs. Outbox
   loads show skeletons and Refresh progress with a server-negotiated timeout,
   and read host stores directly instead of starting one CLI per container.
