@@ -85,6 +85,13 @@ def _update_question_layout(screen: ModalScreen[Any]) -> None:
     scroll.styles.max_height = max(0, int(screen.size.height * 0.9) - dialog.gutter.height - fixed_height)
 
 
+class QuestionScroll(VerticalScroll):
+    """Offer a keyboard focus stop only when there is content to scroll."""
+
+    def allow_focus(self) -> bool:
+        return self.max_scroll_y > 0
+
+
 LATER = object()
 
 
@@ -141,7 +148,7 @@ class PromptModal(ModalScreen[Any]):
             if context is not None and (context.repo or context.container):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
-            with VerticalScroll(classes="question-scroll", can_focus=True):
+            with QuestionScroll(classes="question-scroll"):
                 if self.entry is not None:
                     yield Static(
                         Text(f"{self.entry.command}  |  {self.entry.target}"),
@@ -203,7 +210,7 @@ class ReadOnlyQuestion(ModalScreen[None]):
             if context is not None and (context.repo or context.container):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
-            with VerticalScroll(classes="question-scroll", can_focus=True):
+            with QuestionScroll(classes="question-scroll"):
                 yield Static(
                     Text(f"{self.entry.command}  |  {self.entry.target}"), classes="full-header"
                 )

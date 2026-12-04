@@ -537,6 +537,21 @@ def test_long_question_keeps_controls_visible_at_small_terminal(kind):
     asyncio.run(script())
 
 
+def test_short_choose_one_has_no_empty_scroll_focus_stop():
+    host = Host()
+
+    async def script():
+        async with host.run_test() as pilot:
+            host.ask(Prompt(1, "choose_one", "Which?", options=opts("one", "two")))
+            await pilot.pause()
+            await pilot.press("tab")
+            assert isinstance(host.focused, OptionList)
+            await pilot.press("enter")
+            assert host.answers == ["0"]
+
+    asyncio.run(script())
+
+
 @pytest.mark.parametrize("error", ["Bad", "not a valid name"])
 def test_short_validation_error_is_displayed_only_once(error):
     host = Host()
