@@ -276,9 +276,10 @@ def test_settings_preserves_reader_and_live_updates(
     expect(dialog).to_have_count(0)
     assert page.url == url
     assert page.evaluate("window.scrollY") == position
+    expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_focused()
     expect(
-        page.get_by_role("button", name="Quick settings, 1 new message", exact=True)
-    ).to_be_focused()
+        page.get_by_role("button", name="Jump to end, following paused, 1 new message", exact=True)
+    ).to_be_visible()
     open_settings_overlay(page)
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
