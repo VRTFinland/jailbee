@@ -1114,6 +1114,7 @@ export class Dashboard {
                 break
             case "front_page": {
                 const incoming = message.view
+                this.settleDismissals(row => row.startsWith('job:') ? incoming.repos.some(repo => repo.containers.some(container => `job:${container.name}` === row && !!container.job)) : null)
                 const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
                 const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
                 const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)

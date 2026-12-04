@@ -108,7 +108,7 @@ from jailbee.update_check import UpdateNotice
 # 72 merges both 71s: quota snapshots and repository activity ordering.
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
 # 75 adds batch dismissal requests and replies.
-PROTOCOL = 75
+PROTOCOL = 76
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -190,6 +190,7 @@ class Snapshot:
     resource_history: dict[str, list[ResourceSample]] = field(default_factory=dict)
     quota: list[AccountQuota] = field(default_factory=list)
     repository_activity_order: list[str] = field(default_factory=list)
+    dismissed_jobs: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -433,6 +434,7 @@ class DismissBatch:
     request_id: str
     entry_ids: list[int]
     notice_keys: list[str]
+    job_targets: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -440,6 +442,7 @@ class DismissBatchReply:
     request_id: str
     entry_rejections: dict[int, str]
     notice_rejections: dict[str, str]
+    job_rejections: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

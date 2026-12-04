@@ -412,7 +412,7 @@ class StateClient:
             self._sock.sendall(encode(AnswerActionQuestion(entry_id, question_id, value)))
 
     def dismiss_batch(
-        self, entry_ids: list[int], notice_keys: list[str], timeout: float = 5
+        self, entry_ids: list[int], notice_keys: list[str], job_targets: list[str] | None = None, timeout: float = 5
     ) -> DismissBatchReply:
         event = threading.Event()
         replies: list[DismissBatchReply] = []
@@ -423,7 +423,7 @@ class StateClient:
             request_id = f"dismiss-{self._details_serial}"
             self._dismissals[request_id] = (event, replies)
         try:
-            self._send(DismissBatch(request_id, entry_ids, notice_keys))
+            self._send(DismissBatch(request_id, entry_ids, notice_keys, job_targets or []))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("dismiss batch timed out")
             return replies[0]

@@ -725,10 +725,10 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     handle = source.dismiss_batch
 
     def held_dismiss(
-        entry_ids: list[int], notice_keys: list[str], timeout: float = 5.0
+        entry_ids: list[int], notice_keys: list[str], job_targets: list[str] | None = None, timeout: float = 5.0
     ) -> DismissBatchReply:
         assert release.wait(timeout=10), "batch was not released"
-        return handle(entry_ids, notice_keys, timeout)
+        return handle(entry_ids, notice_keys, job_targets, timeout)
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:

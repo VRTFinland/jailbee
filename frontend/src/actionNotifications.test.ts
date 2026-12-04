@@ -33,6 +33,15 @@ describe('action notifications', () => {
             ['restart beta/main', 'running · beta/main', 'beta-main'],
         ])
     })
+    it('sweeps failed jobs but leaves live jobs', () => {
+        const view = {repos: [{prefix: 'alpha', containers: [
+            {name: 'alpha-dead', short_name: 'dead', job: {label: 'failed', failed: true}},
+            {name: 'alpha-live', short_name: 'live', job: {label: 'creating', failed: false}},
+        ]}]} as never
+        const plan = sweepPlan(dashboardNotificationRows({actionsDisabled: false, view}))
+        expect(plan.jobTargets).toEqual(['alpha-dead'])
+    })
+
     it('qualifies colliding lifecycle job names without changing job action targets', () => {
         const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main', job: {label: 'creating', failed: false}}]}))} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view})

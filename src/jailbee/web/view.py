@@ -454,6 +454,12 @@ def _card_git(gs: GitStatus | None) -> CardGit:
     )
 
 
+def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:
+    from jailbee.state_service.dismissed_jobs import fingerprint
+
+    return fingerprint(info) not in snapshot.dismissed_jobs
+
+
 def _job(info: ContainerInfo) -> ContainerJob | None:
     """The lifecycle job of ``info``, the row the terminal queue lists for it."""
     row = job_row(info)
@@ -496,7 +502,7 @@ def _rows(
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],
             child=_child_relation(info, prefixes, parent_repos, scope),
-            job=_job(info),
+            job=_job(info) if _job_visible(info, snapshot) else None,
         )
         for info in containers
     ]

@@ -48,6 +48,51 @@ def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, m
         client.close()
 
 
+def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.state_service import paths
+    from jailbee.state_service.dismissed_jobs import fingerprint
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    started = datetime.now(UTC)
+    initial = snapshot("alpha-one")
+    info = initial.groups[0].containers[0]
+    info.uuid = "incarnation-1"
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = started
+    info.job_pid = 25
+    initial.groups[0].repo_root = str(tmp_path)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        reply = client.dismiss_batch([], [], ["alpha-one", "missing"])
+        assert reply.job_rejections == {"missing": "Job unavailable, running or missing identity"}
+        _until(lambda: fingerprint(info) in client.latest().dismissed_jobs)
+        from jailbee.state_service.dismissed_jobs import load
+        assert fingerprint(info) in load(engine)
+        assert fingerprint(replace(info, job_started_at=started + timedelta(seconds=1))) not in load(engine)
+        assert fingerprint(replace(info, uuid="incarnation-2")) not in load(engine)
+    finally:
+        client.close()
+
+
 def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     runtime_dir, tmp_path, monkeypatch, make_cfg
 ):

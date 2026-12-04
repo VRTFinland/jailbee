@@ -137,7 +137,7 @@ class FakeSnapshotSource:
         return dict(self.user_notifications)
 
     def dismiss_batch(
-        self, entry_ids: list[int], notice_keys: list[str], timeout: float = 5.0
+        self, entry_ids: list[int], notice_keys: list[str], job_targets: list[str] | None = None, timeout: float = 5.0
     ) -> DismissBatchReply:
         errors = {}
         for entry_id in entry_ids:
