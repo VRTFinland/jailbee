@@ -6,7 +6,6 @@ import threading
 import time
 
 import pytest
-
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig
