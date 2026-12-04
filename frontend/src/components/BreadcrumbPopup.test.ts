@@ -56,8 +56,8 @@ describe('breadcrumb sibling switcher', () => {
         const {wrapper, dialog, user, run} = await popup('container')
         await wrapper.setProps({items: [{id: 'blocked', label: 'Refused', hotkey: 'x', disabled: true, reason: 'Not permitted', section: '', danger: false}]})
         getByRole(dialog, 'link', {name: 'Open container view'}).focus()
-        await user.keyboard('{ArrowDown}')
         const refused = getByRole(dialog, 'button', {name: 'Refused'})
+        for (let i = 0; i < 10 && document.activeElement !== refused; i++) await user.keyboard('{ArrowDown}')
         expect(document.activeElement).toBe(refused)
         expect(document.getElementById(refused.getAttribute('aria-describedby')!)?.textContent).toBe('Not permitted')
         await user.keyboard('{Enter}')
@@ -112,8 +112,15 @@ describe('breadcrumb sibling switcher', () => {
         const {dialog} = await popup('container')
         expect(getByRole(dialog, 'link', {name: 'Open container view'}).getAttribute('href')).toBe(`/containers/${row.name}`)
         expect(getByRole(dialog, 'heading', {name: 'Other containers'}).classList.contains('ui-menu-row-heading')).toBe(true)
-        expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf('Other containers'))
-        expect(dialog.querySelector(`[data-container="${row.name}"]`)).toBeNull()
+        const open = getByRole(dialog, 'link', {name: 'Open container view'})
+        const current = dialog.querySelector(`[data-container="${row.name}"]`)!
+        const action = getByRole(dialog, 'button', {name: 'Own action'})
+        const heading = getByRole(dialog, 'heading', {name: 'Other containers'})
+        const sibling = dialog.querySelector(`[data-container="${repo.containers[1]!.name}"]`)!
+        for (const [first, second] of [[open, current], [current, action], [action, heading], [heading, sibling]]) {
+            expect(first!.compareDocumentPosition(second!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
+        expect(current.querySelector(`a[href="/containers/${row.name}"]`)).not.toBeNull()
         for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()
     })
     it('omits the Other containers heading when the current container has no siblings', async () => {

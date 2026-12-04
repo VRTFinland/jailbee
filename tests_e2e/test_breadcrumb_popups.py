@@ -273,8 +273,23 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     trigger.click()
     popup = page.get_by_role("dialog", name="main", exact=True)
     expect(popup.get_by_role("link", name="Open container view", exact=True)).to_be_visible()
-    expect(popup.locator('[data-container="work-main"]')).to_have_count(0)
+    current = popup.locator('[data-container="work-main"]')
+    expect(current).to_be_visible()
+    heading = popup.get_by_role("heading", name="Other containers", exact=True)
+    expect(heading).to_be_visible()
     expect(popup.locator('[data-container="work-two"]')).to_be_visible()
+    ordered = [
+        popup.get_by_role("link", name="Open container view", exact=True),
+        current,
+        popup.get_by_role("group", name="Quick actions"),
+        heading,
+        popup.locator('[data-container="work-two"]'),
+    ]
+    for first, second in zip(ordered, ordered[1:]):
+        assert first.evaluate(
+            "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+            second.element_handle(),
+        )
     expect(popup.locator('[data-container="work-stopped"]')).to_be_visible()
     quick = popup.get_by_role("group", name="Quick actions")
     chips = quick.locator(".ui-menu-quick-chip")
