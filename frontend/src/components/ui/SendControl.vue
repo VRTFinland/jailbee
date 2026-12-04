@@ -5,18 +5,18 @@ import Dialog from './Dialog.vue'
 import IconButton from './IconButton.vue'
 
 const props = withDefaults(defineProps<{label: string; error?: string; description?: string; busy?: boolean; disabled?: boolean; iconOnly?: boolean; armed?: boolean}>(), {error: '', description: ''})
-const emit = defineEmits<{click: []}>()
+const emit = defineEmits<{click: []; retry: []}>()
 const id = useId()
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
 const pinned = ref(false)
+defineExpose({showReason: () => { pinned.value = true }})
 function explain(event: PointerEvent) {
     if (event.pointerType === 'touch' && props.disabled && props.error) pinned.value = !pinned.value
 }
 function dismiss(event: Event) {
     if (event instanceof KeyboardEvent && event.key !== 'Escape') return
     if (event.type === 'pointerdown' && root.value?.contains(event.target as Node)) return
-    if ((pinned.value || open.value) && event instanceof KeyboardEvent) event.stopPropagation()
     pinned.value = false
     open.value = false
 }
@@ -33,17 +33,16 @@ let touched = false
 // A tap in the error state explains the error instead of resending: the user decides in the dialog.
 function track(event: PointerEvent) { touched = event.pointerType === 'touch' }
 function activate() {
-    if (props.disabled) return
     if (touched && props.error) { touched = false; dialogOpen.value = true; return }
     touched = false
     emit('click')
 }
-function retry() { dialogOpen.value = false; if (!props.disabled) emit('click') }
+function retry() { dialogOpen.value = false; if (!props.disabled) emit('retry') }
 watch(() => props.disabled, () => { dialogOpen.value = false; pinned.value = false })
-watch(() => props.error, () => { dialogOpen.value = false; pinned.value = false })
+watch(() => props.error, () => { dialogOpen.value = false })
 </script>
 <template>
-    <span ref="root" class="send-control" :class="{armed, unavailable: disabled && !!error}" :tabindex="disabled && error ? 0 : undefined" role="group" :aria-label="disabled && error ? `Unavailable: ${label}` : undefined" :aria-describedby="disabled && error ? id : undefined" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="open = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
+    <span ref="root" class="send-control" :class="{armed, unavailable: disabled && !!error}" :tabindex="disabled && error ? 0 : undefined" :role="disabled && error ? 'group' : undefined" :aria-label="disabled && error ? `Unavailable: ${label}` : undefined" :aria-describedby="disabled && error ? id : undefined" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="open = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
         <IconButton v-if="iconOnly" :icon="armed ? 'success' : 'page-up'" target="phone-row" :label="label" :variant="error ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" :title="error || description ? undefined : label" @click="activate" />
         <Button v-else :variant="error ? 'error' : 'primary'" :aria-label="label" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" :title="error || description ? undefined : label" @click="activate">Send</Button>
         <span v-if="error" class="error-badge" aria-hidden="true">!</span>

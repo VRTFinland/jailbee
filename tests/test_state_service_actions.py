@@ -1907,7 +1907,17 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
         return client
 
     first = connect("one")
-    request = RunAction(55, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+    request = RunAction(
+        55,
+        ["ls"],
+        str(tmp_path),
+        "target",
+        "one",
+        "none",
+        str(tmp_path),
+        "repo",
+        request_id="tab-a-restart-uuid",
+    )
     first.run_action(request)
     _until(
         lambda: first.action_entries().get(55) is not None and first.action_entries()[55].finished
@@ -1919,6 +1929,7 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
         _until(lambda: 55 in again.action_entries())
         assert 55 not in other.action_entries()
         assert again.action_entries()[55].finished
+        assert again.action_entries()[55].request_id == "tab-a-restart-uuid"
         again.run_action(request)
         _until(lambda: again.action_rejection(55) is not None)
         assert again.action_entries()[55].status == 0
@@ -3462,3 +3473,93 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
         _until(lambda: not _unresolved(client))
     finally:
         client.close()
+
+
+def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
+    from jailbee.prompt_channel import CommandEnd, Prompt, WireContext, WireOption
+    from jailbee.state_service import paths
+
+    release = threading.Event()
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                command = CommandEnd(sock)
+                command.ask(
+                    lambda n: Prompt(
+                        n,
+                        "choose_many",
+                        "Choose",
+                        options=(WireOption("0", "row", "dest"),),
+                        context=WireContext(purpose="merge_targets"),
+                    )
+                )
+                release.wait(5)
+                command.close()
+
+            self.thread = threading.Thread(target=ask)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(6)
+            return 0
+
+        def kill(self):
+            release.set()
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    clients = [
+        StateClient(None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,))
+        for name in ("one", "two")
+    ]
+    for client in clients:
+        client.start()
+        client.wait_first_snapshot(3)
+    try:
+        clients[0].run_action(
+            RunAction(
+                991,
+                ["merge", "source"],
+                str(tmp_path),
+                "source",
+                "one",
+                "none",
+                str(tmp_path),
+                "repo",
+            )
+        )
+        _until(lambda: 991 in clients[0].action_questions())
+        question = clients[0].action_questions()[991]
+        clients[0].answer_action_question(991, question.question_id, ["0"])
+        _until(
+            lambda: (
+                clients[1].action_entries().get(991) is not None
+                and clients[1].action_entries()[991].state == "running"
+            )
+        )
+        assert clients[1].action_entries()[991].merge_targets == ["dest"]
+        late = StateClient(
+            None, dashboard_id="late", version="v1", spawn=lambda: None, backoff=(0.05,)
+        )
+        late.start()
+        try:
+            late.wait_first_snapshot(3)
+            _until(lambda: 991 in late.action_entries())
+            assert late.action_entries()[991].merge_targets == ["dest"]
+        finally:
+            late.close()
+    finally:
+        release.set()
+        for client in clients:
+            client.close()

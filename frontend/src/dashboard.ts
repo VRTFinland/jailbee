@@ -55,7 +55,7 @@ export interface SocketLike {
 }
 
 /** The answer to a run request whose page shows the refusal itself: the started run, or why it was refused. */
-export type RunReply = {entryId: number} | {reason: string}
+export type RunReply = {entryId: number} | {reason: string; cancelled?: boolean}
 
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
@@ -98,8 +98,6 @@ export interface DashboardState {
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     pendingActions: PendingAction[]
-    confirmedMerges: Record<number, {sources: string[]; label: string}>
-    mergeAnswers: Record<number, {names: string[]; label: string}>
     preparingAction: PendingAction | null
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
@@ -202,8 +200,6 @@ function emptyState(): DashboardState {
         menuSections: [],
         actionEntries: [],
         pendingActions: [],
-        confirmedMerges: {},
-        mergeAnswers: {},
         preparingAction: null,
         toasts: [],
         commandQuestions: [],
@@ -231,10 +227,37 @@ function emptyState(): DashboardState {
     }
 }
 
+/** Merge progress is replayable shared action metadata, never an English confirmation guess. */
+export function mergeContainerLabel(state: DashboardState, target: string): string | null {
+    for (const entry of state.actionEntries ?? []) {
+        if (entry.finished || entry.state !== 'running' || state.commandQuestions.some(q => q.entry_id === entry.entry_id)) continue
+        const offset = entry.argv[0] === 'merge' ? 1 : entry.argv[0] === 'git' && entry.argv[1] === 'merge' ? 2 : 0
+        if (!offset) continue
+        const sources: string[] = []
+        const targets = [...(entry.merge_targets ?? [])]
+        for (let i = offset; i < entry.argv.length; i++) {
+            const arg = entry.argv[i]!
+            if (arg === '--into') { if (entry.argv[i + 1]) targets.push(entry.argv[++i]!); continue }
+            if (arg.startsWith('--into=')) { targets.push(arg.slice(7)); continue }
+            if (['-b', '--branch', '--config'].includes(arg)) { i++; continue }
+            if (!arg.startsWith('-')) sources.push(arg)
+        }
+        if (!targets.length) continue
+        const addressed = entry.target.split(', ')
+        const repo = state.view?.repos.find(group => group.containers.some(row => addressed.includes(row.name)))
+        if (repo && !repo.containers.some(row => row.name === target)) continue
+        const names = sources.length ? sources : addressed
+        if (!names.some(name => name === target || repo?.containers.some(row => row.name === target && row.short_name === name))) continue
+        const labels = [...new Set(targets)].map(name => repo?.containers.find(row => row.name === name || row.short_name === name)?.short_name ?? name)
+        return `Merging into ${labels.join(', ')}…`
+    }
+    return null
+}
+
 export function busyContainer(state: DashboardState, target: string): string | null {
     if (!target) return null
-    const merge = Object.values(state.confirmedMerges ?? {}).find(action => action.sources.includes(target))
-    if (merge) return merge.label
+    const merge = mergeContainerLabel(state, target)
+    if (merge) return merge
     const pending = state.pendingActions?.find(action => action.target === target && !action.asks && !action.cancelRequested)
     if (pending) return pending.label
     const entry = state.actionEntries?.find(action => action.target === target && !action.finished && action.state === 'running')
@@ -283,6 +306,8 @@ export class Dashboard {
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
+    private readonly restartRequests = new Map<string, {accepted: boolean; cancelled?: boolean; cancelSent?: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
+    private readonly restartRuns = new Map<string, {container: string; sessionId?: string; requestId?: string; entryId?: number}>()
     private readonly actionRuns = new Set<number>()
     private readonly actionOpened = new Set<number>()
     /** Requests of menu items the server marks `show_output`, and the entries they started. */
@@ -343,12 +368,22 @@ export class Dashboard {
                         for (const receive of entry.listeners) receive(null, entry.error)
                     }
                 }
-                if (!connected) for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
+                if (!connected) for (const restart of this.restartRequests.values()) restart.cancelSent = false
+                if (!connected) for (const pending of [...this.state.pendingActions]) {
+                    const restart = this.restartRequests.get(pending.requestId)
+                    if (!restart?.accepted && !pending.cancelRequested) this.finishPending(pending.requestId)
+                    else if (pending.cancelRequested) pending.cancelSent = false
+                }
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
                 if (!connected) {
-                    this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
+                    for (const [id, settle] of this.runReplies) {
+                        const restart = this.restartRequests.get(id)
+                        if (restart?.accepted) {
+                            restart.timer ??= setTimeout(() => settle({reason: "Restart status could not be recovered; check the container's sessions."}), 60_000)
+                        } else settle({reason: "The connection dropped before the server answered; check the sessions list and try again."})
+                    }
                 }
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
@@ -364,6 +399,10 @@ export class Dashboard {
 
     stop(): void {
         this.active = false
+        for (const settle of [...this.runReplies.values()]) settle({reason: '', cancelled: true})
+        for (const id of this.restartRequests.keys()) this.forgetRestartRequest(id)
+        this.restartRuns.clear()
+        this.actionRequests.clear()
         this.dropData()
         this.socket?.stop()
         this.socket = null
@@ -565,10 +604,38 @@ export class Dashboard {
      * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
      */
     restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
-        return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
-            type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }), undefined, {label: "Restart session", target: container, asks: true}, true)
+        return this.requestRun("agent-restart", "check the session and try again.", request_id => {
+            this.restartRequests.set(request_id, {accepted: false})
+            const run = this.restartRuns.get(this.restartKey(container, sessionId))
+            if (run) run.requestId = request_id
+            return {type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId}
+        }, undefined, {label: "Restart session", target: container, asks: true}, true)
     }
+
+    private restartKey(container: string, sessionId?: string): string {
+        return JSON.stringify([container, sessionId ?? null])
+    }
+
+    /** An unresolved container picker overlaps any session; known sessions only overlap themselves. */
+    beginRestart(container: string, sessionId?: string): boolean {
+        const matches = (other?: string) => !sessionId || !other || sessionId === other
+        const run = [...this.restartRuns.values()].find(r => r.container === container && matches(r.sessionId))
+        const entry = this.state.actionEntries.find(e => !e.finished && e.target === container && e.argv[0] === 'agent' && e.argv[1] === 'restart' && matches(e.argv[3]))
+        if (run || entry) {
+            const entryId = run?.entryId ?? entry?.entry_id
+            const question = this.state.commandQuestions.find(q => q.entry_id === entryId)
+            const pending = this.state.pendingActions.find(p => run?.requestId !== undefined && p.requestId === run.requestId || entryId !== undefined && p.entryId === entryId)
+            if (question) this.openQuestion(question)
+            else if (pending) this.state.preparingAction = pending
+            else if (entryId !== undefined) this.openToast(entryId)
+            else this.reportActionNotice('A session action is already running.')
+            return false
+        }
+        this.restartRuns.set(this.restartKey(container, sessionId), {container, sessionId})
+        return true
+    }
+
+    finishRestart(container: string, sessionId?: string): void { this.restartRuns.delete(this.restartKey(container, sessionId)) }
 
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-session", "check the session and try again.", request_id => ({
@@ -583,7 +650,7 @@ export class Dashboard {
      * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
     private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}, acknowledged = false): Promise<RunReply> {
-        const request_id = `${prefix}-${++this.actionSerial}`
+        const request_id = `${prefix}-${crypto.randomUUID()}`
         if (pending) this.startPending(request_id, pending.label, pending.target, pending.asks)
         return new Promise(resolve => {
             const timeout = acknowledged ? undefined : setTimeout(() => {
@@ -592,9 +659,10 @@ export class Dashboard {
             }, 6000)
             const settle = (reply: RunReply) => {
                 clearTimeout(timeout)
+                if (!("reason" in reply && reply.cancelled)) this.forgetRestartRequest(request_id)
                 this.runReplies.delete(request_id)
                 // Settled as refused: a late refusal must not become the global notice.
-                if ("reason" in reply) { this.actionRequests.delete(request_id); this.finishPending(request_id) }
+                if ("reason" in reply && !reply.cancelled) { this.actionRequests.delete(request_id); this.finishPending(request_id) }
                 resolve(reply)
             }
             this.runReplies.set(request_id, settle)
@@ -604,20 +672,21 @@ export class Dashboard {
         })
     }
 
-    private settleRunReplies(reply: RunReply): void {
-        for (const settle of [...this.runReplies.values()]) settle(reply)
-    }
-
     runMenuItemTracked(item_id: string): Promise<RunReply> {
         const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.cardActionMenus)]
         const item = menus.flatMap(flatMenuItems).find(entry => entry.id === item_id)
-        return this.requestRun('action', 'check the action and try again.', request_id => ({
-            type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id,
-        }), () => {}, item ? {label: item.label, target: item.target ?? '', asks: !!item.asks_itself || item.view === 'restart-session'} : undefined)
+        return this.requestRun('action', 'check the action and try again.', request_id => {
+            if (item?.view === 'restart-session' && item.target) {
+                this.restartRequests.set(request_id, {accepted: false})
+                const run = this.restartRuns.get(this.restartKey(item.target))
+                if (run) run.requestId = request_id
+            }
+            return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
+        }, () => {}, item ? {label: item.label, target: item.target ?? '', asks: !!item.asks_itself || item.view === 'restart-session'} : undefined, item?.view === 'restart-session')
     }
 
     runMenuItem(item_id: string): void {
-        const request_id = `action-${++this.actionSerial}`
+        const request_id = `action-${crypto.randomUUID()}`
         this.actionRequests.add(request_id)
         const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.cardActionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
         const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
@@ -650,13 +719,17 @@ export class Dashboard {
 
     /** The server's first reply to a run request: it is accepted, no longer waiting. */
     private acceptPending(requestId: string): void {
+        const restart = this.restartRequests.get(requestId)
+        if (restart) restart.accepted = true
         const pending = this.state.pendingActions.find(p => p.requestId === requestId)
         if (!pending) return
         pending.accepted = true
         pending.waiting = false
-        const timer = this.pendingTimers.get(requestId)
-        if (timer) clearTimeout(timer)
-        this.pendingTimers.delete(requestId)
+        if (!pending.cancelRequested) {
+            const timer = this.pendingTimers.get(requestId)
+            if (timer) clearTimeout(timer)
+            this.pendingTimers.delete(requestId)
+        }
     }
 
     private finishPending(requestId: string): void {
@@ -675,10 +748,37 @@ export class Dashboard {
         if (timer) clearTimeout(timer)
         this.pendingTimers.delete(pending.requestId)
         this.state.preparingAction = null
+        let restart = this.restartRequests.get(pending.requestId)
+        if (!restart && pending.entryId !== undefined) {
+            const run = [...this.restartRuns.values()].find(r => r.requestId === pending.requestId)
+            if (run) {
+                restart = {accepted: true, entryId: pending.entryId}
+                this.restartRequests.set(pending.requestId, restart)
+            }
+        }
+        if (restart || pending.entryId !== undefined) {
+            if (restart) restart.cancelled = true
+            clearTimeout(restart?.timer)
+            // Cancel releases the caller immediately, but the server may create its entry after a reconnect.
+            const timer = setTimeout(() => {
+                this.forgetRestartRequest(pending.requestId)
+                this.actionRequests.delete(pending.requestId)
+                this.finishPending(pending.requestId)
+            }, 60_000)
+            if (restart) restart.timer = timer
+            else this.pendingTimers.set(pending.requestId, timer)
+        }
+        this.runReplies.get(pending.requestId)?.({reason: '', cancelled: true})
         if (pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
             this.cancelPendingEntry(pending.entryId)
             pending.cancelSent = true
+            if (restart) restart.cancelSent = true
         }
+    }
+
+    private forgetRestartRequest(requestId: string): void {
+        clearTimeout(this.restartRequests.get(requestId)?.timer)
+        this.restartRequests.delete(requestId)
     }
 
     private cancelPendingEntry(entryId: number): void {
@@ -871,19 +971,6 @@ export class Dashboard {
         this.state.questionSending = false
     }
 
-    private resolveMergeAnswer(entry: ActionEntry): void {
-        const answer = this.state.mergeAnswers[entry.entry_id]
-        if (!answer || !(entry.argv[0] === 'merge' || entry.argv[0] === 'git' && entry.argv[1] === 'merge')) return
-        const targets = entry.target.split(', ')
-        const repo = this.state.view?.repos.find(group => group.containers.some(row => targets.includes(row.name)))
-        if (!repo) return
-        const sources = answer.names.flatMap(name => {
-            const row = repo.containers.find(row => row.short_name === name || row.name === name)
-            return row ? [row.name] : []
-        })
-        this.state.confirmedMerges[entry.entry_id] = {sources, label: answer.label}
-    }
-
     answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
         const question = this.state.activeQuestion
         if (!question) return
@@ -898,12 +985,6 @@ export class Dashboard {
             this.state.activeQuestion = null
         } else if (this.sendUserRequest(message)) {
             this.state.questionSending = true
-            const entry = this.state.actionEntries.find(e => e.entry_id === question.entry_id)
-            const match = question.prompt.question.match(/^Merge (.+) into (.+)\?$/)
-            if (value === true && question.prompt.kind === 'confirm' && match) {
-                this.state.mergeAnswers[question.entry_id] = {names: match[1]!.split(', '), label: `Merging into ${match[2]}…`}
-                if (entry) this.resolveMergeAnswer(entry)
-            }
         }
     }
 
@@ -1176,8 +1257,6 @@ export class Dashboard {
                 this.updateToasts()
                 break
             case 'question_refused':
-                delete this.state.confirmedMerges[message.entry_id]
-                delete this.state.mergeAnswers[message.entry_id]
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
                     this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
@@ -1208,12 +1287,15 @@ export class Dashboard {
                 break
             case "action_started": {
                 this.acceptPending(message.request_id)
+                const restart = this.restartRequests.get(message.request_id)
+                if (restart) restart.entryId = message.entry_id
                 const pending = this.state.pendingActions.find(p => p.requestId === message.request_id)
                 if (pending) {
                     pending.entryId = message.entry_id
                     if (pending.cancelRequested && this.state.actionEntries.some(e => e.entry_id === message.entry_id && !e.finished)) {
                         this.cancelPendingEntry(message.entry_id)
                         pending.cancelSent = true
+                        if (restart) restart.cancelSent = true
                     }
                     else if (pending.asks && !pending.cancelRequested) {
                         const question = this.state.commandQuestions.find(q => q.entry_id === message.entry_id)
@@ -1237,6 +1319,7 @@ export class Dashboard {
                     }
                     this.reportActionFinishes()
                 }
+                for (const run of this.restartRuns.values()) if (run.requestId === message.request_id) run.entryId = message.entry_id
                 this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
             }
@@ -1280,7 +1363,10 @@ export class Dashboard {
                 break
             }
             case "action_rejected": {
+                const cancelled = this.restartRequests.get(message.request_id)?.cancelled
+                this.forgetRestartRequest(message.request_id)
                 this.finishPending(message.request_id)
+                if (cancelled) { this.actionRequests.delete(message.request_id); break }
                 // A run request's refusal is shown by the page that sent it.
                 const runReply = this.runReplies.get(message.request_id)
                 this.outputRequests.delete(message.request_id)
@@ -1305,18 +1391,25 @@ export class Dashboard {
                 }
                 break
             case "action_state":
-                for (const entry of this.state.actionEntries) {
-                    if (!message.entries.some(current => current.entry_id === entry.entry_id)) {
-                        delete this.state.confirmedMerges[entry.entry_id]
-                        delete this.state.mergeAnswers[entry.entry_id]
-                    }
-                }
                 this.state.actionEntries = message.entries
-                for (const entry of message.entries) {
-                    if (entry.finished) {
-                        delete this.state.confirmedMerges[entry.entry_id]
-                        delete this.state.mergeAnswers[entry.entry_id]
-                    } else this.resolveMergeAnswer(entry)
+                for (const [id, restart] of [...this.restartRequests]) {
+                    if (!restart.accepted && !restart.cancelled) continue
+                    const entry = restart.entryId !== undefined
+                        ? message.entries.find(e => e.entry_id === restart.entryId)
+                        : message.entries.find(e => e.request_id === id)
+                    if (!entry) continue
+                    restart.entryId = entry.entry_id
+                    const pending = this.state.pendingActions.find(p => p.requestId === id)
+                    if (pending) pending.entryId = entry.entry_id
+                    if (restart.cancelled) {
+                        if (entry.finished) this.forgetRestartRequest(id)
+                        else if (!this.held && !restart.cancelSent) {
+                            this.cancelPendingEntry(entry.entry_id)
+                            restart.cancelSent = true
+                            if (pending) pending.cancelSent = true
+                        }
+                    }
+                    this.runReplies.get(id)?.({entryId: entry.entry_id})
                 }
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
@@ -1355,6 +1448,7 @@ export class Dashboard {
                 break
             case "locked":
                 this.held = true
+                for (const restart of this.restartRequests.values()) restart.cancelSent = false
                 this.clear()
                 this.lockChange(true)
                 break

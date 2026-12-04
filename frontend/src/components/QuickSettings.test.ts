@@ -95,6 +95,18 @@ it('reports stale and disabled context selections through shared feedback', asyn
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
+it('reports a stale lock selection when locking is unavailable', async () => {
+    const {wrapper, dashboard, router} = await globalMenu('container', dashboard => {
+        dashboard.state.actionMenus.box = [{id: 'lock', label: 'Lock now', section: '', danger: false, context: 'container', view: 'lock'}]
+    })
+    const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(toasts)
+    wrapper.vm.selectContext('lock')
+    await flushPromises()
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Locking is unavailable.')
+    await toasts.get('button[aria-label="Close notification"]').trigger('click')
+})
+
 it('reports when a selected command becomes disabled', async () => {
     const {wrapper, dashboard, router} = await globalMenu('container', dashboard => {
         dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]

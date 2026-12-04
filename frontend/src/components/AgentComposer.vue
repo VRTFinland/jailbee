@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import {ANNOUNCEMENT} from "../announcement"
 import SendControl from "./ui/SendControl.vue"
 import {readItem, writeItem} from "../storage"
 import AnswerPanel from "./ui/AnswerPanel.vue"
@@ -12,7 +13,7 @@ import {focusUnlessCoarseText} from "./ui/focus"
 const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
-const displayedAvailable = ref(props.available)
+const displayedAvailable = ref(props.checking ? true : props.available)
 const displayedReason = ref('')
 let availabilityTimer: ReturnType<typeof setTimeout> | undefined
 watch([() => props.available, () => props.checking, () => props.reason], ([available, checking, reason]) => {
@@ -26,6 +27,15 @@ watch([() => props.available, () => props.checking, () => props.reason], ([avail
 }, {immediate: true})
 onBeforeUnmount(() => clearTimeout(availabilityTimer))
 const unavailableReason = computed(() => displayedReason.value)
+const announcement = inject(ANNOUNCEMENT, null)
+const sendControl = ref<InstanceType<typeof SendControl> | null>(null)
+function blockedSend() {
+    clearTimeout(availabilityTimer)
+    displayedAvailable.value = false
+    displayedReason.value = props.reason || 'Messaging is unavailable'
+    if (announcement) announcement.value = {text: displayedReason.value}
+    void nextTick(() => { sendControl.value?.showReason(); answerPanel.value?.showSendReason() })
+}
 const copyStatus = ref('')
 async function copyDraft() {
     try {
@@ -189,6 +199,7 @@ function panelTab(event: KeyboardEvent) {
     void focusMessage()
 }
 function send() {
+    if (!props.available) { blockedSend(); return }
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
         if (pendingAnswer.value) emit("send-answers", text.value)
         else emit("send", text.value)
@@ -218,7 +229,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :error="unavailableReason || sendError"
-                @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
+                @blocked="blockedSend" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
@@ -235,8 +246,8 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl icon-only label="Send message" :error="unavailableReason || sendError" :busy="sending"
-                    :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
+                <SendControl ref="sendControl" icon-only label="Send message" :error="unavailableReason || sendError" :busy="sending"
+                    :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" @retry="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />

@@ -365,18 +365,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             return RestartOutcome(
                 "no_live_session", "Session changed before restart; nothing closed"
             )
-        incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
-        try:
-            tmux.ensure_session(incus, container, start_dir=entry.cwd)
-            tmux.open_window(
-                incus, container, "claude", run, {**env, "REPO_DIR": entry.cwd}, entry.cwd
-            )
-        except (IncusError, OSError, ValueError) as exc:
-            return RestartOutcome(
-                "restart_error",
-                f"The original session was closed, but the replacement failed to start: {exc}. "
-                "Start a new session or resume the original session manually.",
-            )
+        tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except (IncusError, OSError, ValueError) as exc:
         return RestartOutcome("restart_error", f"Could not restart the session: {exc}")

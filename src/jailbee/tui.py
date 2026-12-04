@@ -875,6 +875,7 @@ def pick_containers_multi(
     *,
     message: str = "Select containers to destroy:",
     initial: str | None = None,
+    purpose: str | None = None,
 ) -> list[str] | None:
     """Interactive checkbox picker for managed containers.
 
@@ -902,7 +903,10 @@ def pick_containers_multi(
         return checkbox(message, choices=choices, initial_choice=initial)
 
     try:
-        picked = prompting.choose_many("container", options, picker=render, question=message)
+        context = prompting.PromptContext(purpose=purpose) if purpose else None
+        picked = prompting.choose_many(
+            "container", options, picker=render, question=message, context=context
+        )
     except prompting.Cancelled:
         return None
     return [str(v) for v in picked]

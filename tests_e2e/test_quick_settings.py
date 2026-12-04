@@ -16,7 +16,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.quota import AccountQuota
 from jailbee.quota_records import QuotaWindow
 from jailbee.state_service.protocol import ActionEntry
-from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of
+from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import (
     log_in_with_pin,
     open_quick_settings,
@@ -80,6 +80,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         )
     )
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    wait_until(lambda: bool(reader_server.snapshots.made))
     reader_server.snapshots.only.view_rows["quota"] = [
         {
             **asdict(row),
@@ -128,6 +129,7 @@ def test_menu_structure_and_keyboard_order(
     reader_server: E2EServer, page: Page, surface: str
 ) -> None:
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    wait_until(lambda: bool(reader_server.snapshots.made))
     reader_server.snapshots.only.entries[77] = ActionEntry(
         77,
         ["restart", "work-main"],
@@ -243,6 +245,7 @@ def test_repository_quota_only_shows_accounts_used_by_its_containers(
         repo_group("beta", container("beta-one", repo="beta")),
     )
     server.push(replace(view, quota=[other, local]))
+    wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["quota"] = [
         {**asdict(row), "observed_at": now.isoformat()} for row in (other, local)
     ]

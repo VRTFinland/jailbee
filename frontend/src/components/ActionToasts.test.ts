@@ -3,6 +3,24 @@ import {expect, it} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import ActionToasts from './ActionToasts.vue'
+import * as feedback from '../menuFeedback'
+
+it('shows neutral action information without labelling it unavailable', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        expect(typeof (feedback as Record<string, unknown>).showInfo).toBe('function')
+        ;(feedback as unknown as {showInfo: (text: string) => void}).showInfo('Restart finished.')
+        await flushPromises()
+        const region = wrapper.get('[aria-label="Action feedback"]')
+        expect(region.text()).toContain('Restart finished.')
+        expect(region.text()).not.toContain('Unavailable action')
+        expect(dashboard.state.actionNotice).toBeFalsy()
+        await wrapper.get('button[aria-label="Close notification"]').trigger('click')
+    } finally { wrapper.unmount() }
+})
 
 it('shows action refusals visibly in the shared toast stack', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

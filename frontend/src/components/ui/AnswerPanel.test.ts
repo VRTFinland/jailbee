@@ -20,6 +20,41 @@ it('arms on Enter and sends only on a second activation', async () => {
     wrapper.unmount()
 })
 
+it('disarms when Escape is pressed on the focused Send button', async () => {
+    const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
+    try {
+        const send = wrapper.get('button[aria-label="Send (Enter)"]')
+        ;(send.element as HTMLElement).focus()
+        await send.trigger('click')
+        await wrapper.get('button[aria-label="Press Enter again to send"]').trigger('keydown', {key: 'Escape'})
+        expect(wrapper.find('button[aria-label="Send (Enter)"]').exists()).toBe(true)
+        await wrapper.get('button[aria-label="Send (Enter)"]').trigger('click')
+        expect(wrapper.emitted('send')).toBeUndefined()
+    } finally { wrapper.unmount() }
+})
+
+it('retries a failed answer directly from the touch dialog', async () => {
+    const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true, error: 'Delivery failed'}})
+    try {
+        const send = wrapper.get('button[aria-label="Send (Enter)"]')
+        await send.trigger('pointerdown', {pointerType: 'touch'})
+        await send.trigger('click')
+        const retry = document.querySelector<HTMLButtonElement>('[data-send-retry]')
+        expect(retry).not.toBeNull()
+        retry!.click()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.emitted('send')).toEqual([['Q1: a']])
+    } finally { wrapper.unmount() }
+})
+
+it('reports a blocked answer attempt during availability checking', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: false, displayedAvailable: true}})
+    await wrapper.get('input[value="a"]').trigger('keydown', {key: 'Enter'})
+    expect(wrapper.emitted('send')).toBeUndefined()
+    expect(wrapper.emitted('blocked')).toEqual([[]])
+    wrapper.unmount()
+})
+
 it('ignores repeated Enter while holding the key', async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
     const input = wrapper.get('input[value="a"]')
@@ -410,6 +445,14 @@ it("last Next returns to the first unanswered question and places it", async () 
     expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
     expect(wrapper.emitted('show')?.at(-1)).toEqual([0])
     expect(wrapper.emitted('send')).toBeUndefined()
+})
+
+it('names unavailable Send without duplicating its reason', () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: false, error: 'Session not running'}})
+    const group = wrapper.get('.send-control')
+    expect(group.attributes('aria-label')).toBe('Unavailable: Send (Enter)')
+    expect(wrapper.get(`#${group.attributes('aria-describedby')}`).text()).toBe('Session not running')
+    wrapper.unmount()
 })
 
 it("disables last Next with a reason while chat is unavailable", async () => {

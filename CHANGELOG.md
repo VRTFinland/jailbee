@@ -52,9 +52,10 @@ before editing `## Unreleased`.
   Merge pickers reuse gathered state, and web context menus offer both explicit
   cross-container directions ([#225](https://github.com/VRTFinland/jailbee/issues/225)).
   Confirmed merges show their target on the source card and action-button spinner
-  until completion or failure. Slow session restarts retain their acknowledgement
-  and reader follow instead of timing out after six seconds; duplicate or unavailable
-  action clicks show running feedback or their refusal reason
+  until completion or failure, including merges chosen from the card's target picker.
+  Session restart replaces the agent in its existing tmux pane and follows the exact
+  new session, including after a brief reconnect. Repeated restart clicks reopen the
+  pending action; unavailable action clicks show their refusal reason
   ([#228](https://github.com/VRTFinland/jailbee/issues/228)).
   Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded

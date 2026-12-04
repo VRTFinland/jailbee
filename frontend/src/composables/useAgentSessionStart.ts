@@ -3,6 +3,7 @@ import {useRouter} from "vue-router"
 import {apiFetch} from "../api"
 import {useDashboard} from "../dashboard"
 import type {ContainerSessionList} from "../protocol"
+import {showInfo} from '../menuFeedback'
 
 /** How often the container's live sessions are read while a started agent comes up. */
 export const SESSION_POLL_MS = 1500
@@ -37,6 +38,8 @@ export function useAgentSessionStart(container: () => string) {
         notice.value = message
         if (dashboard) dashboard.reportActionNotice(message)
     }
+
+    const inform = (message: string) => { notice.value = message; showInfo(message) }
 
     async function start(options: {agent?: string | null; sessionId?: string | null}) {
         if (!dashboard) return
@@ -88,10 +91,15 @@ export function useAgentSessionStart(container: () => string) {
 
     async function restart(options: {sessionId?: string; menuId?: string}) {
         if (!dashboard) return
-        if (starting.value) { report('A session action is already running.'); return }
         if (!options.sessionId && !options.menuId) { report('The session is unavailable; refresh and try again.'); return }
-        const current = ++generation
         const name = container()
+        if (!dashboard.beginRestart(name, options.sessionId)) return
+        if (starting.value) {
+            dashboard.finishRestart(name, options.sessionId)
+            report('A session action is already running.')
+            return
+        }
+        const current = ++generation
         const prefix = dashboard.state.view?.repos.find(repo => repo.containers.some(c => c.name === name))?.prefix
         notice.value = null
         starting.value = true
@@ -108,15 +116,22 @@ export function useAgentSessionStart(container: () => string) {
                 ? await dashboard.restartAgentSession(name, options.sessionId)
                 : await dashboard.runMenuItemTracked(options.menuId!)
             if (current !== generation) return
-            if ("reason" in reply) { followingRestart = false; starting.value = false; report(reply.reason); return }
+            if ("reason" in reply) { followingRestart = false; starting.value = false; if (!reply.cancelled) report(reply.reason); return }
             // Confirmation may be deferred in the shared action queue indefinitely.
             // Do not mistake a different newly opened session for this restart.
             let missingSince: number | null = null
+            let disconnectedSince: number | null = null
             while (current === generation) {
                 await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
                 if (current !== generation) return
-                if (!dashboard.state.connected || (prefix && dashboard.state.view && !dashboard.state.view.repos.some(repo => repo.prefix === prefix))) {
-                    report("Connection or repository unavailable; check the container's sessions.")
+                if (!dashboard.state.connected) {
+                    disconnectedSince ??= Date.now()
+                    if (Date.now() - disconnectedSince >= 60_000) { report("Connection unavailable; check the container's sessions."); return }
+                    continue
+                }
+                disconnectedSince = null
+                if (prefix && dashboard.state.view && !dashboard.state.view.repos.some(repo => repo.prefix === prefix)) {
+                    report("Repository unavailable; check the container's sessions.")
                     return
                 }
                 const run = dashboard.state.actionEntries.find(entry => entry.entry_id === reply.entryId)
@@ -130,8 +145,12 @@ export function useAgentSessionStart(container: () => string) {
                 }
                 missingSince = null
                 if (!run.finished) continue
-                starting.value = false
-                if (run.status !== 0) { followingRestart = false; report(run.refused || run.error || "The session was not restarted."); return }
+                if (run.status !== 0) {
+                    followingRestart = false
+                    // The shared entry already owns its failure notification; cancellation is not a refusal.
+                    if (!run.cancelled) notice.value = run.refused || run.error || "The session was not restarted."
+                    return
+                }
                 for (const line of (run.output ?? '').split('\n')) {
                     try {
                         const result = JSON.parse(line).jailbee_agent_restart
@@ -146,7 +165,7 @@ export function useAgentSessionStart(container: () => string) {
                                     if (stayedInView) {
                                         await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
                                     } else {
-                                        report("Session restarted; open the container's sessions to continue.")
+                                        inform("Session restarted; open the container's sessions to continue.")
                                     }
                                     return
                                 }
@@ -158,10 +177,11 @@ export function useAgentSessionStart(container: () => string) {
                         return
                     } catch { /* Ordinary command output is not a result record. */ }
                 }
-                report("Restart finished; open the container's sessions to continue.")
+                inform("Restart finished; open the container's sessions to continue.")
                 return
             }
         } finally {
+            dashboard.finishRestart(name, options.sessionId)
             stopFollowingRoute()
             followingRestart = false
             starting.value = false

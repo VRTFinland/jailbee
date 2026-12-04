@@ -252,7 +252,7 @@ function selectContext(value: string) {
     if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
     if (item.view === 'settings') { showSettings(); return }
     if (item.view === 'shortcuts') { showShortcuts(); return }
-    if (item.view === 'lock') { if (hasLock.value) lockNow(); return }
+    if (item.view === 'lock') { if (hasLock.value) lockNow(); else dashboard?.reportActionNotice('Locking is unavailable.'); return }
     if (item.view === 'session-history') { void close(false); void router.push({name: 'repo-sessions', params: {prefix: item.target?.replace(/^repo:/, '') || repositoryPrefix.value}}); return }
     if (item.view === 'egress') { egressTarget.value = item.target || props.container || ''; void close(false); egressOpen.value = true; return }
     if (item.view === 'outbox') { outboxTarget.value = (item.target || props.container || '').replace(/^repo:/, ''); void close(false); outboxOpen.value = true; return }
