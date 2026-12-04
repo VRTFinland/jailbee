@@ -411,3 +411,26 @@ def test_a_locked_session_gets_no_menu_push(mocker):
         seen = collect(ws, "never", wait=0.2)
         assert "action_menus" not in [m["type"] for m in seen]
         assert "action_menus" in [m["type"] for m in collect(other, "action_menus")]
+
+
+def test_a_failed_menu_build_is_retried_for_a_waiting_tab(mocker):
+    """Finding 226/08-3: a waiting listener is not left without menus."""
+    from jailbee.web.actions import BrowserActions
+
+    original = BrowserActions.menus
+    calls = []
+
+    def flaky(actions):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("state service hiccup")
+        return original(actions)
+
+    mocker.patch.object(BrowserActions, "menus", flaky)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        assert set(connect(ws)["containers"]) == {"alpha-one"}
+        assert len(calls) == 2

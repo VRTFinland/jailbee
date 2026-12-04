@@ -52,6 +52,9 @@ rows name it), or None on pages that name none."""
 RETIRED_GRACE = 60.0
 """Seconds an unwatched context's item ids stay valid (well past a menu build)."""
 
+RETRY_DELAY = 1.0
+"""Seconds before a failed build is tried again, once, for its waiting tabs."""
+
 RETIRED_LIMIT = 16
 """Retired builders kept at most; the oldest goes first."""
 
@@ -79,6 +82,7 @@ class MenuPublisher:
         self._dirty: set[MenuContext] = set()
         self._seen: object = None
         self._worker: asyncio.Task[None] | None = None
+        self._retried: set[MenuContext] = set()
         self._sends: set[asyncio.Task[None]] = set()
 
     def watch(self, listener: object, context: MenuContext, send: MenuSend) -> ActionMenus | None:
@@ -167,6 +171,10 @@ class MenuPublisher:
                 del self._retired[context]
         self._dirty &= live
 
+    def _retry(self, context: MenuContext) -> None:
+        if context in self._contexts():
+            self._request({context})
+
     def _request(self, contexts: set[MenuContext]) -> None:
         self._dirty |= contexts
         if self._dirty and self._worker is None:
@@ -198,7 +206,13 @@ class MenuPublisher:
                     menus = await run_in_threadpool(builder.menus)
                 except Exception:
                     log.exception("action menu build failed")
+                    # One retry, so a tab waiting for its first menus is not left
+                    # without until the next snapshot (which may be minutes away).
+                    if context not in self._retried:
+                        self._retried.add(context)
+                        asyncio.get_running_loop().call_later(RETRY_DELAY, self._retry, context)
                     continue
+                self._retried.discard(context)
                 if self._builders.get(context) is not builder:
                     continue  # nobody watches this context any more
                 self._built_from[context] = source
