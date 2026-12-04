@@ -582,7 +582,8 @@ def test_short_validation_error_is_displayed_only_once(error):
             host.ask(Prompt(1, "text", "Name?", error=error))
             await pilot.pause()
             displayed = [
-                widget for widget in host.screen.query("Static")
+                widget
+                for widget in host.screen.query("Static")
                 if widget.display and str(widget.render()) == error
             ]
             assert len(displayed) == 1
@@ -631,7 +632,12 @@ def test_normal_terminal_shows_fourteen_short_options_without_scrolling(kind):
     async def script():
         async with host.run_test(size=(120, 40)) as pilot:
             host.ask(
-                Prompt(1, kind, "Which containers?", options=opts(*(f"container-{i}" for i in range(14))))
+                Prompt(
+                    1,
+                    kind,
+                    "Which containers?",
+                    options=opts(*(f"container-{i}" for i in range(14))),
+                )
             )
             await pilot.pause()
             choices = host.screen.query_one(OptionList)
@@ -671,7 +677,9 @@ def test_long_option_list_scrolls_and_selects_last_option(kind):
     asyncio.run(script())
 
 
-@pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret", "readonly"])
+@pytest.mark.parametrize(
+    "kind", ["confirm", "choose_one", "choose_many", "text", "secret", "readonly"]
+)
 def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
     from jailbee.dashboard.notifications import QueueEntry
 
@@ -680,14 +688,17 @@ def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
     async def script():
         async with host.run_test(size=(120, 40)) as pilot:
             prompt = Prompt(
-                1, "confirm" if kind == "readonly" else kind, "Question?",
+                1,
+                "confirm" if kind == "readonly" else kind,
+                "Question?",
                 options=opts(*(f"container-{i}" for i in range(14))),
                 detail="\n".join(f"Detail {i}" for i in range(12)),
             )
             entry = QueueEntry(1, "command", "target")
             screen = (
                 pm.ReadOnlyQuestion(prompt, entry, "Read only")
-                if kind == "readonly" else pm.modal_for(prompt, entry=entry)
+                if kind == "readonly"
+                else pm.modal_for(prompt, entry=entry)
             )
             host.push_screen(screen)
             await pilot.pause()
@@ -703,7 +714,9 @@ def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
                 else:
                     assert host.focused is answer
                 bounds = screen.query_one(".dialog").content_region
-                for widget in screen.query("OptionList, SelectionList, Input, Button, .hint, #readonly-hint"):
+                for widget in screen.query(
+                    "OptionList, SelectionList, Input, Button, .hint, #readonly-hint"
+                ):
                     assert widget.region.y >= bounds.y
                     assert widget.region.bottom <= bounds.bottom
                 if size == (120, 60):
@@ -732,7 +745,7 @@ def test_wrapped_title_has_an_ellipsis_and_a_styled_full_copy(readonly):
             await pilot.pause()
             title = screen.query_one(".dialog > .title")
             lines = screen_text(host).splitlines()
-            rendered_title = lines[title.region.y][title.region.x:title.region.right].rstrip()
+            rendered_title = lines[title.region.y][title.region.x : title.region.right].rstrip()
             assert rendered_title.endswith("…")
             assert lines[title.region.y] != lines[title.region.y + 1]
             full_title = screen.query_one(".question-scroll .title")

@@ -82,7 +82,9 @@ def _update_question_layout(screen: ModalScreen[Any]) -> None:
         for child in dialog.children
         if child is not scroll and child.display
     )
-    scroll.styles.max_height = max(0, int(screen.size.height * 0.9) - dialog.gutter.height - fixed_height)
+    scroll.styles.max_height = max(
+        0, int(screen.size.height * 0.9) - dialog.gutter.height - fixed_height
+    )
 
 
 class QuestionScroll(VerticalScroll):
