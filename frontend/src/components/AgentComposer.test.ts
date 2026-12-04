@@ -440,7 +440,7 @@ describe("agent composer", () => {
         expect(w.text()).toContain("No pane")
         await w.setProps({available: false, reason: "Not permitted"})
         expect(w.get("textarea").attributes("disabled")).toBeUndefined()
-        expect(w.get('[role="tooltip"]').text()).toBe("No pane")
+        expect(w.get('[role="tooltip"]').text()).toBe("Not permitted")
     })
     it("keeps Send unchanged for checks under one second without sending during a check", async () => {
         vi.useFakeTimers()
