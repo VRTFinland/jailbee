@@ -424,7 +424,9 @@ whole rows on e-ink). Disabled entries retain their policy reason. Under a
 read-only policy browser views remain available, never a hidden command path.
 Quick chips are icon-only; their tooltips and accessible names include the label
 and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
-a touch tap shows the reason as a toast and never runs the action. **Settings →
+a touch tap shows the reason as a toast and never runs the action, including on
+hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
+accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
 The reader menu puts quick chips first, followed by quick settings, its container's

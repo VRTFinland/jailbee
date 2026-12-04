@@ -794,8 +794,11 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Reader menus start with icon-only quick chips,
-quick settings, the compact card, notifications and remaining actions. Unavailable
-menu leaves put reasons in tooltips (touch: toast); the browser-local **Hide
+quick settings (theme, scale, content width, then quota), the compact card,
+notifications and remaining actions. Unavailable menu leaves put reasons in
+tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
+a touch tap (including hybrid devices) shows a reason toast without running them,
+and hotkeys skip them. The browser-local **Hide
 unavailable menu items** setting hides them and empty headings, default off.
 The logo offers Dashboard, Settings, Actions, Help and Repositories; Notifications
 is in the three-dot summary, and Global config directs users to a local terminal.
@@ -1734,8 +1737,9 @@ and `unmount (N)`; the chosen one runs in parallel with one TTL asked once. In
 the terminal dashboard, with marks present, Enter or right-click on any container row opens
 the *N selected* menu for the marks, even if the cursor row is unmarked.
 
-**Merge into…** (`Git →` `m`, or the *N selected* menu) picks its targets in the
-terminal dashboard's table, with every column in view: the sources (the
+**Merge this container into…** (`Git & PR →` `m`) picks its targets in the
+terminal dashboard's table. The *N selected* menu deliberately keeps **Merge into…**
+for multiple sources. With every column in view, the sources (the
 highlighted container, or the marked ones — all in one repo) show `◆`, rows that
 cannot be a target (another repo, stopped, mount mode) are dimmed and skipped by
 `↑/↓`. Entry keeps an eligible highlighted row; otherwise it moves to the next
