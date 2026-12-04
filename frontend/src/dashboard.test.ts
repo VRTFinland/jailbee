@@ -1391,3 +1391,57 @@ it("fetches open details again after a reconnect", () => {
     expect(receive).toHaveBeenLastCalledWith(details, undefined)
     dashboard.stop()
 })
+
+describe("details change key", () => {
+    const card = (percent: number, samples: number) => ({sessions: [], cpu: {percent, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: percent * 1000, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+        history: Array.from({length: samples}, (_, i) => ({at: `2026-01-01T00:00:0${i}Z`, cpu_percent: percent, memory_bytes: null}))})
+    const page = (percent: number, samples: number, state = 'Running') => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha', short_name: 'alpha', agent: null, state, phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, card: card(percent, samples)}]}]})
+
+    it("does not refetch details for live resource samples alone", () => {
+        const {dashboard, sockets} = setup(); dashboard.start(); const socket = sockets[0]!; socket.hello()
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page(10, 1)})
+        dashboard.containerDetails('alpha', vi.fn())
+        const requests = () => socket.sent.filter(m => m.type === 'container_details')
+        socket.deliver({type: 'container_details_error', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, message: 'x'})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page(55, 2)})
+        expect(requests()).toHaveLength(1)
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page(55, 2, 'Stopped')})
+        expect(requests()).toHaveLength(2)
+        dashboard.stop()
+    })
+
+    it("fetches once on a cold open before the first front page", () => {
+        const {dashboard, sockets} = setup(); dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.containerDetails('alpha', vi.fn())
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page(10, 1)})
+        const requests = () => socket.sent.filter(m => m.type === 'container_details')
+        const details = {name: 'alpha', card: card(10, 1), history: [], uptime_seconds: null, base_image: null, mode: 'clone'}
+        socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, details})
+        expect(requests()).toHaveLength(1)
+        dashboard.stop()
+    })
+
+    it("keeps only the most recently opened unshown details", () => {
+        const {dashboard, sockets} = setup(); dashboard.start(); const socket = sockets[0]!; socket.hello()
+        const requests = () => socket.sent.filter(m => m.type === 'container_details')
+        const open = (name: string) => {
+            const close = dashboard.containerDetails(name, vi.fn())
+            const details = {name, card: card(10, 1), history: [], uptime_seconds: null, base_image: null, mode: 'clone'}
+            socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests().at(-1)!.request_id, details})
+            close()
+        }
+        for (let i = 0; i < 12; i++) open(`c${i}`)
+        open('c0')  // reopened: now the most recent
+        const sent = requests().length
+        const cached = vi.fn()
+        dashboard.containerDetails('c0', cached)
+        expect(cached).toHaveBeenCalledWith(expect.objectContaining({name: 'c0'}), undefined)
+        dashboard.containerDetails('c11', vi.fn())
+        expect(requests()).toHaveLength(sent)  // both still cached
+        const evicted = vi.fn()
+        dashboard.containerDetails('c1', evicted)
+        expect(evicted).not.toHaveBeenCalled()
+        expect(requests()).toHaveLength(sent + 1)
+        dashboard.stop()
+    })
+})

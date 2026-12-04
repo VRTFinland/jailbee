@@ -34,8 +34,12 @@ import {
     type ServerMessage,
     type UploadSettings,
     type UserNotification,
+    type ContainerRow,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
+
+/** Containers whose details are kept while no view shows them. */
+const IDLE_DETAILS = 8
 
 interface DetailsEntry {
     value: ContainerDetailsView | null
@@ -943,10 +947,29 @@ export class Dashboard {
         }
     }
 
-    private detailsKey(name: string): string {
-        const row = this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
-        return JSON.stringify(row ?? null, (key, value) =>
-            ["cells", "agent_recent_idle", "activity_age_seconds", "state_age_seconds", "cache_age_seconds", "seconds_left", "loose_seconds_left"].includes(key) ? undefined : value)
+    /**
+     * What invalidates the fetched part of a container's details (uptime, base
+     * image, mode): its lifecycle, job and relations, never its live card or
+     * resource samples, which change on every gather and are shown from the
+     * front page's row instead (`ContainerView`).
+     */
+    private detailsKey(name: string, rows?: Map<string, ContainerRow>): string {
+        const row = rows ? rows.get(name) : this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
+        if (!row) return "null"
+        return JSON.stringify([row.name, row.state, row.phase, row.agent, row.job?.identity ?? row.job?.label ?? null,
+            row.orchestrator, row.child_count, row.child?.orchestrator ?? null, row.child?.state ?? null])
+    }
+
+    /**
+     * Keep at most `IDLE_DETAILS` containers' details nobody shows (a view opened
+     * from a card's popup finds them at once); drop the least recently opened.
+     */
+    private forgetDetails(): void {
+        const idle = [...this.details].filter(([, entry]) => !entry.listeners.size && !entry.requestId)
+        for (const [name, entry] of idle.slice(0, Math.max(0, idle.length - IDLE_DETAILS))) {
+            if (entry.timer) clearTimeout(entry.timer)
+            this.details.delete(name)
+        }
     }
 
     private refreshDetails(name: string): void {
@@ -965,11 +988,12 @@ export class Dashboard {
             if (entry.timer) clearTimeout(entry.timer)
             entry.timer = null
             entry.requestId = null
-            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); return }
+            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); this.forgetDetails(); return }
             entry.value = value
             entry.error = error
             for (const receive of entry.listeners) receive(value, error)
             if (entry.key !== entry.requestedKey) this.refreshDetails(name)
+            this.forgetDetails()
             return
         }
     }
@@ -977,7 +1001,10 @@ export class Dashboard {
     /** Subscribe to shared details; closing one consumer never cancels another. */
     containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
         let entry = this.details.get(name)
-        if (!entry) {
+        if (entry) {
+            this.details.delete(name)  // most recently opened last
+            this.details.set(name, entry)
+        } else {
             entry = {value: null, key: this.detailsKey(name), requestedKey: null, requestId: null, timer: null, listeners: new Set()}
             this.details.set(name, entry)
         }
@@ -985,7 +1012,10 @@ export class Dashboard {
         if (!this.socket || !this.state.connected) receive(null, "Details unavailable while disconnected")
         else if (entry.value || entry.error) receive(entry.value, entry.error)
         if (entry.requestedKey !== entry.key || !entry.value) this.refreshDetails(name)
-        return () => { entry.listeners.delete(receive) }
+        return () => {
+            entry.listeners.delete(receive)
+            this.forgetDetails()
+        }
     }
 
     /** Saves the card settings; a null sync variant restores the default. */
@@ -1424,9 +1454,16 @@ export class Dashboard {
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
+                const rows = new Map(this.state.view.repos.flatMap(repo => repo.containers).map(row => [row.name, row]))
                 for (const [name, entry] of this.details) {
-                    const key = this.detailsKey(name)
+                    const key = this.detailsKey(name, rows)
                     if (entry.key !== key) {
+                        // A cold open asks before the first page names the row: that
+                        // request already fetches this container, so it is no change.
+                        if (entry.key === "null" && !entry.value && entry.requestId && entry.requestedKey === "null") {
+                            entry.key = entry.requestedKey = key
+                            continue
+                        }
                         entry.key = key
                         if (key === "null") {
                             if (entry.timer) clearTimeout(entry.timer)
