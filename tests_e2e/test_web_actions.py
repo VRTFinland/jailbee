@@ -302,6 +302,60 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     expect(dialog).not_to_contain_text("Preparing")
 
 
+def test_confirmed_merge_shows_progress_until_done(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
+    page.get_by_role("menuitem", name="Merge this container into…", exact=True).click()
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.runs))
+    request = source.runs[-1]
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.entries[entry.entry_id] = entry
+    source.questions[entry.entry_id] = ActionQuestion(
+        entry.entry_id, 1, Prompt(1, "confirm", "Merge one into two?"), True
+    )
+    server.push(snapshot("alpha-one", seq=2))
+    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(dialog).to_contain_text("Merge one into two?")
+    dialog.get_by_role("button", name="Yes", exact=True).click()
+    wait_until(lambda: bool(source.answers))
+    # The real action host resolves the answered question before it starts
+    # merging. Release the modal so card roles are accessible to the browser.
+    source.questions.clear()
+    source.entries[entry.entry_id] = replace(entry, state="running")
+    server.push(snapshot("alpha-one", seq=3))
+    expect(dialog).to_have_count(0)
+    card = page.locator('[data-container="alpha-one"]')
+    expect(card.get_by_role("status")).to_have_text("Merging into two…")
+    button = card.get_by_role("button", name="Actions for one, Merging into two…, working")
+    expect(button).to_be_visible()
+    source.questions.clear()
+    source.entries[entry.entry_id] = replace(entry, state="done", finished=True, status=0)
+    server.push(snapshot("alpha-one", seq=3))
+    expect(card.get_by_role("status")).to_have_count(0)
+    # Critical merge actions retain their log dialog on completion.
+    log = page.get_by_role("dialog", name="merge alpha-one", exact=True)
+    expect(log).to_be_visible()
+    log.get_by_role("button", name="Close", exact=True).click()
+    sheet = open_notifications(page)
+    expect(sheet.get_by_text("done · one", exact=True)).to_be_visible()
+
+
 def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     make_server: Callable[..., E2EServer], page: Page, monkeypatch: pytest.MonkeyPatch
 ) -> None:

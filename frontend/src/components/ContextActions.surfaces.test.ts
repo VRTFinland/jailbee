@@ -13,6 +13,7 @@ import {sessionLock, type LockStatus} from '../sessionLock'
 import {containerMenuItems, repositoryMenuItems, seedContextMenus} from '../test-data/contextMenus'
 import RepoList from './RepoList.vue'
 import ContainerActions from './ContainerActions.vue'
+import {useContextActions} from '../composables/contextActions'
 
 const mounted: ReturnType<typeof mount>[] = []
 const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', columns: [], repos: [
@@ -51,6 +52,43 @@ async function openGlobal(surface: 'card' | 'repository') {
     await flushPromises()
     return {user, dashboard}
 }
+
+it('reports a restart without its container target', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const restart = vi.spyOn(dashboard, 'runMenuItemTracked')
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useContextActions() }, template: '<div />'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'restart', label: 'Restart', section: '', danger: false, view: 'restart-session'})
+    expect(dashboard.state.actionNotice).toMatch(/container.*unavailable/i)
+    expect(restart).not.toHaveBeenCalled()
+})
+
+it('reports unavailable file roots and disconnected commands', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() { return false }}))
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useContextActions() }, template: '<div />'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'files', label: 'Files', section: '', danger: false, view: 'files'}, 'box')
+    expect(dashboard.state.actionNotice).toMatch(/files.*unavailable/i)
+    dashboard.state.actionNotice = null
+    wrapper.vm.select({id: 'command', label: 'Command', section: '', danger: false}, 'box')
+    expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+})
+
+it('reports a disabled context action without sending it', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const send = vi.spyOn(dashboard, 'runMenuItem')
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useContextActions() }, template: '<div />'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'denied', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'})
+    expect(dashboard.state.actionNotice).toBe('Not permitted')
+    expect(send).not.toHaveBeenCalled()
+})
 
 describe.each(['card', 'repository'] as const)('%s context menu browser actions', surface => {
     it.each([

@@ -7,6 +7,7 @@ import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
+import {showUnavailable} from './menuFeedback'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -91,6 +92,8 @@ export interface DashboardState {
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     pendingActions: PendingAction[]
+    confirmedMerges: Record<number, {sources: string[]; label: string}>
+    mergeAnswers: Record<number, {names: string[]; label: string}>
     preparingAction: PendingAction | null
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
@@ -193,6 +196,8 @@ function emptyState(): DashboardState {
         menuSections: [],
         actionEntries: [],
         pendingActions: [],
+        confirmedMerges: {},
+        mergeAnswers: {},
         preparingAction: null,
         toasts: [],
         commandQuestions: [],
@@ -222,6 +227,8 @@ function emptyState(): DashboardState {
 
 export function busyContainer(state: DashboardState, target: string): string | null {
     if (!target) return null
+    const merge = Object.values(state.confirmedMerges ?? {}).find(action => action.sources.includes(target))
+    if (merge) return merge.label
     const pending = state.pendingActions?.find(action => action.target === target && !action.asks && !action.cancelRequested)
     if (pending) return pending.label
     const entry = state.actionEntries?.find(action => action.target === target && !action.finished && action.state === 'running')
@@ -470,10 +477,16 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
     }
 
+    /** Record a refusal and show it on every activation, including repeated identical refusals. */
+    reportActionNotice(reason: string): void {
+        this.state.actionNotice = reason
+        showUnavailable(reason)
+    }
+
     /** A send the user asked for: refused with a visible notice rather than lost while the socket is down. */
     private sendUserRequest(message: ClientMessage): boolean {
         if (this.socket && this.socket.send(message) !== false) return true
-        this.state.actionNotice = NOT_CONNECTED_NOTICE
+        this.reportActionNotice(NOT_CONNECTED_NOTICE)
         return false
     }
 
@@ -510,7 +523,7 @@ export class Dashboard {
     restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
             type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }), undefined, {label: "Restart session", target: container, asks: true})
+        }), undefined, {label: "Restart session", target: container, asks: true}, true)
     }
 
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
@@ -523,12 +536,13 @@ export class Dashboard {
      * Send one run request whose caller shows the refusal itself; resolves with the run's entry or the refusal.
      * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`; with `onSlow`
      * the caller is told instead and the request stays registered until a reply or a disconnect settles it.
+     * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
-    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}): Promise<RunReply> {
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}, acknowledged = false): Promise<RunReply> {
         const request_id = `${prefix}-${++this.actionSerial}`
         if (pending) this.startPending(request_id, pending.label, pending.target, pending.asks)
         return new Promise(resolve => {
-            const timeout = setTimeout(() => {
+            const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()
                 else settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`})
             }, 6000)
@@ -705,7 +719,7 @@ export class Dashboard {
         const timer = setTimeout(() => {
             this.dismissTimers.delete(row)
             this.restoreRow(row)
-            if (announce) this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
+            if (announce) this.reportActionNotice(DISMISS_UNCONFIRMED_NOTICE)
         }, DISMISS_SETTLE_MS)
         this.dismissTimers.set(row, timer)
     }
@@ -821,6 +835,19 @@ export class Dashboard {
         this.state.questionSending = false
     }
 
+    private resolveMergeAnswer(entry: ActionEntry): void {
+        const answer = this.state.mergeAnswers[entry.entry_id]
+        if (!answer || !(entry.argv[0] === 'merge' || entry.argv[0] === 'git' && entry.argv[1] === 'merge')) return
+        const targets = entry.target.split(', ')
+        const repo = this.state.view?.repos.find(group => group.containers.some(row => targets.includes(row.name)))
+        if (!repo) return
+        const sources = answer.names.flatMap(name => {
+            const row = repo.containers.find(row => row.short_name === name || row.name === name)
+            return row ? [row.name] : []
+        })
+        this.state.confirmedMerges[entry.entry_id] = {sources, label: answer.label}
+    }
+
     answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
         const question = this.state.activeQuestion
         if (!question) return
@@ -833,7 +860,15 @@ export class Dashboard {
             this.cancellingQuestions.add(`${question.entry_id}:${question.question_id}`)
             this.sendUserRequest(message)
             this.state.activeQuestion = null
-        } else if (this.sendUserRequest(message)) this.state.questionSending = true
+        } else if (this.sendUserRequest(message)) {
+            this.state.questionSending = true
+            const entry = this.state.actionEntries.find(e => e.entry_id === question.entry_id)
+            const match = question.prompt.question.match(/^Merge (.+) into (.+)\?$/)
+            if (value === true && question.prompt.kind === 'confirm' && match) {
+                this.state.mergeAnswers[question.entry_id] = {names: match[1]!.split(', '), label: `Merging into ${match[2]}…`}
+                if (entry) this.resolveMergeAnswer(entry)
+            }
+        }
     }
 
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
@@ -1072,12 +1107,14 @@ export class Dashboard {
                 this.updateToasts()
                 break
             case 'question_refused':
+                delete this.state.confirmedMerges[message.entry_id]
+                delete this.state.mergeAnswers[message.entry_id]
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
                     this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
                 }
                 this.state.questionSending = false
-                this.state.actionNotice = message.reason
+                this.reportActionNotice(message.reason)
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
                     this.state.activeQuestion.can_answer = false
                     this.state.activeQuestion.reason = message.reason
@@ -1154,7 +1191,7 @@ export class Dashboard {
                 this.toastRequests.delete(message.request_id)
                 if (runReply) runReply({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) {
-                    this.state.actionNotice = message.reason
+                    this.reportActionNotice(message.reason)
                     const row = this.dismissRows.get(message.request_id)
                     if (row) this.restoreEntryRows(Number(row.slice('entry:'.length)))
                 }
@@ -1172,7 +1209,19 @@ export class Dashboard {
                 }
                 break
             case "action_state":
+                for (const entry of this.state.actionEntries) {
+                    if (!message.entries.some(current => current.entry_id === entry.entry_id)) {
+                        delete this.state.confirmedMerges[entry.entry_id]
+                        delete this.state.mergeAnswers[entry.entry_id]
+                    }
+                }
                 this.state.actionEntries = message.entries
+                for (const entry of message.entries) {
+                    if (entry.finished) {
+                        delete this.state.confirmedMerges[entry.entry_id]
+                        delete this.state.mergeAnswers[entry.entry_id]
+                    } else this.resolveMergeAnswer(entry)
+                }
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
                     if (entry?.finished || (entry && !pending.asks)) this.finishPending(pending.requestId)

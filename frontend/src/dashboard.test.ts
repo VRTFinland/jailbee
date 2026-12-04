@@ -4,6 +4,7 @@ import {Dashboard, busyContainer, type SocketLike} from "./dashboard"
 import {dashboardNotificationRows} from "./actionNotifications"
 import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
+import {container, repoGroup, snapshotOf} from './test-builders'
 
 class FakeSocket implements SocketLike {
     sent: ClientMessage[] = []
@@ -672,6 +673,69 @@ describe('pending actions', () => {
         vi.useRealTimers()
     })
 
+    it.each(['done', 'failed'])('shows a confirmed merge until it finishes (%s)', state => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('box'))]).view
+        dashboard.runMenuItem('merge')
+        const request = socket.sent.at(-1)!
+        if (request.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 9})
+        const entry = {entry_id: 9, argv: ['git', 'merge', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge box into target?', options: []}}]})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.answerQuestion('answer', true)
+        expect(busyContainer(dashboard.state, 'box')).toBe('Merging into target…')
+        socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, answered_by: 'web'})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state, finished: true}]})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+    })
+
+    it('matches merge source short names within the action repository only', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('beta', container('beta-one', 'beta')), repoGroup('alpha', container('alpha-one'), container('alpha-three'))]).view
+        const entry = {entry_id: 9, argv: ['merge', 'alpha-one', 'alpha-three'], target: 'alpha-one, alpha-three', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one, three into two?', options: [], context: {repo: 'alpha'}}})
+        dashboard.answerQuestion('answer', true)
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        expect(busyContainer(dashboard.state, 'alpha-three')).toBe('Merging into two…')
+        expect(busyContainer(dashboard.state, 'beta-one')).toBeNull()
+        socket.drop(); socket.hello()
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        socket.deliver({type: 'question_refused', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, reason: 'Denied'})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
+    })
+
+    it('reconciles a confirmed merge after reconnect when its entry was dismissed', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one'))]).view
+        const entry = {entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: []}})
+        dashboard.answerQuestion('answer', true)
+        socket.drop(); socket.hello()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
+    })
+
+    it('shows confirmed merge when its action state arrives after the question', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one'))]).view
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: []}})
+        dashboard.answerQuestion('answer', true)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}]})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+    })
+
     it('shows busy only while a non-question action is pending or running', () => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()
@@ -834,6 +898,23 @@ describe("Dashboard agent session requests", () => {
         } finally {
             vi.useRealTimers()
         }
+    })
+
+    it("keeps restart pending after acceptance until its run starts", async () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = connected()
+            const timers = vi.spyOn(globalThis, 'setTimeout')
+            const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+            expect(timers.mock.calls.some(([, delay]) => delay === 6_000)).toBe(false)
+            const id = requestId(socket)
+            socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: id})
+            expect(dashboard.state.preparingAction?.accepted).toBe(true)
+            await vi.advanceTimersByTimeAsync(7_000)
+            expect(await settled(reply)).toBe('pending')
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: id, entry_id: 9})
+            expect(await settled(reply)).toEqual({entryId: 9})
+        } finally { vi.useRealTimers() }
     })
 
     it("reports a slow orchestration edit as still running, not refused, and still resolves a late reply", async () => {

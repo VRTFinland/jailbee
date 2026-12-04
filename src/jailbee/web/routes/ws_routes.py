@@ -651,6 +651,7 @@ async def _receive(
                         partial(reply, open_agent_session, actions, message),
                     )
                 elif isinstance(message, RestartAgentSession):
+                    await outbox.send(ActionAccepted(request_id=message.request_id))
                     actions.choosing()
                     lanes.submit(
                         "sessions",

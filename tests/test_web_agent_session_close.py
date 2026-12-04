@@ -130,11 +130,10 @@ def test_restart_runs_policy_checked_command_through_action_runner():
             container="alpha-one",
             session_id=SESSION,
         )
-        for _ in range(20):
-            answer = ws.receive_json()
-            if answer["type"] in {"action_started", "action_rejected"}:
-                break
-        assert answer["type"] == "action_started", answer
+        accepted = receive(ws, "action_accepted")
+        assert accepted["request_id"] == "restart-1"
+        answer = receive(ws, "action_started")
+        assert answer["request_id"] == "restart-1"
         [run] = factory.only.runs
         assert run.argv == ["agent", "restart", "alpha-one", SESSION]
         assert run.transport == "web"

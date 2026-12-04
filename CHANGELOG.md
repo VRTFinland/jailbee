@@ -45,6 +45,11 @@ before editing `## Unreleased`.
   and read host stores directly instead of starting one CLI per container.
   Merge pickers reuse gathered state, and web context menus offer both explicit
   cross-container directions ([#225](https://github.com/VRTFinland/jailbee/issues/225)).
+  Confirmed merges show their target on the source card and action-button spinner
+  until completion or failure. Slow session restarts retain their acknowledgement
+  and reader follow instead of timing out after six seconds; duplicate or unavailable
+  action clicks show running feedback or their refusal reason
+  ([#228](https://github.com/VRTFinland/jailbee/issues/228)).
   Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted

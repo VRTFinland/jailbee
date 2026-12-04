@@ -119,21 +119,20 @@ describe("ContainerView New session", () => {
         wrapper.unmount()
     })
 
-    it("shows a refusal once, on the page, and stays on the list", async () => {
+    it("sends a refusal to shared feedback without duplicating it on the page", async () => {
         const {wrapper, router, opens, answer, dashboard} = await mountView(serve([list([running])]))
         await wrapper.get('[aria-label="New session (claude)"]').trigger("click")
         await flushPromises()
         answer({type: "action_rejected", request_id: opens()[0]!.request_id, reason: "Jailbee command is not allowed: agent open"})
         await flushPromises()
-        expect(wrapper.text()).toContain("Jailbee command is not allowed: agent open")
-        // Not also the global "Action refused" notice: the page already says it.
-        expect(dashboard.state.actionNotice).toBeNull()
+        expect(wrapper.text()).not.toContain("Jailbee command is not allowed: agent open")
+        expect(dashboard.state.actionNotice).toBe("Jailbee command is not allowed: agent open")
         expect(router.currentRoute.value.path).toBe("/containers/alpha-1")
         wrapper.unmount()
     })
 
     it("stops waiting when the connection drops before the server answers", async () => {
-        const {wrapper, opens, drop} = await mountView(serve([list([running])]))
+        const {wrapper, opens, drop, dashboard} = await mountView(serve([list([running])]))
         await wrapper.get('[aria-label="New session (claude)"]').trigger("click")
         await flushPromises()
         expect(opens()).toHaveLength(1)
@@ -141,7 +140,8 @@ describe("ContainerView New session", () => {
         drop()
         await flushPromises()
         expect(wrapper.text()).not.toContain("Starting the agent…")
-        expect(wrapper.text()).toContain("connection dropped")
+        expect(wrapper.text()).not.toContain("connection dropped")
+        expect(dashboard.state.actionNotice).toMatch(/connection dropped/i)
         expect(wrapper.get('[aria-label="New session (claude)"]').attributes("disabled")).toBeUndefined()
         wrapper.unmount()
     })

@@ -1730,7 +1730,11 @@ error means retry after another view finishes, including a read whose dialog or
 connection has closed. Reads do not consume database or answer-policy workers.
 With a container/transcript open, another same-repository container's Git menu
 offers both concrete merge directions; normal running/clone and remote command
-checks still apply, and the explicit merge asks only confirmation.
+checks still apply, and the explicit merge asks only confirmation. After confirming,
+the source card and its three-dot action button show **Merging into target…** until
+the action finishes or fails. Session restart uses the same acknowledgement-driven
+Preparing path, not a six-second timeout; duplicate or unavailable action clicks
+show running feedback or a reason toast rather than being ignored.
 Every dashboard shows
 what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from
