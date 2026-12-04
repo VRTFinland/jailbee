@@ -487,9 +487,11 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
 
     page.emulate_media(reduced_motion="reduce")
     assert page.evaluate(_MAX_TRANSITION_MS) == 0
-    assert set(page.locator(".skeleton").evaluate_all(
-        "els => els.map(el => getComputedStyle(el).animationName)"
-    )) == {"none"}
+    assert set(
+        page.locator(".skeleton").evaluate_all(
+            "els => els.map(el => getComputedStyle(el).animationName)"
+        )
+    ) == {"none"}
     page.emulate_media(reduced_motion="no-preference")
 
     open_settings(page)

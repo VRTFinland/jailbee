@@ -15,7 +15,12 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_notifications, open_quick_settings, open_settings, pause_reader_follow
+from tests_e2e.flows import (
+    log_in_with_pin,
+    open_notifications,
+    open_settings,
+    pause_reader_follow,
+)
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import (
     OTHER_TITLE,
@@ -513,10 +518,19 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     expect(page.locator('[data-container="work-main"]')).to_be_visible()
     # The drawer opens from an activity summary, not a global menu leaf.
     server.snapshots.only.entries[77] = ActionEntry(
-        77, ["restart", "work-main"], "/repos/work", "work-main", "terminal",
-        "none", "/repos/work", "work", state="running",
+        77,
+        ["restart", "work-main"],
+        "/repos/work",
+        "work-main",
+        "terminal",
+        "none",
+        "/repos/work",
+        "work",
+        state="running",
     )
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,)))))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,))))
+    )
     sheet = open_notifications(page)
     box = sheet.bounding_box()
     assert box is not None
