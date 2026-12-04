@@ -637,6 +637,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Toasts</h3>
+                        <Toast label="Unavailable action" kind="info" detail="Open global config from a local terminal" />
                         <Toast label="Refresh from PR head" kind="running" />
                         <Toast label="Refresh from PR head" kind="done" />
                         <Toast label="Publish" kind="question" />

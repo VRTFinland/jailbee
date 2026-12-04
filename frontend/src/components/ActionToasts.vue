@@ -16,14 +16,13 @@ function open(entryId: number) {
 
 <template>
     <div class="toast-stack" role="status" aria-live="polite" aria-label="Action feedback">
-        <div v-if="menuFeedback" class="menu-feedback">{{ menuFeedback }}</div>
+        <Toast v-if="menuFeedback" kind="info" label="Unavailable action" :detail="menuFeedback" @close="menuFeedback = ''" />
         <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
             @open="open(toast.entryId)" @close="dashboard?.dismissToast(toast.entryId)" />
     </div>
 </template>
 
 <style scoped>
-.menu-feedback { padding: var(--md-space-12); background: var(--md-surface-container-highest); color: var(--md-on-surface); border: var(--md-toast-border) solid var(--md-outline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); }
 .toast-stack { position: fixed; z-index: var(--md-layer-sticky); right: var(--md-space-16); bottom: calc(var(--dock-bottom) + var(--md-space-16)); width: min(var(--md-toast-width), calc(100% - var(--md-space-32))); display: flex; flex-direction: column; gap: var(--md-space-8); }
 @media (max-width: 37.5rem) { .toast-stack { left: var(--md-space-8); right: var(--md-space-8); width: auto; } }
 </style>
