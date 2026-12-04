@@ -1048,3 +1048,30 @@ it("matches details replies to their request", () => {
     expect(first).toHaveBeenCalledWith(null, "alpha error")
     dashboard.stop()
 })
+
+it("clears cached details when a container disappears from scope", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start(); const socket = sockets[0]!; socket.hello()
+    const row = {name: "alpha", short_name: "alpha", agent: null, state: "Running", phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
+    const view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "alpha", containers: [row]}]}
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view})
+    const receive = vi.fn()
+    dashboard.containerDetails("alpha", receive)
+    const req = socket.sent.filter(m => m.type === "container_details")[0]!
+    const details = {name: "alpha", card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: "secret", mode: "clone"}
+    socket.deliver({type: "container_details", v: PROTOCOL_VERSION, request_id: req.request_id, details})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {...view, repos: []}})
+    expect(receive).toHaveBeenLastCalledWith(null, "Container not found")
+    const other = vi.fn(); dashboard.containerDetails("alpha", other)
+    expect(other).not.toHaveBeenCalledWith(details, undefined)
+    dashboard.stop()
+})
+
+it("reports disconnect to existing details subscribers", () => {
+    const {dashboard, sockets} = setup(); dashboard.start()
+    const socket = sockets[0]!; socket.hello()
+    const receive = vi.fn(); dashboard.containerDetails("alpha", receive)
+    socket.drop()
+    expect(receive).toHaveBeenLastCalledWith(null, "Details unavailable while disconnected")
+    dashboard.stop()
+})
