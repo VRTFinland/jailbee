@@ -80,6 +80,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         )
     )
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    wait_until(lambda: bool(reader_server.snapshots.made))
     reader_server.snapshots.only.view_rows["quota"] = [
         {
             **asdict(row),
