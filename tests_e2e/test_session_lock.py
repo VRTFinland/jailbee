@@ -256,7 +256,7 @@ def test_tabs_of_one_browser_follow_each_others_lock(
     expect(other.get_by_text("No repositories.")).to_be_visible()
 
 
-def test_lock_now_in_quick_settings_only_with_a_lock_and_ends_on_the_lock_screen(
+def test_lock_now_stays_in_settings_and_ends_on_the_lock_screen(
     server: E2EServer, page: Page
 ) -> None:
     server.push(snapshot_of())
@@ -267,7 +267,6 @@ def test_lock_now_in_quick_settings_only_with_a_lock_and_ends_on_the_lock_screen
     quick.click()
     expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Lock now")).to_have_count(0)
-    page.keyboard.press("Escape")
     page.keyboard.press("1")
     global_menu = page.get_by_role("dialog", name="JailBee")
     expect(global_menu.get_by_role("button", name="Keyboard shortcuts")).to_be_visible()
