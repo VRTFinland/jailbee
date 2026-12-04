@@ -13,7 +13,7 @@ from playwright.sync_api import Page, expect
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion, DismissBatchReply
-from tests.web_fakes import container, repo_group, snapshot, snapshot_of, wait_until
+from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
@@ -59,10 +59,19 @@ def test_notification_actions_button_meets_card_right_edge(
         "/repos/alpha",
         "alpha",
         state="running",
+        started_at=START,
     )
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
     row = sheet.locator(".notification-row").filter(has_text="restart one")
+    timestamp = row.locator("time")
+    expect(timestamp).to_be_visible()
+    expect(timestamp).to_have_attribute("datetime", START.isoformat().replace("+00:00", "Z"))
+    assert timestamp.get_attribute("title") == page.evaluate(
+        "at => new Date(at).toLocaleString()", START.isoformat()
+    )
+    timestamp.hover()
+    assert timestamp.inner_text()
     button = row.get_by_role("button", name="Actions for restart one", exact=True)
     expect(button).to_be_visible()
     page.wait_for_function(

@@ -1424,6 +1424,7 @@ class BrowserActions:
                 "transport": entry.transport,
                 "state": entry.state,
                 "finished": entry.finished,
+                "timestamp": entry.finished_at if entry.finished else entry.started_at,
                 "status": entry.status,
                 "refused": entry.refused,
                 "error": entry.error,

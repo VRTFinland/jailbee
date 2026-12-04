@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import "./state-layer.css"
+import "./overlays.css"
 import {computed, ref, useId, watch} from 'vue'
 import type {CommandPrompt} from '../../protocol'
 import Button from './Button.vue'
@@ -88,8 +90,6 @@ function answer() {
         </div>
     </form>
 </template>
-<style src="./state-layer.css"></style>
-<style src="./overlays.css"></style>
 <style scoped>
 .ui-command-question { display: grid; gap: var(--md-space-16); }
 fieldset { min-width: 0; margin: 0; padding: var(--md-space-16); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); }

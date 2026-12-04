@@ -678,6 +678,7 @@ class StateClient:
                         entries[message.entry_id] = replace(
                             entry,
                             finished=True,
+                            finished_at=message.finished_at,
                             status=message.status,
                             refused=message.refused,
                             error=message.error,

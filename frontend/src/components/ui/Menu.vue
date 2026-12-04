@@ -4,6 +4,8 @@ import {DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuC
 import {useOverlayScope} from "./overlayScope"
 import MenuEntries from "./MenuEntries.vue"
 import Icon from "./Icon.vue"
+import "./state-layer.css"
+import "./overlays.css"
 import type {MenuEntry, MenuSubmenu} from "./menuTree"
 
 export type {MenuItem, MenuEntry} from "./menuTree"
@@ -63,6 +65,3 @@ function onKey(event: KeyboardEvent) {
         </DropdownMenuRoot>
     </span>
 </template>
-
-<style src="./state-layer.css"></style>
-<style src="./overlays.css"></style>

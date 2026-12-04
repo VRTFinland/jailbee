@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import "./state-layer.css"
+import "./overlays.css"
 import {ref} from "vue"
 import FieldFrame from "./FieldFrame.vue"
 import {SelectRoot, SelectTrigger, SelectValue, SelectIcon, SelectPortal, SelectContent, SelectViewport, SelectItem, SelectItemText, SelectItemIndicator} from "reka-ui"
@@ -55,8 +57,6 @@ const scope = useOverlayScope(anchor, open)
     </div>
 </template>
 
-<style src="./state-layer.css"></style>
-<style src="./overlays.css"></style>
 <style scoped>
 .ui-select {
     display: flex;

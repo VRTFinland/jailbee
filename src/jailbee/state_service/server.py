@@ -515,6 +515,7 @@ class StateServer:
                                 entry.error,
                                 entry.cancelled,
                                 entry.declined,
+                                finished_at=entry.finished_at,
                             ),
                             replay=True,
                         )
@@ -906,6 +907,10 @@ class StateServer:
     ) -> asyncio.Task[None]:
         from jailbee.dashboard.runner import ActionCancellation, popen_spawn, run_action
 
+        entry = replace(entry, started_at=datetime.now(UTC))
+        self._actions[entry.entry_id] = entry
+        self._broadcast_action(entry)
+        self._action_changed(entry)
         cwd = entry.cwd
         loop = asyncio.get_running_loop()
 
@@ -1369,7 +1374,9 @@ class StateServer:
             declined=finish.declined,
         )
         self._actions[finish.entry_id] = entry
-        self._broadcast_action(entry if interrupted else finish)
+        self._broadcast_action(
+            entry if interrupted else replace(finish, finished_at=entry.finished_at)
+        )
         self._action_changed(entry)
         if not interrupted and not finish.cancelled:
             from jailbee.state_service.action_notifications import action_notification

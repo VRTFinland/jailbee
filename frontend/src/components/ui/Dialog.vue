@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import "./state-layer.css"
+import "./overlays.css"
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import {DialogRoot, DialogTrigger, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose} from "reka-ui"
 import IconButton from "./IconButton.vue"
@@ -128,8 +130,6 @@ onBeforeUnmount(() => viewportListeners(place, false))
     </span>
 </template>
 
-<style src="./state-layer.css"></style>
-<style src="./overlays.css"></style>
 <style scoped>
 .ui-dialog-scrim {
     pointer-events: auto;

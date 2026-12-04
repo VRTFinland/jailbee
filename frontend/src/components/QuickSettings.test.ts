@@ -620,6 +620,9 @@ describe("Quick settings", () => {
         expect(wrapper.text()).toContain("1 waiting")
         await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
         expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
+        const headings = wrapper.findAll('[role="heading"]')
+        expect(headings.map(heading => heading.text())).toEqual(['Waiting', 'Idle'])
+        expect(headings.every(heading => heading.classes().includes('ui-menu-row-heading'))).toBe(true)
     })
 
     it("marks the current session and navigates to another session", async () => {

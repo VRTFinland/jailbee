@@ -14,7 +14,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, enabled_items, flat_items, snapshot
+from tests.web_fakes import START, FakeSourceFactory, enabled_items, flat_items, snapshot
 
 
 def receive(ws, kind):
@@ -1653,18 +1653,26 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             "web",
             "/repos/alpha",
             "alpha",
+            started_at=START,
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
-        assert receive(one, "action_state")["entries"][0]["origin"] == "Phone"
+        running = receive(one, "action_state")["entries"][0]
+        assert running["origin"] == "Phone"
+        assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")
             receive(two, "hello")
             assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
-            factory.only.entries[123] = replace(entry, finished=True, state="done", status=0)
+            finished_at = START.replace(minute=2)
+            factory.only.entries[123] = replace(
+                entry, finished=True, state="done", status=0, finished_at=finished_at
+            )
             factory.only.push(snapshot("alpha-one", seq=3))
             for ws in (one, two):
-                assert receive(ws, "action_state")["entries"][0]["finished"] is True
+                finished = receive(ws, "action_state")["entries"][0]
+                assert finished["finished"] is True
+                assert finished["timestamp"] == finished_at.isoformat().replace("+00:00", "Z")
 
 
 def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):

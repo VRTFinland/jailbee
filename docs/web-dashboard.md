@@ -482,7 +482,12 @@ summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waitin
 and on the dashboard "N agents waiting for you", which opens the first waiting
 container. In the reader these summaries follow the compact container card. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
-All, Running, Questions and Failed. Cards fill the panel's inner width. A sole
+All, Running, Questions and Failed. Notice rows show their creation time; action
+rows show their start time while running and completion time when finished.
+Times are relative through one day (for example, "2 min ago"), then a local date;
+hovering the timestamp shows the exact local date and time. Times update without
+reopening the list. Older records without a timestamp omit it; toasts have no
+timestamps. Cards fill the panel's inner width. A sole
 action is a direct icon-only button with its name in a tooltip and accessible label; multiple actions use a three-dot menu
 at the card's right edge. **Answer** opens a question, **Show log** opens an
 action's live output with its origin device and Dismiss, and **Open** goes to a
@@ -1542,8 +1547,10 @@ from the proxy, which is why [source addresses are never trusted](security.md#we
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
 The compact title bar keeps every breadcrumb level. Repository and container
-popups start with **Open repository view** or **Open container view**, followed by
-that level's actions without ancestors and then its siblings. The repository
+popups start with **Open repository view** or **Open container view**. The container
+popup then shows the current container's compact card before that level's actions
+without ancestors and its siblings. Category headings across menus use the same
+style as the logo menu. The repository
 popup lists three recently active repositories, always including and marking the
 current one; **More** holds the rest in activity order. The container popup shows
 **Other containers** from the same repository as compact cards with their own

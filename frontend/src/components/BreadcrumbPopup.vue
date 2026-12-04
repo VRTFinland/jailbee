@@ -100,6 +100,7 @@ function select(id: string) {
                 <MenuRow v-if="!path.length && level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                 <MenuRow v-if="!moreRepos && !path.length && level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                 <MenuRow v-if="!moreRepos && !path.length && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
+                <ContainerCard v-if="!path.length && level === 'container' && row" :row="row" :prefix="repo?.prefix" compact @navigate="close" />
                 <MenuRow v-if="path.length" action data-back icon="back" @click="back">Back</MenuRow>
                 <MenuRowList v-if="!moreRepos" :rows="rows" :leading-divider="!path.length && (level === 'container' || level === 'repository')" @select="select" @open="enter" />
                 <template v-if="!path.length">
@@ -112,7 +113,7 @@ function select(id: string) {
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow v-if="siblings.length" section-start>Other containers</MenuRow>
+                        <MenuRow v-if="siblings.length" heading section-start>Other containers</MenuRow>
                         <ContainerCard v-for="sibling in siblings" :key="sibling.name"
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
