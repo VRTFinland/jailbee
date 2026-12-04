@@ -2,6 +2,7 @@
 import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ContainerActions from "../components/ContainerActions.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
@@ -208,6 +209,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                         <template #secondary>
                             State: {{ child.child?.state }}<template v-if="child.child?.runner"> · Runner: {{ child.child.runner }}</template>
                         </template>
+                        <template #trailing><ContainerActions :name="child.name" /></template>
                     </ListRow>
                 </ul>
             </section>
