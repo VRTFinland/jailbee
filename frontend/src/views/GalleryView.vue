@@ -537,6 +537,7 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
+                            <ContextBar :context="null" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />

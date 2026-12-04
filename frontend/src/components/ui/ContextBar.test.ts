@@ -62,8 +62,9 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(bar.attributes('aria-valuetext')).toBe('Context 197k / 1M · 20 % · warn')
         expect(bar.attributes('data-level')).toBe('warn')
     })
-    it('hides missing or unknown usage and has no separate details button', async () => {
+    it('shows unknown usage without inventing a percentage', async () => {
         const wrapper = mount(ContextBar, {props: {context: null}})
+        expect(wrapper.text()).toContain('—')
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         await wrapper.setProps({context: {context_tokens: 100, context_window: null, context_level: 'ok'}})
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
