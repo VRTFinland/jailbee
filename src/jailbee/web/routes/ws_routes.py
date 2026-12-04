@@ -640,7 +640,9 @@ async def _receive(
             )
             await outbox.send(
                 DismissResult(
-                    request_id=message.request_id, removed=[], refused=refused,
+                    request_id=message.request_id,
+                    removed=[],
+                    refused=refused,
                     error="Dismissal unavailable; retry",
                 )
             )

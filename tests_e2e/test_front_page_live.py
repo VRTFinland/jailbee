@@ -714,7 +714,16 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
             payload = json.loads(message)
             if payload.get("type") == "container_details" and not responses:
                 for request_id in ("parallel-first", "parallel-second"):
-                    upstream.send(json.dumps({"type": "container_details", "v": PROTOCOL_VERSION, "request_id": request_id, "name": "work-main"}))
+                    upstream.send(
+                        json.dumps(
+                            {
+                                "type": "container_details",
+                                "v": PROTOCOL_VERSION,
+                                "request_id": request_id,
+                                "name": "work-main",
+                            }
+                        )
+                    )
 
         def incoming(message: str | bytes) -> None:
             payload = json.loads(message)
@@ -739,7 +748,11 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
 def test_details_view_and_panel_remain_open_without_timeout(
     server: E2EServer, logged_in: Page, browser: Browser
 ) -> None:
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", base_image="Concurrent image"))))
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work", base_image="Concurrent image"))
+        )
+    )
     panel_page = logged_in
     panel_page.get_by_role("link", name="main", exact=True).click()
     panel = panel_page.get_by_role("dialog", name="main", exact=True)

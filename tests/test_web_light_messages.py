@@ -193,15 +193,30 @@ def test_dismissal_source_and_audit_errors_still_reply(mocker):
     with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         until(ws, "hello")
-        read_error = mocker.patch.object(factory.only, "action_entries", side_effect=ValueError("read"))
+        read_error = mocker.patch.object(
+            factory.only, "action_entries", side_effect=ValueError("read")
+        )
         send(ws, "dismiss_actions", request_id="read", entry_id=1)
         assert "1" in promptly(ws, "dismiss_result")["refused"]
         mocker.stop(read_error)
-        notice_error = mocker.patch.object(factory.only, "notifications", side_effect=ValueError("read"))
+        notice_error = mocker.patch.object(
+            factory.only, "notifications", side_effect=ValueError("read")
+        )
         send(ws, "resolve_notification", request_id="notice", key="n")
         assert "n" in promptly(ws, "resolve_result")["refused"]
         mocker.stop(notice_error)
-        factory.only.entries[1] = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
+        factory.only.entries[1] = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
         mocker.patch.object(BrowserActions, "audit", side_effect=ValueError("audit"))
         send(ws, "dismiss_actions", request_id="audit", entry_id=1)
         result = promptly(ws, "dismiss_result")
