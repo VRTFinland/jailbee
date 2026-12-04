@@ -236,6 +236,16 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toContain('entry:3')
     })
 
+    it("shows a new job on a container after dismissing its previous job", () => {
+        const {dashboard, socket} = ready()
+        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
+        dashboard.clearFinished([], [], ['box'])
+        expect(keys(dashboard)).not.toContain('job:box')
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('new')})
+        expect(keys(dashboard)).toContain('job:box')
+    })
+
     it("resends a pending batch after reconnect", () => {
         const {dashboard, socket} = ready()
         dashboard.clearFinished([3], ['n1'], [])
@@ -1071,6 +1081,31 @@ it("retries a transient details error when the view is reopened", () => {
     dashboard.containerDetails('alpha', receive)
     expect(requests()).toHaveLength(2)
     expect(requests()[1]!.request_id).not.toBe(requests()[0]!.request_id)
+    dashboard.stop()
+})
+
+it("publishes successful details despite continuous snapshot changes and coalesces refresh", () => {
+    const {dashboard, sockets} = setup(); dashboard.start()
+    const socket = sockets[0]!; socket.hello()
+    const row = {name: 'alpha', short_name: 'alpha', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
+    const page = (state: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{...row, state}]}]})
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Running')})
+    const first = vi.fn(), second = vi.fn()
+    const close = dashboard.containerDetails('alpha', first)
+    dashboard.containerDetails('alpha', second)
+    const requests = () => socket.sent.filter(m => m.type === 'container_details')
+    close()
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Stopped')})
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Starting')})
+    const details = {name: 'alpha', card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: null, mode: 'clone'}
+    socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, details})
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenLastCalledWith(details, undefined)
+    expect(requests()).toHaveLength(2)
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Running')})
+    socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests()[1]!.request_id, details})
+    expect(second).toHaveBeenCalledTimes(2)
+    expect(requests()).toHaveLength(3)
     dashboard.stop()
 })
 

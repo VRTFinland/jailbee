@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 53
+export const PROTOCOL_VERSION = 54
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -264,7 +264,7 @@ export interface ContainerRow {
     orchestrator: boolean
     child_count: number
     /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
-    job?: {label: string; failed: boolean} | null
+    job?: {label: string; failed: boolean; identity?: string | null} | null
     child: {
         orchestrator: string | null
         orchestrator_short_name: string

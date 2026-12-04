@@ -36,6 +36,16 @@ import {
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
 
+interface DetailsEntry {
+    value: ContainerDetailsView | null
+    error?: string
+    key: string
+    requestedKey: string | null
+    requestId: string | null
+    timer: ReturnType<typeof setTimeout> | null
+    listeners: Set<(details: ContainerDetailsView | null, error?: string) => void>
+}
+
 export interface SocketLike {
     start(): void
     stop(): void
@@ -288,9 +298,10 @@ export class Dashboard {
     private pendingSettings: string | null = null
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
-    private readonly details = new Map<string, {value: ContainerDetailsView | null; error?: string; key: string; requestedKey: string | null; requestId: string | null; timer: ReturnType<typeof setTimeout> | null; listeners: Set<(details: ContainerDetailsView | null, error?: string) => void>}>()
+    private readonly details = new Map<string, DetailsEntry>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
+    private readonly dismissedJobs = new Map<string, string | null>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
@@ -721,6 +732,7 @@ export class Dashboard {
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
+        this.dismissedJobs.clear()
         this.state.pendingDismiss = []
     }
 
@@ -732,6 +744,10 @@ export class Dashboard {
         this.state.dismissReasons = Object.fromEntries(Object.entries(this.state.dismissReasons).filter(([key]) => !rows.includes(key)))
         this.state.pendingDismiss = [...new Set([...this.state.pendingDismiss, ...rows])]
         this.state.clearingFinished = true
+        for (const target of jobTargets) {
+            const job = this.state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === target)?.job
+            this.dismissedJobs.set(target, job?.identity ?? null)
+        }
         this.clearBatch = {request, rows, entryIds, noticeKeys, jobTargets}
         if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})) {
             this.failClear('Disconnected; retry clearing finished')
@@ -855,7 +871,7 @@ export class Dashboard {
             if (entry.timer) clearTimeout(entry.timer)
             entry.timer = null
             entry.requestId = null
-            if (entry.key !== entry.requestedKey) { this.refreshDetails(name); return }
+            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); return }
             entry.value = value
             entry.error = error
             for (const receive of entry.listeners) receive(value, error)
@@ -1275,6 +1291,13 @@ export class Dashboard {
                 break
             case "front_page": {
                 const incoming = message.view
+                for (const container of incoming.repos.flatMap(repo => repo.containers)) {
+                    const old = this.dismissedJobs.get(container.name)
+                    if (old && container.job?.identity && container.job.identity !== old) {
+                        this.dismissedJobs.delete(container.name)
+                        this.restoreRow(`job:${container.name}`)
+                    }
+                }
                 const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
                 const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
                 const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)

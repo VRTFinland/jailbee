@@ -700,6 +700,42 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
     assert card_after["height"] == pytest.approx(card_before["height"], abs=0.5)
 
 
+def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Page) -> None:
+    from jailbee.web.protocol import PROTOCOL_VERSION
+
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    responses: list[str] = []
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def outgoing(message: str | bytes) -> None:
+            upstream.send(message)
+            payload = json.loads(message)
+            if payload.get("type") == "container_details" and not responses:
+                for request_id in ("parallel-first", "parallel-second"):
+                    upstream.send(json.dumps({"type": "container_details", "v": PROTOCOL_VERSION, "request_id": request_id, "name": "work-main"}))
+
+        def incoming(message: str | bytes) -> None:
+            payload = json.loads(message)
+            if payload.get("request_id") in ("parallel-first", "parallel-second"):
+                responses.append(payload["request_id"])
+            else:
+                route.send(message)
+
+        route.on_message(outgoing)
+        upstream.on_message(incoming)
+
+    page.route_web_socket("**/api/ws", connect)
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("link", name="main", exact=True).click()
+    expect(page.get_by_role("dialog", name="main", exact=True)).to_be_visible()
+    deadline = time.monotonic() + 10
+    while len(responses) < 2 and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+    assert set(responses) == {"parallel-first", "parallel-second"}
+
+
 def test_details_view_and_panel_remain_open_without_timeout(
     server: E2EServer, logged_in: Page, browser: Browser
 ) -> None:

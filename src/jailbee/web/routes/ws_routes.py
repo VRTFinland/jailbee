@@ -489,7 +489,7 @@ async def _receive(
             entry_errors = {
                 actions.wire_id(entry_id): "Entry unavailable or outside scope"
                 for entry_id in ids
-                if entry_id not in allowed_ids
+                if entry_id in entries and entry_id not in allowed_ids
             }
             entry_errors.update(
                 {
@@ -500,7 +500,7 @@ async def _receive(
             notice_errors = {
                 key: "Notice unavailable or outside scope"
                 for key in message.notice_keys
-                if key not in allowed_notices
+                if key in notices and key not in allowed_notices
             }
             notice_errors.update(batch_result.notice_rejections)
             reply = ClearFinishedResult(

@@ -98,7 +98,8 @@ from jailbee.state_service.protocol import UserNotification
 #    ``run_menu_item``; action menus are pushed on change, not per front page.
 # 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
 #    removed entry/notice/job lists to the batch dismissal result.
-PROTOCOL_VERSION = 53
+# 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
+PROTOCOL_VERSION = 54
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -761,6 +762,7 @@ class ContainerJob(BaseModel):
     model_config = ConfigDict(frozen=True)
     label: str
     failed: bool
+    identity: str | None = None
 
 
 class ContainerRow(BaseModel):
