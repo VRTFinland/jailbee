@@ -818,7 +818,10 @@ and keeps drawing while it runs; the status line names the running command.
   `DESTRUCTIVE:`, has a red border and title, and always starts on "No";
   neither answer row is coloured red. The dashboard asks exactly what the CLI
   would ask: a value a repo config settles without asking is not asked here
-  either.
+  either. Long output and details scroll in the middle of the question dialog;
+  Tab moves focus to that region for keyboard scrolling, and the mouse wheel
+  scrolls it too. Choices and action controls remain visible, and long choice
+  lists scroll independently.
 - **Later is not cancellation.** Every action question offers `Later` (also
   Esc): the modal closes, but the command keeps waiting and its question can
   be reopened from the queue. `Abort command` (also Ctrl-C within the modal)
@@ -886,11 +889,10 @@ and keeps drawing while it runs; the status line names the running command.
   dead worker too. Choosing one offers `Show job log` (`l`), and, as the
   container menu does, `Cancel autostart…` (`c`) for a live autostart run and
   `Clear job` (`x`, `jailbee job clear`) for a failed or dead one.
-- **Preparing and cancellation.** A single action known to ask opens a
-  Preparing modal immediately, with Cancel enabled, then replaces it with the
-  first question. Cancel records a neutral Cancelled row without a failure
-  notice; Stop remains interrupted. Clear finished batches completed actions,
-  notices and failed job records, retaining running work and unanswered questions.
+- **Questions and cancellation.** Running actions remain visible in the queue and
+  status line; a question opens when it arrives. Stop records an interrupted action.
+  Clear finished batches completed actions, notices and failed job records,
+  retaining running work and unanswered questions.
 - **Merge, pull and PR push run in the background.** Their output stays in
   the queue, failures show a notice with the last output line and a failed
   entry, and running actions do not block terminal hand-offs.

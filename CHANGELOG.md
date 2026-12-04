@@ -31,9 +31,14 @@ before editing `## Unreleased`.
   revision-pinned, with audited deletion and HTTPS Sent links; idle listings use a slower
   reload interval. Command-only menu actions show
   lifecycle toasts; confirmations open over their originating surface in both
-  dashboards and publication questions include the plan. Preparing dialogs and
-  container busy markers acknowledge actions immediately; Cancel closes at once
-  and records a neutral cancelled result. The web server acknowledges each
+  dashboards and publication questions include the plan. Terminal question dialogs
+  keep their header, answer controls and actions visible while output and detail
+  scroll separately, including on small terminals
+  ([#231](https://github.com/VRTFinland/jailbee/issues/231)). Terminal actions run
+  without a blocking Preparing dialog until a question arrives; their queue and
+  status line show progress. The web dashboard keeps its Preparing dialogs and
+  container busy markers; Cancel closes at once and records a neutral cancelled
+  result. The web server acknowledges each
   action request as soon as it reads it, Preparing stays until the first question,
   finish or refusal (a neutral "Still waiting for the server…" line after 30 s, no
   timeout error), and action menus are built once off the socket's receive loop

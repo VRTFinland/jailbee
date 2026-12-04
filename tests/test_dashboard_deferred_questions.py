@@ -59,6 +59,10 @@ def test_background_question_waits_in_queue_until_selected(mocker, tmp_path, ans
             await pilot.pause()
             await _apply(pilot, app, Pick(0))
             assert isinstance(app.screen, pm.TextModal)
+            await pilot.pause()  # push_screen is current before its Input has mounted
+            from textual.widgets import Input
+
+            assert isinstance(app.focused, Input)
             await pilot.press(*answer_keys)
             if answer_keys == ["escape"]:
                 assert answers == []
@@ -139,11 +143,13 @@ def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_moun
             # Send a prompt then close without waiting for its answer.
             end._ch.handshake()
             end._ch.send(Prompt(1, "text", "Waiting?").to_json())
-            close_child.wait(5)
+            # A loaded parallel pilot must observe the question before this
+            # fake child dies; the scenario releases it explicitly in finally.
+            close_child.wait(60)
             end.close()
 
         def wait(self):
-            self.thread.join(5)
+            self.thread.join(60)
             return 1
 
         def kill(self):
@@ -177,7 +183,7 @@ def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_moun
         async with app.run_test() as pilot:
             try:
                 app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(60):
                     if while_mounting:
                         await mounting.wait()
                     else:
@@ -219,7 +225,7 @@ def test_merge_question_waits_when_another_screen_is_on_top(mocker, tmp_path):
             try:
                 app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
                 await pilot.pause()
-                assert isinstance(app.screen, pm.PreparingModal)
+                assert not app.modal_open
                 app.show_output("Other", "Output", failed=False, live=True)
                 await pilot.pause()
                 other_screen = app.screen

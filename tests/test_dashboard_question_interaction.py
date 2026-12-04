@@ -4,6 +4,7 @@ import asyncio
 from threading import Event
 
 import pytest
+from textual.widgets import Input
 
 from jailbee.dashboard import runner as drunner
 from jailbee.dashboard.model import RepoGroup
@@ -148,6 +149,8 @@ def test_followup_opens_only_without_interaction_after_answer(mocker, tmp_path, 
                 async with asyncio.timeout(5):
                     while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
+                await pilot.pause()
+                assert isinstance(app.focused, Input), "wait for the mounted answer field"
                 await pilot.press("a", "enter")
                 assert await asyncio.to_thread(first_answered.wait, 5)
                 assert not app.modal_open
@@ -168,6 +171,8 @@ def test_followup_opens_only_without_interaction_after_answer(mocker, tmp_path, 
                 async with asyncio.timeout(5):
                     while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
+                await pilot.pause()
+                assert isinstance(app.focused, Input), "wait for the mounted answer field"
                 assert app.screen.prompt.question == "Second?"
                 await pilot.press("b", "enter")
                 async with asyncio.timeout(5):
