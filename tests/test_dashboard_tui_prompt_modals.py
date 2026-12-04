@@ -461,3 +461,93 @@ def test_choose_many_rows_show_titles_and_description_and_preticked_defaults():
     assert "first row" in rendered[0] and "about one" in rendered[0]
     assert "second row" in rendered[1]
     assert "one" not in rendered[1]
+
+
+@pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret"])
+def test_long_question_keeps_controls_visible_at_small_terminal(kind):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            prompt = Prompt(1, kind, "Question?", options=opts("First option", "Second option"),
+                            detail="\n".join(f"Detail line {i}" for i in range(40)))
+            host.push_screen(pm.modal_for(prompt, entry=QueueEntry(1, "command", "target",
+                                                                  output="output\n" * 3)))
+            await pilot.pause()
+            screen = host.screen
+            body = screen.query_one("OptionList, SelectionList, Input")
+            assert host.focused is body
+            dialog = screen.query_one(".dialog")
+            for widget in (body, screen.query_one("#later"), screen.query_one("#abort-command"),
+                           screen.query_one(".hint")):
+                assert widget.region.y >= dialog.content_region.y
+                assert widget.region.bottom <= dialog.content_region.bottom
+            assert body.region.height > 0
+
+    asyncio.run(script())
+
+
+def test_question_detail_scrolls_by_keyboard_and_mouse():
+    from textual.containers import VerticalScroll
+    from textual import events
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            host.ask(Prompt(1, "choose_one", "Question?", options=opts("one", "two"),
+                            detail="\n".join(f"Detail {i}" for i in range(50))))
+            await pilot.pause()
+            scroll = host.screen.query_one(VerticalScroll)
+            await pilot.press("shift+tab")
+            assert host.focused is scroll
+            await pilot.press("pagedown")
+            await pilot.pause()
+            assert scroll.scroll_y > 0
+            scroll.scroll_home(animate=False)
+            await pilot.pause()
+            scroll.post_message(events.MouseScrollDown(scroll, 1, 1, 1, 1, 0, False, False, False))
+            await pilot.pause()
+            assert scroll.scroll_y > 0
+
+    asyncio.run(script())
+
+
+def test_long_option_list_scrolls_and_selects_last_option():
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            host.ask(Prompt(1, "choose_one", "Question?",
+                            options=opts(*(f"Option {i} " + "long " * 20 for i in range(20))),
+                            detail="\n".join("detail" for _ in range(40))))
+            await pilot.pause()
+            choices = host.screen.query_one(OptionList)
+            assert choices.region.bottom <= host.screen.query_one(".dialog").content_region.bottom
+            for _ in range(19):
+                await pilot.press("down")
+            assert choices.scroll_y > 0
+            await pilot.press("enter")
+            assert host.answers == ["19"]
+
+    asyncio.run(script())
+
+
+def test_read_only_long_question_keeps_close_visible():
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            host.push_screen(pm.ReadOnlyQuestion(
+                Prompt(1, "confirm", "Question?", detail="\n".join("detail" for _ in range(40))),
+                QueueEntry(1, "command", "target", output="output\n" * 3), "Read only"))
+            await pilot.pause()
+            close = host.screen.query_one("#close", Button)
+            assert host.focused is close
+            assert close.region.bottom <= host.screen.query_one(".dialog").content_region.bottom
+
+    asyncio.run(script())

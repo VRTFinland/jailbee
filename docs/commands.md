@@ -814,7 +814,10 @@ and keeps drawing while it runs; the status line names the running command.
   `DESTRUCTIVE:`, has a red border and title, and always starts on "No";
   neither answer row is coloured red. The dashboard asks exactly what the CLI
   would ask: a value a repo config settles without asking is not asked here
-  either.
+  either. Long output and details scroll in the middle of the question dialog;
+  Tab moves focus to that region for keyboard scrolling, and the mouse wheel
+  scrolls it too. Choices and action controls remain visible, and long choice
+  lists scroll independently.
 - **Later is not cancellation.** Every action question offers `Later` (also
   Esc): the modal closes, but the command keeps waiting and its question can
   be reopened from the queue. `Abort command` (also Ctrl-C within the modal)

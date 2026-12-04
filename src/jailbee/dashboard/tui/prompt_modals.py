@@ -28,9 +28,9 @@ from jailbee.dashboard.notifications import QueueEntry
 from jailbee.prompt_channel import Prompt, WireOption
 
 _CSS = """
-PromptModal { align: center middle; background: ansi_default 40%; }
-PromptModal > .dialog {
-    width: 72; max-width: 95%; height: auto; max-height: 90%;
+PromptModal, ReadOnlyQuestion { align: center middle; background: ansi_default 40%; }
+PromptModal > .dialog, ReadOnlyQuestion > .dialog {
+    width: 72; max-width: 95%; height: 90%; max-height: 90%;
     border: round ansi_blue; background: ansi_default; padding: 0 1;
 }
 PromptModal.destructive > .dialog { border: heavy ansi_red; }
@@ -39,8 +39,9 @@ PromptModal.destructive .title { color: ansi_red; }
 PromptModal .context { color: ansi_bright_black; }
 PromptModal .hint { color: ansi_bright_black; }
 PromptModal .error { color: ansi_red; }
-PromptModal .detail { margin: 1 0; }
-PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 16; }
+PromptModal .detail, ReadOnlyQuestion .detail { margin: 1 0; }
+PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: 1fr; overflow-y: auto; }
+PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 6; }
 PromptModal Input { margin: 1 0 0 0; }
 PromptModal Horizontal { height: auto; }
 PromptModal Button, ReadOnlyQuestion Button { min-width: 0; }
@@ -150,18 +151,19 @@ class PromptModal(ModalScreen[Any]):
                 yield Static(
                     Text(f"{self.entry.command}  |  {self.entry.target}"), classes="context"
                 )
-                if self.entry.output:
-                    yield Static(
-                        Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])),
-                        classes="context",
-                    )
             yield Static(Text(self.heading()), classes="title", markup=False)
             context = self.prompt.context
             if context is not None and (context.repo or context.container):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
-            if self.prompt.detail:
-                yield Static(Text(self.prompt.detail), classes="detail", markup=False)
+            with VerticalScroll(classes="question-scroll", can_focus=True):
+                if self.entry is not None and self.entry.output:
+                    yield Static(
+                        Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])),
+                        classes="context",
+                    )
+                if self.prompt.detail:
+                    yield Static(Text(self.prompt.detail), classes="detail", markup=False)
             yield from self.body()
             if self.prompt.error:
                 yield Static(Text(self.prompt.error), classes="error", markup=False)
@@ -183,11 +185,7 @@ class PromptModal(ModalScreen[Any]):
 class ReadOnlyQuestion(ModalScreen[None]):
     """A shared question that this dashboard cannot answer or abort."""
 
-    DEFAULT_CSS = (
-        _CSS + "\nReadOnlyQuestion { align: center middle; }\n"
-        "ReadOnlyQuestion > .dialog { width: 72; max-width: 95%; height: auto; "
-        "border: round ansi_blue; background: ansi_default; padding: 1; }"
-    )
+    DEFAULT_CSS = _CSS
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "close", "Close", priority=True)]
 
     def __init__(self, prompt: Prompt, entry: QueueEntry, reason: str) -> None:
@@ -197,13 +195,21 @@ class ReadOnlyQuestion(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield Static(Text(f"{self.entry.command}  |  {self.entry.target}"))
-            if self.entry.output:
-                yield Static(Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])))
-            yield Static(Text(self.prompt.question))
-            if self.prompt.detail:
-                yield Static(Text(self.prompt.detail))
+            yield Static(Text(self.prompt.question), classes="title")
+            context = self.prompt.context
+            if context is not None and (context.repo or context.container):
+                where = " / ".join(part for part in (context.repo, context.container) if part)
+                yield Static(Text(where), classes="context", markup=False)
+            with VerticalScroll(classes="question-scroll", can_focus=True):
+                if self.entry.output:
+                    yield Static(Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])))
+                if self.prompt.detail:
+                    yield Static(Text(self.prompt.detail), classes="detail")
             yield Static(Text(self.reason), id="readonly-hint")
             yield Button("Close", id="close", compact=True)
+
+    def on_mount(self) -> None:
+        self.query_one("#close", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
@@ -239,7 +245,9 @@ class ConfirmModal(PromptModal):
             event.stop()
             self.dismiss(event.key == "y")
         elif event.key in ("left", "right") or (
-            self.entry is None and event.key in ("tab", "shift+tab")
+            self.entry is None
+            and not self.prompt.detail
+            and event.key in ("tab", "shift+tab")
         ):
             event.stop()
             event.prevent_default()

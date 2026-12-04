@@ -2420,7 +2420,10 @@ while the user is with its action: no key, click or other overlay followed
 dispatch or the previous answer.
 Refreshes do not count. Several questions can wait independently without a
 timeout; a short notice names each command and `Q`, without a bell. Each
-question modal shows the command, target and output tail. `Later` / Esc leaves
+question modal shows the command, target and output tail. Its middle region
+scrolls long output and detail by mouse wheel or by keyboard after focusing it
+with Tab; choices and action controls stay visible, and long lists scroll
+independently. `Later` / Esc leaves
 the question pending; `Abort command` / Ctrl-C within the question cancels
 that command. A closed prompt channel removes its pending question, even
 beneath another screen. Returning from tmux opens the queue for new questions, never a
