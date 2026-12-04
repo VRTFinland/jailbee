@@ -429,6 +429,15 @@ async def _receive(
         """Resolve in a worker thread (policy checks, the state service) and send the answer."""
         await outbox.send(await run_in_threadpool(resolve, *args))
 
+    async def resolve_run(message: RunMenuItem) -> None:
+        """An accepted run always gets its answer: an unexpected failure is a refusal."""
+        try:
+            result: _Message = await run_in_threadpool(actions.run, message)
+        except Exception as exc:
+            log.exception("menu run failed")
+            result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
+        await outbox.send(result)
+
     async def clear_finished(message: ClearFinished) -> None:
         if ctx.deps.action_policy.commands.mode == "disabled":
             reason = "Commands disabled"
@@ -675,7 +684,7 @@ async def _receive(
                         await outbox.send(run_refusal)
                     else:
                         await outbox.send(ActionAccepted(request_id=message.request_id))
-                        lanes.submit("runs", partial(reply, actions.run, message))
+                        lanes.submit("runs", partial(resolve_run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):

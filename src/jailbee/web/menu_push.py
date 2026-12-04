@@ -124,6 +124,15 @@ class MenuPublisher:
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
 
+    async def _deliver(
+        self, listener: object, context: MenuContext, send: MenuSend, menus: ActionMenus
+    ) -> None:
+        """Send unless the listener moved to another context meanwhile: its
+        cached reply for the new one must not be overtaken by the old menus."""
+        current = self._listeners.get(listener)
+        if current is not None and current[0] == context:
+            await send(menus)
+
     def _contexts(self) -> set[MenuContext]:
         return {context for context, _ in self._listeners.values()}
 
@@ -171,7 +180,9 @@ class MenuPublisher:
                     if watched != context or not (changed or listener in self._waiting):
                         continue
                     self._waiting.discard(listener)
-                    task = asyncio.get_running_loop().create_task(send(menus))
+                    task = asyncio.get_running_loop().create_task(
+                        self._deliver(listener, context, send, menus)
+                    )
                     self._sends.add(task)
                     task.add_done_callback(self._sends.discard)
         finally:

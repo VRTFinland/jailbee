@@ -182,6 +182,14 @@ def test_changes_during_a_build_coalesce_into_one_follow_up_that_keeps_the_last(
         factory.push(snapshot("alpha-one", "alpha-three", seq=3))
         factory.push(snapshot("alpha-one", "alpha-four", seq=4))
         factory.push(snapshot("alpha-one", "alpha-five", seq=5))
+        # The server has taken in the last change (its front page) before the
+        # held build lets go, so only coalescing can carry it into the menus.
+        for _ in range(60):
+            message = ws.receive_json()
+            if message["type"] == "front_page" and message["view"]["seq"] == 5:
+                break
+        else:
+            raise AssertionError("no front page for the last change")
         builds.release.set()
         seen = collect(ws, "never", wait=0.5)
         pushed = menus_in(seen)

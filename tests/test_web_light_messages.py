@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 import time
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig
@@ -44,6 +46,12 @@ def until(ws, kind, *, within=HOLD_SECONDS * 2):
         while (message := ws.receive_json())["type"] != "card_settings":
             buffer.append(message)
         time.sleep(0.02)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_reads():
+    yield
+    _unread.clear()
 
 
 def promptly(ws, kind, within=3.0):
@@ -177,3 +185,23 @@ def test_an_accepted_run_the_policy_refuses_is_rejected_after_its_acceptance(moc
         until(ws, "action_accepted")
         assert "not allowed" in until(ws, "action_rejected")["reason"]
         assert factory.only.runs == []
+
+
+def test_an_accepted_run_that_fails_unexpectedly_is_still_answered(mocker):
+    from jailbee.web.actions import BrowserActions
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        send(ws, "get_action_menus")
+        item = restart_item(until(ws, "action_menus"))
+        mocker.patch.object(BrowserActions, "run", side_effect=KeyError("boom"))
+        send(ws, "run_menu_item", request_id="run", item_id=item["id"])
+        assert promptly(ws, "action_accepted")["request_id"] == "run"
+        refusal = promptly(ws, "action_rejected")
+        assert refusal["request_id"] == "run"
+        assert "Action failed" in refusal["reason"]
