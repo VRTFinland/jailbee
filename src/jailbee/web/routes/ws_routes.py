@@ -478,11 +478,20 @@ async def _receive(
         job_errors: dict[str, str] = {}
         allowed_jobs = []
         for target in message.job_targets:
-            info = next(
-                (container for group in snapshot.groups if ctx.scope.allows(group.prefix)
-                 for container in group.containers if container.name == target),
-                None,
-            ) if snapshot else None
+            info = (
+                next(
+                    (
+                        container
+                        for group in snapshot.groups
+                        if ctx.scope.allows(group.prefix)
+                        for container in group.containers
+                        if container.name == target
+                    ),
+                    None,
+                )
+                if snapshot
+                else None
+            )
             expected = message.job_identities.get(target)
             if info is None:
                 job_errors[target] = "Job outside scope"
