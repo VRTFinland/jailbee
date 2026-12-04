@@ -349,11 +349,24 @@ class StateServer:
             for recipient in list(self._clients):
                 self._send_action(recipient, self._notification_state(recipient))
 
-    def _notification_state(self, client: _Client) -> Notifications:
+    async def _scoped_notifications(self, client: _Client) -> Notifications:
+        return await asyncio.to_thread(
+            self._notification_state,
+            client,
+            list(self.notifications.entries.values()),
+            dict(self._actions),
+        )
+
+    def _notification_state(
+        self,
+        client: _Client,
+        entries: list[UserNotification] | None = None,
+        actions: dict[int, ActionEntry] | None = None,
+    ) -> Notifications:
         return Notifications(
             [
                 entry
-                for entry in self.notifications.entries.values()
+                for entry in (entries if entries is not None else self.notifications.entries.values())
                 if entry.prefix not in client.excluded_prefixes
                 and (
                     client.cwd_root is None
@@ -362,11 +375,14 @@ class StateServer:
                         and Path(entry.repo_root).is_relative_to(client.cwd_root)
                     )
                 )
-                and self._repo_free_notice_visible(entry, client)
+                and self._repo_free_notice_visible(entry, client, actions=actions)
             ]
         )
 
-    def _repo_free_notice_visible(self, entry: UserNotification, client: _Client) -> bool:
+    def _repo_free_notice_visible(
+        self, entry: UserNotification, client: _Client,
+        *, actions: dict[int, ActionEntry] | None = None,
+    ) -> bool:
         """A repo-free action (`stop --all`, `orphan ...`) may touch every
         repository, so its notice is shown exactly where the action is. Once
         the action is gone, only an unscoped local client still sees it."""
@@ -375,10 +391,11 @@ class StateServer:
         from jailbee.state_service.action_notifications import action_key
 
         action = next(
-            (a for a in self._actions.values() if action_key(a.entry_id) == entry.key), None
+            (a for a in (actions if actions is not None else self._actions).values()
+             if action_key(a.entry_id) == entry.key), None
         )
         if action is not None:
-            return self._in_scope(action, client)
+            return self._resolve_action_scope(action, client)
         return client.transport == "none" and not client.excluded_prefixes
 
     def _draft_visible(self, client: _Client, prefix: str) -> bool:
@@ -1180,7 +1197,7 @@ class StateServer:
                 jobs[target] = key
         visible_notices = {
             entry.key
-            for entry in (await asyncio.to_thread(self._notification_state, client)).entries
+            for entry in (await self._scoped_notifications(client)).entries
         }
         for key in dict.fromkeys(batch.notice_keys):
             notice = self.notifications.entries.get(key)
@@ -1217,6 +1234,9 @@ class StateServer:
                     )
             except Exception:
                 log.exception("Could not persist batch dismissal")
+                for entry_id, entry in actions.items():
+                    if self._actions.get(entry_id) is entry:
+                        self._action_changed(entry)
                 entry_rejections.update(dict.fromkeys(actions, "Could not save action dismissal"))
                 notice_rejections.update(
                     dict.fromkeys(
@@ -1245,7 +1265,7 @@ class StateServer:
                             visible.append(entry_id)
                     for entry_id in actions:
                         recipient.action_scope.pop(entry_id, None)
-                    state = await asyncio.to_thread(self._notification_state, recipient)
+                    state = await self._scoped_notifications(recipient)
                     self._send_action(
                         recipient,
                         replace(

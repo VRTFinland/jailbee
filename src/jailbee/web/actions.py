@@ -87,12 +87,12 @@ def host_environment() -> dict[str, str]:
     return dict(os.environ)
 
 
-def _on_loop(fn: Callable[..., None], *args: Any) -> None:
+def _on_loop(fn: Callable[..., None], *args: Any, token: Any = None) -> None:
     """Run ``fn`` on the event loop: directly there, or from a threadpool worker."""
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        anyio.from_thread.run_sync(fn, *args)
+        anyio.from_thread.run_sync(fn, *args, token=token)
     else:
         fn(*args)
 
@@ -117,6 +117,11 @@ class BrowserActions:
     def __init__(self, ctx: WebContext, device: str) -> None:
         self.ctx = ctx
         self.device = device
+        # Dedicated view workers are not AnyIO workers; retain their loop token.
+        try:
+            self._loop_token = anyio.lowlevel.current_token()
+        except RuntimeError:
+            self._loop_token = None
         self.context_container: str | None = None
         self.egress_choices: dict[str, tuple[str, str | None]] = {}
         self.items: dict[str, tuple[str, str, str]] = {}
@@ -897,11 +902,11 @@ class BrowserActions:
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
         """
-        _on_loop(self._track, ids, request_id, originating_surface)
+        _on_loop(self._track, ids, request_id, originating_surface, token=self._loop_token)
         try:
             send()
         except BaseException:
-            _on_loop(self._untrack, ids)
+            _on_loop(self._untrack, ids, token=self._loop_token)
             raise
 
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
