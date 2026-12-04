@@ -3281,6 +3281,7 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
 
         publications = []
         send = server._send_action
+
         def observe(recipient, message):
             if isinstance(message, (Notifications, ActionDismissed, Snapshot)):
                 publications.append(message)
@@ -3289,7 +3290,9 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
         monkeypatch.setattr(server, "_send_action", observe)
         monkeypatch.setattr(dismissed_jobs, "save_batch", save)
         reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)], ["alpha-one"])
-        assert not reply.entry_rejections and not reply.notice_rejections and not reply.job_rejections
+        assert (
+            not reply.entry_rejections and not reply.notice_rejections and not reply.job_rejections
+        )
         assert writes == [1]
         assert len(publications) == 1
         assert isinstance(publications[0], Notifications)

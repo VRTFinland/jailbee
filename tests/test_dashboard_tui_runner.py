@@ -720,8 +720,16 @@ def test_clear_finished_pilot_remains_responsive_and_restores_rejection(mocker, 
     app = make_app(mocker, [_group(tmp_path)], jobs=JobRunner)
     client = app.session.client
     client._action_entries[42] = ActionEntry(
-        42, ["ls"], str(tmp_path), "alpha-x", "local", "none", str(tmp_path), "alpha",
-        finished=True, state="done",
+        42,
+        ["ls"],
+        str(tmp_path),
+        "alpha-x",
+        "local",
+        "none",
+        str(tmp_path),
+        "alpha",
+        finished=True,
+        state="done",
     )
     started, release = threading.Event(), threading.Event()
 
@@ -729,7 +737,9 @@ def test_clear_finished_pilot_remains_responsive_and_restores_rejection(mocker, 
         started.set()
         if not release.wait(5):
             raise TimeoutError("test release missing")
-        return SimpleNamespace(entry_rejections={42: "Denied"}, notice_rejections={}, job_rejections={})
+        return SimpleNamespace(
+            entry_rejections={42: "Denied"}, notice_rejections={}, job_rejections={}
+        )
 
     client.dismiss_batch = dismiss
 
@@ -738,7 +748,9 @@ def test_clear_finished_pilot_remains_responsive_and_restores_rejection(mocker, 
             app.session.tick()
             assert app.session.queue.get(42) is not None
             app.session.open_queue()
-            app.session._queue_chosen(app.session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
+            app.session._queue_chosen(
+                app.session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x")
+            )
             try:
                 assert await asyncio.to_thread(started.wait, 1)
                 assert app.session.queue.get(42) is None
