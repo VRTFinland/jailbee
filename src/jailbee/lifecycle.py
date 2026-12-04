@@ -162,6 +162,7 @@ class ContainerInfo:
     job_phase: str | None = None
     job_pid: int | None = None
     job_kind: str | None = None
+    job_started_at: datetime | None = None
     # Recorded failure message of the job row, so UIs can explain *why* a job
     # failed. Not a `jailbee ls` column — `jailbee job ls` is where errors are listed.
     job_error: str | None = None
@@ -970,6 +971,7 @@ def list_containers(
                 c.job_phase = row.phase
                 c.job_pid = row.pid
                 c.job_kind = row.op_kind
+                c.job_started_at = row.started_at
                 c.job_error = row.error_msg
         for name, row in ops.items():
             if name in seen:
@@ -986,6 +988,7 @@ def list_containers(
                     job_phase=row.phase,
                     job_pid=row.pid,
                     job_kind=row.op_kind,
+                    job_started_at=row.started_at,
                     job_error=row.error_msg,
                     child=view.parse_child_view(row.spawned_by, None, None),
                     created_at=row.started_at if row.spawned_by is not None else None,

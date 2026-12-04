@@ -17,6 +17,7 @@ from textual import events
 from textual.app import ComposeResult
 from textual.color import Color
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.filter import LineFilter
 from textual.geometry import Region, Size, Spacing
 from textual.message import Message
@@ -600,7 +601,11 @@ class DashboardFrame(Vertical):
         async with self._settle_lock:
             if self.app._exit:
                 return
-            bottom = self.query_one("#bottom", Horizontal)
+            try:
+                bottom = self.query_one("#bottom", Horizontal)
+            except NoMatches:
+                # The frame may already be unmounting after a screen closes.
+                return
             screen = self.screen
             while True:
                 stale = [

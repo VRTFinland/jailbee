@@ -35,6 +35,8 @@ from jailbee.web.protocol import (
     AnswerQuestion,
     CardSettings,
     CardSettingsError,
+    ClearFinished,
+    ClearFinishedResult,
     ClientAuth,
     CloseAgentSession,
     ContainerDetails,
@@ -363,6 +365,11 @@ async def _receive(
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
     pending: asyncio.Task[None] | None = None
+    view_tasks: set[asyncio.Task[None]] = set()
+
+    async def send_view(message: GetActionView) -> None:
+        await outbox.send(await actions.read_view(message))
+
     try:
         with contextlib.suppress(WebSocketDisconnect):
             while True:
@@ -394,12 +401,81 @@ async def _receive(
                     if entry is not None and ctx.scope.allows(entry.prefix):
                         await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
                 elif isinstance(message, GetActionView):
-                    await outbox.send(await actions.read_view(message))
+                    task = asyncio.create_task(send_view(message))
+                    view_tasks.add(task)
+                    task.add_done_callback(view_tasks.discard)
                 elif isinstance(message, GetActionState):
                     if ctx.deps.action_policy.commands.mode != "disabled":
                         actions.last_state = None
                         for update in actions.updates():
                             await outbox.send(update)
+                elif isinstance(message, ClearFinished):
+                    entries = ctx.hub.source.action_entries()
+                    notices = ctx.hub.source.notifications()
+                    ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
+                    allowed_ids = [
+                        entry_id
+                        for entry_id in ids
+                        if entry_id in entries and ctx.scope.allows(entries[entry_id].prefix)
+                    ]
+                    allowed_notices = [
+                        key
+                        for key in message.notice_keys
+                        if key in notices and ctx.scope.allows(notices[key].prefix)
+                    ]
+                    snapshot = ctx.hub.latest()
+                    allowed_jobs = [
+                        target
+                        for target in message.job_targets
+                        if snapshot
+                        and any(
+                            ctx.scope.allows(group.prefix)
+                            and any(c.name == target for c in group.containers)
+                            for group in snapshot.groups
+                        )
+                    ]
+                    try:
+                        batch_result = await asyncio.to_thread(
+                            ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
+                        )
+                        entry_errors = {
+                            actions.wire_id(entry_id): "Entry unavailable or outside scope"
+                            for entry_id in ids
+                            if entry_id not in allowed_ids
+                        }
+                        entry_errors.update(
+                            {
+                                actions.wire_id(entry_id): reason
+                                for entry_id, reason in batch_result.entry_rejections.items()
+                            }
+                        )
+                        notice_errors = {
+                            key: "Notice unavailable or outside scope"
+                            for key in message.notice_keys
+                            if key not in allowed_notices
+                        }
+                        notice_errors.update(batch_result.notice_rejections)
+                        reply = ClearFinishedResult(
+                            request_id=message.request_id,
+                            entry_rejections=entry_errors,
+                            notice_rejections=notice_errors,
+                            job_rejections={
+                                **{
+                                    target: "Job outside scope"
+                                    for target in message.job_targets
+                                    if target not in allowed_jobs
+                                },
+                                **batch_result.job_rejections,
+                            },
+                        )
+                    except (RuntimeError, OSError, TimeoutError) as exc:
+                        reply = ClearFinishedResult(
+                            request_id=message.request_id,
+                            entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
+                            notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
+                            job_rejections=dict.fromkeys(message.job_targets, str(exc)),
+                        )
+                    await outbox.send(reply)
                 elif isinstance(message, DismissActions):
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:
@@ -434,6 +510,7 @@ async def _receive(
                     await outbox.send(await run_in_threadpool(edit_orchestration, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if isinstance(message, GetActionMenus):
+                        actions.context_container = message.context_container
                         menu_result = await run_in_threadpool(actions.menus)
                         # Disabled means no action data, not a list of dead controls.
                         await outbox.send(menu_result, exclude_none=True)
@@ -508,6 +585,8 @@ async def _receive(
                         await drafts.unfollowable(SessionRef.of(message.key))
                     drafts.wake()
     finally:
+        for task in view_tasks:
+            task.cancel()
         if pending is not None:
             pending.cancel()
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):

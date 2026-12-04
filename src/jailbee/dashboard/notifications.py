@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
 
-EntryState = Literal["running", "awaiting", "done", "failed", "interrupted"]
+EntryState = Literal["running", "awaiting", "done", "failed", "interrupted", "cancelled"]
 
 # Entry ids reach browsers as JSON numbers: keep them exact in JavaScript
 # (below 2**53). The web pairs an entry with its notice (`["action", "<id>"]`)
@@ -225,6 +225,14 @@ class NotificationQueue:
         entry = self._entries.get(entry_id)
         if entry is not None and not entry.finished:
             self._entries[entry_id] = replace(entry, state="awaiting", pending_question=prompt)
+
+    def cancel(self, entry_id: int, status: int | None, output: str) -> None:
+        """Record an explicitly cancelled action without marking it failed."""
+        entry = self._entries.get(entry_id)
+        if entry is not None:
+            self._entries[entry_id] = replace(
+                entry, state="cancelled", status=status, output=output, pending_question=None
+            )
 
     def finish(self, entry_id: int, status: int, output: str) -> None:
         """The action ended with exit ``status`` after printing ``output``."""

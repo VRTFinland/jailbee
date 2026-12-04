@@ -16,6 +16,143 @@ from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
 
+def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, monkeypatch):
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import ActionViewReply
+    from tests.test_state_server import Running
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def read_view(self, client, query):
+        if query.name == "slow":
+            entered.set()
+            release.wait(5)
+        return ActionViewReply(query.request_id, [{"name": query.name}])
+
+    monkeypatch.setattr(StateServer, "_read_action_view", read_view)
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path())
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    client.wait_first_snapshot(3)
+    slow = threading.Thread(target=lambda: client.action_view("accounts", "slow", timeout=4))
+    slow.start()
+    try:
+        assert entered.wait(2)
+        reply = client.action_view("accounts", "fast", timeout=1)
+        assert reply.rows == [{"name": "fast"}]
+    finally:
+        release.set()
+        slow.join(5)
+        client.close()
+
+
+def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.state_service import paths
+    from jailbee.state_service.dismissed_jobs import fingerprint
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    started = datetime.now(UTC)
+    initial = snapshot("alpha-one")
+    info = initial.groups[0].containers[0]
+    info.uuid = "incarnation-1"
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = started
+    info.job_pid = 25
+    initial.groups[0].repo_root = str(tmp_path)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    running = Running(Gatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        reply = client.dismiss_batch([], [], ["alpha-one", "missing"])
+        assert reply.job_rejections == {"missing": "Job unavailable, running or missing identity"}
+        _until(lambda: fingerprint(info) in client.latest().dismissed_jobs)
+        from jailbee.state_service.dismissed_jobs import load
+
+        assert fingerprint(info) in load(engine)
+        assert fingerprint(
+            replace(info, job_started_at=started + timedelta(seconds=1))
+        ) not in load(engine)
+        assert fingerprint(replace(info, uuid="incarnation-2")) not in load(engine)
+    finally:
+        client.close()
+    running.server._stopping = True
+    running.thread.join(5)
+    assert not running.thread.is_alive()
+    initial.groups[0].containers[0] = replace(info, uuid="incarnation-2")
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    restarted = StateClient(None, version="v1", spawn=lambda: None)
+    restarted.start()
+    try:
+        restarted.wait_first_snapshot(3)
+        replay = restarted.latest()
+        assert fingerprint(info) in replay.dismissed_jobs
+        assert fingerprint(replay.groups[0].containers[0]) not in replay.dismissed_jobs
+    finally:
+        restarted.close()
+
+
+def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    from jailbee import global_config
+    from jailbee.remote_ssh import repo_scope
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.repo_root = str(tmp_path)
+    info = group.containers[0]
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = datetime.now(UTC)
+    info.job_pid = 25
+    config = global_config.GlobalConfig()
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    registered = [repo_scope.RepoChoice(group.prefix, tmp_path)]
+    monkeypatch.setattr(repo_scope, "registered_repos", lambda **kw: registered)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path())
+    client = StateClient(None, transport="ssh", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        config.remote.ssh.excluded_repos = [group.prefix]
+        assert "alpha-one" in client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+        config.remote.ssh.excluded_repos = []
+        registered.clear()
+        assert "alpha-one" in client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+        registered.append(repo_scope.RepoChoice(group.prefix, tmp_path))
+        assert not client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+    finally:
+        client.close()
+
+
 def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     runtime_dir, tmp_path, monkeypatch, make_cfg
 ):
@@ -1573,7 +1710,9 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
         release.set()
         _until(lambda: 19 not in client.action_questions())
         _until(lambda: client.action_entries()[19].finished)
-        assert client.action_entries()[19].cancelled
+        assert not client.action_entries()[19].cancelled
+        assert client.action_entries()[19].state == "failed"
+        assert any(n.type == "action_failed" for n in server.notifications.entries.values())
     finally:
         release.set()
         client.close()
@@ -2888,6 +3027,21 @@ def test_a_running_action_can_be_stopped_from_any_dashboard(runtime_dir, tmp_pat
         second.close()
 
 
+def test_preparing_cancel_records_cancelled(runtime_dir, tmp_path):
+    connect, children = _stuck_server(tmp_path)
+    client = connect("one")
+    try:
+        client.run_action(
+            RunAction(80, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: len(children) == 1)
+        client.cancel_action(80, cancelled=True)
+        _until(lambda: client.action_entries()[80].finished)
+        assert client.action_entries()[80].state == "cancelled"
+    finally:
+        client.close()
+
+
 def test_stopping_a_finished_action_changes_nothing(runtime_dir, tmp_path):
     connect, children = _stuck_server(tmp_path)
     client = connect("one")
@@ -2956,3 +3110,196 @@ def test_a_remote_dashboard_stops_an_action_only_in_scope_and_under_policy(
         children[0].kill()
         local.close()
         web.close()
+
+
+def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monkeypatch):
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+
+    entered, release = threading.Event(), threading.Event()
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            self.thread = threading.Thread(
+                target=lambda: CommandEnd(sock).ask(lambda n: Prompt(n, "confirm", "Proceed?")),
+                daemon=True,
+            )
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(timeout=5)
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    loops = []
+
+    async def serve():
+        loops.append(asyncio.get_running_loop())
+        await server.serve(paths.socket_path())
+
+    thread = threading.Thread(target=lambda: asyncio.run(serve()), daemon=True)
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="origin", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(99, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: 99 in client.action_questions())
+        original = server._check_policy
+
+        def slow_policy(*args):
+            entered.set()
+            release.wait(5)
+            return original(*args)
+
+        monkeypatch.setattr(server, "_check_policy", slow_policy)
+        client.answer_action_question(99, client.action_questions()[99].question_id, True)
+        assert entered.wait(2)
+        tick = threading.Event()
+        loops[0].call_soon_threadsafe(tick.set)
+        assert tick.wait(2), "event loop blocked by answer policy"
+    finally:
+        release.set()
+        client.close()
+
+
+def test_batch_dismiss_persists_and_broadcasts_notifications_once(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db import actions as action_db
+    from jailbee.db import notifications as notification_db
+    from jailbee.state_service import paths
+    from jailbee.state_service.action_notifications import action_key
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+    job = initial.groups[0].containers[0]
+    job.uuid = "job-1"
+    job.job_kind = "create"
+    job.job_phase = "failed"
+    job.job_started_at = datetime.now(UTC)
+    job.job_pid = 25
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    server = StateServer(
+        Gatherer(),
+        version="v1",
+        engine=engine,
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        for entry_id in (501, 502):
+            client.run_action(
+                RunAction(
+                    entry_id, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo"
+                )
+            )
+        _until(
+            lambda: all(
+                client.action_entries().get(i) and client.action_entries()[i].finished
+                for i in (501, 502)
+            )
+        )
+        _until(lambda: all(action_key(i) in _unresolved(client) for i in (501, 502)))
+        _until(lambda: len(action_db.load(engine)) == 2)
+        from jailbee.state_service import dismissed_jobs
+
+        writes = []
+        original = dismissed_jobs.save_batch
+
+        def save(*args, **kwargs):
+            writes.append(1)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(dismissed_jobs, "save_batch", save)
+        _until(lambda: server._persist_task is None or server._persist_task.done())
+
+        def fail(*args, **kwargs):
+            raise OSError("disk failed")
+
+        monkeypatch.setattr(dismissed_jobs, "save_batch", fail)
+        failed = client.dismiss_batch([501, 502], [action_key(501), action_key(502)], ["alpha-one"])
+        assert failed.job_rejections == {"alpha-one": "Could not save job dismissal"}
+        assert not dismissed_jobs.load(engine)
+        assert set(failed.entry_rejections) == {501, 502}
+        assert set(failed.notice_rejections) == {action_key(501), action_key(502)}
+        assert len(action_db.load(engine)) == 2
+        assert all(
+            not n.resolved
+            for n in notification_db.load(engine)
+            if n.key in {action_key(501), action_key(502)}
+        )
+        from jailbee.state_service.protocol import ActionDismissed, Notifications, Snapshot
+
+        publications = []
+        send = server._send_action
+
+        def observe(recipient, message):
+            if isinstance(message, (Notifications, ActionDismissed, Snapshot)):
+                publications.append(message)
+            return send(recipient, message)
+
+        monkeypatch.setattr(server, "_send_action", observe)
+        monkeypatch.setattr(dismissed_jobs, "save_batch", save)
+        reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)], ["alpha-one"])
+        assert (
+            not reply.entry_rejections and not reply.notice_rejections and not reply.job_rejections
+        )
+        assert writes == [1]
+        assert len(publications) == 1
+        assert isinstance(publications[0], Notifications)
+        assert set(publications[0].dismissed_actions) == {501, 502}
+        assert dismissed_jobs.fingerprint(job) in publications[0].dismissed_jobs
+        assert dismissed_jobs.fingerprint(job) in dismissed_jobs.load(engine)
+        assert not action_db.load(engine)
+        _until(lambda: not _unresolved(client))
+    finally:
+        client.close()

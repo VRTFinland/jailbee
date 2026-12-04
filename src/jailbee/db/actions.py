@@ -82,6 +82,15 @@ def delete(engine: Engine, entry_id: int) -> None:
             session.commit()
 
 
+def delete_many(engine: Engine, entry_ids: list[int]) -> None:
+    with Session(engine) as session:
+        for entry_id in entry_ids:
+            row = session.get(ActionEntryRow, entry_id)
+            if row is not None:
+                session.delete(row)
+        session.commit()
+
+
 def load(engine: Engine) -> list[ActionEntry]:
     entries = []
     with Session(engine) as session:
@@ -95,6 +104,8 @@ def load(engine: Engine) -> list[ActionEntry]:
             except (ValueError, TypeError) as exc:
                 log.warning("Skipping invalid persisted action %s: %s", row.entry_id, exc)
                 continue
+            if entry.state == "failed" and entry.cancelled:
+                entry = replace(entry, state="cancelled")
             if entry.state in ("running", "awaiting"):
                 entry = replace(
                     entry, state="interrupted", finished=True, finished_at=datetime.now(UTC)

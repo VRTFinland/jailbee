@@ -47,6 +47,8 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    DismissBatch,
+    DismissBatchReply,
     Draft,
     DraftKey,
     DraftRefused,
@@ -159,6 +161,7 @@ class StateClient:
         self._connect_timeout = connect_timeout
         self._backoff = backoff
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
+        self._dismissals: dict[str, tuple[threading.Event, list[DismissBatchReply]]] = {}
         self._views: dict[str, tuple[threading.Event, list[ActionViewReply]]] = {}
         self._details_serial = 0
         self._lock = threading.Lock()
@@ -408,13 +411,37 @@ class StateClient:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(AnswerActionQuestion(entry_id, question_id, value)))
 
+    def dismiss_batch(
+        self,
+        entry_ids: list[int],
+        notice_keys: list[str],
+        job_targets: list[str] | None = None,
+        timeout: float = 5,
+    ) -> DismissBatchReply:
+        event = threading.Event()
+        replies: list[DismissBatchReply] = []
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._details_serial += 1
+            request_id = f"dismiss-{self._details_serial}"
+            self._dismissals[request_id] = (event, replies)
+        try:
+            self._send(DismissBatch(request_id, entry_ids, notice_keys, job_targets or []))
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("dismiss batch timed out")
+            return replies[0]
+        finally:
+            with self._lock:
+                self._dismissals.pop(request_id, None)
+
     def dismiss_action(self, entry_id: int) -> None:
         """Dismiss a finished shared entry for every dashboard."""
         self._send(DismissAction(entry_id))
 
-    def cancel_action(self, entry_id: int) -> None:
-        """Stop a running shared entry's command; it then reads interrupted everywhere."""
-        self._send(CancelAction(entry_id))
+    def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None:
+        """Stop a running shared entry, optionally recording a user cancellation."""
+        self._send(CancelAction(entry_id, cancelled))
 
     def close(self) -> None:
         self._closed.set()
@@ -524,6 +551,10 @@ class StateClient:
             with self._lock:
                 self._notifications = {entry.key: entry for entry in message.entries}
                 self._notifications_synced = True
+                for entry_id in message.dismissed_actions:
+                    self._action_entries.pop(entry_id, None)
+                if message.dismissed_jobs is not None and self._latest is not None:
+                    self._latest = replace(self._latest, dismissed_jobs=message.dismissed_jobs)
             self._notify()
             return False
         if isinstance(message, Drafts):
@@ -559,6 +590,13 @@ class StateClient:
                     DraftOutcome(message.client_revision, refused=True, stale=message.stale),
                 )
             self._notify()
+            return False
+        if isinstance(message, DismissBatchReply):
+            with self._lock:
+                pending_dismissal = self._dismissals.get(message.request_id)
+                if pending_dismissal is not None:
+                    pending_dismissal[1].append(message)
+                    pending_dismissal[0].set()
             return False
         if isinstance(message, ActionViewReply):
             with self._lock:
@@ -646,7 +684,9 @@ class StateClient:
                             cancelled=message.cancelled,
                             declined=message.declined,
                             state=(
-                                "done"
+                                "cancelled"
+                                if message.cancelled
+                                else "done"
                                 if message.status == 0
                                 and not (
                                     message.error

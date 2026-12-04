@@ -39,7 +39,7 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
-const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', message: 'message'}
+const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', cancelled: 'cancelled', message: 'message'}
 // What the open sheet shows is read: the menu button's dot ignores it. Rows
 // the filter hides stay unread.
 watch([shown, () => dashboard?.state.questionQueueOpen], () => {
@@ -119,8 +119,7 @@ function clearFinished() {
     // Every swept row is hidden at once; the server's next lists confirm it. Entries go by id, so a
     // stale snapshot cannot bring them back and an entry that finished meanwhile is not swept unseen.
     if (plan.refusal) dashboard.state.actionNotice = null
-    for (const key of plan.noticeKeys) dashboard.resolveNotification(key)
-    if (!dashboard.state.actionsDisabled) for (const id of plan.entryIds) dashboard.dismissActions(id)
+    dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
     swept.value = plan.remaining > 0
 }
 // Set by a sweep that left rows needing an answer; the count shown is the live one.
@@ -151,7 +150,8 @@ watch([entries, () => settings.displayProfile], () => {
     <Dialog v-if="dashboard" v-model:open="dashboard.state.questionQueueOpen" title="Notifications" placement="drawer" aria-label="Notifications" close-label="Close notifications" data-command-surface>
         <div class="notification-tools">
             <FilterChips v-model="dashboard.state.notificationFilter" label="Filter notifications" :options="chips" />
-            <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(sweepable)" @click="clearFinished" />
+            <span v-if="dashboard.state.clearingFinished" role="status">Clearing…</span>
+            <IconButton icon="delete-sweep" label="Clear finished" :busy="dashboard.state.clearingFinished" :disabled="dashboard.state.clearingFinished || !rows.some(sweepable)" @click="clearFinished" />
         </div>
         <p v-if="sweptNotice" class="notification-swept" role="status">{{ sweptNotice }}</p>
         <ul v-if="shown.length" class="notification-rows">

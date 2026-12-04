@@ -7,13 +7,14 @@ import Icon from "./Icon.vue"
 import Spinner from "./Spinner.vue"
 import type {IconName} from "./material-symbols/paths"
 
-export type NotificationMarkKind = "running" | "question" | "waiting" | "failed" | "done"
+export type NotificationMarkKind = "running" | "question" | "waiting" | "failed" | "done" | "cancelled"
 const props = defineProps<{kind: NotificationMarkKind; label?: string}>()
 const MARKS: Record<Exclude<NotificationMarkKind, "running">, {icon: IconName; tone: "primary" | "error" | "neutral"}> = {
     question: {icon: "help", tone: "primary"},
     waiting: {icon: "waiting", tone: "primary"},
     failed: {icon: "error", tone: "error"},
     done: {icon: "success", tone: "neutral"},
+    cancelled: {icon: "remove", tone: "neutral"},
 }
 const mark = computed(() => props.kind === "running" ? null : MARKS[props.kind])
 </script>

@@ -16,7 +16,12 @@ from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.drafts import DraftOutcome, DraftStore, DraftView
 from jailbee.state_service.gatherer import repository_activity_order
 from jailbee.state_service.history import ResourceHistory
-from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
+from jailbee.state_service.protocol import (
+    ActionViewReply,
+    ContainerDetailsReply,
+    DismissBatchReply,
+    Snapshot,
+)
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -131,6 +136,25 @@ class FakeSnapshotSource:
     def notifications(self) -> dict[str, Any]:
         return dict(self.user_notifications)
 
+    def dismiss_batch(
+        self,
+        entry_ids: list[int],
+        notice_keys: list[str],
+        job_targets: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> DismissBatchReply:
+        errors = {}
+        for entry_id in entry_ids:
+            entry = self.entries.get(entry_id)
+            if entry is None or not entry.finished:
+                errors[entry_id] = "Entry unavailable or running"
+            else:
+                self.entries.pop(entry_id)
+        for key in notice_keys:
+            self.resolve_notification(key)
+        self.on_update()
+        return DismissBatchReply("fake", errors, {})
+
     def resolve_notification(self, key: str) -> None:
         if key in self.user_notifications:
             self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
@@ -186,7 +210,7 @@ class FakeSnapshotSource:
 
     cancelled: list[int] = field(default_factory=list)
 
-    def cancel_action(self, entry_id: int) -> None:
+    def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None:
         self.cancelled.append(entry_id)
 
     def __post_init__(self) -> None:

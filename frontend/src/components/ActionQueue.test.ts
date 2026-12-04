@@ -104,8 +104,7 @@ describe("Notification sheet", () => {
         })
         await flushPromises()
         await panel().get('[aria-label="Clear finished"]').trigger('click')
-        expect(sent.filter(message => (message as {type: string}).type === 'resolve_notification')).toEqual([expect.objectContaining({key: 'msg'})])
-        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', notice_keys: ['msg'], entry_ids: [2, 3]})
     })
 
     it("shows an action's notice once, as the action's own row", async () => {
@@ -362,8 +361,7 @@ describe("Notification sheet", () => {
         dashboard.state.actionNotice = 'Again'
         await flushPromises()
         await panel().get('[aria-label="Clear finished"]').trigger('click')
-        expect(sent.filter(message => (message as {type: string}).type === 'dismiss_actions')).toEqual([
-            expect.objectContaining({entry_id: 2}), expect.objectContaining({entry_id: 3})])
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [2, 3]})
         expect(dashboard.state.actionNotice).toBeNull()
     })
 
@@ -373,7 +371,8 @@ describe("Notification sheet", () => {
         await panel().get('[aria-label="Clear finished"]').trigger('click')
         await flushPromises()
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x'])
-        expect(panel().get('[role="status"]').text()).toBe('1 notification needs an answer and stayed.')
+        expect(panel().text()).toContain('Clearing…')
+        expect(panel().text()).toContain('1 notification needs an answer and stayed.')
         const handle = (message: unknown) => (dashboard as unknown as {handle(message: unknown): void}).handle(message)
         // A snapshot taken before the server saw the dismissals still lists the swept entries.
         handle({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, failed, running]})
@@ -392,9 +391,8 @@ describe("Notification sheet", () => {
         expect(panel().find('[aria-label="Dismiss net loose feat-y"]').exists()).toBe(false)
         await panel().get('[aria-label="Clear finished"]').trigger('click')
         await flushPromises()
-        const dismissed = sent.filter(message => (message as {type: string}).type === 'dismiss_actions').map(message => (message as {entry_id: number}).entry_id)
-        expect(dismissed.sort()).toEqual([2, 3])
-        expect(titles()).toContain('net loose feat-y')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [2, 3, 8]})
+        expect(titles()).not.toContain('net loose feat-y')
     })
 
     it("clear finished shows no notice when nothing needing an answer stays", async () => {
@@ -402,7 +400,7 @@ describe("Notification sheet", () => {
         await flushPromises()
         await panel().get('[aria-label="Clear finished"]').trigger('click')
         await flushPromises()
-        expect(panel().find('[role="status"]').exists()).toBe(false)
+        expect(panel().get('[role="status"]').text()).toBe('Clearing…')
     })
 
     it("marks what it shows as seen, so the menu button's dot goes quiet", async () => {

@@ -107,7 +107,9 @@ from jailbee.update_check import UpdateNotice
 # 71 (#219) adds the shared repository activity ordering.
 # 72 merges both 71s: quota snapshots and repository activity ordering.
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
-PROTOCOL = 73
+# 75 adds batch dismissal requests and replies.
+# 77 publishes batch dismissal changes atomically with notification state.
+PROTOCOL = 77
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -189,6 +191,7 @@ class Snapshot:
     resource_history: dict[str, list[ResourceSample]] = field(default_factory=dict)
     quota: list[AccountQuota] = field(default_factory=list)
     repository_activity_order: list[str] = field(default_factory=list)
+    dismissed_jobs: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -264,6 +267,8 @@ class Notifications:
     """Authoritative in-scope notification state, including resolved entries."""
 
     entries: list[UserNotification]
+    dismissed_actions: list[int] = field(default_factory=list)
+    dismissed_jobs: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -376,7 +381,7 @@ class ActionEntry:
     error: str | None = None
     cancelled: bool = False
     declined: bool = False
-    state: Literal["running", "awaiting", "done", "failed", "interrupted"] = "running"
+    state: Literal["running", "awaiting", "done", "failed", "interrupted", "cancelled"] = "running"
     cwd_root: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     finished_at: datetime | None = None
@@ -428,10 +433,27 @@ class DismissAction:
 
 
 @dataclass(frozen=True)
+class DismissBatch:
+    request_id: str
+    entry_ids: list[int]
+    notice_keys: list[str]
+    job_targets: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class DismissBatchReply:
+    request_id: str
+    entry_rejections: dict[int, str]
+    notice_rejections: dict[str, str]
+    job_rejections: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CancelAction:
     """Stop a running entry's command: the way out of a run that never ends."""
 
     entry_id: int
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -486,6 +508,8 @@ Message = (
     | ActionFinish
     | ActionRejected
     | DismissAction
+    | DismissBatch
+    | DismissBatchReply
     | CancelAction
     | ActionDismissed
 )
@@ -503,6 +527,8 @@ _NAMES: dict[type[Any], str] = {
     ActionFinish: "action_finish",
     ActionRejected: "action_rejected",
     DismissAction: "dismiss_action",
+    DismissBatch: "dismiss_batch",
+    DismissBatchReply: "dismiss_batch_reply",
     CancelAction: "cancel_action",
     ActionDismissed: "action_dismissed",
     Hello: "hello",

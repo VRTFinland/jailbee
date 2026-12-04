@@ -14,6 +14,8 @@ const props = defineProps<{container?: string | null; title: string; crumbs?: {l
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 // The host status comes from the shared dashboard state, so every view shows it.
 const dashboard = useDashboard()
+watch(() => props.container, name => dashboard?.setMenuContext?.(name ?? null), {flush: 'post'})
+onMounted(() => dashboard?.setMenuContext?.(props.container ?? null))
 const host = computed(() => dashboard?.state.view?.host ?? null)
 const bar = ref<HTMLElement | null>(null)
 // Without host data the header has no host row: the root attribute collapses the row's height token.

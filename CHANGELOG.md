@@ -31,7 +31,15 @@ before editing `## Unreleased`.
   revision-pinned, with audited deletion and HTTPS Sent links; idle listings use a slower
   reload interval. Command-only menu actions show
   lifecycle toasts; confirmations open over their originating surface in both
-  dashboards and publication questions include the plan. Action logs maximize,
+  dashboards and publication questions include the plan. Preparing dialogs and
+  container busy markers acknowledge actions immediately; Cancel closes at once
+  and records a neutral cancelled result. Both dashboards batch-clear finished
+  actions, notices and job records without changing the underlying jobs. Outbox
+  loads show skeletons and Refresh progress with a server-negotiated timeout,
+  and read host stores directly instead of starting one CLI per container.
+  Merge pickers reuse gathered state, and web context menus offer both explicit
+  cross-container directions ([#225](https://github.com/VRTFinland/jailbee/issues/225)).
+  Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted
   code at the configured size in every theme. Answer sheets focus their selected

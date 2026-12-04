@@ -23,7 +23,7 @@ from datetime import datetime
 from functools import partial
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from jailbee.accounts.groups import RESERVED_GROUP_NAMES
 from jailbee.config.models_remote import RemotePolicy
@@ -323,7 +323,14 @@ QUEUE_TAIL_LINES = 3
 QUEUE_NO_OUTPUT_YET = "(no output yet)"
 QUEUE_ROW_TAIL_CHARS = 60
 
-_QUEUE_ICONS = {"running": "⟳", "awaiting": "?", "done": "✓", "failed": "✗", "interrupted": "✗"}
+_QUEUE_ICONS = {
+    "running": "⟳",
+    "awaiting": "?",
+    "done": "✓",
+    "failed": "✗",
+    "interrupted": "✗",
+    "cancelled": "-",
+}
 
 
 def _queue_state(entry: QueueEntry) -> str:
@@ -331,8 +338,8 @@ def _queue_state(entry: QueueEntry) -> str:
         return "running"
     if entry.state == "awaiting":
         return "awaiting answer"
-    if entry.state == "interrupted":
-        return "interrupted"
+    if entry.state in ("interrupted", "cancelled"):
+        return entry.state
     return f"{entry.state} (exit {entry.status})"
 
 
@@ -388,6 +395,16 @@ def _interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
 
 
+def _asks_own_questions(argv: Sequence[str]) -> bool:
+    from jailbee.dashboard.bulk import ASKS_ITSELF
+
+    return (
+        any(argv[: len(verb.split())] == verb.split() for verb in ASKS_ITSELF)
+        or (list(argv[:2]) in (["agent", "restart"], ["agent", "close"], ["agent", "use"]))
+        or bool(argv and argv[0] == "fork")
+    )
+
+
 class Terminal(Protocol):
     """What a session needs from the frontend drawing it."""
 
@@ -427,6 +444,14 @@ class Terminal(Protocol):
         ``live``: :meth:`update_output` may replace the text while it stays open.
         ``on_close`` is called whenever the screen goes away.
         """
+        ...
+
+    def show_preparing(self, entry_id: int, label: str) -> None:
+        """Show a cancellable action while its first question is prepared."""
+        ...
+
+    def finish_preparing(self, entry_id: int) -> None:
+        """Close a preparing screen once its action has finished."""
         ...
 
     def show_question(self, entry_id: int) -> None:
@@ -594,6 +619,8 @@ class DashboardSession:
         self.overlay: Overlay | None = None
         # Every action started through the action runner, until dismissed.
         self.queue = NotificationQueue()
+        self._clearing_entries: set[int] = set()
+        self._clearing_jobs: set[str] = set()
         self.questions = QuestionRouter(self.queue)
         self._queue_frame = 0
         self._following: int | None = None  # the entry whose output screen follows it live
@@ -705,7 +732,19 @@ class DashboardSession:
         self.rows = selectable_rows(self.groups, self.folded)
         # Job rows come from what the table shows: a hidden repo's jobs are not
         # dispatchable (`dispatchable` looks the target up in `self.groups`).
-        jobs = job_rows(self.groups)
+        from jailbee.state_service.dismissed_jobs import fingerprint
+
+        hidden_jobs = {
+            c.name
+            for g in self.groups
+            for c in g.containers
+            if fingerprint(c) in snapshot.dismissed_jobs
+        }
+        jobs = tuple(
+            job
+            for job in job_rows(self.groups)
+            if job.target not in hidden_jobs and job.target not in self._clearing_jobs
+        )
         if jobs != self.queue.jobs:
             self.queue.set_jobs(jobs)
             self.queue_changed()
@@ -743,6 +782,8 @@ class DashboardSession:
             return
         entries = []
         for item in action_entries().values():
+            if item.entry_id in self._clearing_entries:
+                continue
             if self.scope is not None and not self.scope.allows(item.prefix):
                 continue
             entries.append(
@@ -1020,9 +1061,17 @@ class DashboardSession:
         surface = f"outbox:{id(self.outbox)}" if isinstance(self.overlay, OutboxState) else None
         self.questions.dispatched(ids, surface=surface)
         self.queue_changed()
+        if len(runs) == 1 and _asks_own_questions(runs[0].argv):
+            show_preparing = getattr(self.terminal, "show_preparing", None)
+            if show_preparing is not None:
+                show_preparing(ids[0], label)
 
         def finished(outcome: ActionOutcome) -> None:
             self.notice_until = 0.0  # the running notice is over
+            finish_preparing = getattr(self.terminal, "finish_preparing", None)
+            if finish_preparing is not None:
+                for entry_id in ids:
+                    finish_preparing(entry_id)
             self._settle_entries(ids, outcome)
             if settled is not None:
                 settled(outcome)
@@ -1059,7 +1108,12 @@ class DashboardSession:
                 self.queue.drop(entry_id)  # never started
                 continue
             # (An error with output: the run started and failed after; keep what it printed.)
-            self.queue.finish(entry_id, result.status if result.status is not None else 1, output)
+            if result.cancelled:
+                self.queue.cancel(entry_id, result.status, output)
+            else:
+                self.queue.finish(
+                    entry_id, result.status if result.status is not None else 1, output
+                )
             if entry_id == self._following:
                 finished = self.queue.get(entry_id)  # the screen shows the whole of it
                 failed = finished is not None and finished.state == "failed"
@@ -1180,7 +1234,14 @@ class DashboardSession:
             )
             for entry in reversed(list(self.queue))
         ]
-        if any(entry.finished for entry in self.queue):
+        notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
+        if (
+            any(entry.finished for entry in self.queue)
+            or any(job.failed for job in self.queue.jobs)
+            or any(
+                not n.resolved and n.type not in ("waiting", "questions") for n in notices.values()
+            )
+        ):
             entries.append(PickerEntry("Dismiss finished", QUEUE_DISMISS_FINISHED, "D"))
         detail: tuple[str, ...] = ()
         if not entries:
@@ -1277,11 +1338,50 @@ class DashboardSession:
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
-                for queued in list(self.queue):
-                    if queued.finished and self.queue.dismiss(queued.id):
-                        dismiss = getattr(self.client, "dismiss_action", None)
-                        if dismiss is not None and queued.id in self.client.action_entries():
-                            dismiss(queued.id)
+                entries: dict[int, Any] = getattr(self.client, "action_entries", lambda: {})()
+                finished = [queued.id for queued in self.queue if queued.finished]
+                shared = [entry_id for entry_id in finished if entry_id in entries]
+                notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
+                notice_keys = [
+                    key
+                    for key, notice in notices.items()
+                    if not notice.resolved and notice.type not in ("waiting", "questions")
+                ]
+                job_targets = [job.target for job in self.queue.jobs if job.failed]
+                batch = getattr(self.client, "dismiss_batch", None)
+                if batch is not None and (shared or notice_keys or job_targets):
+                    if self.jobs.busy("clear-finished"):
+                        return self.queue_picker()
+                    self._clearing_entries.update(shared)
+                    self._clearing_jobs.update(job_targets)
+                    self.queue.set_jobs(
+                        tuple(job for job in self.queue.jobs if job.target not in job_targets)
+                    )
+
+                    def run_batch() -> Any:
+                        try:
+                            return batch(shared, notice_keys, job_targets)
+                        except (RuntimeError, OSError, TimeoutError) as exc:
+                            return exc
+
+                    def finished_batch(result: Any) -> None:
+                        self._clearing_entries.difference_update(shared)
+                        self._clearing_jobs.difference_update(job_targets)
+                        if isinstance(result, Exception):
+                            self.set_notice(str(result), FAILURE_NOTICE_SECONDS)
+                        else:
+                            failures = [
+                                *result.entry_rejections.values(),
+                                *result.notice_rejections.values(),
+                                *result.job_rejections.values(),
+                            ]
+                            if failures:
+                                self.set_notice(failures[0], FAILURE_NOTICE_SECONDS)
+                        self.queue_changed()
+
+                    self.jobs.call("clear-finished", "Clearing finished", run_batch, finished_batch)
+                for entry_id in finished:
+                    self.queue.dismiss(entry_id)
                 return self.queue_picker()
             if entry.value == "close" or not entry.value.isdigit():
                 return None
@@ -1326,6 +1426,9 @@ class DashboardSession:
     ) -> int | None:
         """Notice how one action ended and present its output; return its exit code."""
         result = outcome.results[-1] if outcome.results else RunResult(error="nothing ran")
+        if result.cancelled:
+            self.set_notice(f"'jailbee {label}' cancelled · Q: queue")
+            return result.status
         if result.refused is not None:
             self.set_notice(result.refused, FAILURE_NOTICE_SECONDS)
             return None

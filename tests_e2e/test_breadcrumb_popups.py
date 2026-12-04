@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
@@ -59,7 +60,10 @@ OTHER_ID = "22222222-2222-4222-8222-222222222222"
 def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     home = tmp_path / "claude"
     shutil.copytree(FIXTURES, home)
-    server = make_server(agent_homes={"work": [("claude", home)]}.get, clock=lambda: START)
+    server = make_server(
+        agent_homes={"work": [("claude", home)]}.get, clock=lambda: START,
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode='full')),
+    )
     summary = AgentSummary(
         "claude",
         "busy",
@@ -288,6 +292,10 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()
     expect(page.get_by_role("menu")).to_be_visible()
+    page.get_by_role('menuitem', name='Git & PR', exact=True).click()
+    expect(page.get_by_role('menuitem', name='Merge main into two', exact=True)).to_be_visible()
+    expect(page.get_by_role('menuitem', name='Merge two into main', exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()
     expect(sibling.locator(".name")).to_have_text("two")

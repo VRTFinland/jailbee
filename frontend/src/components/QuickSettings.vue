@@ -4,7 +4,7 @@ import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {useContainerViews} from "../composables/containerViews"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
-import {useDashboard} from "../dashboard"
+import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
@@ -105,7 +105,7 @@ const itemBadges = computed<Record<string, string>>(() => {
     return badges
 })
 const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
-const triggerLabel = computed(() => [baseTriggerLabel.value, notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : ''].filter(Boolean).join(', '))
+const triggerLabel = computed(() => [baseTriggerLabel.value, notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
         <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0"
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0 || !!(dashboard && container && busyContainer(dashboard.state, container))"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">

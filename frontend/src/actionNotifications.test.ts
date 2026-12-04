@@ -12,6 +12,14 @@ const question = (entry_id: number, text: string): PendingCommandQuestion => ({
 })
 
 describe('action notifications', () => {
+    it('shows cancelled actions as neutral finished rows, including old records', () => {
+        const rows = notificationRows([entry(1, 'cancelled'), entry(2, 'failed', {cancelled: true})], [], null)
+        expect(rows.map(row => row.kind)).toEqual(['cancelled', 'cancelled'])
+        expect(rows[1].detail).toContain('Cancelled')
+        expect(rows.every(sweepable)).toBe(true)
+        expect(notificationSummary(rows)).toMatchObject({failed: 0, finished: 2})
+    })
+
     it('shows short container names but retains notification targets', () => {
         const view = {repos: [{prefix: 'alpha', containers: [{name: 'alpha-dev', short_name: 'work (dev)', job: null}]}]} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view, actionEntries: [entry(1, 'running', {target: 'alpha-dev', argv: ['restart', 'alpha-dev']})]})
@@ -25,6 +33,15 @@ describe('action notifications', () => {
             ['restart beta/main', 'running · beta/main', 'beta-main'],
         ])
     })
+    it('sweeps failed jobs but leaves live jobs', () => {
+        const view = {repos: [{prefix: 'alpha', containers: [
+            {name: 'alpha-dead', short_name: 'dead', job: {label: 'failed', failed: true}},
+            {name: 'alpha-live', short_name: 'live', job: {label: 'creating', failed: false}},
+        ]}]} as never
+        const plan = sweepPlan(dashboardNotificationRows({actionsDisabled: false, view}))
+        expect(plan.jobTargets).toEqual(['alpha-dead'])
+    })
+
     it('qualifies colliding lifecycle job names without changing job action targets', () => {
         const view = {repos: ['alpha', 'beta'].map(prefix => ({prefix, containers: [{name: `${prefix}-main`, short_name: 'main', job: {label: 'creating', failed: false}}]}))} as never
         const rows = dashboardNotificationRows({actionsDisabled: false, view})
@@ -247,18 +264,18 @@ describe('row menu and dismissability', () => {
 
     it('plans a sweep: finished entries, one-shot notices and the refusal go; questions and waiting rows stay and are counted', () => {
         const rows = notificationRows([entry({entry_id: 1, state: 'done'}), entry({entry_id: 2, state: 'failed'}), entry({entry_id: 3, state: 'running', finished: false}), entry({entry_id: 4, state: 'awaiting', finished: false})], [question(5, 'Merge?')], 'Busy')
-        expect(sweepPlan(rows)).toEqual({entryIds: [2, 1], noticeKeys: [], refusal: true, remaining: 2})
-        expect(sweepPlan([])).toEqual({entryIds: [], noticeKeys: [], refusal: false, remaining: 0})
+        expect(sweepPlan(rows)).toEqual({entryIds: [2, 1], noticeKeys: [], jobTargets: [], refusal: true, remaining: 2})
+        expect(sweepPlan([])).toEqual({entryIds: [], noticeKeys: [], jobTargets: [], refusal: false, remaining: 0})
     })
 
     it('never sweeps or offers a dismissal for an entry the server marks not dismissable', () => {
         const kept = entry({entry_id: 6, state: 'done', dismissable: false})
         const rows = notificationRows([kept, entry({entry_id: 7, state: 'done'}), entry({entry_id: 8, state: 'done', dismissable: true})], [], null)
         const keptRow = rows.find(row => row.entry?.entry_id === 6)!
-        expect(sweepable(keptRow)).toBe(false)
+        expect(sweepable(keptRow)).toBe(true)
         expect(dismissable(keptRow)).toBe(false)
         expect(rowActions(keptRow)).toEqual([])
-        expect(sweepPlan(rows).entryIds).toEqual([7, 8])
+        expect(sweepPlan(rows).entryIds).toEqual([6, 7, 8])
         // not an answer-needing row, so it is not counted as having stayed
         expect(sweepPlan(rows).remaining).toBe(0)
         const withOutput = notificationRows([entry({entry_id: 9, state: 'done', dismissable: false, output: 'x'})], [], null)[0]!

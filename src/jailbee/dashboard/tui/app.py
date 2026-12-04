@@ -46,7 +46,13 @@ from jailbee.dashboard.tui.native import (
 )
 from jailbee.dashboard.tui.outbox_box import OutboxBox
 from jailbee.dashboard.tui.overlay import overlay_key
-from jailbee.dashboard.tui.prompt_modals import LATER, OutputScreen, ReadOnlyQuestion, modal_for
+from jailbee.dashboard.tui.prompt_modals import (
+    LATER,
+    OutputScreen,
+    PreparingModal,
+    ReadOnlyQuestion,
+    modal_for,
+)
 from jailbee.dashboard.tui.session import (
     DOUBLE_CLICK_KINDS,
     OVERLAY_GLOBAL_TOKENS,
@@ -240,6 +246,8 @@ class DashboardApp(App[int], inherit_bindings=False):
         self._answers = AnswerRegistry()
         self._shared_questions: dict[int, int] = {}
         self._question_modals: dict[int, Screen[Any]] = {}
+        self._preparing: dict[int, PreparingModal] = {}
+        self._preparing_cancels: set[int] = set()
         self._output_screen: OutputScreen | None = None  # the one a live entry follows
 
     # --- Terminal protocol -------------------------------------------------
@@ -382,6 +390,47 @@ class DashboardApp(App[int], inherit_bindings=False):
         except (Exception, asyncio.CancelledError):
             logger.debug("app-thread post dropped", exc_info=True)
 
+    def show_preparing(self, entry_id: int, label: str) -> None:
+        if self.modal_open or self.session.overlay is not None:
+            return
+        modal = PreparingModal(label)
+        self._preparing[entry_id] = modal
+
+        def closed(cancelled: bool | None) -> None:
+            if self._preparing.get(entry_id) is modal:
+                self._preparing.pop(entry_id, None)
+            if cancelled:
+                self._preparing_cancels.add(entry_id)
+                self._send_preparing_cancels()
+
+        self.push_screen(modal, closed)
+
+    def finish_preparing(self, entry_id: int) -> None:
+        modal = self._preparing.pop(entry_id, None)
+        self._preparing_cancels.discard(entry_id)
+        if modal is None or modal not in self.screen_stack:
+            return
+        if self.screen is modal:
+            modal.dismiss(False)
+        else:
+            self._screen_stack.remove(modal)
+            modal._pop_result_callback()
+            self.call_later(modal.remove)
+
+    def _send_preparing_cancels(self) -> None:
+        client = self.session.client
+        entries = client.action_entries()
+        for entry_id in tuple(self._preparing_cancels):
+            entry = entries.get(entry_id)
+            if entry is None:
+                continue
+            self._preparing_cancels.discard(entry_id)
+            if not entry.finished:
+                try:
+                    client.cancel_action(entry_id, cancelled=True)
+                except (OSError, RuntimeError) as exc:
+                    self.session.set_notice(str(exc))
+
     def _sync_questions(self) -> None:
         client = self.session.client
         get_questions = getattr(client, "action_questions", None)
@@ -419,12 +468,18 @@ class DashboardApp(App[int], inherit_bindings=False):
             answer = asyncio.get_running_loop().create_future()
             self._answers.register(entry_id, answer)
             origin = (item.owner_id or item.origin) == client.dashboard_id
-            on_top = origin and not self.modal_open
+            preparing = self._preparing.get(entry_id)
+            on_top = origin and (not self.modal_open or preparing is self.screen)
             show = self.session.question_arrived(
                 entry_id, question.prompt, on_top=on_top, queue_key="Q"
             )
+            if preparing is not None:
+                self.finish_preparing(entry_id)
             if show and origin:
-                self.show_question(entry_id)
+                if preparing is not None:
+                    self.call_later(self.show_question, entry_id)
+                else:
+                    self.show_question(entry_id)
         if answered_elsewhere:
             self.session.set_notice("answered in another dashboard")
         self.session.queue_changed()
@@ -718,6 +773,7 @@ class DashboardApp(App[int], inherit_bindings=False):
         if self._prompts_closed or not self.is_running:
             return
         self.session.tick(spin=spin)
+        self._send_preparing_cancels()
         self._sync_questions()
         title = self.session.title()
         if title != self._last_title:

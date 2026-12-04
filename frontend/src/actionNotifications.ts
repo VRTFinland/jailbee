@@ -9,7 +9,7 @@ import {containerName, displayContainerText} from './containerNames'
 import {flatMenuItems} from './components/ui/menuTree'
 
 /** `message`: an agent message or child report, news but no finished work. */
-export type NotificationKind = 'question' | 'waiting' | 'running' | 'failed' | 'done' | 'message'
+export type NotificationKind = 'question' | 'waiting' | 'running' | 'failed' | 'done' | 'cancelled' | 'message'
 /** The most severe unread state: finished work, something needing you, a failure. */
 export type NotificationSeverity = 'info' | 'attention' | 'failed'
 
@@ -52,6 +52,7 @@ export interface NotificationSources {
     notifications?: UserNotification[]
     /** Row keys dismissed here and not yet confirmed by the server: not listed. */
     pendingDismiss?: string[]
+    dismissReasons?: Record<string, string>
     /** This login's notification types (defaults when unknown): a prompt-cache
      *  cooling notice is listed only when its type is enabled. */
     notificationSettings?: NotificationSettings | null
@@ -76,7 +77,7 @@ export function jobRows(view: FrontPageView | null | undefined, menus: Record<st
         : []))
 }
 
-const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
+const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'cancelled', 'message']
 
 const NOTICE_KINDS: Record<UserNotification['type'], NotificationKind> = {
     waiting: 'waiting', cache_cooling: 'message', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
@@ -99,6 +100,7 @@ export function actionNoticeKey(entryId: number): string {
 
 function entryKind(entry: ActionEntry): NotificationKind {
     if (entry.state === 'awaiting') return 'question'
+    if (entry.state === 'cancelled' || (entry.state === 'failed' && entry.cancelled)) return 'cancelled'
     if (entry.state === 'failed' || entry.state === 'interrupted') return 'failed'
     if (entry.state === 'done') return 'done'
     return entry.finished ? 'done' : 'running'
@@ -113,7 +115,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         return pending
             ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `${entry.target} · ${command}`, target: entry.target, entry, question: pending}
-            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entry.error || entry.refused || `${entry.state} · ${entry.target}`, target: entry.target, entry}
+            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entryKind(entry) === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state} · ${entry.target}`, target: entry.target, entry}
     })
     for (const question of questions) {
         if (entries.some(entry => entry.entry_id === question.entry_id)) continue
@@ -159,7 +161,8 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         if (!name) return text
         return displayContainerText(text, new Map([[name, containerName(state.view, name, true)]]))
     }
-    return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
+    const all = [...listed, ...jobRows(state.view, state.actionMenus).filter(row => !hidden.includes(row.key))]
+    return sortRows(all.map(row => ({...row, title: display(row, row.title), detail: [display(row, row.detail), state.dismissReasons?.[row.key]].filter(Boolean).join(' · ')})))
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but
@@ -171,7 +174,7 @@ export function attentionCount(rows: NotificationRow[]): number {
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
     if (row.notice) return !['waiting', 'questions'].includes(row.notice.type)
-    if (row.entry?.dismissable === false) return false
+    if (row.job) return row.kind === 'failed'
     return !!row.entry?.finished || row.key === 'refusal'
 }
 
@@ -181,6 +184,7 @@ export function sweepable(row: NotificationRow): boolean {
 export interface SweepPlan {
     entryIds: number[]
     noticeKeys: string[]
+    jobTargets: string[]
     refusal: boolean
     remaining: number
 }
@@ -190,6 +194,7 @@ export function sweepPlan(rows: NotificationRow[]): SweepPlan {
     return {
         entryIds: swept.flatMap(row => row.entry ? [row.entry.entry_id] : []),
         noticeKeys: swept.flatMap(row => row.notice ? [row.notice.key] : []),
+        jobTargets: swept.flatMap(row => row.job ? [row.job.container] : []),
         refusal: swept.some(row => row.key === 'refusal'),
         remaining: rows.filter(row => !sweepable(row) && (row.kind === 'question' || row.kind === 'waiting')).length,
     }
@@ -211,7 +216,7 @@ export function seenKey(row: NotificationRow): string {
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
     const unread = rows.filter(row => !quiet(row)).filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
-    const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done'), messages: count('message'), total: rows.length, unread: unread.length}
+    const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
     const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention'
         : count('done', unread) || count('message', unread) ? 'info' : null
     return {severity, ...summary}

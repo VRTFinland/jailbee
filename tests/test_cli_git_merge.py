@@ -840,7 +840,66 @@ def merge_pickers(merge_repo, mocker):
     _cfg, incus = merge_repo
     mocker.patch("jailbee.incus.Incus", return_value=incus)
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.state_service.cached.read_snapshot", return_value=None)
     return _Pickers(mocker)
+
+
+def test_merge_picker_uses_fresh_gathered_containers_without_listing(
+    merge_pickers, merge_repo, mocker
+):
+    from datetime import UTC, datetime
+
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.state_service.protocol import Snapshot
+
+    cfg, _incus = merge_repo
+    snapshot = Snapshot(
+        1,
+        datetime.now(UTC),
+        True,
+        [RepoGroup(cfg.container_prefix, str(cfg.repo_root), None, [_info("c1"), _info("c4")])],
+    )
+    mocker.patch("jailbee.state_service.cached.read_snapshot", return_value=snapshot)
+    listing = mocker.patch("jailbee.lifecycle.list_containers", side_effect=AssertionError("probe"))
+    merge_pickers.target_answer = ["sampleapp-c4"]
+    called = mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
+
+    result = runner.invoke(app, ["git", "merge", "c1"])
+
+    assert result.exit_code == 0, result.output
+    assert merge_pickers.offered["targets"] == ["sampleapp-c4"]
+    listing.assert_not_called()
+    assert called.call_args.args[3] == "c4"
+
+
+@pytest.mark.parametrize("age", [31, -10])
+def test_merge_picker_falls_back_without_git_probes_for_stale_state(
+    age, merge_pickers, merge_repo, mocker
+):
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.state_service.protocol import Snapshot
+
+    cfg, incus = merge_repo
+    snapshot = Snapshot(
+        1,
+        datetime.now(UTC) - timedelta(seconds=age),
+        True,
+        [RepoGroup(cfg.container_prefix, str(cfg.repo_root), None, [_info("old")])],
+    )
+    mocker.patch("jailbee.state_service.cached.read_snapshot", return_value=snapshot)
+    listing = mocker.patch(
+        "jailbee.lifecycle.list_containers", return_value=[_info("c1"), _info("c4")]
+    )
+    merge_pickers.target_answer = ["sampleapp-c4"]
+    mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
+
+    result = runner.invoke(app, ["git", "merge", "c1"])
+
+    assert result.exit_code == 0, result.output
+    assert merge_pickers.offered["targets"] == ["sampleapp-c4"]
+    listing.assert_called_once_with(cfg, incus, with_git_status=False)
 
 
 def test_git_merge_with_no_arguments_asks_for_sources_then_the_targets(merge_pickers, mocker):
@@ -1272,15 +1331,17 @@ def test_git_merge_declining_merges_nothing(merge_repo, mocker):
     called.assert_not_called()
 
 
-def test_git_merge_one_into_one_is_not_asked(merge_repo, mocker):
+def test_git_merge_one_into_one_asks_only_explicit_confirmation(merge_repo, mocker):
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
-    ask = mocker.patch("jailbee.cli.default_confirm", return_value=False)
+    ask = mocker.patch("jailbee.cli.default_confirm", return_value=True)
+    picker = mocker.patch("jailbee.tui.pick_containers_multi")
     mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
 
     result = runner.invoke(app, ["git", "merge", "--confirm", "c1", "--into", "c4"])
 
     assert result.exit_code == 0, result.output
-    ask.assert_not_called()
+    ask.assert_called_once_with("Merge c1 into c4?")
+    picker.assert_not_called()
 
 
 def test_git_merge_without_confirm_is_not_asked(merge_repo, mocker):

@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest"
 import {clearToken, NO_LOGIN_TOKEN, setToken} from "./api"
-import {Dashboard, type SocketLike} from "./dashboard"
+import {Dashboard, busyContainer, type SocketLike} from "./dashboard"
 import {dashboardNotificationRows} from "./actionNotifications"
 import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
@@ -24,7 +24,7 @@ class FakeSocket implements SocketLike {
     }
     hello() {
         this.handlers.onConnectionChange?.(true)
-        this.handlers.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+        this.handlers.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox", view_timeout_seconds: 70})
     }
     drop() {
         this.handlers.onConnectionChange?.(false)
@@ -46,6 +46,44 @@ function setup() {
 
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", subagent_id: null}
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
+
+describe('Dashboard view timeout', () => {
+    it('uses the server timeout rather than abandoning a slow view', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const receive = vi.fn()
+        dashboard.actionView('outbox', 'box', receive)
+        vi.advanceTimersByTime(6001)
+        expect(receive).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(63999)
+        expect(receive).toHaveBeenCalledWith(expect.objectContaining({error: 'View request timed out; refresh to retry'}))
+        dashboard.stop()
+        vi.useRealTimers()
+    })
+})
+
+describe('Clear finished', () => {
+    it('sends one batch and restores only rejected rows with their reason', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.clearFinished([12, 13], ['notice'], ['box'])
+        expect(dashboard.state.clearingFinished).toBe(true)
+        expect(dashboard.state.pendingDismiss).toEqual(['entry:12', 'entry:13', 'notice:notice', 'job:box'])
+        const request = socket.sent.at(-1)!
+        expect(request).toMatchObject({type: 'clear_finished', entry_ids: [12, 13], notice_keys: ['notice'], job_targets: ['box']})
+        socket.deliver({type: 'clear_finished_result', v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id,
+            entry_rejections: {'13': 'Outside scope'}, notice_rejections: {}, job_rejections: {'box': 'Job still running'}})
+        expect(dashboard.state.clearingFinished).toBe(false)
+        expect(dashboard.state.pendingDismiss).toEqual(['entry:12', 'notice:notice'])
+        expect(dashboard.state.dismissReasons).toEqual({'entry:13': 'Outside scope', 'job:box': 'Job still running'})
+        dashboard.stop()
+    })
+})
 
 describe('Dashboard quota refresh', () => {
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {
@@ -557,6 +595,97 @@ describe("Dashboard", () => {
     })
 })
 
+describe('pending actions', () => {
+    it('replaces preparing with its question and clears on rejection or timeout', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const first = socket.sent.at(-1)!
+        if (first.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: first.request_id, entry_id: 8})
+        expect(dashboard.state.preparingAction).not.toBeNull()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 8, argv: ['merge', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}]})
+        expect(dashboard.state.activeAction).toBeNull()
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 8, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}}]})
+        expect(dashboard.state.preparingAction).toBeNull()
+        expect(dashboard.state.activeQuestion?.entry_id).toBe(8)
+        dashboard.runMenuItem('merge')
+        const second = socket.sent.at(-1)!
+        if (second.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: second.request_id, reason: 'Denied'})
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        dashboard.runMenuItem('merge')
+        vi.advanceTimersByTime(6000)
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        expect(dashboard.state.actionNotice).toMatch(/timed out/)
+        vi.useRealTimers()
+    })
+
+    it('shows busy only while a non-question action is pending or running', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: '', danger: false, target: 'box'}]}
+        dashboard.runMenuItem('restart')
+        expect(busyContainer(dashboard.state, 'box')).toBe('Restart')
+        const request = socket.sent.at(-1)!
+        if (request.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: request.request_id, reason: 'Denied'})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.state.actionEntries = [{entry_id: 3, argv: ['restart'], target: 'box', origin: 'web', state: 'running', finished: false}]
+        expect(busyContainer(dashboard.state, 'box')).toBe('restart')
+        dashboard.state.actionEntries[0]!.state = 'awaiting'
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.state.actionEntries[0]!.state = 'cancelled'
+        dashboard.state.actionEntries[0]!.finished = true
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+    })
+
+    it.each(['start-first', 'question-first'])('does not reopen cancelled preparation (%s)', order => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const sent = socket.sent.at(-1)!
+        if (sent.type !== 'run_menu_item') throw new Error('wrong request')
+        dashboard.cancelPreparing()
+        vi.advanceTimersByTime(7000)
+        const started = {type: 'action_started', v: PROTOCOL_VERSION, request_id: sent.request_id, entry_id: 7} as const
+        const questions = {type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 7, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}}]} as const
+        if (order === 'question-first') {
+            socket.deliver(questions as any)
+            expect(dashboard.state.activeQuestion).toBeNull()
+        }
+        socket.deliver(started)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['merge'], target: 'box', origin: 'web', state: 'running', finished: false}]})
+        socket.deliver(questions as any)
+        expect(dashboard.state.activeQuestion).toBeNull()
+        vi.useRealTimers()
+    })
+
+    it('opens preparing on click and cancels after the server starts', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        expect(dashboard.state.preparingAction?.label).toBe('Merge into…')
+        const sent = socket.sent.at(-1)!
+        expect(sent.type).toBe('run_menu_item')
+        if (sent.type !== 'run_menu_item') throw new Error('wrong request')
+        dashboard.cancelPreparing()
+        expect(dashboard.state.preparingAction).toBeNull()
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: sent.request_id, entry_id: 7})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['merge'], target: 'box', origin: 'web', state: 'running', finished: false}]})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'stop_action', entry_id: 7, cancelled: true})
+    })
+})
+
 describe("Dashboard user-initiated sends", () => {
     const question = {entry_id: 4, question_id: 1, can_answer: true, reason: null, show_now: true,
         prompt: {id: 1, kind: "confirm", question: "Merge?", options: [], context: {}}} as const
@@ -567,6 +696,18 @@ describe("Dashboard user-initiated sends", () => {
         sockets[0].hello()
         return {dashboard, socket: sockets[0]}
     }
+
+    it("closes Cancel immediately, sends it and shows a refusal", () => {
+        const {dashboard, socket} = connected()
+        dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})
+        dashboard.answerQuestion("cancel")
+        expect(dashboard.state.activeQuestion).toBeNull()
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'cancel'})
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{...question, prompt: {...question.prompt, options: []}}]})
+        expect(dashboard.state.activeQuestion).toBeNull()
+        socket.deliver({type: 'question_refused', v: PROTOCOL_VERSION, entry_id: 4, question_id: 1, reason: 'Denied'})
+        expect(dashboard.state.toasts).toEqual(expect.arrayContaining([expect.objectContaining({kind: 'failed', label: 'Denied'})]))
+    })
 
     it("refuses an answer the socket would drop, visibly, without leaving the dialog pending", () => {
         const {dashboard, socket} = connected()
@@ -723,6 +864,18 @@ describe("Dashboard agent session requests", () => {
         socket.accepting = false
         expect(await dashboard.openAgentSession("alpha-1", null, null)).toEqual({reason: expect.stringMatching(/not connected/i)})
         expect(dashboard.state.actionNotice).toBeNull()
+    })
+})
+
+describe('Context container menus', () => {
+    it('sends context changes and retains context across reconnect', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        dashboard.setMenuContext('alpha-one')
+        expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: 'alpha-one'})
+        dashboard.setMenuContext(null)
+        expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: null})
     })
 })
 

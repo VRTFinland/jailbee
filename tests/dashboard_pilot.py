@@ -228,7 +228,9 @@ class FakeStateClient(FakeNotifications):
                 current,
                 finished=True,
                 state=(
-                    "done"
+                    "cancelled"
+                    if result.cancelled
+                    else "done"
                     if result.status == 0
                     and not (result.error or result.refused or result.cancelled or result.declined)
                     else "failed"

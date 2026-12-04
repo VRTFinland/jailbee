@@ -1697,8 +1697,21 @@ Output is not lost when an action prints something. `git diff` opens in
 `git push`, `git pull` and `job log` run in the foreground and then wait for
 Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
-`pr`'s branch-name confirmation) work exactly as on the command line — the TUI
-hands over the real terminal. Every dashboard shows
+`pr`'s branch-name confirmation) use the shared prompt channel for background
+actions. A single asking action opens **Preparing…** before its first question
+in both dashboards. Cancel records **Cancelled**, not a failed action; Stop
+still records **interrupted**. Clear finished batches finished actions,
+notifications and failed job records in one request. Job dismissal is view-only
+and never changes the underlying job. The web sidebar hides rows immediately,
+shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
+finished entries can also be dismissed from the web within repository scope.
+
+Web Outbox reads show skeleton rows and a Refresh spinner, use the timeout
+advertised by the server, and do not serialize retries behind a closed dialog.
+With a container/transcript open, another same-repository container's Git menu
+offers both concrete merge directions; normal running/clone and remote command
+checks still apply, and the explicit merge asks only confirmation.
+Every dashboard shows
 what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from
 `dashboard.refresh` (`interval` 3s, `git_interval` 10s, `git`, `agent_activity`) in the *global*
@@ -1925,7 +1938,7 @@ target on whatever it has checked out, so conflicts are resolved there, in
 | `--into <name>` | Container to merge INTO. Never inferred, but asked for when omitted on a TTY. |
 | `-b` / `--branch <b>` | Read this branch from the source container. Only valid with exactly one SOURCE. **Not submodule-safe** — the transport enumerates the source's *checked-out* state, so a submodule that exists only on `<b>` never travels and the target's `submodule update` fails after the merge commit is written. Check the branch out in the container and merge without `-b` instead. |
 | `--plain` | Transport the refs only; run no merge. The report says "transported", not "merged" — `--plain` is not a kind of merge. |
-| `--confirm` | Ask once on a TTY before merging with several sources or several targets (`Merge c1, c2 into c3?`, default No). The dashboards pass it after picking the targets; without it nothing is asked. |
+| `--confirm` | Ask once before merging, including one source into one target (`Merge c1 into c3?`, default No). Dashboards pass it for selected endpoints; without it no initial confirmation is asked. |
 | `--ff` / `--no-ff` | How the merge runs; exit 2 with `--plain`. `--no-ff` always writes a merge commit; `--ff` demands a fast-forward and fails on divergence. Default is neither: a fast-forward when the target is on the branch read from the source, a merge commit otherwise — and when that fast-forward is impossible (both containers have commits of their own), JailBee prints both commit counts and asks whether to make a merge commit instead. Without a TTY it errors and names `--no-ff`. |
 
 Several sources are merged **one at a time, in the order given**. The run
@@ -1941,9 +1954,12 @@ target second** — over the running, clone-mode containers only (mount mode and
 a stopped container are refused at both ends anyway). The source prompt is a
 checkbox that merges in the order the rows were **listed**, not the order they
 were ticked, and says so; with `-b` it is single-select, because one branch
-cannot describe several sources. A container picked as a source is still
-offered as the target: merging a container into itself means merging branch X
-into its own checked-out branch Y. Off a TTY both ends must be given.
+cannot describe several sources. Each picker excludes the other end's containers;
+a container cannot merge into itself. Off a TTY both ends must be given.
+Interactive pickers reuse state-service rows gathered within 30 seconds; reading
+that existing snapshot has a 250 ms budget and never starts or upgrades the
+service. With missing or stale state, containers are listed without git probes.
+The selected endpoints are still checked by the merge's normal preflight.
 
 ```bash
 jailbee git merge                        # pick the sources, then the target

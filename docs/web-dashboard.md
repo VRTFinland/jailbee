@@ -457,8 +457,12 @@ Commands ask their own questions: destroy confirms, rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for
-a confirmation, **OK** for a choice, text or secret. **Cancel** aborts the
-question; **Later** leaves it waiting in the queue on this tab. Questions from an action started here open while you
+a confirmation, **OK** for a choice, text or secret. Actions known to ask open
+**Preparing ‹action›…** immediately, with a spinner and enabled Cancel; the first
+question replaces that state. **Cancel** closes immediately and aborts the
+question (or preparation), recording a neutral **Cancelled** result without a
+failure notice. A rejected cancellation raises an error toast. **Later** leaves
+an arrived question waiting in the queue on this tab. Questions from an action started here open while you
 are with that action. Questions from another tab or terminal dashboard wait in
 the queue instead. Any permitted dashboard can answer; the first answer wins.
 A read-only question explains why it cannot be answered here. Repo-free actions
@@ -490,26 +494,38 @@ dismissed. Background jobs (create, start/restart, autostart, destroy) are
 rows too, running while their worker lives and failed once it failed or died;
 their menu holds the container menu's job entries, under the same policy:
 the job log, **Cancel…** for a live autostart run and **Clear failed job**
-for a failed or dead one. A job row goes when the job does.
-Beside the menu a separate **×** dismisses the row. Only a dismissable row has
-one: a finished action entry (also a failed one), the refusal and a one-shot
-notice, but not running work, an unanswered question, an agent that is still
-waiting, or an entry the web policy may not dismiss (an action a terminal
-dashboard started that `remote.web` would not let the web run, such as
-`net loose` with `network` off). Dismissing is instant, from a row or from
+for a failed or dead one. Clearing a finished job from Notifications only hides
+that job record; it does not clear or stop the underlying job. A new job on the
+same container remains visible.
+Beside the menu a separate **×** dismisses the row. Finished action entries,
+including cancelled actions and terminal-started entries, are view-only records
+and may be dismissed within the dashboard's repository scope. Running work,
+unanswered questions and agents still waiting cannot be dismissed. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the connection is down; other open dashboards clear it
 when the server confirms. The sweep
-button clears the finished entries it may dismiss together, at once: the swept rows disappear
-without waiting for the server, and a stale update does not bring them back.
+button sends one batch for finished actions, notices and job rows: swept rows
+disappear immediately and the header shows **Clearing…** until confirmation.
+Rejected rows return with a reason; stale updates do not restore accepted rows.
 Rows that need an answer (a question, a waiting agent) stay, and a short notice
 says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
 one row). A waiting agent clears when the agent stops waiting. The
-sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
-open their output immediately in the action output dialog: a wide dialog of
+sweep button also clears agent messages and child reports, not question sets.
+Other running container actions show a ring on their menu button and a busy pill
+on the card, cleared on completion, rejection or the first question. With a
+container or transcript open, other containers in the same repository offer
+**Merge ‹context› into ‹other›** and the reverse direction under Git & PR. The
+explicit endpoints leave only the merge confirmation; both must be running
+clone-mode containers and remote command policy still applies.
+
+Outbox reads show skeleton rows while loading and a Refresh spinner until the
+reply. Their timeout comes from the server handshake; closing and reopening a
+view does not queue behind the abandoned dialog's lock.
+Merge, push-and-merge, pull and PR push open their output in the action output dialog
+(after the first question for actions showing Preparing): a wide dialog of
 fixed size (a full-height sheet on a phone), so it does not resize as output
 arrives. The output follows the newest line; scrolling up pauses that until you
 scroll back to the bottom. **Continue in background** returns the action to the

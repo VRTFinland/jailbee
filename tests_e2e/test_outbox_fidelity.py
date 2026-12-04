@@ -1,16 +1,23 @@
 """Outbox A interactions through the authenticated browser and command boundary."""
 
+import threading
 from collections.abc import Callable
 
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from tests.web_fakes import snapshot, wait_until
+from jailbee.state_service.protocol import ActionViewReply
+from tests.web_fakes import FakeSnapshotSource, snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
-def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
+def open_outbox(
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    *,
+    delay: Callable[[FakeSnapshotSource], None] | None = None,
+) -> E2EServer:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     initial = snapshot("alpha-one")
     initial.groups[0].containers[0].outbox_pr = 2
@@ -71,10 +78,63 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page) -> E2EServer:
             "sent": [],
         }
     ]
+    if delay is not None:
+        delay(server.snapshots.only)
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (2 pending)", exact=True).click()
-    expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
+    if delay is None:
+        expect(
+            page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+        ).to_be_visible()
     return server
+
+
+def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    release = threading.Event()
+    started = threading.Event()
+    calls = []
+
+    def delay(source: FakeSnapshotSource) -> None:
+        original = source.action_view
+
+        def gated(
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
+        ) -> ActionViewReply:
+            calls.append(1)
+            started.set()
+            assert release.wait(12), "view was not released"
+            return original(view, name, excluded_prefixes, timeout, argv)
+
+        source.__dict__["action_view"] = gated
+
+    try:
+        open_outbox(make_server, page, delay=delay)
+        assert started.wait(3)
+        loading = page.get_by_role("status", name="Reading the Outbox")
+        expect(loading.locator(".skeleton")).to_have_count(4)
+        refresh = page.get_by_role("button", name="Refresh Outbox")
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        page.wait_for_timeout(6500)
+        expect(loading).to_be_visible()
+        release.set()
+        expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible(timeout=5000)
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        release.clear()
+        started.clear()
+        refresh.click()
+        assert started.wait(3)
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        release.set()
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        assert len(calls) >= 2
+    finally:
+        release.set()
 
 
 def test_outbox_keyboard_triage_and_counted_publication(

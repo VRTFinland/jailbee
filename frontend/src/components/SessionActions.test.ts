@@ -38,7 +38,7 @@ it('offers the card actions in the conversation and displays their shared confir
         await flushPromises()
         const cardRequest = sent.find(message => message.type === 'run_menu_item')!
         expect(cardRequest).toMatchObject({type: 'run_menu_item', item_id: 'opaque-stop'})
-        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        await wrapper.get('button.quick-trigger').trigger('click')
         const labels = wrapper.findAll('.quick-panel button').map(button => menuLabel(button.element)).filter(label => cardLabels.includes(label))
         expect(labels).toEqual(cardLabels)
         await wrapper.findAll('.quick-panel button').find(button => menuLabel(button.element) === 'Stop')!.trigger('click')

@@ -1026,23 +1026,23 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         factory.only.push(snapshot("alpha-one", seq=2))
         listed = receive(ws, "action_state")["entries"]
         assert len(listed) == 4
-        # the policy check the dismissal makes, sent per entry so a sweep skips it
+        # Dismissal is view-only, even for a terminal command forbidden on the web.
         assert {e["entry_id"]: e["dismissable"] for e in listed} == {
             1: True,
             2: True,
             3: True,
-            5: False,
+            5: True,
         }
-        for entry_id in (3, 4, 5):
+        for entry_id in (3, 4):
             send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
             assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
         send(ws, "dismiss_actions", request_id="one", entry_id=1)
         assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {2, 3, 5}
         send(ws, "dismiss_actions", request_id="finished")
-        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {3, 5}
-        assert set(factory.only.entries) == {3, 4, 5}
+        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {3}
+        assert set(factory.only.entries) == {3, 4}
         events = recent_events(deps.engine)
-        assert sum(e.event == "action_dismiss" for e in events) == 2
+        assert sum(e.event == "action_dismiss" for e in events) == 3
         assert any(e.event == "action_refused" for e in events)
 
 

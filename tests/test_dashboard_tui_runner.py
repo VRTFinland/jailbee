@@ -199,6 +199,129 @@ def _prompt(**kw: Any) -> Prompt:
     return Prompt(id=0, **{"kind": "confirm", "question": "Go?", **kw})
 
 
+def test_preparing_shows_before_action_question(mocker, tmp_path):
+    import threading
+
+    from tests.dashboard_pilot import screen_text
+
+    release = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+
+    def run(*args, on_prompt, **kwargs):
+        release.wait(5)
+        on_prompt(_prompt())
+        return drunner.RunResult(status=0)
+
+    app.session.client.action_runner = run
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
+            await pilot.pause()
+            assert "Preparing" in screen_text(app)
+            release.set()
+            await _confirm_modal(pilot, app)
+            assert "Preparing" not in screen_text(app)
+            await pilot.press("ctrl+c")
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        release.set()
+        app.session.client.release_test_questions()
+
+
+def test_container_menu_restart_session_prepares_then_asks(mocker, tmp_path):
+    import threading
+
+    from jailbee.dashboard.actions import AGENT_RESTART
+    from jailbee.dashboard.model import Row
+    from jailbee.dashboard.tui.menu_state import MenuState
+    from tests.dashboard_pilot import screen_text
+
+    release = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+
+    def run(*args, on_prompt, **kwargs):
+        release.wait(5)
+        on_prompt(_prompt())
+        return drunner.RunResult(status=0)
+
+    app.session.client.action_runner = run
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.select(Row("container", "alpha-x"))
+            app.session.handle_key("enter")
+            assert isinstance(app.session.overlay, MenuState)
+            app.session.menu_chosen(AGENT_RESTART, None, 0)
+            assert app.session.overlay is None
+            await pilot.pause()
+            assert isinstance(app.screen, pm.PreparingModal)
+            assert "Preparing agent restart alpha-x" in screen_text(app)
+            release.set()
+            await _confirm_modal(pilot, app)
+            assert "Preparing" not in screen_text(app)
+            await pilot.press("ctrl+c")
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        release.set()
+        app.session.client.release_test_questions()
+
+
+def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
+    import threading
+    from dataclasses import replace
+
+    from tests.dashboard_pilot import screen_text
+
+    stopped = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+    client = app.session.client
+
+    def run(*args, **kwargs):
+        stopped.wait(5)
+        return drunner.RunResult(status=1, cancelled=True)
+
+    def cancel(entry_id, *, cancelled=False):
+        assert cancelled
+        entry = client._action_entries[entry_id]
+        client._action_entries[entry_id] = replace(
+            entry, finished=True, state="cancelled", cancelled=True, status=1
+        )
+        stopped.set()
+
+    client.action_runner = run
+    client.cancel_action = cancel
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
+            await _until(pilot, lambda: isinstance(app.screen, pm.PreparingModal), "preparing")
+            await _until(pilot, lambda: bool(client.action_entries()), "shared action")
+            await pilot.press("escape")
+            await _until(pilot, stopped.is_set, "cancel request")
+            await _until(
+                pilot,
+                lambda: any(e.state == "cancelled" for e in app.session.queue),
+                "cancelled queue entry",
+            )
+            await pilot.press("Q")
+            await pilot.pause()
+            assert "cancelled" in screen_text(app)
+            assert app.session.queue.counts().failed == 0
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        stopped.set()
+
+
 def test_prompt_during_action_is_a_modal_and_the_answer_reaches_the_child(mocker, tmp_path):
     spawn = Spawns([_prompt(default=True)])
 
@@ -586,6 +709,69 @@ def test_remote_dashboard_action_audit_record_carries_the_ssh_client(mocker, tmp
     assert records[0]["client"] == "SHA256:abc"
 
 
+def test_clear_finished_pilot_remains_responsive_and_restores_rejection(mocker, tmp_path):
+    import threading
+    from types import SimpleNamespace
+
+    from jailbee.dashboard.jobs import JobRunner
+    from jailbee.dashboard.tui.session import QUEUE_DISMISS_FINISHED, PickerEntry
+    from jailbee.state_service.protocol import ActionEntry
+
+    app = make_app(mocker, [_group(tmp_path)], jobs=JobRunner)
+    client = app.session.client
+    client._action_entries[42] = ActionEntry(
+        42,
+        ["ls"],
+        str(tmp_path),
+        "alpha-x",
+        "local",
+        "none",
+        str(tmp_path),
+        "alpha",
+        finished=True,
+        state="done",
+    )
+    started, release = threading.Event(), threading.Event()
+
+    def dismiss(entry_ids, notice_keys, job_targets):
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError("test release missing")
+        return SimpleNamespace(
+            entry_rejections={42: "Denied"}, notice_rejections={}, job_rejections={}
+        )
+
+    client.dismiss_batch = dismiss
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.tick()
+            assert app.session.queue.get(42) is not None
+            app.session.open_queue()
+            app.session._queue_chosen(
+                app.session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x")
+            )
+            try:
+                assert await asyncio.to_thread(started.wait, 1)
+                assert app.session.queue.get(42) is None
+                await pilot.press("escape")
+                assert app.session.overlay is None
+                app.session.tick()
+                assert app.session.queue.get(42) is None
+            finally:
+                release.set()
+            deadline = time.monotonic() + 3
+            while app.session.jobs.busy("clear-finished") and time.monotonic() < deadline:
+                app.session.tick()
+                await pilot.pause(0.01)
+            assert not app.session.jobs.busy("clear-finished")
+            app.session.tick()
+            assert app.session.queue.get(42) is not None
+            assert app.session.notice == "Denied"
+
+    asyncio.run(asyncio.wait_for(main(), 15))
+
+
 def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mocker, tmp_path):
     """The service resolves an entry's notification when it is told of the
     dismissal, so the terminal must send every dismissed entry there."""
@@ -616,11 +802,57 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
         def dismiss_action(self, entry_id):
             self.dismissed.append(entry_id)
 
+        def notifications(self):
+            from types import SimpleNamespace
+
+            return {
+                "finished": SimpleNamespace(resolved=False, type="agent"),
+                "waiting": SimpleNamespace(resolved=False, type="waiting"),
+            }
+
+        def dismiss_batch(self, entry_ids, notice_keys, job_targets):
+            from types import SimpleNamespace
+
+            assert notice_keys == ["finished"]
+            assert job_targets == ["failed-box"]
+            self.dismissed.extend(entry_ids)
+            return SimpleNamespace(entry_rejections={}, notice_rejections={}, job_rejections={})
+
     session.client = Client()
     session._queue_chosen(
         session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d")
     )
     assert session.client.dismissed == [ids[0]]
-    session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
+    from jailbee.dashboard.notifications import JobRow
+
+    session.queue.set_jobs(
+        (JobRow("failed-box", "failed", True), JobRow("live-box", "creating", False))
+    )
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    original = session.client.dismiss_batch
+
+    def held(*args):
+        started.set()
+        assert release.wait(5)
+        return original(*args)
+
+    session.client.dismiss_batch = held
+    try:
+        session._queue_chosen(
+            session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x")
+        )
+        assert started.wait(1)
+        assert len(session.queue) == 0
+        assert [j.target for j in session.queue.jobs] == ["live-box"]
+    finally:
+        release.set()
+    import time
+
+    deadline = time.monotonic() + 2
+    while session.jobs.busy("clear-finished") and time.monotonic() < deadline:
+        session.jobs.poll()
+        time.sleep(0.01)
     assert sorted(session.client.dismissed) == sorted(ids)
-    assert len(session.queue) == 0
