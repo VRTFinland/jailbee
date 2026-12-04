@@ -101,7 +101,10 @@ def test_disconnected_send_explains_reason_on_hover_focus_and_touch(
     expect(page.locator(".message-field .ui-field-error")).to_have_count(0)
     expect(field).to_be_editable()
     expect(field).to_have_value("Keep this draft")
-    assert page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height") == height
+    assert (
+        page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height")
+        == height
+    )
     tooltip = page.get_by_role("tooltip")
     control = page.get_by_role("group", name="Unavailable: Send message", exact=True)
     control.hover()
