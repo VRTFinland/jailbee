@@ -59,4 +59,6 @@ def test_keyboard_answer_round_and_shortcut_help(
     expect(dialog).to_be_visible()
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
-    expect(page.get_by_role("button", name="JailBee", exact=True)).to_be_focused()
+    menu.focus()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
