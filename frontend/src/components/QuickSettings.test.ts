@@ -407,7 +407,7 @@ describe("Quick settings", () => {
         }
         const button = (label: string) => wrapper.findAll('button').find(b => menuLabel(b.element) === label)!
         await open()
-        expect(button('Files').attributes('disabled')).toBeDefined()
+        expect(button('Files').attributes('aria-disabled')).toBe('true')
         dashboard.state.actionMenus = {box: items(false)}
         dashboard.state.sessionMenus = {box: sessionMenuItems('box', 'alpha', items(false))}
         await flushPromises()
