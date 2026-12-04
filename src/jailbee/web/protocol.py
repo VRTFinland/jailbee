@@ -329,6 +329,7 @@ class DismissResult(_Message):
     request_id: str
     removed: list[int]
     refused: dict[int, str]
+    error: str | None = None
 
 
 class ResolveResult(_Message):

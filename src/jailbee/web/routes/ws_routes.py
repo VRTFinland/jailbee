@@ -550,10 +550,13 @@ async def _receive(
             *(("job", value, reply.job_rejections.get(value)) for value in message.job_targets),
         ]
         for kind, value, rejection in outcomes:
-            if rejection is None:
-                actions.audit("action_dismiss", f"{kind} {value}")
-            else:
-                actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
+            try:
+                if rejection is None:
+                    actions.audit("action_dismiss", f"{kind} {value}")
+                else:
+                    actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
+            except Exception:
+                log.exception("dismissal audit failed")
         await outbox.send(reply)
 
     async def clear_finished(message: ClearFinished) -> None:
@@ -614,10 +617,13 @@ async def _receive(
         removed = already_removed + [
             actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused
         ]
-        for entry_id in removed:
-            actions.audit("action_dismiss", f"entry {entry_id}")
-        for entry_id, reason in refused.items():
-            actions.audit("action_refused", f"dismiss {entry_id}: {reason}")
+        try:
+            for entry_id in removed:
+                actions.audit("action_dismiss", f"entry {entry_id}")
+            for entry_id, reason in refused.items():
+                actions.audit("action_refused", f"dismiss {entry_id}: {reason}")
+        except Exception:
+            log.exception("dismissal audit failed")
         await outbox.send(
             DismissResult(request_id=message.request_id, removed=removed, refused=refused)
         )
@@ -633,7 +639,12 @@ async def _receive(
                 else {}
             )
             await outbox.send(
-                DismissResult(request_id=message.request_id, removed=[], refused=refused)
+                DismissResult(
+                    request_id=message.request_id,
+                    removed=[],
+                    refused=refused,
+                    error="Dismissal unavailable; retry",
+                )
             )
 
     async def resolve_notice_impl(message: ResolveUserNotification) -> None:

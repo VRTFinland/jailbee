@@ -1058,7 +1058,15 @@ export class Dashboard {
         }
         if (this.clearBatch) {
             const {request, entryIds, noticeKeys, jobTargets} = this.clearBatch
-            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})
+            // Jobs are addressed by container, not incarnation. A replay could otherwise
+            // dismiss a replacement job; report the uncertain originals instead.
+            for (const target of jobTargets) {
+                this.restoreRow(`job:${target}`)
+                this.dismissedJobs.delete(target)
+                this.state.dismissReasons[`job:${target}`] = 'Connection lost; check the job before dismissing again'
+            }
+            this.clearBatch.jobTargets = []
+            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: []})
         }
         this.rootsVersion++
         this.rootsLoaded = false
@@ -1182,7 +1190,10 @@ export class Dashboard {
             }
             case 'dismiss_result': {
                 const row = this.dismissRows.get(message.request_id)
-                if (!row) break
+                if (!row) {
+                    if (message.error && this.actionRequests.has(message.request_id)) this.state.actionNotice = message.error
+                    break
+                }
                 const id = row.slice('entry:'.length)
                 if (id in message.refused) {
                     this.restoreEntryRows(Number(id))
