@@ -192,7 +192,7 @@ const agentStateAge = computed(() => {
 })
 const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available)
 const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
-const chatChecking = computed(() => dashboard?.state.connected !== false && transcript.value?.chat?.code === 'checking')
+const chatChecking = computed(() => dashboard?.state.connected === false || transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
     () => chatAvailable.value && agentId.value === null,
     async text => {

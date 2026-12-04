@@ -37,6 +37,11 @@ def test_chat_availability_does_not_flash_checking_after_browser_reload(
     monkeypatch.setattr("jailbee.web.chat.availability", availability)
     page.add_init_script("""(() => {
         window.chatCodes = [];
+        window.sendErrors = [];
+        new MutationObserver(() => {
+            if (document.querySelector('[aria-label="Send message"][data-variant="error"]'))
+                window.sendErrors.push(true);
+        }).observe(document, {subtree: true, childList: true, attributes: true});
         const Socket = WebSocket;
         window.WebSocket = class extends Socket {
             constructor(...args) {
@@ -55,6 +60,7 @@ def test_chat_availability_does_not_flash_checking_after_browser_reload(
     page.wait_for_function("() => window.chatCodes.length > 0")
     assert page.evaluate("() => window.chatCodes[0]") == "available"
     assert page.evaluate("() => window.chatCodes.includes('checking')") is False
+    assert page.evaluate("() => window.sendErrors") == []
 
 
 @pytest.mark.browser_context_args(has_touch=True)

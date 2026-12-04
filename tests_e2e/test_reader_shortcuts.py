@@ -33,7 +33,14 @@ def test_keyboard_answer_round_and_shortcut_help(
     page.keyboard.press("a")
     page.keyboard.press("Enter")
     assert incus.exec_with_input.call_count == 0
-    expect(page.get_by_role("button", name="Press Enter again to send")).to_be_visible()
+    send = page.get_by_role("button", name="Press Enter again to send")
+    expect(send).to_be_visible()
+    send.focus()
+    page.keyboard.press("Escape")
+    send = page.get_by_role("button", name="Send (Enter)")
+    expect(send).to_be_visible()
+    send.click()
+    assert incus.exec_with_input.call_count == 0
     page.keyboard.press("Enter")
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     sent = incus.exec_with_input.call_args.args[2]
