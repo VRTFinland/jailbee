@@ -59,8 +59,7 @@ const displayContainer = (name: string) => containerName(dashboard?.state.view, 
 const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
-// The shared action queue as notifications: the trigger's dot and ring, the
-// summary rows that start the menu, and the Notifications row's count.
+// The shared action queue supplies the trigger's dot/ring and summary rows.
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 // Containers whose agent waits for the user (the former front-page banner);
@@ -96,9 +95,8 @@ function openNotifications(filter: NotificationFilter) {
     dashboard.state.notificationFilter = filter
     dashboard.state.questionQueueOpen = true
 }
-const notificationsItem = computed(() => globalItems.value.find(item => item.view === "notifications")?.id)
 const itemBadges = computed<Record<string, string>>(() => {
-    const badges: Record<string, string> = notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {}
+    const badges: Record<string, string> = {}
     const sessions = flatMenuItems(contextItems.value).find(item => item.view === 'more-sessions')
     const waiting = live.value.filter(session => session.state === 'waiting').length
     if (sessions && waiting) badges[sessions.id] = `${waiting} waiting`
@@ -184,9 +182,6 @@ const sections = computed(() => {
 // Panel rows that are not server items: their values cannot collide with the
 // server's opaque ids (URL-safe tokens never contain ":").
 const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
-// The dashboard's global menu: System (the filter, then the server's
-// all-container actions), the views, then the settings group with Settings and
-// Keyboard shortcuts placed before Help.
 // Lock now (#206) only while this session has a lock: the store's word, not a guess.
 const hasLock = computed(() => sessionLock.state.available && (sessionLock.state.status?.state ?? "none") !== "none")
 const contextEntries = computed(() => {
