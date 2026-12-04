@@ -30,6 +30,7 @@ from jailbee.dashboard.menus import (
     ATTACH_VERBS,
     MenuGroup,
     MenuItem,
+    bare_verb,
     container_actions_and_refusals,
     global_action_argv,
     global_actions_and_refusals,
@@ -272,7 +273,7 @@ class BrowserActions:
                 }
                 from jailbee.dashboard.bulk import ASKS_ITSELF
 
-                item["asks_itself"] = verb in ASKS_ITSELF or verb in {"fork", "agent-restart"}
+                item["asks_itself"] = bare_verb(verb) in ASKS_ITSELF or bare_verb(verb) in {"fork", "agent-restart"} or verb == "view:restart-session"
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
