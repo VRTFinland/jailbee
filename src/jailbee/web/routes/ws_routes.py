@@ -35,10 +35,10 @@ from jailbee.web.protocol import (
     AnswerQuestion,
     CardSettings,
     CardSettingsError,
-    ClientAuth,
-    CloseAgentSession,
     ClearFinished,
     ClearFinishedResult,
+    ClientAuth,
+    CloseAgentSession,
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
@@ -423,7 +423,10 @@ async def _receive(
                             request_id=message.request_id,
                             entry_rejections=entry_errors,
                             notice_rejections=result.notice_rejections,
-                            job_rejections={target: "Job dismissal unavailable" for target in message.job_targets},
+                            job_rejections={
+                                target: "Job dismissal unavailable"
+                                for target in message.job_targets
+                            },
                         )
                     except (RuntimeError, OSError, TimeoutError) as exc:
                         reply = ClearFinishedResult(

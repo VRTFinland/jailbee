@@ -13,8 +13,10 @@ from tests_e2e.server import E2EServer
 
 
 def open_outbox(
-    make_server: Callable[..., E2EServer], page: Page,
-    *, delay: Callable[[FakeSnapshotSource], None] | None = None,
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    *,
+    delay: Callable[[FakeSnapshotSource], None] | None = None,
 ) -> E2EServer:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     initial = snapshot("alpha-one")
@@ -98,15 +100,18 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
         original = source.action_view
 
         def gated(
-            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
-            timeout: float = 5.0, argv: list[str] | None = None,
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
         ) -> ActionViewReply:
             calls.append(1)
             started.set()
             assert release.wait(12), "view was not released"
             return original(view, name, excluded_prefixes, timeout, argv)
 
-        setattr(source, "action_view", gated)
+        source.__dict__["action_view"] = gated
 
     try:
         open_outbox(make_server, page, delay=delay)
