@@ -306,7 +306,13 @@ function openStatus(origin: HTMLElement | null, header: string) {
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
 // The open session, when it is live: only a live session has a window to close.
-const closable = computed(() => current.value ? live.value.find(s => isCurrent(s)) ?? null : null)
+const closable = computed(() => {
+    const key = current.value
+    if (!key) return null
+    const repo = dashboard?.state.view?.repos.find(repo => repo.prefix === key.prefix)
+    const row = repo?.containers.find(row => row.card?.sessions.some(session => session.agent === key.agent && session.session_id === key.id))
+    return row ? {container: row.name, id: key.id} : null
+})
 const closing = ref(false)
 const closeNotice = ref<string | null>(null)
 async function closeSession() {
@@ -329,7 +335,7 @@ const RETURN_TO: Record<View, string> = {
 async function setView(next: View) {
     const returning = view.value
     const sessionReturn = next === 'main' && ['jump', 'sessions', 'close'].includes(returning) && props.context === 'session'
-    if (sessionReturn && statusHeader.value) { next = 'submenu'; submenu.value.path = ['Session'] }
+    if (sessionReturn && sessionMenu.value) next = 'submenu'
     view.value = next
     page.value = 0
     await nextTick()
@@ -425,7 +431,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows : [], containerItems.value.length, globalItems.value.length]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
