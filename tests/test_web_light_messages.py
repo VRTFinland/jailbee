@@ -322,9 +322,8 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
     and resyncs, as before the lanes."""
     from starlette.websockets import WebSocketDisconnect
 
-    from jailbee.web.app import WebDeps, create_app
-
     from jailbee.web.actions import BrowserActions
+    from jailbee.web.app import WebDeps, create_app
 
     # Session routes have their own refusal guard; bulk menu resolution does not.
     mocker.patch.object(BrowserActions, "bulk_menu", side_effect=error)
