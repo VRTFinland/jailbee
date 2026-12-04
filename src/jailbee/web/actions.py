@@ -71,7 +71,7 @@ from jailbee.web.protocol import (
 if TYPE_CHECKING:
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import DismissActions, RunMenuItem, StopAction
+    from jailbee.web.protocol import RunMenuItem, StopAction
 
 
 def host_environment() -> dict[str, str]:
@@ -142,7 +142,6 @@ class BrowserActions:
         self.answering: dict[int, int] = {}
         self.answer_rejections: dict[int, str | None] = {}
         self.visible_entries: set[int] = set()
-        self.dismissals: dict[int, tuple[str, str | None]] = {}
         self.stops: dict[int, tuple[str, str | None]] = {}
         self.entry_aliases: dict[int, int] = {}
         self.outboxes: dict[str, Any] = {}
@@ -1212,42 +1211,6 @@ class BrowserActions:
             return False
         return True
 
-    def dismiss(self, message: DismissActions) -> ActionRejected | None:
-        source = self.ctx.hub.source
-        if message.entry_id is not None:
-            message = message.model_copy(update={"entry_id": self.source_id(message.entry_id)})
-        entries = source.action_entries()
-        candidates = (
-            ([entries[message.entry_id]] if message.entry_id in entries else [])
-            if message.entry_id is not None
-            else list(entries.values())
-        )
-        if self.ctx.deps.action_policy.commands.mode == "disabled":
-            candidates = []
-        dismissed = 0
-        for entry in candidates:
-            try:
-                if not entry.finished or not self.ctx.scope.allows(entry.prefix):
-                    raise ValueError("Entry unavailable or still running")
-                self.dismissals[entry.entry_id] = (
-                    message.request_id,
-                    source.action_rejection(entry.entry_id),
-                )
-                source.dismiss_action(entry.entry_id)
-                self.audit("action_dismiss", f"entry {entry.entry_id}")
-                dismissed += 1
-            except (ValueError, RouteError, RuntimeError, OSError) as exc:
-                self.audit("action_refused", f"dismiss {entry.entry_id}: {exc}")
-                if message.entry_id is not None:
-                    return ActionRejected(request_id=message.request_id, reason=str(exc))
-        if (
-            not dismissed and message.entry_id is not None
-        ) or self.ctx.deps.action_policy.commands.mode == "disabled":
-            reason = "Entry unavailable or commands disabled"
-            self.audit("action_refused", reason)
-            return ActionRejected(request_id=message.request_id, reason=reason)
-        return None
-
     def stop(self, message: StopAction) -> ActionRejected | None:
         """Stop a running entry's command, under the checks a dismissal makes."""
         source = self.ctx.hub.source
@@ -1401,14 +1364,6 @@ class BrowserActions:
         if generation != self.action_generation:
             self.action_generation = generation
             self.last_state = None
-        for entry_id, (request_id, before) in list(self.dismissals.items()):
-            reason = source.action_rejection(entry_id)
-            if reason and reason != before:
-                self.dismissals.pop(entry_id)
-                self.audit("action_refused", f"dismiss {entry_id}: {reason}")
-                updates.append(ActionRejected(request_id=request_id, reason=reason))
-            elif entry_id not in source.action_entries():
-                self.dismissals.pop(entry_id)
         for entry_id, (request_id, before) in list(self.stops.items()):
             reason = source.action_rejection(entry_id)
             if reason and reason != before:
