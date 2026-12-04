@@ -175,6 +175,7 @@ def _full_snapshot() -> Snapshot:
             services_unknown=True,
             job_phase="running",
             job_pid=77,
+            job_started_at=T0,
             job_kind="create",
             job_error="boom",
             optional_mounts=("ssh",),
@@ -496,7 +497,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (75, "6377c89a70545eef060f6db8cfd1ec7bcf5fc3da2e0d67a07a565f1fc9ecc3c3")
+WIRE_SCHEMA = (76, "f3430fc02f905e096434184671dde2ba9d3beeae61dbf8368532dfb9cfbf27cb")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():
