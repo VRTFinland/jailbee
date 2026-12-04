@@ -366,7 +366,9 @@ class StateServer:
         return Notifications(
             [
                 entry
-                for entry in (entries if entries is not None else self.notifications.entries.values())
+                for entry in (
+                    entries if entries is not None else self.notifications.entries.values()
+                )
                 if entry.prefix not in client.excluded_prefixes
                 and (
                     client.cwd_root is None
@@ -380,8 +382,11 @@ class StateServer:
         )
 
     def _repo_free_notice_visible(
-        self, entry: UserNotification, client: _Client,
-        *, actions: dict[int, ActionEntry] | None = None,
+        self,
+        entry: UserNotification,
+        client: _Client,
+        *,
+        actions: dict[int, ActionEntry] | None = None,
     ) -> bool:
         """A repo-free action (`stop --all`, `orphan ...`) may touch every
         repository, so its notice is shown exactly where the action is. Once
@@ -391,8 +396,12 @@ class StateServer:
         from jailbee.state_service.action_notifications import action_key
 
         action = next(
-            (a for a in (actions if actions is not None else self._actions).values()
-             if action_key(a.entry_id) == entry.key), None
+            (
+                a
+                for a in (actions if actions is not None else self._actions).values()
+                if action_key(a.entry_id) == entry.key
+            ),
+            None,
         )
         if action is not None:
             return self._resolve_action_scope(action, client)
@@ -1196,8 +1205,7 @@ class StateServer:
             else:
                 jobs[target] = key
         visible_notices = {
-            entry.key
-            for entry in (await self._scoped_notifications(client)).entries
+            entry.key for entry in (await self._scoped_notifications(client)).entries
         }
         for key in dict.fromkeys(batch.notice_keys):
             notice = self.notifications.entries.get(key)

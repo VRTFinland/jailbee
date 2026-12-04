@@ -30,9 +30,14 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
 
     monkeypatch.setattr(FakeSnapshotSource, "action_view", read)
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
-                   auth_enabled=False, allow_unauthenticated_remote=True,
-                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
     # An unbounded implementation returns normally after this release, so failure
     # is an assertion on the missing busy refusal, never a hung socket read.
     deadline = threading.Timer(3, release.set)
@@ -47,7 +52,9 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
                     assert started[index].wait(2)
                 send(one, "get_action_view", request_id="overflow", view="accounts")
                 reply = receive(one, "action_view")
-                assert reply["request_id"] == "overflow" and "busy" in (reply["error"] or "").lower()
+                assert (
+                    reply["request_id"] == "overflow" and "busy" in (reply["error"] or "").lower()
+                )
                 with client.websocket_connect("/api/ws") as two:
                     send(two, "auth", token="")
                     receive(two, "hello")

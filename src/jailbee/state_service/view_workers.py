@@ -20,7 +20,10 @@ class ViewWorkers:
         self._owners: dict[object, int] = {}
 
     async def run(self, owner: object, read: Callable[[], _T]) -> _T:
-        if sum(self._owners.values()) >= self._limit or self._owners.get(owner, 0) >= self._per_connection:
+        if (
+            sum(self._owners.values()) >= self._limit
+            or self._owners.get(owner, 0) >= self._per_connection
+        ):
             raise ValueError("View service busy; retry after another view finishes")
         loop = asyncio.get_running_loop()
         self._owners[owner] = self._owners.get(owner, 0) + 1
