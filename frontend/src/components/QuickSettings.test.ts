@@ -81,6 +81,20 @@ async function globalMenu(context: "containers" | "container" | "session", setup
     return {wrapper, dashboard, router, rows, button}
 }
 
+it('reports stale and disabled context selections through shared feedback', async () => {
+    const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+        dashboard.state.actionMenus.box = [{id: 'disabled', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'}]
+    })
+    wrapper.vm.selectContext('missing')
+    expect(dashboard.state.actionNotice).toBe('This action is unavailable.')
+    dashboard.state.actionNotice = null
+    wrapper.vm.selectContext('disabled')
+    expect(dashboard.state.actionNotice).toBe('Not permitted')
+    dashboard.state.actionNotice = null
+    wrapper.vm.selectContext('recent:missing')
+    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
+})
+
 describe("Global menu", () => {
     it('places session quick actions before display controls and other actions', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {

@@ -13,6 +13,7 @@ import {sessionLock, type LockStatus} from '../sessionLock'
 import {containerMenuItems, repositoryMenuItems, seedContextMenus} from '../test-data/contextMenus'
 import RepoList from './RepoList.vue'
 import ContainerActions from './ContainerActions.vue'
+import {useContextActions} from '../composables/contextActions'
 
 const mounted: ReturnType<typeof mount>[] = []
 const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', columns: [], repos: [
@@ -51,6 +52,18 @@ async function openGlobal(surface: 'card' | 'repository') {
     await flushPromises()
     return {user, dashboard}
 }
+
+it('reports a disabled context action without sending it', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const send = vi.spyOn(dashboard, 'runMenuItem')
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useContextActions() }, template: '<div />'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'denied', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'})
+    expect(dashboard.state.actionNotice).toBe('Not permitted')
+    expect(send).not.toHaveBeenCalled()
+})
 
 describe.each(['card', 'repository'] as const)('%s context menu browser actions', surface => {
     it.each([

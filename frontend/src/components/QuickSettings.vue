@@ -48,7 +48,7 @@ const actionView = ref<'accounts' | 'help' | null>(null)
 const shortcutsOpen = ref(false)
 function globalAction(id: string) {
     const item = globalItems.value.find(entry => entry.id === id)
-    if (!item) { if (dashboard) dashboard.state.actionNotice = 'This action is unavailable.'; return }
+    if (!item) return
     void close(false)
     if (item.view === 'notifications') openNotifications('all')
     else if (item.view === 'accounts' || item.view === 'help') actionView.value = item.view
@@ -153,8 +153,7 @@ const {restart} = useAgentSessionStart(() => props.container || '')
 // server then sends nothing else for a container.
 function containerAction(id: string) {
     const item = flatMenuItems(contextItems.value).find(entry => entry.id === id)
-    if (!dashboard) return
-    if (!item || item.disabled) { dashboard.state.actionNotice = item?.reason || 'This action is unavailable.'; return }
+    if (!dashboard || !item) return
     void close(false)
     if (item.view === 'mounts') { mountsTarget.value = item.target || props.container!; mountsOpen.value = true }
     else if (item.view === 'outbox') { outboxTarget.value = (item.target || props.container!).replace(/^repo:/, ''); outboxOpen.value = true }

@@ -12,6 +12,32 @@ const sessionId = '11111111-1111-4111-8111-111111111111'
 beforeEach(() => { setToken('tok'); vi.stubGlobal('fetch', withDashboardMode(vi.fn())) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
+it('reports a second start while the session list is loading', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(() => {})))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="start({})">Start</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    await wrapper.get('button').trigger('click')
+    expect(dashboard.state.actionNotice).toMatch(/already/i)
+    wrapper.unmount()
+})
+
+it('reports a failed session list read without sending a start', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const start = vi.spyOn(dashboard, 'openAgentSession')
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="start({})">Start</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(dashboard.state.actionNotice).toMatch(/could not read/i)
+    expect(start).not.toHaveBeenCalled()
+    wrapper.unmount()
+})
+
 it('reports a restart without a session or menu', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const router = createAppRouter(createMemoryHistory())
