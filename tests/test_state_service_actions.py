@@ -16,6 +16,38 @@ from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
 
+def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, monkeypatch):
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import ActionViewReply
+    from tests.test_state_server import Running
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def read_view(self, client, query):
+        if query.name == "slow":
+            entered.set()
+            release.wait(5)
+        return ActionViewReply(query.request_id, [{"name": query.name}])
+
+    monkeypatch.setattr(StateServer, "_read_action_view", read_view)
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path())
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    client.wait_first_snapshot(3)
+    slow = threading.Thread(target=lambda: client.action_view("accounts", "slow", timeout=4))
+    slow.start()
+    try:
+        assert entered.wait(2)
+        reply = client.action_view("accounts", "fast", timeout=1)
+        assert reply.rows == [{"name": "fast"}]
+    finally:
+        release.set()
+        slow.join(5)
+        client.close()
+
+
 def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     runtime_dir, tmp_path, monkeypatch, make_cfg
 ):

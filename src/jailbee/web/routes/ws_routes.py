@@ -363,6 +363,11 @@ async def _receive(
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
     pending: asyncio.Task[None] | None = None
+    view_tasks: set[asyncio.Task[None]] = set()
+
+    async def send_view(message: GetActionView) -> None:
+        await outbox.send(await actions.read_view(message))
+
     try:
         with contextlib.suppress(WebSocketDisconnect):
             while True:
@@ -394,7 +399,9 @@ async def _receive(
                     if entry is not None and ctx.scope.allows(entry.prefix):
                         await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
                 elif isinstance(message, GetActionView):
-                    await outbox.send(await actions.read_view(message))
+                    task = asyncio.create_task(send_view(message))
+                    view_tasks.add(task)
+                    task.add_done_callback(view_tasks.discard)
                 elif isinstance(message, GetActionState):
                     if ctx.deps.action_policy.commands.mode != "disabled":
                         actions.last_state = None
@@ -509,6 +516,8 @@ async def _receive(
                         await drafts.unfollowable(SessionRef.of(message.key))
                     drafts.wake()
     finally:
+        for task in view_tasks:
+            task.cancel()
         if pending is not None:
             pending.cancel()
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):

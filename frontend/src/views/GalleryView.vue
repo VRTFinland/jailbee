@@ -47,6 +47,7 @@ import MenuButton from "../components/ui/MenuButton.vue"
 import QuotaRow from "../components/ui/QuotaRow.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
+import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
@@ -341,6 +342,11 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>
                         <QuotaRow v-for="sample in [42, null, 95]" :key="String(sample)" :now="1796313600000" :row="{agent: 'claude', account: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', group: 'shared', repos: [], containers: [], observed_at: '2026-01-01T00:00:00Z', windows: sample === null ? [] : [{name: 'five_hour', used_percentage: sample, resets_at: '2099-01-01T00:00:00Z'}]}" />
+                    </div>
+                    <div class="group" data-group="skeleton">
+                        <h3 class="group-title">Skeleton</h3>
+                        <Skeleton />
+                        <Skeleton variant="text" />
                     </div>
                     <div class="group" data-group="notification-trigger">
                         <h3 class="group-title">Notification trigger</h3>

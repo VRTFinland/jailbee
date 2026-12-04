@@ -6,10 +6,19 @@ import IconButton from "./IconButton.vue"
 import Switch from "./Switch.vue"
 import StatusChip from "./StatusChip.vue"
 import ListRow from "./ListRow.vue"
+import Skeleton from "./Skeleton.vue"
 
 // The static UI primitives (#167 ticket 05): observable behaviour only. The
 // look (tokens, state layers, focus ring, e-ink) is checked in the browser by
 // tests_e2e/test_design_system.py against the /ui gallery.
+
+describe("Skeleton", () => {
+    it.each(["row", "text"] as const)("renders decorative %s placeholders", variant => {
+        const wrapper = mount(Skeleton, {props: {variant}})
+        expect(wrapper.attributes("data-variant")).toBe(variant)
+        expect(wrapper.attributes("aria-hidden")).toBe("true")
+    })
+})
 
 describe("Button", () => {
     it("is a non-submitting button named by its content", () => {

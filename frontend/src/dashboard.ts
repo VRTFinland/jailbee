@@ -237,6 +237,7 @@ export class Dashboard {
     }
 
     private readonly views = new Map<string, (reply: ActionView) => void>()
+    private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
@@ -422,11 +423,11 @@ export class Dashboard {
     actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {
         const request_id = `view-${++this.actionSerial}`
         const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
-        if (!this.socket || !this.state.connected) {
+        if (!this.socket || !this.state.connected || !this.viewTimeoutSeconds) {
             fail('View unavailable while disconnected')
             return () => {}
         }
-        const timeout = setTimeout(() => { this.views.delete(request_id); fail('View request timed out; refresh to retry') }, 6000)
+        const timeout = setTimeout(() => { this.views.delete(request_id); fail('View request timed out; refresh to retry') }, this.viewTimeoutSeconds * 1000)
         this.views.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
         this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {}), ...options})
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
@@ -1052,6 +1053,7 @@ export class Dashboard {
                 break
             }
             case "hello":
+                this.viewTimeoutSeconds = message.view_timeout_seconds ?? this.viewTimeoutSeconds
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.resync()

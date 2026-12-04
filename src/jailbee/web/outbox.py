@@ -15,6 +15,7 @@ from jailbee.dashboard.jobs import JobResult
 from jailbee.dashboard.outbox_flow import _MARK_PROPOSAL, Intent, OutboxController
 from jailbee.outbox.inspect import safe_text
 from jailbee.remote_ssh.router import RouteError
+from jailbee.web.protocol import VIEW_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from jailbee.web.actions import BrowserActions
@@ -70,7 +71,7 @@ class WebOutboxRunner:
             "outbox",
             self.name,
             sorted(self.actions.ctx.scope.excluded),
-            timeout=65,
+            timeout=VIEW_TIMEOUT_SECONDS - 5,
             argv=list(argv),
         )
         if reply.error:
@@ -237,8 +238,7 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
     if message.intent == "close":
         existing = actions.outboxes.pop(dialog_id, None)
         if existing:
-            with existing[0].lock:
-                existing[0].closed = True
+            existing[0].closed = True
         return {}
     existing = actions.outboxes.get(dialog_id)
     if existing is None:

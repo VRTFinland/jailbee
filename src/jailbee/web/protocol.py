@@ -1010,11 +1010,16 @@ class FrontPageView(BaseModel):
     """None when the state service could not read the host."""
 
 
+# The browser waits longer than the state-service query so its error can arrive.
+VIEW_TIMEOUT_SECONDS = 70
+
+
 class ServerHello(_Message):
     type: Literal["hello"] = "hello"
     device_name: str
     build_id: str | None = None
     uploads: dict[str, bool | int] = Field(default_factory=dict)
+    view_timeout_seconds: int = VIEW_TIMEOUT_SECONDS
 
 
 class FrontPage(_Message):

@@ -318,6 +318,7 @@ export interface ServerHello {
     device_name: string
     build_id?: string | null
     uploads?: UploadSettings
+    view_timeout_seconds?: number
 }
 
 export interface FrontPage {
