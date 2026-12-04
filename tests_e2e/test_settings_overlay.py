@@ -199,12 +199,10 @@ def test_settings_drawer_reaches_bottom_on_container(
     assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
 
 
-def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
+def test_settings_scrim_covers_title_bar_trigger_even_if_later_in_dom(
     logged_in: Page,
 ) -> None:
     page = logged_in
-    page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
-    page.reload()
     open_settings_overlay(page)
     trigger = page.get_by_role("button", name="Quick settings", exact=True, include_hidden=True)
     page.evaluate("""() => {

@@ -307,7 +307,7 @@ function turn(delta: number) {
 const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? sessionRows.value : []]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
-watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
+watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
 watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0 || !!(dashboard && container && busyContainer(dashboard.state, container))"
-            :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
+            variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
@@ -465,7 +465,6 @@ onBeforeUnmount(() => {
         <Dialog v-model:open="accountsOpen" title="Accounts" close-label="Close Accounts" aria-label="Accounts">
             <AccountsView v-if="accountsOpen" />
         </Dialog>
-        <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
 </template>
 
@@ -474,9 +473,6 @@ onBeforeUnmount(() => {
 .compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
-.quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
-.follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
-.follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }

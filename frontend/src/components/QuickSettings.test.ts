@@ -355,8 +355,7 @@ describe("Quick settings", () => {
         expect(wrapper.find('[data-action="container-actions"]').exists()).toBe(false)
     })
 
-    it.each([true, false])("omits device, parent and filter rows with title bar %s", async showTitleBar => {
-        settings.showTitleBar = showTitleBar
+    it("omits device, parent and filter rows", async () => {
         const wrapper = await menu("containers")
         await wrapper.setProps({parent: {label: "work", to: "/"}, session: {agent: "codex", models: [], id: "123"}} as never)
         expect(wrapper.text()).not.toContain("Back to work")
@@ -603,11 +602,10 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Latest answer")
     })
 
-    it.each([true, false])("offers the shared jump to end action with title bar %s", async showTitleBar => {
+    it("offers the shared jump to end action in the session menu", async () => {
         const wrapper = await menu("session")
         await openSessionActions()
         await wrapper.setProps({canJumpToEnd: true, followCount: 2})
-        settings.showTitleBar = showTitleBar
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
         await flushPromises()
@@ -642,7 +640,6 @@ describe("Quick settings", () => {
         })
         try {
             settings.displayProfile = "eink"
-            settings.showTitleBar = false
             const wrapper = await menu("session")
             await openSessionActions()
             await wrapper.setProps({canJumpToEnd: true})

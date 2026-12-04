@@ -182,21 +182,16 @@ def test_context_unknown_then_known_keeps_runner_position(
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("titlebar", [True, False])
 def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     width: int,
-    titlebar: bool,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     open_questions(page, make_server, tmp_path, monkeypatch)
-    page.evaluate(
-        "value => localStorage.setItem('jailbee.showTitleBar', value)", "1" if titlebar else "0"
-    )
     usage = {"context_tokens": 124000, "context_window": 200000, "context_level": "ok"}
     connections = intercept_socket(page, usage)
     deadline = time.monotonic() + 5
@@ -258,7 +253,6 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
         "return getComputedStyle(el).backgroundColor === want }",
         token,
     )
-    # The floating trigger appends follow state to its name when the title bar is hidden.
     settings = page.get_by_role("button", name=re.compile(r"^Quick settings"))
     assert settings.evaluate(
         "el => { const r = el.getBoundingClientRect(); "

@@ -263,13 +263,12 @@ def test_repository_quota_only_shows_accounts_used_by_its_containers(
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
-def test_floating_trigger_has_opaque_surface_and_panel_tracks_its_target_size(
+def test_title_bar_panel_tracks_its_trigger_target_size(
     logged_in: Page, theme: str
 ) -> None:
     page = logged_in
     page.evaluate(
         """theme => {
-        localStorage.setItem('jailbee.showTitleBar', '0');
         localStorage.setItem('jailbee.theme', theme);
         localStorage.setItem('jailbee.interfaceScale', '100');
     }""",
@@ -278,15 +277,6 @@ def test_floating_trigger_has_opaque_surface_and_panel_tracks_its_target_size(
     page.reload()
     trigger = page.get_by_role("button", name="Quick settings", exact=True)
     expect(trigger).to_be_visible()
-    assert trigger.evaluate("el => getComputedStyle(el).backgroundColor") not in {
-        "transparent",
-        "rgba(0, 0, 0, 0)",
-    }
-    if theme == "eink":
-        expect(trigger).to_have_css("background-color", "rgb(255, 255, 255)")
-        expect(trigger).to_have_css("border-top-color", "rgb(0, 0, 0)")
-        expect(trigger).to_have_css("border-top-style", "solid")
-        expect(trigger).to_have_css("border-top-width", "1px")
     # The popover follows the primitive's actual hit-target token, even when enlarged.
     page.evaluate("document.documentElement.style.setProperty('--md-target-min', '64px')")
     trigger.click()
