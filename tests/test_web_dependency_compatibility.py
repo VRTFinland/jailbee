@@ -21,12 +21,15 @@ class LocalLoggerProvider(_logs.LoggerProvider):
 
     def get_logger(self, name: str, *args: Any, **kwargs: Any) -> _logs.Logger:
         self.names.append(name)
-        return _logs.NoOpLogger()
+        return _logs.NoOpLoggerProvider().get_logger(name)
 
 
 def test_websocket_connects_through_native_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = LocalLoggerProvider()
     monkeypatch.setattr(_logs, "get_logger_provider", lambda: provider)
+    # The public re-export and get_logger's defining module must see the same
+    # provider; patching only the re-export leaves get_logger on the global proxy.
+    monkeypatch.setattr(f"{_logs.get_logger.__module__}.get_logger_provider", lambda: provider)
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one", seq=7)),
         engine=get_engine(),
