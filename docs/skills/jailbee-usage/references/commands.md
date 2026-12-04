@@ -1705,7 +1705,10 @@ Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
 `pr`'s branch-name confirmation) use the shared prompt channel for background
 actions. A single asking action opens **Preparing…** before its first question
-in both dashboards. Cancel records **Cancelled**, not a failed action; Stop
+in both dashboards. The web server acknowledges each action request at once;
+Preparing stays until the first question, finish or refusal, and shows a neutral
+**Still waiting for the server…** line after 30 s without acknowledgement (no
+error notice). Web action menus are pushed when they change, never re-requested. Cancel records **Cancelled**, not a failed action; Stop
 still records **interrupted**. Clear finished batches finished actions,
 notifications and failed job records in one request. Job dismissal is view-only
 and never changes the underlying job. The web sidebar hides rows immediately,

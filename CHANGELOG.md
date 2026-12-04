@@ -33,7 +33,13 @@ before editing `## Unreleased`.
   lifecycle toasts; confirmations open over their originating surface in both
   dashboards and publication questions include the plan. Preparing dialogs and
   container busy markers acknowledge actions immediately; Cancel closes at once
-  and records a neutral cancelled result. Both dashboards batch-clear finished
+  and records a neutral cancelled result. The web server acknowledges each
+  action request as soon as it reads it, Preparing stays until the first question,
+  finish or refusal (a neutral "Still waiting for the server…" line after 30 s, no
+  timeout error), and action menus are built once off the socket's receive loop
+  for every tab and pushed only when they change, so starting, dismissing and
+  details never wait behind a menu rebuild
+  ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Both dashboards batch-clear finished
   actions, notices and job records without changing the underlying jobs. Outbox
   loads show skeletons and Refresh progress with a server-negotiated timeout,
   and read host stores directly instead of starting one CLI per container.
