@@ -251,7 +251,9 @@ def global_actions_and_refusals(
         item
         for item in items
         if not (item[1] == "global-resume" and not resumable)
-        and not (frontend == "web" and item[1] in {"global-quit", "global-settings"})
+        and not (
+            frontend == "web" and item[1] in {"global-quit", "global-settings", "global-queue"}
+        )
         and not (
             item[1] == "global-config-edit-global"
             and (
@@ -653,7 +655,7 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
             actions.append((f"Unbind PR #{ctx.pr_number}", "pr unbind"))
             actions.append(("Fetch PR from GitHub", "pr fetch"))
     if _bridge_possible(ctx):
-        actions.append(("Merge into…", "merge"))
+        actions.append(("Merge this container into…", "merge"))
         if _has_commits_for_host(ctx.git_status):
             actions.append(("Send commits to host (git pull)", "git pull"))
         actions.append(("Update from base (git push)", "git push"))

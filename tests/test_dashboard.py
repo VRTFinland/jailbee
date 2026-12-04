@@ -777,7 +777,7 @@ def test_remote_actions_filter_against_canonical_policy_and_argv():
     ] == ["merge"]
     assert dmenus.group_menu_actions(
         dmenus.actions_for_container(groups, "alpha-1", transport="ssh", ssh_policy=policy)
-    ) == [dmenus.MenuGroup("Git →", (("Merge into…", "merge"),))]
+    ) == [dmenus.MenuGroup("Git →", (("Merge this container into…", "merge"),))]
     assert dashboard_action_argv("tmux", "alpha-1", force=True) == ["tmux", "alpha-1", "--force"]
     assert "--config" not in dashboard_action_argv("git push --pr", "alpha-1")
 
@@ -1024,7 +1024,7 @@ def test_merge_is_only_offered_for_eligible_source():
     stopped = dmenus.MenuContext(state="Stopped", has_repo=True, mode="clone")
     mounted = dmenus.MenuContext(state="Running", has_repo=True, mode="mount")
     orphan = dmenus.MenuContext(state="Running", has_repo=False, mode="clone")
-    assert ("Merge into…", "merge") in dmenus.menu_actions(eligible)
+    assert ("Merge this container into…", "merge") in dmenus.menu_actions(eligible)
     for context in (stopped, mounted, orphan):
         assert "merge" not in [verb for _, verb in dmenus.menu_actions(context)]
 
@@ -1518,7 +1518,7 @@ def test_group_menu_actions_separates_git_and_pr():
         ("Open PR", "pr open"),
         ("Create/update PR", "pr push"),
         ("Apply PR actions", "review apply"),
-        ("Merge into…", "merge"),
+        ("Merge this container into…", "merge"),
         ("Send commits to host", "git pull"),
         ("Update from base", "git push"),
         ("Refresh from PR head", "git push --pr"),
@@ -1559,7 +1559,7 @@ def test_group_menu_actions_keeps_relative_order_and_unclassified_leaves():
         ("Launch git-tool", "apps run git-tool --container"),
         ("Apply issue actions", "issue apply"),
         ("Open PR", "pr open"),
-        ("Merge into…", "merge"),
+        ("Merge this container into…", "merge"),
         ("Create/update PR", "pr push"),
     ]
     assert dmenus.group_menu_actions(leaves) == [
@@ -1990,7 +1990,7 @@ def test_menu_hotkeys_inside_submenus_are_scoped_to_that_level():
     root = tmenu.MenuState("alpha-x", dmenus.menu_actions(ctx))
 
     assert _hotkeys(root, "Git →") == {
-        "Merge into…": "m",
+        "Merge this container into…": "m",
         "Send commits to host (git pull)": "l",
         "Update from base (git push)": "u",
         "Refresh from PR head (git push --pr)": "r",
@@ -5290,7 +5290,7 @@ def test_group_menu_actions_terminal_order_hoists_pending_and_puts_git_first():
         ("Open PR", "pr open"),
         ("Create/update PR", "pr push"),
         ("Apply 2 PR action(s) (review apply)", "review apply"),
-        ("Merge into…", "merge"),
+        ("Merge this container into…", "merge"),
         ("Update from base (git push)", "git push"),
         ("Apply 1 issue action(s) (issue apply)", "issue apply"),
         ("Network: loose", "net loose"),
@@ -5379,7 +5379,7 @@ def test_group_menu_actions_default_order_without_terminal_order():
     leaves = [
         ("Create/update PR", "pr push"),
         ("Apply 2 PR action(s) (review apply)", "review apply"),
-        ("Merge into…", "merge"),
+        ("Merge this container into…", "merge"),
     ]
     assert dmenus.group_menu_actions(leaves) == [
         dmenus.MenuGroup("PR →", (leaves[0], leaves[1])),

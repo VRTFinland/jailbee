@@ -93,13 +93,14 @@ function select(id: string) {
         <template #default="{close}">
             <div ref="panel">
                 <MenuRow v-if="moreRepos" action data-back icon="back" @click="moreRepos = false">Back</MenuRow>
+                <MenuRow v-if="!path.length && level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                 <MenuRow v-if="!moreRepos && !path.length && level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                 <MenuRow v-if="!moreRepos && !path.length && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
                 <MenuRow v-if="path.length" action data-back icon="back" @click="back">Back</MenuRow>
                 <MenuRowList v-if="!moreRepos" :rows="rows" :leading-divider="!path.length && (level === 'container' || level === 'repository')" @select="select" @open="enter" />
                 <template v-if="!path.length">
                     <template v-if="level === 'global' || level === 'repository'">
-                        <MenuRow v-if="level === 'repository' && !moreRepos" section-start>Repositories</MenuRow>
+                        <MenuRow v-if="!moreRepos" heading section-start>Repositories</MenuRow>
                         <MenuRow v-for="sibling in level === 'global' ? repos : moreRepos ? remainingRepos : recentRepos" :key="sibling.prefix"
                             :to="{name: 'repo', params: {prefix: sibling.prefix}}" icon="folder"
                             :current="repo?.prefix === sibling.prefix" @click="close">{{ sibling.prefix }}</MenuRow>

@@ -291,23 +291,23 @@ def test_global_menu_groups_containers_then_views_then_settings() -> None:
         menus = _receive(ws, "action_menus")
     items = menus["global_actions"]
     assert [(i["label"], i["section"]) for i in items] == [
-        ("Stop all…", "System"),
-        ("Resume…", "System"),
-        ("Accounts", "Views"),
-        ("Notifications", "Views"),
         ("Settings", "Settings"),
+        ("Accounts", "Settings"),
+        ("Global config", "Settings"),
         ("Lock now", "Settings"),
         ("Keyboard shortcuts", "Settings"),
-        ("Help", "Settings"),
+        ("Stop all…", "Actions"),
+        ("Resume…", "Actions"),
+        ("Help", "Help"),
     ]
     sections = {s["path"]: s for s in menus["sections"]}
-    assert sections["System"] == {
-        "path": "System",
-        "label": "System",
+    assert sections["Actions"] == {
+        "path": "Actions",
+        "label": "Actions",
         "icon": "stop-all",
         "kind": "group",
     }
-    # Views and settings are heading-less groups: dividers, no headings.
-    for path in ("Views", "Settings"):
-        assert sections[path]["kind"] == "group"
-        assert sections[path]["label"] == path
+    assert sections["Settings"]["kind"] == "group"
+    assert sections["Settings"]["label"] == "Settings"
+    assert sections["Help"]["kind"] == "group"
+    assert sections["Help"]["label"] == ""

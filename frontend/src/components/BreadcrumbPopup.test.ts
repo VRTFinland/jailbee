@@ -41,7 +41,10 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
 describe('breadcrumb sibling switcher', () => {
     it.each(['global'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
         const {dialog, user, router} = await popup(level)
-        const links = getAllByRole(dialog, 'link')
+        const home = getByRole(dialog, 'link', {name: 'Dashboard'})
+        expect(home.getAttribute('aria-current')).toBe('true')
+        expect(getByRole(dialog, 'heading', {name: 'Repositories'})).toBeTruthy()
+        const links = getAllByRole(dialog, 'link').filter(link => link !== home)
         expect(links.map(link => link.textContent?.trim())).toEqual([repo.prefix, 'other'])
         expect(links[0]!.getAttribute('aria-current')).toBe('true')
         expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf(repo.prefix))

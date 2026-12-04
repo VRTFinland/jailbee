@@ -429,11 +429,40 @@ def context_menu_tree(
                 view="shortcuts",
             )
         )
-        at = next(
-            (i for i, node in enumerate(global_nodes) if node.section == "Settings"),
-            len(global_nodes),
+        # The local editor remains terminal-only; disclose it without minting
+        # a runnable web command (and let the browser hide unavailable leaves).
+        config = MenuNode(
+            "Global config",
+            "global-config-edit-global",
+            "E",
+            "Settings",
+            reason="Open global config from a local terminal",
         )
-        global_nodes = (*global_nodes[:at], *local, *global_nodes[at:])
+        web_order = {
+            "view:settings": 0,
+            "global-accounts": 1,
+            "global-config-edit-global": 2,
+            "view:lock": 3,
+            "view:shortcuts": 4,
+            "global-stop-all": 5,
+            "global-resume": 6,
+            "global-help": 7,
+        }
+        global_nodes = tuple(
+            replace(
+                node,
+                section="Actions"
+                if node.verb in {"global-stop-all", "global-resume"}
+                else "Help"
+                if node.verb == "global-help"
+                else "Settings",
+            )
+            for node in sorted(
+                [*(node for node in global_nodes if node.verb != "global-queue"), *local, config],
+                key=lambda node: web_order[node.verb]
+            )
+            if node.verb != "global-queue"
+        )
     if kind == "global":
         return _scoped(global_nodes, "global")
     global_nodes = _scoped(global_nodes, "global")
