@@ -7,6 +7,7 @@ import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import ContainerView from "./ContainerView.vue"
+import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
@@ -579,4 +580,22 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     await wrapper.get('[aria-label="Egress for alpha-1"]').findAll('button').find(button => button.text() === 'Add rule')!.trigger('click')
     expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'add-rule'})
     wrapper.unmount()
+})
+
+it("shares one request with an open side panel", async () => {
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
+    const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch')
+    const panel = mount(ContainerPanel, {props: {name: 'alpha-orch', title: 'Alpha', open: true}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await flushPromises()
+    const requests = sent.filter(m => m.type === 'container_details')
+    expect(requests).toHaveLength(1)
+    handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests[0]!.request_id,
+        details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}}, history: [], uptime_seconds: 90, base_image: 'Shared image', mode: 'clone'}})
+    await flushPromises()
+    expect(wrapper.text()).toContain('Shared image')
+    expect(panel.text()).toContain('Shared image')
+    panel.unmount(); wrapper.unmount(); dashboard.stop()
 })

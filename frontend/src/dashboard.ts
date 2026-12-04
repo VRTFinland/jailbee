@@ -327,6 +327,9 @@ export class Dashboard {
                         entry.timer = null
                         entry.requestId = null
                         entry.requestedKey = null
+                        entry.value = null
+                        entry.error = "Details unavailable while disconnected"
+                        for (const receive of entry.listeners) receive(null, entry.error)
                     }
                 }
                 if (!connected) for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
@@ -1288,7 +1291,18 @@ export class Dashboard {
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
                 for (const [name, entry] of this.details) {
                     const key = this.detailsKey(name)
-                    if (entry.key !== key) { entry.key = key; this.refreshDetails(name) }
+                    if (entry.key !== key) {
+                        entry.key = key
+                        if (key === "null") {
+                            if (entry.timer) clearTimeout(entry.timer)
+                            entry.timer = null
+                            entry.requestId = null
+                            entry.requestedKey = key
+                            entry.value = null
+                            entry.error = "Container not found"
+                            for (const receive of entry.listeners) receive(null, entry.error)
+                        } else this.refreshDetails(name)
+                    }
                 }
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
