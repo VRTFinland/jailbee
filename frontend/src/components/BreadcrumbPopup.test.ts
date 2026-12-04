@@ -52,6 +52,18 @@ describe('breadcrumb sibling switcher', () => {
         expect(run).not.toHaveBeenCalled()
         expect(dialog.isConnected).toBe(false)
     })
+    it('keeps unavailable own actions reachable by arrow keys with an accessible reason', async () => {
+        const {wrapper, dialog, user, run} = await popup('container')
+        await wrapper.setProps({items: [{id: 'blocked', label: 'Refused', hotkey: 'x', disabled: true, reason: 'Not permitted', section: '', danger: false}]})
+        getByRole(dialog, 'link', {name: 'Open container view'}).focus()
+        await user.keyboard('{ArrowDown}')
+        const refused = getByRole(dialog, 'button', {name: 'Refused'})
+        expect(document.activeElement).toBe(refused)
+        expect(document.getElementById(refused.getAttribute('aria-describedby')!)?.textContent).toBe('Not permitted')
+        await user.keyboard('{Enter}')
+        expect(run).not.toHaveBeenCalled()
+        expect(dialog.isConnected).toBe(true)
+    })
     it('does not consume disabled hotkeys, modifiers or typing in fields', async () => {
         const {wrapper, dialog, run} = await popup('container')
         await wrapper.setProps({items: [{id: 'blocked', label: 'Refused', hotkey: 'x', disabled: true, section: '', danger: false}, {id: 'run', label: 'Run', hotkey: 'r', section: '', danger: false}]})
