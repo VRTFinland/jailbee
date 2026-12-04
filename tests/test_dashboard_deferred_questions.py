@@ -139,11 +139,13 @@ def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_moun
             # Send a prompt then close without waiting for its answer.
             end._ch.handshake()
             end._ch.send(Prompt(1, "text", "Waiting?").to_json())
-            close_child.wait(5)
+            # A loaded parallel pilot must observe the question before this
+            # fake child dies; the scenario releases it explicitly in finally.
+            close_child.wait(60)
             end.close()
 
         def wait(self):
-            self.thread.join(5)
+            self.thread.join(60)
             return 1
 
         def kill(self):
@@ -177,7 +179,7 @@ def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_moun
         async with app.run_test() as pilot:
             try:
                 app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(60):
                     if while_mounting:
                         await mounting.wait()
                     else:
