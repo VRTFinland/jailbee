@@ -235,7 +235,7 @@ function answerKey(event: KeyboardEvent) {
 .option input { position: absolute; opacity: 0; }
 .option span { display: grid; place-items: center; min-width: var(--md-space-32); min-height: var(--md-space-32); padding-inline: var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-full); }
 .option input:checked + span { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.option input:focus-visible + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+.option input:focus + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 .option .recommended { border: var(--md-focus-ring-width) dashed var(--md-primary); }
 .option:has(input:disabled) { cursor: default; }
 .option input:disabled + span { opacity: var(--md-disabled-content-opacity); }
