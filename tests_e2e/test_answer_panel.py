@@ -789,6 +789,8 @@ def test_answer_session_continues_on_another_device(
     # Submitting at the desk ends the answer session on the phone as well.
     desk.get_by_role("button", name="Next (Enter)").click()
     desk.get_by_role("button", name=re.compile(r"^Send \(Enter\)")).click()
+    assert incus.exec_with_input.call_count == 0
+    desk.get_by_role("button", name="Press Enter again to send").click()
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
     expect(desk).to_have_count(0)
@@ -820,6 +822,8 @@ def test_other_answer_continues_on_another_device(
         "Staged, one region a day"
     )
     desk.get_by_role("button", name=re.compile(r"^Send \(Enter\)")).click()
+    assert incus.exec_with_input.call_count == 0
+    desk.get_by_role("button", name="Press Enter again to send").click()
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert (
         incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: Staged, one region a day"
