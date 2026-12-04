@@ -311,7 +311,7 @@ describe("App", () => {
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished'})
         // The service answers the one request with the entries gone and their notices resolved.
         await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, true), notice(2, true)]})
@@ -591,6 +591,7 @@ describe("App", () => {
         const {wrapper, sockets} = await mountAt('/')
         const socket = sockets[0]
         socket.handlers.onConnectionChange?.(true)
+        socket.handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'Phone', view_timeout_seconds: 70})
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: false, global_actions: [
             ...globalMenuItems().filter(item => 'view' in item && ['settings', 'shortcuts', 'lock'].includes(item.view!)),
             {id: 'stop', label: 'Stop all…', section: '', danger: true, context: 'global'},
@@ -681,7 +682,7 @@ describe("App", () => {
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()

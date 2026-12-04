@@ -616,6 +616,13 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
         def dismiss_action(self, entry_id):
             self.dismissed.append(entry_id)
 
+        def dismiss_batch(self, entry_ids, notice_keys):
+            from types import SimpleNamespace
+
+            assert notice_keys == []
+            self.dismissed.extend(entry_ids)
+            return SimpleNamespace(entry_rejections={})
+
     session.client = Client()
     session._queue_chosen(
         session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d")

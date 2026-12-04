@@ -93,7 +93,7 @@ from jailbee.state_service.protocol import UserNotification
 #    ``structured_preview``; focused-row keyboard intents.
 # 47 (#219) adds ContainerRow.short_name (repo-prefix-free container names).
 # 48 (#221 review) adds the on-demand quota action view (merged after 47).
-PROTOCOL_VERSION = 49
+PROTOCOL_VERSION = 50
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -299,6 +299,22 @@ class DismissActions(_Message):
     entry_id: int | None = None
 
 
+class ClearFinished(_Message):
+    type: Literal["clear_finished"] = "clear_finished"
+    request_id: str = Field(min_length=1, max_length=128)
+    entry_ids: list[int] = Field(max_length=1000)
+    notice_keys: list[str] = Field(max_length=1000)
+    job_targets: list[str] = Field(default_factory=list, max_length=1000)
+
+
+class ClearFinishedResult(_Message):
+    type: Literal["clear_finished_result"] = "clear_finished_result"
+    request_id: str
+    entry_rejections: dict[int, str] = Field(default_factory=dict)
+    notice_rejections: dict[str, str] = Field(default_factory=dict)
+    job_rejections: dict[str, str] = Field(default_factory=dict)
+
+
 class StopAction(_Message):
     type: Literal["stop_action"] = "stop_action"
     request_id: str = Field(min_length=1, max_length=128)
@@ -429,6 +445,7 @@ ClientMessage = Annotated[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | ClearFinished
     | StopAction
     | GetActionState
     | AnswerQuestion
@@ -457,6 +474,7 @@ _CLIENT: TypeAdapter[
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | ClearFinished
     | StopAction
     | GetActionState
     | AnswerQuestion
@@ -486,6 +504,7 @@ def decode_client(
     | GetActionMenus
     | GetActionView
     | DismissActions
+    | ClearFinished
     | StopAction
     | GetActionState
     | AnswerQuestion
@@ -1106,6 +1125,7 @@ ServerMessageType = (
     | ActionMenus
     | ActionStarted
     | ActionRejected
+    | ClearFinishedResult
     | ActionState
     | ActionOutput
     | ActionQuestions

@@ -37,6 +37,8 @@ from jailbee.web.protocol import (
     CardSettingsError,
     ClientAuth,
     CloseAgentSession,
+    ClearFinished,
+    ClearFinishedResult,
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
@@ -407,6 +409,30 @@ async def _receive(
                         actions.last_state = None
                         for update in actions.updates():
                             await outbox.send(update)
+                elif isinstance(message, ClearFinished):
+                    ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
+                    try:
+                        result = await asyncio.to_thread(
+                            ctx.hub.source.dismiss_batch, ids, message.notice_keys
+                        )
+                        entry_errors = {
+                            actions.wire_id(entry_id): reason
+                            for entry_id, reason in result.entry_rejections.items()
+                        }
+                        reply = ClearFinishedResult(
+                            request_id=message.request_id,
+                            entry_rejections=entry_errors,
+                            notice_rejections=result.notice_rejections,
+                            job_rejections={target: "Job dismissal unavailable" for target in message.job_targets},
+                        )
+                    except (RuntimeError, OSError, TimeoutError) as exc:
+                        reply = ClearFinishedResult(
+                            request_id=message.request_id,
+                            entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
+                            notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
+                            job_rejections=dict.fromkeys(message.job_targets, str(exc)),
+                        )
+                    await outbox.send(reply)
                 elif isinstance(message, DismissActions):
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:

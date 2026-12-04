@@ -1284,11 +1284,24 @@ class DashboardSession:
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
-                for queued in list(self.queue):
-                    if queued.finished and self.queue.dismiss(queued.id):
-                        dismiss = getattr(self.client, "dismiss_action", None)
-                        if dismiss is not None and queued.id in self.client.action_entries():
-                            dismiss(queued.id)
+                entries = self.client.action_entries()
+                finished = [queued.id for queued in self.queue if queued.finished]
+                shared = [entry_id for entry_id in finished if entry_id in entries]
+                batch = getattr(self.client, "dismiss_batch", None)
+                if batch is not None and shared:
+                    try:
+                        result = batch(shared, [])
+                    except (RuntimeError, OSError, TimeoutError) as exc:
+                        self.set_notice(str(exc), FAILURE_NOTICE_SECONDS)
+                        return self.queue_picker()
+                    rejected = result.entry_rejections
+                    if rejected:
+                        self.set_notice(next(iter(rejected.values())), FAILURE_NOTICE_SECONDS)
+                else:
+                    rejected = {}
+                for entry_id in finished:
+                    if entry_id not in rejected:
+                        self.queue.dismiss(entry_id)
                 return self.queue_picker()
             if entry.value == "close" or not entry.value.isdigit():
                 return None

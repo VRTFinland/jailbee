@@ -92,6 +92,8 @@ export interface DashboardState {
     actionNotice: string | null
     /** Rows (`NotificationRow.key`) dismissed here whose removal the server has not confirmed: hidden at once, back if the request fails. */
     pendingDismiss: string[]
+    dismissReasons: Record<string, string>
+    clearingFinished: boolean
     activeAction: number | null
     expandedActions: Record<number, boolean>
     view: FrontPageView | null
@@ -186,6 +188,8 @@ function emptyState(): DashboardState {
         questionSending: false,
         actionNotice: null,
         pendingDismiss: [],
+        dismissReasons: {},
+        clearingFinished: false,
         activeAction: null,
         expandedActions: {},
         view: null,
@@ -236,6 +240,7 @@ export class Dashboard {
         return this.rootsRequest
     }
 
+    private clearBatch: {request: string; rows: string[]} | null = null
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
@@ -295,7 +300,10 @@ export class Dashboard {
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
-                if (!connected) this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
+                if (!connected) {
+                    this.failClear('Disconnected; retry clearing finished')
+                    this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
+                }
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
                     this.state.cardSettingsError = "Card settings could not be saved: disconnected."
@@ -629,11 +637,34 @@ export class Dashboard {
     }
 
     private clearDismissals(): void {
+        this.failClear('Disconnected; retry clearing finished')
         for (const timer of this.dismissTimers.values()) clearTimeout(timer)
         this.dismissTimers.clear()
         this.dismissRows.clear()
         this.awaitFreshActions = false
         this.state.pendingDismiss = []
+    }
+
+    clearFinished(entryIds: number[], noticeKeys: string[], jobTargets: string[]): void {
+        if (this.clearBatch) return
+        const request = `clear-${++this.actionSerial}`
+        const rows = [...entryIds.map(id => `entry:${id}`), ...noticeKeys.map(key => `notice:${key}`), ...jobTargets.map(target => `job:${target}`)]
+        if (!rows.length) return
+        this.state.dismissReasons = Object.fromEntries(Object.entries(this.state.dismissReasons).filter(([key]) => !rows.includes(key)))
+        this.state.pendingDismiss = [...new Set([...this.state.pendingDismiss, ...rows])]
+        this.state.clearingFinished = true
+        this.clearBatch = {request, rows}
+        if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})) {
+            this.failClear('Disconnected; retry clearing finished')
+        }
+    }
+
+    private failClear(reason: string): void {
+        if (!this.clearBatch) return
+        for (const row of this.clearBatch.rows) this.state.dismissReasons[row] = reason
+        this.state.pendingDismiss = this.state.pendingDismiss.filter(row => !this.clearBatch?.rows.includes(row))
+        this.clearBatch = null
+        this.state.clearingFinished = false
     }
 
     resolveNotification(key: string): void {
@@ -990,6 +1021,18 @@ export class Dashboard {
                 }
                 this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
+            case 'clear_finished_result': {
+                if (!this.clearBatch || message.request_id !== this.clearBatch.request) break
+                const rejected: Record<string, string> = {}
+                for (const [id, reason] of Object.entries(message.entry_rejections)) rejected[`entry:${id}`] = reason
+                for (const [key, reason] of Object.entries(message.notice_rejections)) rejected[`notice:${key}`] = reason
+                for (const [target, reason] of Object.entries(message.job_rejections)) rejected[`job:${target}`] = reason
+                Object.assign(this.state.dismissReasons, rejected)
+                this.state.pendingDismiss = this.state.pendingDismiss.filter(row => !(row in rejected))
+                this.clearBatch = null
+                this.state.clearingFinished = false
+                break
+            }
             case "action_rejected": {
                 // A run request's refusal is shown by the page that sent it.
                 const runReply = this.runReplies.get(message.request_id)
