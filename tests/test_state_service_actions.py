@@ -96,6 +96,49 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
         client.close()
 
 
+def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    from jailbee import global_config
+    from jailbee.remote_ssh import repo_scope
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.repo_root = str(tmp_path)
+    info = group.containers[0]
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = datetime.now(UTC)
+    info.job_pid = 25
+    config = global_config.GlobalConfig()
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    registered = [repo_scope.RepoChoice(group.prefix, tmp_path)]
+    monkeypatch.setattr(repo_scope, "registered_repos", lambda **kw: registered)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path())
+    client = StateClient(None, transport="ssh", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        config.remote.ssh.excluded_repos = [group.prefix]
+        assert "alpha-one" in client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+        config.remote.ssh.excluded_repos = []
+        registered.clear()
+        assert "alpha-one" in client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+        registered.append(repo_scope.RepoChoice(group.prefix, tmp_path))
+        assert not client.dismiss_batch([], [], ["alpha-one"]).job_rejections
+    finally:
+        client.close()
+
+
 def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     runtime_dir, tmp_path, monkeypatch, make_cfg
 ):
@@ -3176,28 +3219,31 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
         )
         _until(lambda: all(action_key(i) in _unresolved(client) for i in (501, 502)))
         _until(lambda: len(action_db.load(engine)) == 2)
-        saves = []
-        deletes = []
-        original_save = notification_db.save
-        original_delete = action_db.delete_many
+        from jailbee.state_service import dismissed_jobs
+
+        writes = []
+        original = dismissed_jobs.save_batch
 
         def save(*args, **kwargs):
-            saves.append(1)
-            return original_save(*args, **kwargs)
+            writes.append(1)
+            return original(*args, **kwargs)
 
-        def delete(*args, **kwargs):
-            deletes.append(list(args[1]))
-            return original_delete(*args, **kwargs)
-
-        monkeypatch.setattr(notification_db, "save", save)
-        monkeypatch.setattr(action_db, "delete_many", delete)
+        monkeypatch.setattr(dismissed_jobs, "save_batch", save)
         _until(lambda: server._persist_task is None or server._persist_task.done())
+        def fail(*args, **kwargs):
+            raise OSError("disk failed")
+
+        monkeypatch.setattr(dismissed_jobs, "save_batch", fail)
+        failed = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
+        assert set(failed.entry_rejections) == {501, 502}
+        assert set(failed.notice_rejections) == {action_key(501), action_key(502)}
+        assert len(action_db.load(engine)) == 2
+        assert all(not n.resolved for n in notification_db.load(engine) if n.key in {action_key(501), action_key(502)})
+        monkeypatch.setattr(dismissed_jobs, "save_batch", save)
         reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
         assert not reply.entry_rejections and not reply.notice_rejections
-        _until(lambda: len(deletes) == 1)
-        _until(lambda: not action_db.load(engine))
-        assert set(deletes[0]) == {501, 502}
-        assert len(saves) == 1
-        assert not _unresolved(client)
+        assert writes == [1]
+        assert not action_db.load(engine)
+        _until(lambda: not _unresolved(client))
     finally:
         client.close()
