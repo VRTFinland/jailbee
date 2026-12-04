@@ -88,9 +88,11 @@ function drop(event: DragEvent) {
 }
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
 const pendingAnswer = ref(false)
-watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) { mode.value = 'answer' } })
-watch(() => props.answerKey, () => { if (props.set) { mode.value = 'answer'; pendingAnswer.value = false } })
-watch(() => props.set, (set, old) => { if (set && !old) mode.value = 'answer'; if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
+function messageFocused() { return document.activeElement === root.value?.querySelector('.composer-controls textarea') }
+function showIncomingAnswers() { if (!messageFocused()) mode.value = 'answer' }
+watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) showIncomingAnswers() })
+watch(() => props.answerKey, () => { if (props.set) { showIncomingAnswers(); pendingAnswer.value = false } })
+watch(() => props.set, (set, old) => { if (set && !old) showIncomingAnswers(); if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
 const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
 function visibleQuestion(): number | null {
     return expanded.value && mode.value === 'answer' && props.set && answerPanel.value ? answerPanel.value.currentStep() : null
@@ -99,6 +101,10 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
+watch(() => [expanded.value, mode.value, props.answerKey, answerPanel.value] as const, async ([expandedNow, modeNow, , panel]) => {
+    if (!expandedNow || modeNow !== 'answer' || !panel || messageFocused()) return
+    await panel.focusAnswer()
+}, {flush: 'post', immediate: true})
 // The field is disabled only while a send is in flight (it stays editable while
 // chat is unavailable, keeping the draft). A field opened while disabled cannot
 // take focus, and a focused field loses it when disabled; take it once enabled,
@@ -152,6 +158,13 @@ async function toggle(value: boolean) {
         focusUnlessCoarseText(root.value?.querySelector<HTMLElement>('.floating-button button'))
     }
 }
+function panelTab(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+    const target = event.target as HTMLElement
+    if (!target.matches('input[type=radio]') || (!event.shiftKey && root.value?.querySelector('textarea[data-answer-note]'))) return
+    event.preventDefault()
+    void focusMessage()
+}
 function send() {
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
         if (pendingAnswer.value) emit("send-answers", text.value)
@@ -160,6 +173,11 @@ function send() {
 }
 function keydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && props.set) {
+        event.preventDefault()
+        void openAnswers()
+        return
+    }
     if (event.key === "Escape") {
         event.preventDefault()
         root.value?.querySelector<HTMLButtonElement>('.composer-controls [aria-label="Hide composer"]')?.focus()
@@ -172,7 +190,7 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
+    <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"

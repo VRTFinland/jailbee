@@ -152,6 +152,68 @@ def open_questions(
     return server, transcript, incus
 
 
+def test_keyboard_focus_on_open_and_tab_cycle(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = "❓ **Q1** - **Deploy**: Choose.\n\na) Canary\nb) All at once\n➡️ a: Safe"
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    selected = panel.get_by_role("radio", name=re.compile("Canary"))
+    expect(selected).to_be_focused()
+    page.keyboard.press("b")
+    expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_checked()
+    page.keyboard.press("Tab")
+    composer = page.get_by_role("textbox", name="Message agent")
+    expect(composer).to_be_focused()
+    composer.fill("Unsent draft")
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(composer).to_have_value("Unsent draft")
+    expect(composer).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(composer).to_be_focused()
+    page.keyboard.press("Tab")
+    panel.get_by_role("button", name="Optional note").click()
+    note = panel.get_by_role("textbox", name="Optional note")
+    note.fill("Remember this")
+    panel.get_by_role("radio", name=re.compile("All at once")).focus()
+    page.keyboard.press("Tab")
+    expect(note).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(note).not_to_be_focused()
+    expect(panel).to_be_visible()
+    panel.get_by_role("button", name="Hide composer").click()
+    page.get_by_role("button", name=re.compile("Message agent, .* pending")).click()
+    expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_focused()
+    expect(note).to_have_value("Remember this")
+
+
+def test_incoming_questions_do_not_steal_message_focus(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Write message").click()
+    composer = page.get_by_role("textbox", name="Message agent")
+    composer.fill("Draft in progress")
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q4** - **New**: Choose.\n\na) One\nb) Two"))
+    server.watches.open[-1].fire()
+    expect(page.get_by_text("New", exact=False).last).to_be_attached()
+    expect(composer).to_be_focused()
+    expect(composer).to_have_value("Draft in progress")
+    expect(panel).to_be_hidden()
+
+
 def test_default_option_highlight_and_scroll_gap(
     page: Page,
     make_server: Callable[..., E2EServer],

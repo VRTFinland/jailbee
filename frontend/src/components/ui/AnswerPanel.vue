@@ -111,7 +111,7 @@ async function focusAnswer() {
     focusUnlessCoarseText(target)
 }
 async function openAnswers() { selectStep(step.value); await focusAnswer() }
-defineExpose({openAnswers, currentStep: () => step.value})
+defineExpose({openAnswers, focusAnswer, currentStep: () => step.value})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
