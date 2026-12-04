@@ -235,6 +235,33 @@ def test_answer_chips_distinguish_selection_recommendation_focus_and_disabled(
         assert float(disabled["opacity"]) < 1, disabled
 
 
+def test_transcript_option_click_selects_only_open_set(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = (
+        "❓ **Q1** - **First**: Choose.\n\na) Alpha\nb) Beta\n\n"
+        "❓ **Q2** - **Second**: Choose.\n\na) Gamma\nb) Delta"
+    )
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    beta = page.locator('[data-question-option="b"]').filter(has_text="Beta")
+    delta = page.locator('[data-question-option="b"]').filter(has_text="Delta")
+    expect(beta).to_have_css("cursor", "pointer")
+    beta.click()
+    expect(panel.get_by_role("radio", name="b) Beta")).to_be_checked()
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("Beta")
+    delta.click()
+    expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("Delta")
+    page.locator('[data-question-option="b"]').filter(has_text="All at once").first.click()
+    expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
+    panel.get_by_role("button", name="Hide composer").click()
+    expect(delta).not_to_have_css("cursor", "pointer")
+
+
 def test_other_clears_the_recommended_transcript_highlight(
     page: Page,
     make_server: Callable[..., E2EServer],

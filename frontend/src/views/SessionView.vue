@@ -428,6 +428,27 @@ async function showQuestion(index: number): Promise<boolean> {
     return true
 }
 
+function chooseTranscriptOption(event: MouseEvent) {
+    if (composerEl.value?.visibleQuestion() == null || !(event.target instanceof Element)) return
+    const option = event.target.closest<HTMLElement>('[data-question-option]')
+    const value = option?.dataset.questionOption
+    if (!option || !value || !transcriptEl.value?.contains(option)) return
+    const questions = answerSet.value?.questions ?? []
+    for (const [index, question] of questions.entries()) {
+        const message = answerSources.value.find(source => source.id === question.sourceId)
+        const sourceSet = message && parseQuestionSet(message.text)
+        if (!message || !sourceSet) continue
+        const documents = message.entries.flatMap(id => {
+            const prose = document.getElementById(entryDomId(id))?.querySelector('.prose')
+            return prose ? [prose] : []
+        })
+        if (questionBlocks(documents, sourceSet, question.sourceIndex).some(block => block.contains(option))) {
+            composerEl.value.chooseTranscriptOption(index, value)
+            return
+        }
+    }
+}
+
 async function chooseQuestionOption(index: number, value: string) {
     if (!await showQuestion(index)) return
     markQuestionOption(value)
@@ -990,7 +1011,7 @@ watch(
                         {{ loadingOlder ? "Loading earlier entries…" : olderFailed ? "Earlier entries could not be loaded. Retry" : "Show earlier entries" }}
                     </Button>
                 </div>
-                <article ref="transcriptEl" class="transcript" @click="openContainerFile">
+                <article ref="transcriptEl" class="transcript" :class="{'answer-options-open': composerEl?.visibleQuestion() != null}" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="e in shown" :key="e.id">
                         <TranscriptEntry
                             v-if="e.kind === 'user'"
@@ -1099,6 +1120,7 @@ watch(
 </template>
 
 <style scoped>
+.transcript.answer-options-open :deep([data-question-option]) { cursor: pointer; }
 .page {
     max-width: var(--content-width, var(--md-layout-content-max));
     margin: 0 auto;

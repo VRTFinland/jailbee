@@ -139,7 +139,10 @@ async function openAnswers() {
     await answerPanel.value?.openAnswers()
 }
 function clearPendingAnswer() { pendingAnswer.value = false }
-defineExpose({focusMessage, openAnswers, clearPendingAnswer, visibleQuestion})
+function chooseTranscriptOption(index: number, value: string) {
+    if (visibleQuestion() !== null) answerPanel.value?.chooseAt(index, value)
+}
+defineExpose({focusMessage, openAnswers, clearPendingAnswer, visibleQuestion, chooseTranscriptOption})
 async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
