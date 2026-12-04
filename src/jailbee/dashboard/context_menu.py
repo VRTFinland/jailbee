@@ -401,7 +401,7 @@ def context_menu_tree(
     )
     leaves = sorted(
         [*allowed, *((label, verb) for label, verb, _ in refused)],
-        key=lambda item: order.index(item[1]),
+        key=lambda item: order.index(item[1]) if item[1] in order else len(order),
     )
     global_nodes = tuple(
         replace(
@@ -462,9 +462,8 @@ def context_menu_tree(
             )
             for node in sorted(
                 [*(node for node in global_nodes if node.verb != "global-queue"), *local, config],
-                key=lambda node: web_order[node.verb],
+                key=lambda node: web_order.get(node.verb, len(web_order)),
             )
-            if node.verb != "global-queue"
         )
     if kind == "global":
         return _scoped(global_nodes, "global")

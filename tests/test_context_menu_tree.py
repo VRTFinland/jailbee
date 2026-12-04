@@ -53,6 +53,23 @@ def test_web_global_menu_orders_settings_before_actions_and_omits_notifications(
     assert config.view is None
 
 
+@pytest.mark.parametrize("extra_verb", ["global-quit", "global-inspect"])
+def test_web_global_menu_keeps_unranked_actions_after_known_items(extra_verb: str) -> None:
+    tree = context_menu_tree(
+        "global",
+        include_ancestors=False,
+        frontend="web",
+        global_actions=[("Inspect", extra_verb), ("Accounts", "global-accounts")],
+    )
+    assert [node.verb for node in tree] == [
+        "view:settings",
+        "global-accounts",
+        "global-config-edit-global",
+        "view:shortcuts",
+        extra_verb,
+    ]
+
+
 def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")], sent_count=3)
     tree = context_menu_tree(
