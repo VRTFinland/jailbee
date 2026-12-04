@@ -5,14 +5,55 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.web_fakes import container, repo_group, snapshot_of
+from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.orchestration.view import ChildView
+from tests.web_fakes import START, container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
+
+
+def test_container_page_children_are_live_compact_cards_with_menus(
+    server: E2EServer, logged_in: Page
+) -> None:
+    session = SessionMark("busy", START, "11111111-1111-4111-8111-111111111111", "Working")
+    agent = AgentSummary("claude", "busy", START, None, 1, sessions=(session,))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent", "work"),
+                container(
+                    "work-child",
+                    "work",
+                    child=ChildView("work-parent", "working", (), False, ()),
+                    agent_status=(agent,),
+                ),
+                container(
+                    "work-child-b",
+                    "work",
+                    child=ChildView("work-parent", "working", (), False, ()),
+                    state="Stopped",
+                ),
+            )
+        )
+    )
+    logged_in.goto(f"{server.url}/#/containers/work-parent")
+    children = logged_in.get_by_role("region", name="Children")
+    expect(children.get_by_role("heading", name="Children (2)")).to_be_visible()
+    live = children.locator('[data-container="work-child"]')
+    stopped = children.locator('[data-container="work-child-b"]')
+    expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()
+    expect(stopped.get_by_text("stopped", exact=True)).to_be_visible()
+    for card, name in ((live, "child"), (stopped, "child-b")):
+        card.get_by_role("button", name=f"Actions for {name}").click()
+        menu = logged_in.get_by_role("menu")
+        expect(menu).to_be_visible()
+        expect(menu.get_by_role("menuitem").first).to_be_visible()
+        logged_in.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [390, 1440])
 def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, width: int) -> None:
-    from jailbee.orchestration.view import ChildView
-
     long_name = "work-" + "extraordinary-container-name-" * 8
     server.push(
         snapshot_of(

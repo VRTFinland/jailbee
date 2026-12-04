@@ -220,7 +220,10 @@ const MENU_SAMPLE: MenuEntry[] = [
     {kind: "group", quick: true, items: [
         {value: "files", label: "Files", icon: "folder-open", hotkey: "F"},
         {value: "sessions", label: "Sessions", icon: "chat"},
+        {value: "tmux", label: "Tmux", icon: "job", hotkey: "t"},
+        {value: "shell", label: "Shell", icon: "job", hotkey: "s"},
         {value: "outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
+        {value: "mounts", label: "Mounts", icon: "folder-open", hotkey: "m"},
     ]},
     {kind: "group", heading: "Git", items: [
         {value: "pull", label: "Send commits to host", icon: "download"},
