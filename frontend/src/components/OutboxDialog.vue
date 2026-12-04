@@ -37,7 +37,7 @@ let pending = false
 const refreshing = ref(false)
 const queued: {intent: string; key: OutboxKey | null; value?: string}[] = []
 function sameKey(a: OutboxKey | null | undefined, b: OutboxKey | null | undefined) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b) }
-function intent(intent = 'state', key: OutboxKey | null = null, value?: string) {
+function intent(intent = 'state', key: OutboxKey | null = null, value?: string, background = false) {
     if (props.sample) {
         if (intent === 'preview' && key && view.value) view.value = {...view.value, cursor: key}
         return
@@ -48,7 +48,7 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string) 
         return
     }
     pending = true
-    if (intent === 'refresh') refreshing.value = true
+    if (intent === 'refresh' && !background) refreshing.value = true
     const dialogId = id
     cancel = dashboard.actionView('outbox', props.name, reply => {
         if (dialogId !== id || !open.value) return
@@ -120,7 +120,7 @@ watch(open, value => {
         timer = setInterval(() => {
             ticks++
             if (view.value?.busy || view.value?.question) intent('state')
-            else if (ticks % 15 === 0) intent('refresh')
+            else if (ticks % 15 === 0) intent('refresh', null, undefined, true)
         }, 2000)
     }
 })
