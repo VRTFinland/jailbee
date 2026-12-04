@@ -1338,7 +1338,7 @@ class DashboardSession:
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
-                entries = getattr(self.client, "action_entries", lambda: {})()
+                entries: dict[int, Any] = getattr(self.client, "action_entries", lambda: {})()
                 finished = [queued.id for queued in self.queue if queued.finished]
                 shared = [entry_id for entry_id in finished if entry_id in entries]
                 notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
