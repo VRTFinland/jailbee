@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1880,21 +1881,46 @@ def test_a_policy_refused_leaf_is_not_runnable_and_gets_no_bulk_plan():
 
 
 def test_clear_finished_disabled_refuses_every_item_and_audits():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from jailbee.state_service.protocol import ActionEntry, UserNotification
     from jailbee.web.auth_admin import recent_events
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
-                   auth_enabled=False, allow_unauthenticated_remote=True,
-                   action_policy=RemoteWebConfig(commands={"mode": "disabled"}))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "disabled"}),
+    )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
-        factory.only.entries[1] = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
-        factory.only.user_notifications["n"] = UserNotification("n", "agent", "alpha-one", None, "Hi", None, datetime.now(timezone.utc), prefix="alpha")
-        send(ws, "clear_finished", request_id="disabled", entry_ids=[1], notice_keys=["n"], job_targets=["alpha-one"])
+        factory.only.entries[1] = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        factory.only.user_notifications["n"] = UserNotification(
+            "n", "agent", "alpha-one", None, "Hi", None, datetime.now(UTC), prefix="alpha"
+        )
+        send(
+            ws,
+            "clear_finished",
+            request_id="disabled",
+            entry_ids=[1],
+            notice_keys=["n"],
+            job_targets=["alpha-one"],
+        )
         result = receive(ws, "clear_finished_result")
         assert set(result["entry_rejections"]) == {"1"}
         assert set(result["notice_rejections"]) == {"n"}
@@ -1906,22 +1932,57 @@ def test_clear_finished_disabled_refuses_every_item_and_audits():
 
 
 def test_clear_finished_scopes_each_kind_and_audits_results():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from jailbee.state_service.protocol import ActionEntry, UserNotification
     from jailbee.web.auth_admin import recent_events
     from tests.web_fakes import container, repo_group, snapshot_of
 
-    factory = FakeSourceFactory(initial=snapshot_of(repo_group("alpha", container("alpha-one")), repo_group("hidden", container("hidden-one", repo="hidden"))))
-    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, repo_scope=RemoteRepoScope(frozenset({"hidden"})), action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    factory = FakeSourceFactory(
+        initial=snapshot_of(
+            repo_group("alpha", container("alpha-one")),
+            repo_group("hidden", container("hidden-one", repo="hidden")),
+        )
+    )
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
-        entry = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
+        entry = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
         factory.only.entries.update({1: entry, 2: replace(entry, entry_id=2, prefix="hidden")})
-        notice = UserNotification("ok", "agent", "alpha-one", None, "Hi", None, datetime.now(timezone.utc), prefix="alpha")
-        factory.only.user_notifications.update({"ok": notice, "hidden": replace(notice, key="hidden", prefix="hidden")})
-        send(ws, "clear_finished", request_id="scoped", entry_ids=[1, 2], notice_keys=["ok", "hidden"], job_targets=["alpha-one", "hidden-one"])
+        notice = UserNotification(
+            "ok", "agent", "alpha-one", None, "Hi", None, datetime.now(UTC), prefix="alpha"
+        )
+        factory.only.user_notifications.update(
+            {"ok": notice, "hidden": replace(notice, key="hidden", prefix="hidden")}
+        )
+        send(
+            ws,
+            "clear_finished",
+            request_id="scoped",
+            entry_ids=[1, 2],
+            notice_keys=["ok", "hidden"],
+            job_targets=["alpha-one", "hidden-one"],
+        )
         result = receive(ws, "clear_finished_result")
         assert set(result["entry_rejections"]) == {"2"}
         assert set(result["notice_rejections"]) == {"hidden"}

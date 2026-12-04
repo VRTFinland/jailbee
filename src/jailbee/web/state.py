@@ -116,7 +116,13 @@ def state_client_source(
 
     from jailbee.state_service.client import StateClient
 
-    return StateClient(None, on_update=on_update, dashboard_id=str(uuid4()), transport="web", excluded_prefixes=excluded_prefixes)
+    return StateClient(
+        None,
+        on_update=on_update,
+        dashboard_id=str(uuid4()),
+        transport="web",
+        excluded_prefixes=excluded_prefixes,
+    )
 
 
 class Subscriber:

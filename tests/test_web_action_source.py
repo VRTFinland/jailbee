@@ -70,6 +70,13 @@ def test_web_context_scopes_real_state_client():
     from jailbee.web.context import WebContext, WebDeps
     from jailbee.web.state import state_client_source
 
-    ctx = WebContext(WebDeps(snapshot_source=state_client_source, engine=get_engine(), pin=PinHolder(), repo_scope=RemoteRepoScope(frozenset({"hidden"}))))
+    ctx = WebContext(
+        WebDeps(
+            snapshot_source=state_client_source,
+            engine=get_engine(),
+            pin=PinHolder(),
+            repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        )
+    )
     source = ctx.hub._factory(lambda: None)
     assert source.excluded_prefixes == ("hidden",)

@@ -220,7 +220,9 @@ class WebContext:
         if factory is state_client_source:
             from functools import partial
 
-            factory = partial(state_client_source, excluded_prefixes=tuple(sorted(self.scope.excluded)))
+            factory = partial(
+                state_client_source, excluded_prefixes=tuple(sorted(self.scope.excluded))
+            )
         self.hub = StateHub(factory, grace_seconds=self.deps.grace_seconds)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
