@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 51
+export const PROTOCOL_VERSION = 52
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -102,6 +102,8 @@ export interface BulkVerb {verb: string; label: string; danger?: boolean}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
 export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
 export interface BulkActions {type: 'bulk_actions'; v: number; request_id: string; actions: BulkVerb[]}
+/** The first reply to `run_menu_item`: the server accepted the request; `action_started` or `action_rejected` follows (#226). */
+export interface ActionAccepted {type: "action_accepted"; v: number; request_id: string}
 export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number; entry_ids?: number[] | null}
 export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
 /** `dismissable`: absent (an older server) means true; false for a terminal-started entry the web policy may not dismiss. */
@@ -378,7 +380,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionAccepted | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

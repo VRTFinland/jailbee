@@ -1,0 +1,206 @@
+"""Light socket messages never wait for heavy work; a run is acknowledged at once (#226)."""
+
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.db import get_engine
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import START, FakeSourceFactory, flat_items, snapshot, wait_until
+
+
+def send(ws, kind, **fields):
+    ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
+
+
+HOLD_SECONDS = 6.0
+"""How long a held call waits at most: a reply arriving later shows it waited."""
+
+
+_unread: dict[int, list[dict]] = {}
+
+
+def until(ws, kind, *, within=HOLD_SECONDS * 2):
+    """The next ``kind`` (later messages stay unread for the next call).
+
+    Each wait is bounded by marker requests (`get_card_settings`, answered in
+    a lane of its own), so a missing reply fails by assertion, never by hanging.
+    """
+    buffer = _unread.setdefault(id(ws), [])
+    deadline = time.monotonic() + within
+    while True:
+        for index, message in enumerate(buffer):
+            if message["type"] == kind:
+                del buffer[: index + 1]
+                return message
+        assert time.monotonic() < deadline, f"no {kind} within {within} s"
+        send(ws, "get_card_settings")
+        while (message := ws.receive_json())["type"] != "card_settings":
+            buffer.append(message)
+        time.sleep(0.02)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_reads():
+    yield
+    _unread.clear()
+
+
+def promptly(ws, kind, within=3.0):
+    """The next ``kind``, which must arrive well before any held call lets go."""
+    return until(ws, kind, within=within)
+
+
+def deps(factory):
+    return WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+        front_page_refresh_seconds=None,
+    )
+
+
+class Hold:
+    """Holds every call of a method in its worker thread until released."""
+
+    def __init__(self, mocker, owner, name):
+        self.entered = threading.Event()
+        self.released = threading.Event()
+        original = getattr(owner, name)
+
+        def held(*args, **kwargs):
+            self.entered.set()
+            self.released.wait(HOLD_SECONDS)
+            return original(*args, **kwargs)
+
+        mocker.patch.object(owner, name, held)
+
+
+def restart_item(menus):
+    return next(i for i in flat_items(menus["containers"]["alpha-one"]) if i["label"] == "Restart")
+
+
+def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(mocker):
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.actions import BrowserActions
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"), notification_generation=1)
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        send(ws, "get_action_menus")
+        item = restart_item(until(ws, "action_menus"))
+        notice = UserNotification(
+            key="n-1",
+            type="action_failed",
+            container="alpha-one",
+            session=None,
+            title="restart failed",
+            body=None,
+            created_at=START,
+            prefix="alpha",
+        )
+        factory.only.user_notifications["n-1"] = notice
+        menus = Hold(mocker, BrowserActions, "menus")
+        bulk = Hold(mocker, BrowserActions, "bulk_menu")
+        factory.push(snapshot("alpha-one", "alpha-two", seq=2))
+        assert menus.entered.wait(5)
+        send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
+        assert bulk.entered.wait(5)
+        # Both kinds of heavy work are held now; every light message still gets through.
+        send(ws, "run_menu_item", request_id="run", item_id=item["id"])
+        assert promptly(ws, "action_accepted")["request_id"] == "run"
+        assert promptly(ws, "action_started")["request_id"] == "run"
+        send(ws, "dismiss_actions", request_id="dismiss", entry_id=999)
+        assert promptly(ws, "action_rejected")["request_id"] == "dismiss"
+        send(ws, "container_details", request_id="details", name="alpha-one")
+        assert promptly(ws, "container_details")["request_id"] == "details"
+        send(ws, "resolve_notification", key="n-1")
+        wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
+        menus.released.set()
+        bulk.released.set()
+        assert until(ws, "bulk_actions")["request_id"] == "bulk"
+
+
+def test_a_run_is_accepted_at_once_while_the_state_service_is_slow_then_started(mocker):
+    from tests.web_fakes import FakeSnapshotSource
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        send(ws, "get_action_menus")
+        item = restart_item(until(ws, "action_menus"))
+        slow = Hold(mocker, FakeSnapshotSource, "run_action")
+        send(ws, "run_menu_item", request_id="first", item_id=item["id"])
+        assert promptly(ws, "action_accepted")["request_id"] == "first"
+        assert slow.entered.wait(5)
+        # Still held: a second request is acknowledged as promptly, an
+        # unknown item refused as promptly, both ahead of the first's start.
+        send(ws, "run_menu_item", request_id="unknown", item_id="no-such-item")
+        refusal = promptly(ws, "action_rejected")
+        assert refusal["request_id"] == "unknown"
+        assert "stale" in refusal["reason"]
+        send(ws, "run_menu_item", request_id="second", item_id=item["id"])
+        assert promptly(ws, "action_accepted")["request_id"] == "second"
+        slow.released.set()
+        started = [until(ws, "action_started")["request_id"] for _ in range(2)]
+        assert started == ["first", "second"]
+
+
+def test_an_accepted_run_the_policy_refuses_is_rejected_after_its_acceptance(mocker):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        send(ws, "get_action_menus")
+        item = restart_item(until(ws, "action_menus"))
+        from jailbee.remote_ssh.router import RouteError
+
+        mocker.patch(
+            "jailbee.web.actions.check_dashboard_command",
+            side_effect=RouteError("restart is not allowed"),
+        )
+        send(ws, "run_menu_item", request_id="run", item_id=item["id"])
+        until(ws, "action_accepted")
+        assert "not allowed" in until(ws, "action_rejected")["reason"]
+        assert factory.only.runs == []
+
+
+def test_an_accepted_run_that_fails_unexpectedly_is_still_answered(mocker):
+    from jailbee.web.actions import BrowserActions
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        send(ws, "get_action_menus")
+        item = restart_item(until(ws, "action_menus"))
+        mocker.patch.object(BrowserActions, "run", side_effect=KeyError("boom"))
+        send(ws, "run_menu_item", request_id="run", item_id=item["id"])
+        assert promptly(ws, "action_accepted")["request_id"] == "run"
+        refusal = promptly(ws, "action_rejected")
+        assert refusal["request_id"] == "run"
+        assert "Action failed" in refusal["reason"]

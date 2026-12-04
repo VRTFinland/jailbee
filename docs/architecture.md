@@ -464,6 +464,22 @@ origin in the queue and web audit log. Browser tabs retain only presentation
 state: selection, expanded output, deferred questions and which action the user
 is with. A browser closing never owns cancellation of service-hosted work.
 
+Light and heavy socket work are separated by design (#226). Action menus cost
+seconds of CPU on a large dashboard, so one `MenuPublisher` per server builds
+them in a worker thread, once per menu context (the container a tab's title bar
+names, or none) for every tab in that context. It rebuilds only for a new
+snapshot, never for a front page whose only change is its card ages; requests
+made during a build coalesce into one follow-up build, and menus reach a tab
+only when their digest changed (an explicit `get_action_menus` is answered from
+the cache). Each connection's receive loop reads every message at once: a light
+one (a run's acknowledgement, a dismissal, an answer) is handled there and then,
+anything that waits on a worker thread or the state service goes to a per-
+connection lane that keeps its own order. Every request carrying a `request_id`
+is answered: `run_menu_item` gets `action_accepted` (or `action_rejected`) as
+soon as it is read, then `action_started` or `action_rejected`, so the browser
+needs no timer to guess. A request kind that later adopts this contract adds
+its own acceptance reply to the same receive-loop branch.
+
 A connection establishes the requesting transport. The service resolves that
 transport's host-side remote policy and repository visibility before starting an
 action, accepting an answer, aborting a question or dismissing a finished entry.

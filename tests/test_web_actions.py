@@ -827,7 +827,7 @@ def test_restart_menu_resolves_current_target_and_audits_device():
         assert any(row.event == "action_refused" and row.device_name == "Phone" for row in rows)
 
 
-def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
+def test_unknown_or_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -850,8 +850,10 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
         menu_two = receive(two, "action_menus")
         id_one = enabled_items(menu_one["containers"]["alpha-one"])[1]["id"]
         id_two = enabled_items(menu_two["containers"]["alpha-one"])[1]["id"]
-        assert id_one != id_two
-        send(two, "run_menu_item", request_id="foreign", item_id=id_one)
+        # Tabs share one menu computation (#226): the handle is the same, and
+        # every run is still checked against the live policy and scope.
+        assert id_one == id_two
+        send(two, "run_menu_item", request_id="unknown", item_id="not-an-item")
         assert "stale" in receive(two, "action_rejected")["reason"]
         send(one, "run_menu_item", request_id="own", item_id=id_one)
         receive(one, "action_started")

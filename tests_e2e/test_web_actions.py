@@ -202,6 +202,8 @@ def test_repository_egress_opens_rules_without_background_command(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    # The login page returns before the dashboard's socket opens the source.
+    wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["egress"] = [
         {"entry": "repo.example", "source": "repo", "redundant": False},
     ]
@@ -298,6 +300,71 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     server.push(snapshot("alpha-one", seq=2))
     expect(dialog).to_contain_text("Merge now?")
     expect(dialog).not_to_contain_text("Preparing")
+
+
+def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
+    make_server: Callable[..., E2EServer], page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#226: menus build off the socket's receive loop, and a run is acknowledged
+    at once. A menu build slower than the old 6 s browser timer never closes
+    Preparing nor writes a timeout notice; the run shows up once."""
+    from jailbee.web.actions import BrowserActions
+
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
+    build = BrowserActions.menus
+
+    def slow_build(actions: BrowserActions) -> object:
+        time.sleep(8)
+        return build(actions)
+
+    monkeypatch.setattr(BrowserActions, "menus", slow_build)
+    # Every new snapshot now costs an 8 s rebuild, as on a large dashboard.
+    server.push(snapshot("alpha-one"))
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
+    page.get_by_role("menuitem", name="Merge this container into…", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(dialog).to_contain_text("Preparing")
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    server.push(snapshot("alpha-one"))
+    page.wait_for_timeout(7000)
+    expect(dialog).to_contain_text("Preparing")
+    expect(dialog).not_to_contain_text("Still waiting")
+    expect(page.get_by_text("timed out")).to_have_count(0)
+    request = server.snapshots.only.runs[-1]
+    source = server.snapshots.only
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.entries[request.entry_id] = entry
+    source.questions[request.entry_id] = ActionQuestion(
+        request.entry_id, 1, Prompt(1, "confirm", "Merge now?"), True
+    )
+    server.push(snapshot("alpha-one"))
+    expect(dialog).to_contain_text("Merge now?")
+    expect(dialog).not_to_contain_text("Preparing")
+    dialog.get_by_role("button", name="Yes", exact=True).click()
+    wait_until(lambda: bool(source.answers))
+    source.questions.pop(request.entry_id)
+    source.entries[request.entry_id] = replace(entry, finished=True, status=0, state="done")
+    server.push(snapshot("alpha-one"))
+    sheet = open_notifications(page)
+    assert request.argv[0] == "merge"
+    # One row for the one run (titled by the verb and the short container name).
+    expect(sheet.get_by_role("button", name="Dismiss merge one", exact=True)).to_have_count(1)
+    expect(sheet.get_by_text("timed out")).to_have_count(0)
+    assert len(source.runs) == 1
 
 
 def test_phone_restarts_from_card_and_observes_completion(

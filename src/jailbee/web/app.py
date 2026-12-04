@@ -75,6 +75,7 @@ def create_app(deps: WebDeps) -> FastAPI:
         warm_up.cancel()
         ctx.stop_warm_up()
         ctx.follows.close()
+        await ctx.menus.aclose()
         await ctx.hub.aclose()
         ctx.view_workers.close()
 

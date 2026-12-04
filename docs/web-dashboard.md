@@ -461,7 +461,12 @@ dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for
 a confirmation, **OK** for a choice, text or secret. Actions known to ask open
 **Preparing ‹action›…** immediately, with a spinner and enabled Cancel; the first
-question replaces that state. **Cancel** closes immediately and aborts the
+question replaces that state. The server acknowledges every action request as
+soon as it reads it, and Preparing stays open until the first question, the
+action's finish or a refusal, never closed by a timer. If no acknowledgement
+arrives within 30 s, a neutral **Still waiting for the server…** line appears;
+it is not an error, and Cancel keeps working. Action menus are pushed by the
+server when they change, so an open dashboard does not re-request them. **Cancel** closes immediately and aborts the
 question (or preparation), recording a neutral **Cancelled** result without a
 failure notice. A rejected cancellation raises an error toast. **Later** leaves
 an arrived question waiting in the queue on this tab. Questions from an action started here open while you

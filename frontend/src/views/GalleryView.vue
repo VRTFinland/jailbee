@@ -412,6 +412,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group" data-group="pending-actions">
                         <h3 class="group-title">Pending actions</h3>
                         <PreparingAction label="Merge into…" />
+                        <PreparingAction label="Merge into…" waiting />
                         <div class="pending-sample"><MenuButton label="Actions, working" running /><BusyPill label="Restarting…" /></div>
                     </div>
                     <div class="group" data-group="actions">
