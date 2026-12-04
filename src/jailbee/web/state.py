@@ -25,6 +25,7 @@ if TYPE_CHECKING:
         ActionQuestionResolved,
         ActionViewReply,
         ContainerDetailsReply,
+        DismissBatchReply,
         DraftUpdate,
         RunAction,
         RunActionBatch,
@@ -61,6 +62,14 @@ class SnapshotSource(Protocol):
     def answer_action_question(self, entry_id: int, question_id: int, value: Any) -> None: ...
 
     def dismiss_action(self, entry_id: int) -> None: ...
+
+    def dismiss_batch(
+        self,
+        entry_ids: list[int],
+        notice_keys: list[str],
+        job_targets: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> DismissBatchReply: ...
 
     def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None: ...
 

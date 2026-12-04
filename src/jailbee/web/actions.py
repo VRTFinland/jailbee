@@ -1195,7 +1195,6 @@ class BrowserActions:
             try:
                 if not entry.finished or not self.ctx.scope.allows(entry.prefix):
                     raise ValueError("Entry unavailable or still running")
-                self._check_dismissable(entry)
                 self.dismissals[entry.entry_id] = (
                     message.request_id,
                     source.action_rejection(entry.entry_id),
@@ -1414,7 +1413,7 @@ class BrowserActions:
                 "error": entry.error,
                 "output": entry.output,
                 # the dismissal's own policy check: a sweep skips the entries it would refuse
-                "dismissable": self._dismissable(entry),
+                "dismissable": entry.finished or self._dismissable(entry),
             }
             for entry in shared.values()
             if self.ctx.scope.allows(entry.prefix)

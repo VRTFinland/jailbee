@@ -69,6 +69,14 @@ class ActionEntryRow(SQLModel, table=True):
     state: str
 
 
+class DismissedJobRow(SQLModel, table=True):
+    """View-only dismissal of one lifecycle job incarnation."""
+
+    __tablename__ = "dismissed_job"
+
+    fingerprint: str = Field(primary_key=True)
+
+
 class UserNotificationRow(SQLModel, table=True):
     """Durable user notification, separate from the background action queue."""
 

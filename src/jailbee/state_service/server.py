@@ -45,6 +45,8 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    DismissBatch,
+    DismissBatchReply,
     DraftRefused,
     Drafts,
     DraftUpdate,
@@ -156,6 +158,9 @@ class StateServer:
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
+        from jailbee.state_service.dismissed_jobs import load as load_dismissed_jobs
+
+        self._dismissed_jobs = load_dismissed_jobs(engine) if engine else set()
         self._actions: dict[int, ActionEntry] = {}
         self._questions: dict[int, tuple[ActionQuestion, asyncio.Future[Any]]] = {}
         self._question_serial = 0
@@ -281,7 +286,11 @@ class StateServer:
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
-                    result = replace(result, resource_history=history)
+                    result = replace(
+                        result,
+                        resource_history=history,
+                        dismissed_jobs=sorted(self._dismissed_jobs),
+                    )
                     self._latest = result
                 await self._broadcast(result)
             if self._notifications_dirty:
@@ -583,6 +592,8 @@ class StateServer:
                     self._start_batch(client, message)
                 elif isinstance(message, RunAction):
                     self._start_action(client, message)
+                elif isinstance(message, DismissBatch):
+                    await self._dismiss_batch(client, message)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
                 elif isinstance(message, CancelAction):
@@ -1108,6 +1119,94 @@ class StateServer:
                 )
                 self._send_action(recipient, outgoing)
 
+    async def _dismiss_batch(self, client: _Client, batch: DismissBatch) -> None:
+        from jailbee.state_service.action_notifications import action_key
+
+        entry_rejections: dict[int, str] = {}
+        notice_rejections: dict[str, str] = {}
+        job_rejections: dict[str, str] = {}
+        new_jobs: set[str] = set()
+        from jailbee.dashboard.notifications import job_row
+        from jailbee.state_service.dismissed_jobs import fingerprint
+        from jailbee.state_service.dismissed_jobs import save as save_jobs
+
+        groups = self._latest.groups if self._latest else []
+        for target in dict.fromkeys(batch.job_targets):
+            info = next(
+                (
+                    c
+                    for g in groups
+                    if g.prefix not in client.excluded_prefixes
+                    and (
+                        client.cwd_root is None
+                        or (
+                            g.repo_root is not None
+                            and Path(g.repo_root).is_relative_to(client.cwd_root)
+                        )
+                    )
+                    for c in g.containers
+                    if c.name == target
+                ),
+                None,
+            )
+            row = job_row(info) if info else None
+            key = fingerprint(info) if info else None
+            if row is None or not row.failed or key is None:
+                job_rejections[target] = "Job unavailable, running or missing identity"
+            else:
+                new_jobs.add(key)
+        if new_jobs and self._engine is not None:
+            try:
+                await self._write(save_jobs, self._engine, new_jobs)
+            except Exception:
+                log.exception("Could not persist job dismissals")
+                job_rejections.update(
+                    dict.fromkeys(batch.job_targets, "Could not save job dismissal")
+                )
+                new_jobs.clear()
+        self._dismissed_jobs.update(new_jobs)
+        visible_notices = {entry.key for entry in self._notification_state(client).entries}
+        changed_notices = False
+        for key in dict.fromkeys(batch.notice_keys):
+            notice = self.notifications.entries.get(key)
+            if key not in visible_notices or notice is None:
+                notice_rejections[key] = "notification not found or outside dashboard scope"
+            elif notice.type in ("waiting", "questions"):
+                notice_rejections[key] = "Notification still needs an answer"
+            else:
+                changed_notices |= self.notifications.resolve(key)
+        for entry_id in dict.fromkeys(batch.entry_ids):
+            entry = self._actions.get(entry_id)
+            if entry is None or not entry.finished:
+                entry_rejections[entry_id] = "action not found or not finished"
+                continue
+            try:
+                if not self._in_scope(entry, client) or not self._resolve_action_scope(
+                    entry, client
+                ):
+                    raise ValueError("action is outside the dashboard scope")
+            except (ValueError, OSError) as exc:
+                entry_rejections[entry_id] = str(exc)
+                continue
+            del self._actions[entry_id]
+            self._queue_persist(entry_id, None)
+            changed_notices |= self.notifications.resolve(action_key(entry_id))
+            for recipient in list(self._clients):
+                if self._in_scope(entry, recipient):
+                    self._send_action(recipient, ActionDismissed(entry_id))
+                recipient.action_scope.pop(entry_id, None)
+        if changed_notices:
+            await self.publish_notifications()
+        if new_jobs and self._latest is not None:
+            self._latest = replace(self._latest, dismissed_jobs=sorted(self._dismissed_jobs))
+            await self._broadcast(self._latest)
+        self._send_action(
+            client,
+            DismissBatchReply(
+                batch.request_id, entry_rejections, notice_rejections, job_rejections
+            ),
+        )
+
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)
         if entry is None or not entry.finished or not self._in_scope(entry, client):
@@ -1115,7 +1214,6 @@ class StateServer:
         try:
             if not self._resolve_action_scope(entry, client):
                 raise ValueError("action is outside the dashboard scope")
-            self._check_policy(client, entry.argv)
         except (ValueError, OSError) as exc:
             self._send_action(client, ActionRejected(entry_id, str(exc)))
             return
@@ -1239,18 +1337,22 @@ class StateServer:
             await asyncio.to_thread(write, *args, **kwargs)
 
     async def _persist_actions(self) -> None:
-        from jailbee.db.actions import delete, save
+        from jailbee.db.actions import delete_many, save
 
         assert self._engine is not None
         while self._persist_pending:
             # Coalesce rapidly arriving output before rewriting the snapshot.
             await asyncio.sleep(0.1)
             pending, self._persist_pending = self._persist_pending, {}
+            deleted = [entry_id for entry_id, entry in pending.items() if entry is None]
+            if deleted:
+                try:
+                    await self._write(delete_many, self._engine, deleted)
+                except Exception:
+                    log.exception("Could not persist dismissed actions")
             for entry_id, entry in pending.items():
                 try:
-                    if entry is None:
-                        await self._write(delete, self._engine, entry_id)
-                    else:
+                    if entry is not None:
                         await self._write(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
@@ -1263,6 +1365,7 @@ class StateServer:
         | ActionFinish
         | ActionRejected
         | ActionDismissed
+        | DismissBatchReply
         | ActionSyncStart
         | ActionSyncEnd
         | ActionQuestion

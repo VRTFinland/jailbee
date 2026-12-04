@@ -82,6 +82,15 @@ def delete(engine: Engine, entry_id: int) -> None:
             session.commit()
 
 
+def delete_many(engine: Engine, entry_ids: list[int]) -> None:
+    with Session(engine) as session:
+        for entry_id in entry_ids:
+            row = session.get(ActionEntryRow, entry_id)
+            if row is not None:
+                session.delete(row)
+        session.commit()
+
+
 def load(engine: Engine) -> list[ActionEntry]:
     entries = []
     with Session(engine) as session:

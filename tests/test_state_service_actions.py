@@ -48,6 +48,54 @@ def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, m
         client.close()
 
 
+def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.state_service import paths
+    from jailbee.state_service.dismissed_jobs import fingerprint
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    started = datetime.now(UTC)
+    initial = snapshot("alpha-one")
+    info = initial.groups[0].containers[0]
+    info.uuid = "incarnation-1"
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = started
+    info.job_pid = 25
+    initial.groups[0].repo_root = str(tmp_path)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        reply = client.dismiss_batch([], [], ["alpha-one", "missing"])
+        assert reply.job_rejections == {"missing": "Job unavailable, running or missing identity"}
+        _until(lambda: fingerprint(info) in client.latest().dismissed_jobs)
+        from jailbee.state_service.dismissed_jobs import load
+
+        assert fingerprint(info) in load(engine)
+        assert fingerprint(
+            replace(info, job_started_at=started + timedelta(seconds=1))
+        ) not in load(engine)
+        assert fingerprint(replace(info, uuid="incarnation-2")) not in load(engine)
+    finally:
+        client.close()
+
+
 def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     runtime_dir, tmp_path, monkeypatch, make_cfg
 ):
@@ -3069,4 +3117,87 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
         assert tick.wait(2), "event loop blocked by answer policy"
     finally:
         release.set()
+        client.close()
+
+
+def test_batch_dismiss_persists_and_broadcasts_notifications_once(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db import actions as action_db
+    from jailbee.db import notifications as notification_db
+    from jailbee.state_service import paths
+    from jailbee.state_service.action_notifications import action_key
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(),
+        version="v1",
+        engine=engine,
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        for entry_id in (501, 502):
+            client.run_action(
+                RunAction(
+                    entry_id, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo"
+                )
+            )
+        _until(
+            lambda: all(
+                client.action_entries().get(i) and client.action_entries()[i].finished
+                for i in (501, 502)
+            )
+        )
+        _until(lambda: all(action_key(i) in _unresolved(client) for i in (501, 502)))
+        _until(lambda: len(action_db.load(engine)) == 2)
+        saves = []
+        deletes = []
+        original_save = notification_db.save
+        original_delete = action_db.delete_many
+
+        def save(*args, **kwargs):
+            saves.append(1)
+            return original_save(*args, **kwargs)
+
+        def delete(*args, **kwargs):
+            deletes.append(list(args[1]))
+            return original_delete(*args, **kwargs)
+
+        monkeypatch.setattr(notification_db, "save", save)
+        monkeypatch.setattr(action_db, "delete_many", delete)
+        _until(lambda: server._persist_task is None or server._persist_task.done())
+        reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
+        assert not reply.entry_rejections and not reply.notice_rejections
+        _until(lambda: len(deletes) == 1)
+        _until(lambda: not action_db.load(engine))
+        assert set(deletes[0]) == {501, 502}
+        assert len(saves) == 1
+        assert not _unresolved(client)
+    finally:
         client.close()

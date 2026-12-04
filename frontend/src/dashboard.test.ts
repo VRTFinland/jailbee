@@ -65,6 +65,26 @@ describe('Dashboard view timeout', () => {
     })
 })
 
+describe('Clear finished', () => {
+    it('sends one batch and restores only rejected rows with their reason', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.clearFinished([12, 13], ['notice'], ['box'])
+        expect(dashboard.state.clearingFinished).toBe(true)
+        expect(dashboard.state.pendingDismiss).toEqual(['entry:12', 'entry:13', 'notice:notice', 'job:box'])
+        const request = socket.sent.at(-1)!
+        expect(request).toMatchObject({type: 'clear_finished', entry_ids: [12, 13], notice_keys: ['notice'], job_targets: ['box']})
+        socket.deliver({type: 'clear_finished_result', v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id,
+            entry_rejections: {'13': 'Outside scope'}, notice_rejections: {}, job_rejections: {'box': 'Job still running'}})
+        expect(dashboard.state.clearingFinished).toBe(false)
+        expect(dashboard.state.pendingDismiss).toEqual(['entry:12', 'notice:notice'])
+        expect(dashboard.state.dismissReasons).toEqual({'entry:13': 'Outside scope', 'job:box': 'Job still running'})
+        dashboard.stop()
+    })
+})
+
 describe('Dashboard quota refresh', () => {
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {
         const {dashboard, sockets} = setup()

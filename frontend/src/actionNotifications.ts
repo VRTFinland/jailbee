@@ -52,6 +52,7 @@ export interface NotificationSources {
     notifications?: UserNotification[]
     /** Row keys dismissed here and not yet confirmed by the server: not listed. */
     pendingDismiss?: string[]
+    dismissReasons?: Record<string, string>
     /** This login's notification types (defaults when unknown): a prompt-cache
      *  cooling notice is listed only when its type is enabled. */
     notificationSettings?: NotificationSettings | null
@@ -160,7 +161,8 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
         if (!name) return text
         return displayContainerText(text, new Map([[name, containerName(state.view, name, true)]]))
     }
-    return sortRows([...listed.map(row => ({...row, title: display(row, row.title), detail: display(row, row.detail)})), ...jobRows(state.view, state.actionMenus)])
+    const all = [...listed, ...jobRows(state.view, state.actionMenus).filter(row => !hidden.includes(row.key))]
+    return sortRows(all.map(row => ({...row, title: display(row, row.title), detail: [display(row, row.detail), state.dismissReasons?.[row.key]].filter(Boolean).join(' · ')})))
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but
@@ -172,7 +174,7 @@ export function attentionCount(rows: NotificationRow[]): number {
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
     if (row.notice) return !['waiting', 'questions'].includes(row.notice.type)
-    if (row.entry?.dismissable === false) return false
+    if (row.job) return row.kind === 'failed'
     return !!row.entry?.finished || row.key === 'refusal'
 }
 
@@ -182,6 +184,7 @@ export function sweepable(row: NotificationRow): boolean {
 export interface SweepPlan {
     entryIds: number[]
     noticeKeys: string[]
+    jobTargets: string[]
     refusal: boolean
     remaining: number
 }
@@ -191,6 +194,7 @@ export function sweepPlan(rows: NotificationRow[]): SweepPlan {
     return {
         entryIds: swept.flatMap(row => row.entry ? [row.entry.entry_id] : []),
         noticeKeys: swept.flatMap(row => row.notice ? [row.notice.key] : []),
+        jobTargets: swept.flatMap(row => row.job ? [row.job.container] : []),
         refusal: swept.some(row => row.key === 'refusal'),
         remaining: rows.filter(row => !sweepable(row) && (row.kind === 'question' || row.kind === 'waiting')).length,
     }
