@@ -3,13 +3,13 @@
 // grouping (item sections plus section descriptors); `select` emits only the
 // opaque item id.
 import {computed} from "vue"
-import IconButton from "./IconButton.vue"
+import MenuButton from "./MenuButton.vue"
 import Menu from "./Menu.vue"
 import {actionMenuEntries} from "./menuTree"
 import type {ActionMenuEntry, ActionMenuItem, MenuSection} from "../../protocol"
 
 export type {ActionMenuItem}
-const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]}>()
+const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]; running?: boolean}>()
 defineEmits<{select: [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const entries = computed(() => actionMenuEntries(props.items, props.sections))
@@ -18,7 +18,7 @@ const entries = computed(() => actionMenuEntries(props.items, props.sections))
 <template>
     <span @click.stop @pointerdown.stop>
         <Menu v-model:open="open" :label="label" :items="entries" @select="$emit('select', $event)">
-            <template #trigger><IconButton icon="menu" :label="label" title="Context menu (Ctrl+K / Cmd+K)" /></template>
+            <template #trigger><MenuButton icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></template>
         </Menu>
     </span>
 </template>

@@ -165,6 +165,7 @@ class StateServer:
             self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
         self._action_cancellations: dict[int, ActionCancellation] = {}
+        self._cancelled_actions: set[int] = set()
         self._persist_pending: dict[int, ActionEntry | None] = {}
         self._persist_task: asyncio.Task[None] | None = None
         self._persistence_closed = False
@@ -585,7 +586,7 @@ class StateServer:
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
                 elif isinstance(message, CancelAction):
-                    self._cancel_action(client, message.entry_id)
+                    self._cancel_action(client, message.entry_id, message.cancelled)
                 elif isinstance(message, AnswerActionQuestion):
                     await self._answer_question(client, message)
                 elif isinstance(message, Active):
@@ -1122,7 +1123,7 @@ class StateServer:
                 self._send_action(recipient, message)
             recipient.action_scope.pop(entry_id, None)
 
-    def _cancel_action(self, client: _Client, entry_id: int) -> None:
+    def _cancel_action(self, client: _Client, entry_id: int, cancelled: bool = False) -> None:
         """Stop a running entry's command, under the same checks as a dismissal.
 
         Only a launched run can be stopped: its runner then returns and
@@ -1142,6 +1143,8 @@ class StateServer:
         except (ValueError, OSError) as exc:
             self._send_action(client, ActionRejected(entry_id, str(exc)))
             return
+        if cancelled:
+            self._cancelled_actions.add(entry_id)
         cancellation.cancel()
 
     def _action_output(self, entry_id: int, chunk: str) -> None:
@@ -1157,6 +1160,10 @@ class StateServer:
         self._action_changed(entry)
 
     def _action_finish(self, finish: ActionFinish, interrupted: bool = False) -> None:
+        if finish.entry_id in self._cancelled_actions:
+            self._cancelled_actions.discard(finish.entry_id)
+            finish = replace(finish, cancelled=True)
+            interrupted = False
         entry = replace(
             self._actions[finish.entry_id],
             finished_at=datetime.now(UTC),

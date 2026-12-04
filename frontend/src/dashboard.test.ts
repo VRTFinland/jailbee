@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest"
 import {clearToken, NO_LOGIN_TOKEN, setToken} from "./api"
-import {Dashboard, type SocketLike} from "./dashboard"
+import {Dashboard, busyContainer, type SocketLike} from "./dashboard"
 import {dashboardNotificationRows} from "./actionNotifications"
 import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
@@ -572,6 +572,72 @@ describe("Dashboard", () => {
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key: subKey, entries: [entry], offset: 9})
         expect(subagent).toHaveBeenCalledOnce()
         expect(session).not.toHaveBeenCalled()
+    })
+})
+
+describe('pending actions', () => {
+    it('replaces preparing with its question and clears on rejection or timeout', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const first = socket.sent.at(-1)!
+        if (first.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: first.request_id, entry_id: 8})
+        expect(dashboard.state.preparingAction).not.toBeNull()
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 8, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}}]})
+        expect(dashboard.state.preparingAction).toBeNull()
+        expect(dashboard.state.activeQuestion?.entry_id).toBe(8)
+        dashboard.runMenuItem('merge')
+        const second = socket.sent.at(-1)!
+        if (second.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: second.request_id, reason: 'Denied'})
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        dashboard.runMenuItem('merge')
+        vi.advanceTimersByTime(6000)
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        expect(dashboard.state.actionNotice).toMatch(/timed out/)
+        vi.useRealTimers()
+    })
+
+    it('shows busy only while a non-question action is pending or running', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: '', danger: false, target: 'box'}]}
+        dashboard.runMenuItem('restart')
+        expect(busyContainer(dashboard.state, 'box')).toBe('Restart')
+        const request = socket.sent.at(-1)!
+        if (request.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: request.request_id, reason: 'Denied'})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.state.actionEntries = [{entry_id: 3, argv: ['restart'], target: 'box', origin: 'web', state: 'running', finished: false}]
+        expect(busyContainer(dashboard.state, 'box')).toBe('restart')
+        dashboard.state.actionEntries[0]!.state = 'awaiting'
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.state.actionEntries[0]!.state = 'cancelled'
+        dashboard.state.actionEntries[0]!.finished = true
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+    })
+
+    it('opens preparing on click and cancels after the server starts', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        expect(dashboard.state.preparingAction?.label).toBe('Merge into…')
+        const sent = socket.sent.at(-1)!
+        expect(sent.type).toBe('run_menu_item')
+        if (sent.type !== 'run_menu_item') throw new Error('wrong request')
+        dashboard.cancelPreparing()
+        expect(dashboard.state.preparingAction).toBeNull()
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: sent.request_id, entry_id: 7})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['merge'], target: 'box', origin: 'web', state: 'running', finished: false}]})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'stop_action', entry_id: 7, cancelled: true})
     })
 })
 

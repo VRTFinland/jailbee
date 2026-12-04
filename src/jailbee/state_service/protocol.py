@@ -107,7 +107,7 @@ from jailbee.update_check import UpdateNotice
 # 71 (#219) adds the shared repository activity ordering.
 # 72 merges both 71s: quota snapshots and repository activity ordering.
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
-PROTOCOL = 74
+PROTOCOL = 75
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -432,6 +432,7 @@ class CancelAction:
     """Stop a running entry's command: the way out of a run that never ends."""
 
     entry_id: int
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)

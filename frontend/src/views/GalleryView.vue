@@ -402,6 +402,11 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group" data-group="pending-actions">
+                        <h3 class="group-title">Pending actions</h3>
+                        <div class="pending-sample"><Spinner label="Preparing" /><span>Preparing Merge into…</span><Button>Cancel</Button></div>
+                        <div class="pending-sample"><MenuButton label="Actions, working" running /><StatusChip status="busy" plain>Restarting…</StatusChip></div>
+                    </div>
                     <div class="group" data-group="actions">
                         <h3 class="group-title">Queue entries</h3>
                         <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted']" :key="state"
@@ -794,6 +799,7 @@ function typeStyle(token: string): Record<string, string> {
 </template>
 
 <style scoped>
+.pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }

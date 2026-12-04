@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, inject} from "vue"
-import {useDashboard} from "../dashboard"
+import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
@@ -24,6 +24,6 @@ function select(id: string) {
 </script>
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
-        :label="`Actions for ${containerName(dashboard?.state.view, name)}`" :items="items" :sections="dashboard.state.menuSections" @select="select" />
+        :label="`Actions for ${containerName(dashboard?.state.view, name)}`" :items="items" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select" />
     <ContextActionViews v-if="actions === ownActions" :actions="ownActions" />
 </template>

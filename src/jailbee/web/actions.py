@@ -134,6 +134,7 @@ class BrowserActions:
         self.answer_rejections: dict[int, str | None] = {}
         self.visible_entries: set[int] = set()
         self.dismissals: dict[int, tuple[str, str | None]] = {}
+        self.stops: dict[int, tuple[str, str | None]] = {}
         self.entry_aliases: dict[int, int] = {}
         self.outboxes: dict[str, Any] = {}
         self.outbox_started: list[ActionStarted] = []
@@ -269,6 +270,10 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
+                from jailbee.dashboard.bulk import ASKS_ITSELF
+
+                item["asks_itself"] = verb in ASKS_ITSELF or verb in {"fork", "agent-restart"}
+                item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
@@ -1220,7 +1225,9 @@ class BrowserActions:
             if entry is None or entry.finished or not self.ctx.scope.allows(entry.prefix):
                 raise ValueError("Entry unavailable or already finished")
             self._check_dismissable(entry)
-            source.cancel_action(entry.entry_id)
+            before = source.action_rejection(entry.entry_id)
+            source.cancel_action(entry.entry_id, cancelled=message.cancelled)
+            self.stops[entry.entry_id] = (message.request_id, before)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", f"stop {entry_id}: {exc}")
             return ActionRejected(request_id=message.request_id, reason=str(exc))
@@ -1368,6 +1375,13 @@ class BrowserActions:
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
             elif entry_id not in source.action_entries():
                 self.dismissals.pop(entry_id)
+        for entry_id, (request_id, before) in list(self.stops.items()):
+            reason = source.action_rejection(entry_id)
+            if reason and reason != before:
+                self.stops.pop(entry_id)
+                updates.append(ActionRejected(request_id=request_id, reason=reason))
+            elif (entry := source.action_entries().get(entry_id)) is None or entry.finished:
+                self.stops.pop(entry_id)
         for entry_id, question_id in list(self.answering.items()):
             reason = source.action_rejection(entry_id)
             if reason and reason != self.answer_rejections.get(entry_id):
