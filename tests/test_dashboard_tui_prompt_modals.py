@@ -671,6 +671,41 @@ def test_long_option_list_scrolls_and_selects_last_option(kind):
     asyncio.run(script())
 
 
+@pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret", "readonly"])
+def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(120, 40)) as pilot:
+            prompt = Prompt(
+                1, "confirm" if kind == "readonly" else kind, "Question?",
+                options=opts(*(f"container-{i}" for i in range(14))),
+                detail="\n".join(f"Detail {i}" for i in range(12)),
+            )
+            entry = QueueEntry(1, "command", "target")
+            screen = (
+                pm.ReadOnlyQuestion(prompt, entry, "Read only")
+                if kind == "readonly" else pm.modal_for(prompt, entry=entry)
+            )
+            host.push_screen(screen)
+            await pilot.pause()
+            for size in ((80, 20), (120, 60), (80, 20)):
+                await pilot.resize_terminal(*size)
+                await pilot.pause()
+                scroll = screen.query_one(".question-scroll")
+                assert scroll.allow_focus() == (scroll.max_scroll_y > 0)
+                bounds = screen.query_one(".dialog").content_region
+                for widget in screen.query("OptionList, SelectionList, Input, Button, .hint, #readonly-hint"):
+                    assert widget.region.y >= bounds.y
+                    assert widget.region.bottom <= bounds.bottom
+                if size == (120, 60):
+                    assert scroll.max_scroll_y == 0
+
+    asyncio.run(script())
+
+
 @pytest.mark.parametrize("readonly", [False, True])
 def test_wrapped_title_has_an_ellipsis_and_a_styled_full_copy(readonly):
     from jailbee.dashboard.notifications import QueueEntry
