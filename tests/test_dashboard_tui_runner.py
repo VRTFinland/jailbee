@@ -232,6 +232,47 @@ def test_preparing_shows_before_action_question(mocker, tmp_path):
         app.session.client.release_test_questions()
 
 
+def test_container_menu_restart_session_prepares_then_asks(mocker, tmp_path):
+    import threading
+
+    from jailbee.dashboard.actions import AGENT_RESTART
+    from jailbee.dashboard.model import Row
+    from jailbee.dashboard.tui.menu_state import MenuState
+    from tests.dashboard_pilot import screen_text
+
+    release = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+
+    def run(*args, on_prompt, **kwargs):
+        release.wait(5)
+        on_prompt(_prompt())
+        return drunner.RunResult(status=0)
+
+    app.session.client.action_runner = run
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.select(Row("container", "alpha-x"))
+            app.session.handle_key("enter")
+            assert isinstance(app.session.overlay, MenuState)
+            app.session.menu_chosen(AGENT_RESTART, None, 0)
+            assert app.session.overlay is None
+            await pilot.pause()
+            assert isinstance(app.screen, pm.PreparingModal)
+            assert "Preparing agent restart alpha-x" in screen_text(app)
+            release.set()
+            await _confirm_modal(pilot, app)
+            assert "Preparing" not in screen_text(app)
+            await pilot.press("ctrl+c")
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        release.set()
+        app.session.client.release_test_questions()
+
+
 def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
     import threading
     from dataclasses import replace
