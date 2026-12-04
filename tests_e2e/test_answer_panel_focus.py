@@ -46,7 +46,9 @@ def test_new_source_focuses_when_body_active(
     ).to_have_count(1)
 
 
-@pytest.mark.parametrize("target", ["input", "textarea", "select", "contenteditable", "button", "dialog"])
+@pytest.mark.parametrize(
+    "target", ["input", "textarea", "select", "contenteditable", "button", "dialog"]
+)
 def test_new_source_does_not_steal_external_focus(
     page: Page,
     make_server: Callable[..., E2EServer],

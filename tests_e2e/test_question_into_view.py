@@ -73,7 +73,9 @@ def test_same_source_stream_preserves_highlight_step_and_panel(
     discard = panel.get_by_role("button", name="Discard answers", exact=True)
     discard.focus()
     # Claude streams text blocks as separate records sharing the API message id.
-    streamed = json.loads(record(3, "assistant", "\n\n❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later"))
+    streamed = json.loads(
+        record(3, "assistant", "\n\n❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later")
+    )
     streamed["message"]["id"] = "entry-2"
     with transcript.open("a") as stream:
         stream.write(json.dumps(streamed) + "\n")
