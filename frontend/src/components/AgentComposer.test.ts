@@ -459,6 +459,20 @@ describe("agent composer", () => {
         expect(w.get("textarea").attributes("disabled")).toBeUndefined()
         expect(w.get('[role="tooltip"]').text()).toBe("Not permitted")
     })
+    it('starts in the normal Send display while the initial connection is checking', async () => {
+        vi.useFakeTimers()
+        const w = mount(AgentComposer, {props: {available: false, checking: true, reason: 'Not connected — reconnecting…', draft: 'Keep me'}})
+        try {
+            const send = w.get('button[aria-label="Send message"]')
+            expect(send.attributes('disabled')).toBeUndefined()
+            expect(send.attributes('data-variant')).toBe('tonal')
+            await vi.advanceTimersByTimeAsync(999)
+            expect(send.attributes('disabled')).toBeUndefined()
+            await vi.advanceTimersByTimeAsync(1)
+            expect(send.attributes('disabled')).toBeDefined()
+            expect(send.attributes('data-variant')).toBe('error')
+        } finally { w.unmount(); vi.useRealTimers() }
+    })
     it("keeps Send unchanged for checks under one second without sending during a check", async () => {
         vi.useFakeTimers()
         const w = mount(AgentComposer, {props: {available: true, draft: 'Keep me'}})

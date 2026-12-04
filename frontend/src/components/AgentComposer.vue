@@ -13,7 +13,7 @@ import {focusUnlessCoarseText} from "./ui/focus"
 const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
-const displayedAvailable = ref(props.available)
+const displayedAvailable = ref(props.checking ? true : props.available)
 const displayedReason = ref('')
 let availabilityTimer: ReturnType<typeof setTimeout> | undefined
 watch([() => props.available, () => props.checking, () => props.reason], ([available, checking, reason]) => {
