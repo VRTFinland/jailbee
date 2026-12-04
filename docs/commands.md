@@ -813,8 +813,10 @@ and keeps drawing while it runs; the status line names the running command.
   a checkbox list for a multiple choice (Space toggles, Enter confirms; none
   ticked is a valid answer), an input field for text and a masked one for a
   secret. Confirmations highlight the default answer across the full row:
-  Up/Down moves, Enter chooses, and y/n answers immediately. Tab, Shift-Tab,
-  Left and Right also switch the answer. A destructive confirmation is titled
+  Up/Down moves, Enter chooses, and y/n answers immediately. Left and Right
+  also switch the answer. Without action buttons, Tab switches the answer;
+  Shift-Tab focuses overflowing details, or switches the answer if they fit.
+  With action buttons, Tab moves through the controls. A destructive confirmation is titled
   `DESTRUCTIVE:`, has a red border and title, and always starts on "No";
   neither answer row is coloured red. The dashboard asks exactly what the CLI
   would ask: a value a repo config settles without asking is not asked here

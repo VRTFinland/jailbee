@@ -273,6 +273,27 @@ def test_confirm_navigation_moves_the_highlight_and_enter_answers(key):
     asyncio.run(script())
 
 
+@pytest.mark.parametrize("overflow", [False, True])
+def test_confirm_tab_always_toggles_the_answer_without_entry(overflow):
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            host.ask(Prompt(1, "confirm", "Go on?", detail="detail\n" * 40 if overflow else None))
+            await pilot.pause()
+            choices = host.screen.query_one(OptionList)
+            assert choices.highlighted == 0
+            await pilot.press("tab")
+            assert host.focused is choices
+            assert choices.highlighted == 1
+            await pilot.press("tab")
+            assert choices.highlighted == 0
+            await pilot.press("enter")
+            assert host.answers == [False]
+
+    asyncio.run(script())
+
+
 @pytest.mark.parametrize("field", ["error", "question"])
 def test_confirm_without_entry_can_focus_and_scroll_long_content(field):
     host = Host()

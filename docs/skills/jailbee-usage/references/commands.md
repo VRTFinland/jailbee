@@ -1674,8 +1674,10 @@ A row in an orphan group (no repo config) gets a notice explaining why nothing
 happened.
 
 Prompt-channel confirmations show two compact rows, "No" then "Yes", with
-only a full-width highlight marking the answer Enter chooses. Up/Down moves;
-Tab, Shift-Tab, Left and Right also switch rows; y/n answers immediately.
+only a full-width highlight marking the answer Enter chooses. Up/Down, Left
+and Right switch rows; y/n answers immediately. Without action buttons, Tab
+switches rows and Shift-Tab focuses overflowing details (or switches rows when
+they fit). With action buttons, Tab moves through the controls.
 Esc means `Later`, leaving the action question pending; Ctrl-C means
 `Abort command`. The highlight starts on the command's default ("No"
 if absent). Destructive questions always start on "No" and have a red frame

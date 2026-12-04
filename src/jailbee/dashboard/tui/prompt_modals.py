@@ -266,8 +266,14 @@ class ConfirmModal(PromptModal):
             self.dismiss(event.key == "y")
         elif event.key in ("left", "right") or (
             self.entry is None
-            and self.query_one(".question-scroll", VerticalScroll).max_scroll_y == 0
-            and event.key in ("tab", "shift+tab")
+            and isinstance(self.focused, OptionList)
+            and (
+                event.key == "tab"
+                or (
+                    event.key == "shift+tab"
+                    and self.query_one(".question-scroll", VerticalScroll).max_scroll_y == 0
+                )
+            )
         ):
             event.stop()
             event.prevent_default()
