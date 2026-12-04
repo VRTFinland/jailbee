@@ -79,16 +79,26 @@ def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids(
     menus = _rich_menus()
     for key, target, context, full in [
         ("own_repositories", "alpha", "repository", "repositories"),
-        ("own_sessions", "alpha-one", "session", "sessions"),
+        ("own_sessions", "alpha-one", "session", None),
         ("card_containers", "alpha-one", "container", "containers"),
     ]:
         own = menus[key][target]
         assert own
         assert {item["context"] for item in flat_items(own)} == {context}
         assert not {"Repository", "Global", "Session"} & {item["label"] for item in own}
-        assert {item["id"] for item in flat_items(own)} <= {
-            item["id"] for item in flat_items(menus[full][target])
-        }
+        if full is not None:
+            assert {item["id"] for item in flat_items(own)} <= {
+                item["id"] for item in flat_items(menus[full][target])
+            }
+    # Breadcrumb and status menus share this session-only tree; the quick menu
+    # no longer needs a duplicate tree containing container and ancestor actions.
+    assert not menus.get("sessions")
+    assert {item["view"] for item in menus["own_sessions"]["alpha-one"]} >= {
+        "more-sessions",
+        "jump",
+        "jump-end",
+        "close-session",
+    }
 
 
 def test_section_descriptors_have_unique_paths() -> None:

@@ -589,10 +589,18 @@ insert-newline button; the phone keyboard Enter key is labelled Send. In answer-
 Enter advances through questions; the last-question forward control becomes Send
 and requires two activations to submit completed answers. Note and discard are grouped on the
 left, previous and next on the right. Enter does not send during IME composition.
-When chat is opted out, send controls are hidden. The full-width footer aligns its
+Chat availability retains its last known value across resubscriptions and
+reconnects while a background probe updates it (the server retains up to 512
+recently checked sessions). Checks under one second leave Send unchanged. Longer
+checks, known unavailability and browser disconnects show a disabled error-toned
+Send icon with the reason in its tooltip, never beneath the field. Hover, keyboard
+focus or a touch tap shows the reason; Escape, blur or an outside tap closes it.
+The message and answer Send controls stay icon-only. Every send still rechecks
+availability, including during the visual grace period. When chat is opted out, send controls are hidden. The full-width footer aligns its
 contents with the transcript column and respects the safe-area inset. A failed send
 turns Send into an error-styled retry control without changing layout; hover or focus
-on fine pointers and a touch long-press expose the reason. Editing text or a successful
+on fine pointers exposes the reason. A touch tap opens a reason dialog with Retry
+and Close without sending; mouse or keyboard activation retries. Editing text or a successful
 send clears the error. The previous status line is removed.
 Collapsed, it leaves only a floating edit icon with a pending-question badge with no bar or status row; expand
 to see unavailability reasons or a still-fresh send result (five seconds).
@@ -795,9 +803,9 @@ The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
-The same filters remain in the menu's View section when the title bar is hidden,
-including on e-ink. On signed-in pages the menu starts with the device name and
-ends with Log out, which returns to login. The terminal dashboard is unchanged.
+With the title bar hidden, change the container filter in Settings; the same
+control works on e-ink. The Settings overlay also shows the device name and
+Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
 web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
@@ -805,9 +813,10 @@ web names omit terminal tree glyphs. Each child shows its state/runner, and abse
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
-and each child's own action menu. Reader menus start with icon-only quick chips,
-quick settings (theme, scale, content width, then quota), the compact card,
-notifications and remaining actions. Unavailable menu leaves put reasons in
+and each child's own action menu. Three-dot menus share theme, scale and Settings
+controls, content width, the current compact card where applicable, the three
+newest notifications with All notifications, and compact quota last. Container
+and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
@@ -1722,13 +1731,17 @@ still records **interrupted**. Clear finished batches finished actions,
 notifications and failed job records in one request. Job dismissal is view-only
 and never changes the underlying job. The web sidebar hides rows immediately,
 shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
-finished entries can also be dismissed from the web within repository scope.
+finished entries can also be dismissed from the web within repository scope. Slow
+confirmations never restore dismissed rows; explicit refusals show their reason.
+Dismissing a browser-local notice is final.
 Web Clear finished is unavailable with commands disabled and audits each accepted
 or refused row. Preparing's close button and Escape both cancel; once a question
 arrives, Later leaves it pending instead.
 
-Web Outbox reads show skeleton rows and a Refresh spinner, use the timeout
-advertised by the server, and do not serialize retries behind a closed dialog.
+The first Web Outbox load shows skeleton rows and a Refresh spinner; manual
+Refresh spins too, but the automatic 30-second refresh is silent and retains the
+content. Reads use the timeout advertised by the server and do not serialize
+retries behind a closed dialog.
 View reads are bounded (four globally, two per connection in each server); a busy
 error means retry after another view finishes, including a read whose dialog or
 connection has closed. Reads do not consume database or answer-policy workers.
@@ -2926,10 +2939,20 @@ are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
 up to three accounts used by the current repository's containers, or up to three
-accounts in use globally, before notifications. Rows show 5-hour
-and weekly percentages, reset tooltips and age; click one for the full Accounts
-view. A current-context window at least 90% marks the trigger. Opening the menu
-or Accounts requests quota on demand. Periodic state-service gathers never probe
+accounts in use globally, after notifications. The menu starts with theme, scale
+and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
+content width and the current compact container card outside the dashboard.
+Container and session actions stay in breadcrumb/card and session-status menus,
+not inline in Quick settings. The three newest notifications precede an All
+notifications link. The final compact quota block shows only reported, unexpired
+5-hour/7-day percentages, reset tooltips and `updated <relative time>`; click an
+account for the unchanged full Accounts view. A current-context window at least
+90% marks the trigger. In the reader, hover, focus or tap the underlined runner
+label to see session-container/native-or-proxy-agent account quota immediately,
+with an updating spinner until refresh succeeds or fails. The model names the
+runner, not a separate quota allocation. Escape or an outside tap closes it;
+cached values survive a refresh error. Opening the menu, runner tooltip or
+Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.

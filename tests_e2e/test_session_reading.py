@@ -12,7 +12,6 @@ from playwright.sync_api import Page, WebSocketRoute, expect
 from tests.web_fakes import repo_group, snapshot_of, wait_until
 from tests_e2e.flows import (
     log_in_with_pin,
-    open_context_submenu,
     open_quick_settings,
     open_settings,
     pause_reader_follow,
@@ -296,8 +295,7 @@ def test_long_answer_jump_does_not_follow_away_from_its_start(
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     pause_reader_follow(page)
     wait_for_scroll_settled(page)
-    open_context_submenu(page, "Session")
-    page.get_by_role("button", name="Jump to…").click()
+    page.keyboard.press("j")
     page.get_by_role("dialog", name="Quick settings").get_by_role(
         "button", name="Latest answer"
     ).click()
@@ -378,8 +376,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     page.wait_for_function(title_bar_clear)
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_in_viewport()
     # The readable area now starts below banner and header together.
-    open_context_submenu(page, "Session")
-    page.get_by_role("button", name="Jump to…").click()
+    page.keyboard.press("j")
     page.get_by_role("dialog", name="Quick settings").get_by_role(
         "button", name="Latest answer"
     ).click()

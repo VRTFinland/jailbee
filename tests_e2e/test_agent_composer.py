@@ -23,6 +23,105 @@ from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_f
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
 
+def test_chat_availability_does_not_flash_checking_after_browser_reload(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    def availability(*args: object) -> ChatAvailability:
+        return ChatAvailability(available=True, code="available", message="Available")
+
+    monkeypatch.setattr("jailbee.web.chat.availability", availability)
+    page.add_init_script("""(() => {
+        window.chatCodes = [];
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('message', event => {
+                    const message = JSON.parse(event.data);
+                    if (message.type === 'append' && message.chat)
+                        window.chatCodes.push(message.chat.code);
+                });
+            }
+        };
+    })()""")
+    open_transcript(page, make_server, tmp_path)
+    page.wait_for_function("() => window.chatCodes.includes('available')")
+    page.reload()
+    page.wait_for_function("() => window.chatCodes.length > 0")
+    assert page.evaluate("() => window.chatCodes[0]") == "available"
+    assert page.evaluate("() => window.chatCodes.includes('checking')") is False
+
+
+@pytest.mark.browser_context_args(has_touch=True)
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_disconnected_send_explains_reason_on_hover_focus_and_touch(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.add_init_script("""(() => {
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) { super(...args); window.chatSocket = this; }
+        };
+    })()""")
+    open_transcript(page, make_server, tmp_path)
+    page.evaluate(
+        """profile => {
+            localStorage.setItem('jailbee.composerExpanded', '1');
+            localStorage.setItem('jailbee.displayProfile', profile);
+        }""",
+        profile,
+    )
+    page.reload()
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("Keep this draft")
+    send = page.get_by_role("button", name="Send message", exact=True)
+    expect(send).to_be_enabled()
+    height = page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height")
+    # The real socket closes, and retries cannot reconnect until the test releases them.
+    page.route_web_socket("**/ws", lambda socket: socket.close())
+    page.evaluate("window.chatSocket.close()")
+    expect(send).to_be_disabled()
+    expect(send).to_have_attribute("data-variant", "error")
+    expect(send).to_be_visible()
+    expect(page.locator(".message-field .ui-field-error")).to_have_count(0)
+    expect(field).to_be_editable()
+    expect(field).to_have_value("Keep this draft")
+    assert (
+        page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height")
+        == height
+    )
+    tooltip = page.get_by_role("tooltip")
+    control = page.get_by_role("group", name="Unavailable: Send message", exact=True)
+    control.hover()
+    expect(tooltip).to_have_text("Not connected — reconnecting…")
+    expect(tooltip).to_be_visible()
+    control.focus()
+    expect(tooltip).to_be_visible()
+    control.evaluate("el => el.blur()")
+    page.mouse.move(0, 0)
+    # A real touch hits the wrapper, not the native disabled button.
+    control.tap()
+    expect(tooltip).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(tooltip).not_to_be_visible()
+
+
 def test_composer_delivery_and_refusal(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -186,10 +285,8 @@ def test_composer_delivery_and_refusal(
     page.unroute("**/messages", open_dialog_on_post)
     # The independent live availability poll eventually marks sending
     # unavailable: the retained draft stays editable and copyable, Send is
-    # disabled and the reason shows under the field.
-    expect(page.locator(".message-field .ui-field-error")).to_have_text(
-        "The agent is waiting at a dialog in the terminal; answer it there first."
-    )
+    # disabled and the reason stays on Send without invalidating the message.
+    expect(page.locator(".message-field .ui-field-error")).to_have_count(0)
     # A disabled icon button is not drawn in e-ink, so it is found by label.
     expect(page.locator('button[aria-label="Send message"]')).to_be_disabled()
     expect(field).to_be_editable()

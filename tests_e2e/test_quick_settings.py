@@ -23,7 +23,7 @@ from tests_e2e.flows import (
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
-from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
+from tests_e2e.sessions import SESSION_ID, SESSION_TITLE, append_entry, session_path
 
 
 @pytest.fixture
@@ -46,7 +46,87 @@ def reader_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
     return server
 
 
-def test_reader_menu_group_order_and_dividers(reader_server: E2EServer, page: Page) -> None:
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
+    reader_server: E2EServer, page: Page, tmp_path: Path, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 700})
+    append_entry(reader_server, session_path(tmp_path / "claude"), "Latest opus reply")
+    now = datetime.now(UTC)
+    row = AccountQuota(
+        agent="claude",
+        account="reader-work",
+        group=None,
+        repos=("work",),
+        containers=("work-main",),
+        observed_at=now,
+        windows=(QuotaWindow("seven_day", 61, now + timedelta(days=2)),),
+    )
+    summary = AgentSummary(
+        "claude",
+        "waiting",
+        START,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
+        sessions=(SessionMark("waiting", START, SESSION_ID, SESSION_TITLE, profile="claude"),),
+    )
+    reader_server.push(
+        replace(
+            snapshot_of(
+                repo_group("work", container("work-main", "work", agent_status=(summary,)))
+            ),
+            quota=[row],
+        )
+    )
+    log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    reader_server.snapshots.only.view_rows["quota"] = [
+        {
+            **asdict(row),
+            "observed_at": now.isoformat(),
+            "windows": [
+                {
+                    "name": "seven_day",
+                    "used_percentage": 73,
+                    "resets_at": (now + timedelta(days=2)).isoformat(),
+                }
+            ],
+        }
+    ]
+    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
+    expect(runner).to_be_visible()
+    page.evaluate("document.documentElement.style.zoom = '1.5'")
+    assert runner.evaluate(
+        "el => parseFloat(getComputedStyle(el, '::before').width) >= "
+        "parseFloat(getComputedStyle(el, '::before').height)"
+    )
+    assert not any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
+    runner.hover()
+    tooltip = page.locator("[data-quota-tooltip]")
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_contain_text("7d 73%")
+    expect(tooltip.get_by_role("img", name="Updating quota")).to_have_count(0)
+    assert any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
+    box = tooltip.bounding_box()
+    assert box is not None and box["x"] >= 0 and box["y"] >= 0
+    assert box["x"] + box["width"] <= width
+    assert box["y"] + box["height"] <= 700
+    tooltip.hover()
+    expect(tooltip).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(tooltip).to_have_count(0)
+    runner.dispatch_event("pointerdown", {"pointerType": "touch"})
+    runner.dispatch_event("click")
+    expect(tooltip).to_be_visible()
+    page.locator("h1").click()
+    expect(tooltip).to_have_count(0)
+
+
+@pytest.mark.parametrize("surface", ["reader", "container", "dashboard"])
+def test_menu_structure_and_keyboard_order(
+    reader_server: E2EServer, page: Page, surface: str
+) -> None:
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
     reader_server.snapshots.only.entries[77] = ActionEntry(
         77,
@@ -59,29 +139,48 @@ def test_reader_menu_group_order_and_dividers(reader_server: E2EServer, page: Pa
         "work",
         state="running",
     )
-    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
-    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    path = {
+        "reader": f"/repos/work/sessions/claude/{SESSION_ID}",
+        "container": "/containers/work-main",
+        "dashboard": "/",
+    }[surface]
+    page.goto(f"{reader_server.url}/#{path}")
+    heading = {"reader": SESSION_TITLE, "container": "main", "dashboard": "JailBee"}[surface]
+    expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
     open_quick_settings(page)
     menu = page.get_by_role("dialog", name="Quick settings")
-    quick = menu.get_by_role("group", name="Quick actions")
     display = menu.get_by_role("group", name="Display shortcuts")
+    width = menu.get_by_role("slider", name="Content width")
     card = menu.locator(".compact-context")
-    summary = menu.get_by_role("group", name="Notifications summary")
-    expect(quick).to_be_visible()
+    notifications = menu.get_by_role("group", name="Notifications", exact=True)
+    expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
+    expect(menu.locator("[data-submenu]")).to_have_count(0)
     expect(display).to_be_visible()
-    expect(card).to_be_visible()
-    expect(summary).to_be_visible()
-    groups = [quick, display, card, summary]
+    expect(width).to_be_visible()
+    expect(card).to_have_count(0 if surface == "dashboard" else 1)
+    expect(notifications).to_be_visible()
+    groups = [display, width, *([] if surface == "dashboard" else [card]), notifications]
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
             "Node.DOCUMENT_POSITION_FOLLOWING)",
             second.element_handle(),
         )
-        assert second.evaluate("el => getComputedStyle(el).borderTopStyle") != "none"
-    next_row = summary.locator("xpath=following-sibling::*[1]")
-    assert next_row.count() > 0
-    assert next_row.get_attribute("data-section-start") is not None
+    page.keyboard.press("Home")
+    theme = display.get_by_role("button", name="Theme:", exact=False)
+    expect(theme).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(display.get_by_role("button", name="Decrease scale", exact=False)).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(display.get_by_role("button", name="Increase scale", exact=False)).to_be_focused()
+    page.keyboard.press("Tab")
+    settings = display.get_by_role("button", name="Settings", exact=True)
+    expect(settings).to_be_focused()
+    expect(settings).to_have_attribute("title", "Settings · F2")
+    page.keyboard.press("Tab")
+    expect(width).to_be_focused()
+    settings.click()
+    expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
 
 
 def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
@@ -222,7 +321,7 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> None:
+def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 240})
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
@@ -240,9 +339,10 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
     else:
         next_page = panel.get_by_role("button", name="Next settings page")
         expect(next_page).to_be_visible()
-        while next_page.is_visible() and next_page.is_enabled():
-            next_page.click()
         expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
+        expect(panel.get_by_role("button", name="Theme:", exact=False)).to_have_count(0)
+        next_page.click()
+        expect(panel.get_by_role("button", name="Previous settings page")).to_be_enabled()
     page.keyboard.press("Escape")
     open_settings_overlay(page)
     expect(page.get_by_role("slider", name="Body:")).to_be_visible()

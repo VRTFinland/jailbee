@@ -9,7 +9,8 @@ import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import {DASHBOARD, Dashboard} from "../dashboard"
-import {PROTOCOL_VERSION, type ActionMenuEntry} from "../protocol"
+import {PROTOCOL_VERSION, type ActionMenuEntry, type FrontPageView} from "../protocol"
+import samples from "../test-data/protocol-samples.json"
 import type {SocketHandlers} from "../socket"
 import {MENU_SECTIONS} from "../test-fixtures"
 import ContainerView from "./ContainerView.vue"
@@ -26,6 +27,11 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
     })
     dashboard.start()
     handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled, sections: MENU_SECTIONS, containers: Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))})
+    const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+    view.repos[0]!.containers[0]!.name = "alpha-1"
+    view.repos[0]!.containers[0]!.short_name = "1"
+    dashboard.state.view = view
+    dashboard.state.cardActionMenus = Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))
     setToken("tok")
     const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(sessions), {status: 200, headers: {"Content-Type": "application/json"}})))
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))
@@ -63,10 +69,16 @@ describe("the container page's single title bar menu", () => {
         ]})
         await wrapper.get("header button.quick-trigger").trigger("click")
         await flushPromises()
-        const first = wrapper.get('[role="dialog"] button.menu-row').element
-        expect(menuLabel(first)).toBe("Sessions")
-        await press(wrapper.element, "Git")
-        await press(wrapper.element, "Send commits")
+        const quickMenu = wrapper.get<HTMLElement>('[role="dialog"]').element
+        expect(buttons(quickMenu).map(menuLabel)).not.toContain("Sessions")
+        expect(buttons(quickMenu).map(menuLabel)).not.toContain("Send commits")
+        await wrapper.get("header button.quick-trigger").trigger("click")
+        await wrapper.get("header h1 button.crumb-trigger").trigger("click")
+        await flushPromises()
+        const popup = wrapper.get<HTMLElement>('[role="dialog"]').element
+        expect(popup.querySelector('[data-container="alpha-1"]')).not.toBeNull()
+        await press(popup, "Git")
+        await press(popup, "Send commits")
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))
         wrapper.unmount()
     })

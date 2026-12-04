@@ -60,16 +60,17 @@ export function contextMenus({prefix = 'alpha', names = ['box'], commands = true
     return {type: 'action_menus', v: PROTOCOL_VERSION, disabled: !commands, sections: CONTEXT_MENU_SECTIONS,
         global_actions: globals, repositories: {[prefix]: repositoryMenuItems(prefix, [], globals)},
         containers: Object.fromEntries(names.map(name => [name, containerMenuItems(name, prefix, [], globals)])),
-        sessions: {...Object.fromEntries(names.map(name => [name, sessionMenuItems(name, prefix, [], globals, commands)])),
-            [`repo:${prefix}`]: sessionMenuItems('', prefix, [], globals, false)},
+        own_sessions: Object.fromEntries([...names, `repo:${prefix}`].map(name => {
+            const tree = sessionMenuItems(name, prefix, [], globals, commands && !name.startsWith('repo:'))
+            return [name, tree.flatMap(item => 'items' in item && item.label === 'Session' ? item.items : [])]
+        })),
     }
 }
 
 export function seedContextMenus(dashboard: Dashboard, options: Parameters<typeof contextMenus>[0] = {}): void {
     const message = contextMenus(options)
     Object.assign(dashboard.state, {actionsDisabled: message.disabled, menuSections: message.sections,
-        globalActions: message.global_actions, repositoryMenus: message.repositories, actionMenus: message.containers, sessionMenus: message.sessions,
-        ownSessionMenus: Object.fromEntries(Object.entries(message.sessions ?? {}).map(([name, entries]) => [name, entries.flatMap(entry => 'items' in entry && entry.context === 'session' ? entry.items : [])]))})
+        globalActions: message.global_actions, repositoryMenus: message.repositories, actionMenus: message.containers, ownSessionMenus: message.own_sessions})
 }
 
 /** Keycaps are decorative, not part of a row's accessible label. */

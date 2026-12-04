@@ -15,7 +15,13 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings_overlay
 from tests_e2e.server import E2EServer
 from tests_e2e.test_reading_position import assert_at_transcript_end
-from tests_e2e.test_session_reading import SESSION, open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import (
+    SESSION,
+    TITLE,
+    open_transcript,
+    record,
+    wait_for_scroll_settled,
+)
 
 
 def test_hide_unavailable_filters_all_menu_kinds(
@@ -60,6 +66,7 @@ def test_hide_unavailable_filters_all_menu_kinds(
                     repositories={"work": entries("Repository")},
                     global_actions=entries("Global"),
                     sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},
+                    own_sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},
                     sections=[
                         {"path": "Hidden", "label": "Hidden group", "kind": "group"},
                         {"path": "Visible", "label": "Visible group", "kind": "group"},
@@ -75,12 +82,18 @@ def test_hide_unavailable_filters_all_menu_kinds(
     server, _ = open_transcript(page, make_server, tmp_path)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
 
-    def check(kind: str, enabled: bool) -> None:
-        popup = (
-            page.get_by_role("menu")
-            if kind in ("Container", "Repository")
-            else page.get_by_role("dialog", name="Quick settings")
-        )
+    def check(kind: str, enabled: bool, *, breadcrumb: bool = False) -> None:
+        if breadcrumb:
+            popup = page.get_by_role("dialog", name="main", exact=True)
+        elif kind in ("Container", "Repository"):
+            popup = page.get_by_role("menu")
+        elif kind == "Global":
+            popup = page.get_by_role("dialog", name="JailBee")
+        else:
+            popup = page.get_by_role(
+                "dialog",
+                name=TITLE,
+            )
         expect(popup.get_by_text(f"{kind} available", exact=True)).to_be_visible()
         expect(popup.get_by_text(f"{kind} unavailable", exact=True)).to_have_count(
             0 if enabled else 1
@@ -88,12 +101,12 @@ def test_hide_unavailable_filters_all_menu_kinds(
         expect(popup.get_by_text("Hidden group", exact=True)).to_have_count(0 if enabled else 1)
         if not enabled:
             unavailable = popup.get_by_role(
-                "menuitem" if kind in ("Container", "Repository") else "button",
+                "menuitem" if kind in ("Container", "Repository") and not breadcrumb else "button",
                 name=f"{kind} unavailable",
                 exact=True,
             )
             available = popup.get_by_role(
-                "menuitem" if kind in ("Container", "Repository") else "button",
+                "menuitem" if kind in ("Container", "Repository") and not breadcrumb else "button",
                 name=f"{kind} available",
                 exact=True,
             )
@@ -110,13 +123,34 @@ def test_hide_unavailable_filters_all_menu_kinds(
     for enabled in (False, True):
         page.goto(f"{server.url}/#/")
         page.get_by_role("button", name="Quick settings", exact=True).click()
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Global available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="JailBee", exact=True).click()
         check("Global", enabled)
         page.get_by_role("button", name="Actions for repository work", exact=True).click()
         check("Repository", enabled)
         page.get_by_role("button", name="Actions for main", exact=True).click()
         check("Container", enabled)
+        page.goto(f"{server.url}/#/containers/work-main")
+        page.keyboard.press("Control+k")
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Container available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
+        page.get_by_role("heading", name="main").get_by_role("button", name="main").click()
+        check("Container", enabled, breadcrumb=True)
         page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
-        page.get_by_role("button", name="Quick settings", exact=True).click()
+        page.keyboard.press("Control+k")
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Reader available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
+        page.get_by_role(
+            "heading",
+            name=TITLE,
+        ).get_by_role(
+            "button",
+            name=TITLE,
+        ).click()
         check("Reader", enabled)
         if not enabled:
             open_settings_overlay(page)
@@ -244,7 +278,9 @@ def test_settings_preserves_reader_and_live_updates(
     expect(dialog).to_have_count(0)
     assert page.url == url
     assert page.evaluate("window.scrollY") == position
-    expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_focused()
+    expect(
+        page.get_by_role("button", name="Quick settings, 1 new message", exact=True)
+    ).to_be_focused()
     open_settings_overlay(page)
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)

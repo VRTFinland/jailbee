@@ -59,22 +59,17 @@ def open_quick_settings(page: Page) -> None:
     expect(panel).to_be_visible()
 
 
-def open_context_submenu(page: Page, name: str) -> Locator:
-    """Enter a context submenu, paging to it on short e-ink screens."""
+def open_notifications(page: Page, summary: str = "activity") -> Locator:
+    """Open the notification sheet, optionally selecting the questions filter."""
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
-    target = panel.get_by_role("button", name=name, exact=True)
+    target = panel.get_by_role("button", name="All notifications", exact=False)
     _page_to(panel, target)
     target.click()
-    return panel
-
-
-def open_notifications(page: Page, summary: str = "activity") -> Locator:
-    """Open the notification sheet from a summary row ("activity" or "questions")."""
-    open_quick_settings(page)
-    page.get_by_role("dialog", name="Quick settings").locator(f'[data-summary="{summary}"]').click()
     sheet = page.get_by_role("dialog", name="Notifications", exact=True)
     expect(sheet).to_be_visible()
+    if summary == "questions":
+        sheet.get_by_role("button", name="Questions", exact=False).click()
     return sheet
 
 
@@ -88,12 +83,12 @@ def choose_row_action(sheet: Locator, title: str, item: str) -> None:
     sheet.page.get_by_role("menuitem", name=item, exact=True).click()
 
 
-# The container filter choices, behind the global menu's "Show: …" row.
-FILTER_CHOICES = {("button", "All"), ("button", "Running"), ("button", "Active")}
-
-
 def reveal_setting(page: Page, role: str, name: str) -> None:
-    """Reveal a settings drawer control or page through the quick menu."""
+    """Reveal a Settings control or a title-bar container filter choice."""
+    if name in {"All", "Running", "Active"}:
+        page.get_by_role("button", name="Container filter:", exact=False).click()
+        expect(page.get_by_role("menuitem", name=name, exact=True)).to_be_visible()
+        return
     if (role, name) == ("button", "Log out"):
         drawer = page.get_by_role("dialog", name="Settings", exact=True)
         if not drawer.is_visible():
@@ -104,17 +99,6 @@ def reveal_setting(page: Page, role: str, name: str) -> None:
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     target = panel.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]  # Shared role-based step.
-    if (role, name) == ("button", "Settings"):
-        global_menu = panel.locator('[data-submenu="Global"]')
-        target.or_(global_menu).first.wait_for(state="attached")
-        if global_menu.count():
-            _page_to(panel, global_menu)
-            global_menu.click()
-    if (role, name) in FILTER_CHOICES and not target.is_visible():
-        # The filter choices sit behind the global menu's "Show: …" row.
-        show = panel.locator('[data-action="filter"]')
-        _page_to(panel, show)
-        show.click()
     _page_to(panel, target)
 
 

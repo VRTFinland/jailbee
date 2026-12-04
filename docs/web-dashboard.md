@@ -185,7 +185,9 @@ and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
 container**. History covers roughly ten minutes and lives only in the state
 service's memory: restarting that service clears it. Cards receive a bounded,
 downsampled history with the list; full history is fetched only while the panel
-is open, without per-card details subscriptions.
+is open, without per-card details subscriptions. The container view and details
+panel share one browser-side cache and in-flight request per container. Relevant
+container snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
 field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
@@ -251,13 +253,12 @@ repositories, quiet containers and stopped containers. **Show all** switches the
 filter to **All**, restoring every repository and container. Repository pages keep
 their local **N quiet containers** expansion, including the stopped count. Card
 ordering stays stable, including when quiet containers return.
-On the front page, an icon and the current filter word
-(**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
-The front page has no separate device bar or filter notice, and the quick-settings
-icon has no filter dot. Repository pages retain their **Showing: … · show all** line.
-The quick-settings menu retains the container filters, including when the title
-bar is hidden or the e-ink profile is selected. Device name and **Log out** live
-in Settings; logging out closes the live connection and returns to the login page.
+On the front page and repository pages, the title bar's filter icon opens a
+one-tap filter menu (**All**, **Running** or **Active**); its tooltip names the
+current choice and a dot marks an active filter. The front page has no separate
+device bar or filter notice, and the quick-settings icon has no filter dot.
+Container filters are not repeated in Quick settings. Device name and **Log out**
+live in Settings; logging out closes the live connection and returns to the login page.
 Nonmatching listed orchestrators remain normal cards above matching children;
 connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.
@@ -438,8 +439,9 @@ hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
-The reader menu puts quick chips first, followed by quick settings, its container's
-compact card, notifications summary and the remaining actions, separated by dividers.
+The three-dot menu starts with display controls and a Settings shortcut, followed by
+the current container's compact card when available, the three newest notifications,
+an All notifications link and quota. Container actions live in the breadcrumb and card menus.
 The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
 After confirming a merge, its source card and three-dot action button show
@@ -456,10 +458,10 @@ listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
 Keyboard shortcuts), **Actions** (Stop all, Resume), Help and a **Repositories**
 heading. Global config is unavailable on the web: its tooltip directs you to a
-local terminal. Notifications stays in the three-dot menu's summary, not the logo
-menu. Global actions remain available from **Global** in every context under the
-same policy; Resume appears only when recovery candidates exist. The front-page **Show:** filter stays with the quick settings, outside
-the action hierarchy. A container card's status chip (stopped,
+local terminal. Notifications stays in the three-dot menu, not the logo
+menu. Global actions remain available in the logo menu under the same policy;
+Resume appears only when recovery candidates exist. The front-page filter is in
+the title bar. A container card's status chip (stopped,
 booting, ...) opens that container's lifecycle actions: the contextual Start
 (stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
 Destroy, as the card's own menu offers them. A plainly running card shows an
@@ -525,8 +527,9 @@ including cancelled actions and terminal-started entries, are view-only records
 and may be dismissed within the dashboard's repository scope. Running work,
 unanswered questions and agents still waiting cannot be dismissed. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
-if the server refuses or the connection is down; other open dashboards clear it
-when the server confirms. The sweep
+if the server refuses or the request cannot be sent; a slow confirmation never
+restores it. Browser-local notices are dismissed permanently. Other open dashboards
+clear shared rows when the server confirms. The sweep
 button sends one batch for finished actions, notices and job rows: swept rows
 disappear immediately and the header shows **Clearing…** until confirmation.
 Rejected rows return with a reason; stale updates do not restore accepted rows.
@@ -544,8 +547,9 @@ container or transcript open, other containers in the same repository offer
 explicit endpoints leave only the merge confirmation; both must be running
 clone-mode containers and remote command policy still applies.
 
-Outbox reads show skeleton rows while loading and a Refresh spinner until the
-reply. Their timeout comes from the server handshake; closing and reopening a
+The first Outbox load shows skeleton rows and a Refresh spinner until the
+reply; manual Refresh also spins. The automatic 30-second refresh keeps loaded
+content visible without a spinner. Their timeout comes from the server handshake; closing and reopening a
 view does not queue behind the abandoned dialog's lock.
 Merge, push-and-merge, pull and PR push open their output in the action output dialog
 (after the first question for actions showing Preparing): a wide dialog of
@@ -766,9 +770,9 @@ section's free-text field, Enter advances to the next question; on the last ques
 the last-question forward control becomes **Send** and requires two activations to
 submit completed answers. It never fills the message field.
 When permission is off, the composer and answer-section send controls are hidden;
-questions remain readable in the transcript. The field is disabled with a reason
-when the session is no longer live, the agent is unsupported, or its pane cannot
-be found. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
+questions remain readable in the transcript. The field stays editable when the
+session is no longer live, the agent is unsupported, or its pane cannot be found;
+Send is disabled in an error tone with the reason in its tooltip. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
 session record: permission prompts (`permission prompt`), plan and other dialogs
 (`dialog open`), questions/MCP elicitation (`input needed`), `worker request`,
 `sandbox request`, or `goal proposal` in Claude Code 2.1.332. Unattended mode removes
@@ -778,14 +782,26 @@ are used to block sending. A reported dialog returns `waiting_at_dialog` and the
 message **The agent is waiting at a dialog in the terminal; answer it there
 first.** No text is pasted and Enter is not sent; the CLI exits nonzero too.
 A refusal keeps your text and exposes its reason on the Send control; hover or
-focus shows it on fine-pointer devices, and a long press shows it on touch. Tapping
-the failed control retries without moving the layout. Editing the text or a
+focus shows it on fine-pointer devices. A touch tap opens a dialog with the reason,
+Retry and Close; it never resends by itself. Mouse or keyboard activation retries
+without moving the layout. Editing the text or a
 successful send clears the error. The composer and answer panel form a full-width
 footer whose content aligns with the transcript column and whose bottom padding
 respects the device safe area. The status line is omitted. An explicit jump to a
 question or reply temporarily adds room to align it beneath the header; returning
 to the transcript end releases that room. Avoid typing into the same pane while
 sending: the paste cannot lock out concurrent terminal typing.
+
+Chat availability keeps its last known value across resubscriptions and reconnects;
+a background probe updates it (up to 512 recently checked sessions are retained).
+Checks lasting less than one second leave Send unchanged; a longer check shows its
+reason on the disabled error-toned Send icon. Known unavailability and a disconnected
+browser immediately disable Send with the reason in its tooltip, never beneath the
+message field. Hover, keyboard focus or a touch tap on the unavailable control shows
+the reason; there is no Retry until sending becomes available again. Escape, blur or
+an outside tap closes the explanation. Both the message and answer Send controls
+stay icon-only. Availability never authorizes a send: each message is checked again
+on delivery, including during the visual grace period.
 
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its
@@ -1360,10 +1376,21 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-Notification summaries, theme and scale buttons stay above the context menu;
-**Settings** and **Keyboard shortcuts** belong to its Global level. The front
-page keeps the container filter in a **Show:** quick-settings row. In the
-transcript reader, **Session** contains up to three other live sessions most
+Theme, scale and **Settings** buttons start the menu, followed by content width,
+the current container's compact card (except on the dashboard), the three newest
+notifications, **All notifications (n) →** and quota. The Settings button's tooltip
+is **Settings · F2** and opens the existing Settings overlay. There are no inline
+container commands or ancestor submenus; the card retains its own nested action
+menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
+The final compact quota block shows only reported, unexpired 5h/7d windows,
+with reset tooltips and **updated <relative time>**; select an account to open
+Accounts, whose detailed quota rows are unchanged. In the transcript reader,
+hover, focus or tap the underlined runner label (for example **claude · opus**)
+to see cached quota immediately while an updating spinner marks its on-demand
+refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
+or leaving the runner and tooltip closes it. Values belong to accounts used by
+the session's container and native/proxy agent, not to the displayed model.
+In the transcript reader, the session status menu contains up to three other live sessions most
 recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
 that transcript. **More sessions** lists every live session, grouped waiting,
@@ -1372,8 +1399,8 @@ This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
 **Jump to** opens an in-place submenu with Start, Latest answer, End and user
-prompts. A back row or Escape returns to Session; Escape then returns to the
-context root and closes it from there.
+prompts. A back row or Escape returns to the session status menu when opened
+there; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 

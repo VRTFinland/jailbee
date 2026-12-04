@@ -462,8 +462,14 @@ def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:
 
 def _job(info: ContainerInfo) -> ContainerJob | None:
     """The lifecycle job of ``info``, the row the terminal queue lists for it."""
+    from jailbee.state_service.dismissed_jobs import fingerprint
+
     row = job_row(info)
-    return None if row is None else ContainerJob(label=row.phase, failed=row.failed)
+    return (
+        None
+        if row is None
+        else ContainerJob(label=row.phase, failed=row.failed, identity=fingerprint(info))
+    )
 
 
 def _rows(

@@ -295,7 +295,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(wrapper.get('[aria-label="Quick settings, following paused"]').attributes("aria-expanded")).toBe("false")
         updateSettings({showTitleBar: true})
     })
-    it("exposes unseen messages and jump to end in hidden title settings", async () => {
+    it("keeps unseen messages on the hidden-title trigger without session actions in quick settings", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
         const {wrapper} = await titleBar()
@@ -303,10 +303,8 @@ describe("TitleBar breadcrumbs", () => {
         const trigger = wrapper.get('button[aria-label="Quick settings, 2 new messages"]')
         expect(wrapper.text()).toContain("2")
         await trigger.trigger("click")
-        await wrapper.get('[data-submenu="Session"]').trigger("click")
-        getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
-        await flushPromises()
-        expect(wrapper.emitted("jump-to-end")).toHaveLength(1)
+        expect(wrapper.find('[data-submenu="Session"]').exists()).toBe(false)
+        expect(wrapper.find('button[title="Settings · F2"]').exists()).toBe(true)
         updateSettings({showTitleBar: true})
     })
     it("shows an icon and current filter only in the front-page slot and persists a menu choice", async () => {
@@ -357,7 +355,7 @@ describe("TitleBar breadcrumbs", () => {
         const {wrapper} = await titleBar()
         expect(wrapper.find("header").exists()).toBe(false)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(wrapper.get('[role="dialog"]').text()).toContain("Settings")
+        expect(wrapper.get('[role="dialog"]').find('button[aria-label="Settings"]').exists()).toBe(true)
         expect(wrapper.find("a").exists()).toBe(false)
         updateSettings({showTitleBar: true})
     })

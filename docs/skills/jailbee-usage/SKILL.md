@@ -965,6 +965,11 @@ account, with observation age. Claude readings come from active sessions without
 a request; ChatGPT costs one 1-token proxy request per account. Inside a container,
 `jailbee quota [-P NAME] [--json]` selects the current agent;
 `jailbee litellm quota [-P NAME] [--json]` retains its proxy-only behavior.
+Web Quick settings ends with compact quota and live update age, omitting missing
+or expired windows. Hover, focus or tap the reader's runner label for cached
+session-account quota plus an updating spinner during on-demand refresh; Escape
+or outside tap dismisses it. Quota remains account-scoped, not model-scoped;
+Accounts keeps its detailed rows.
 Choose a gateway profile with `claude-jb -P NAME` (or `--profile NAME`), then
 `JAILBEE_LITELLM_PROFILE`, then `litellm.default_profile` (`codex`), which a
 repo's host-local override may change for its own containers. The host also

@@ -254,23 +254,8 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
     page.get_by_role("button", name="Quick settings").click()
     menu = page.get_by_role("dialog", name="Quick settings")
-    quick = menu.get_by_role("group", name="Quick actions")
-    display = menu.get_by_role("group", name="Display shortcuts")
-    assert quick.evaluate(
-        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
-        display.element_handle(),
-    )
-    chips = quick.locator(".ui-menu-quick-chip")
-    assert chips.count() > 0
-    boxes = [chip.bounding_box() for chip in chips.all()]
-    assert all(box is not None for box in boxes)
-    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
-    for chip in chips.all():
-        if chip.get_attribute("aria-disabled") == "true":
-            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
-        else:
-            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
-        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
+    expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
+    expect(menu.get_by_role("group", name="Display shortcuts")).to_be_visible()
     page.keyboard.press("Escape")
     trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="main", exact=True

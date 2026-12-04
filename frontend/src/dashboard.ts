@@ -2,7 +2,7 @@
 // front page's live state and the live transcript subscriptions. App.vue
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
-import {inject, reactive, type InjectionKey} from "vue"
+import {inject, reactive, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
@@ -37,6 +37,16 @@ import {
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
 
+interface DetailsEntry {
+    value: ContainerDetailsView | null
+    error?: string
+    key: string
+    requestedKey: string | null
+    requestId: string | null
+    timer: ReturnType<typeof setTimeout> | null
+    listeners: Set<(details: ContainerDetailsView | null, error?: string) => void>
+}
+
 export interface SocketLike {
     start(): void
     stop(): void
@@ -47,15 +57,11 @@ export interface SocketLike {
 /** The answer to a run request whose page shows the refusal itself: the started run, or why it was refused. */
 export type RunReply = {entryId: number} | {reason: string}
 
-/** How long a dismissed row stays hidden without any answer before it comes back. */
-const DISMISS_SETTLE_MS = 10_000
-
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
-const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
@@ -270,7 +276,7 @@ export class Dashboard {
         return this.rootsRequest
     }
 
-    private clearBatch: {request: string; rows: string[]} | null = null
+    private clearBatch: {request: string; rows: string[]; entryIds: number[]; noticeKeys: string[]; jobTargets: string[]; jobIdentities: Record<string, string>} | null = null
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
@@ -295,14 +301,12 @@ export class Dashboard {
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
-    /** After a reconnect, dismissed entries stay hidden until the first fresh action list arrives. */
-    private awaitFreshActions = false
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
-    private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
+    private readonly details = new Map<string, DetailsEntry>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
-    private readonly dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
+    private readonly dismissedJobs = new Map<string, string | null>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
@@ -328,12 +332,22 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                for (const entry of this.details.values()) {
+                    if (!connected) {
+                        if (entry.timer) clearTimeout(entry.timer)
+                        entry.timer = null
+                        entry.requestId = null
+                        entry.requestedKey = null
+                        entry.value = null
+                        entry.error = "Details unavailable while disconnected"
+                        for (const receive of entry.listeners) receive(null, entry.error)
+                    }
+                }
                 if (!connected) for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
                 if (!connected) {
-                    this.failClear('Disconnected; retry clearing finished')
                     this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 }
                 if (!connected && this.state.cardSettingsPending) {
@@ -385,6 +399,13 @@ export class Dashboard {
         this.rootsSignature = ""
         this.state.fileRoots = null
         this.clearSettingsPending()
+        for (const entry of this.details.values()) {
+            if (entry.timer) clearTimeout(entry.timer)
+            entry.value = null
+            entry.error = undefined
+            entry.requestId = null
+            entry.requestedKey = null
+        }
     }
 
     /**
@@ -458,10 +479,33 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    refreshQuota(): () => void {
-        return this.actionView('quota', undefined, reply => {
-            if (!reply.error && this.state.view) this.state.view.quota = reply.rows as unknown as QuotaRow[]
+    refreshQuota(complete?: (error: string | null) => void): () => void {
+        let active = true
+        let cancel: () => void = () => {}
+        let stop: () => void = () => {}
+        const finish = (error: string | null) => {
+            if (!active) return
+            active = false
+            cancel(); stop()
+            complete?.(error)
+        }
+        stop = watch(() => this.state.connected, connected => {
+            if (!connected) finish('Quota unavailable while disconnected')
+        }, {flush: 'sync'})
+        cancel = this.actionView('quota', undefined, reply => {
+            if (!active) return
+            if (!reply.error && this.state.view) {
+                const previous = this.state.view.quota ?? []
+                this.state.view.quota = (reply.rows as unknown as QuotaRow[]).map(row => {
+                    const newer = previous.find(known => known.agent === row.agent && known.account === row.account && known.group === row.group && Date.parse(known.observed_at) > Date.parse(row.observed_at))
+                    // Retain a newer reading, never older account memberships from a previous scope.
+                    return newer ? {...row, observed_at: newer.observed_at, windows: newer.windows} : row
+                })
+            }
+            finish(reply.error)
         })
+        if (!active) cancel()
+        return () => { active = false; cancel(); stop() }
     }
 
     actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {
@@ -711,38 +755,19 @@ export class Dashboard {
         this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
     }
 
-    /** Hide `row` now; a refused or dropped request brings it back. */
-    private hideRow(row: string, announce = true): void {
-        if (this.state.pendingDismiss.includes(row)) return
-        this.state.pendingDismiss.push(row)
-        // A request the server accepts without a refusal or a new list never settles: show the row again.
-        const timer = setTimeout(() => {
-            this.dismissTimers.delete(row)
-            this.restoreRow(row)
-            if (announce) this.reportActionNotice(DISMISS_UNCONFIRMED_NOTICE)
-        }, DISMISS_SETTLE_MS)
-        this.dismissTimers.set(row, timer)
+    /** Hide a row until its dismissal is settled. */
+    private hideRow(row: string): void {
+        if (!this.state.pendingDismiss.includes(row)) this.state.pendingDismiss.push(row)
     }
 
     private restoreRow(row: string): void {
-        clearTimeout(this.dismissTimers.get(row))
-        this.dismissTimers.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
-        if (!this.state.pendingDismiss.some(key => key.startsWith('entry:'))) this.awaitFreshActions = false
-    }
-
-    /** The server's lists no longer hold these rows: the dismissal is confirmed. */
-    private settleDismissals(present: (row: string) => boolean | null): void {
-        for (const row of this.state.pendingDismiss) if (present(row) === false) this.restoreRow(row)
-        for (const [request, row] of this.dismissRows) if (!this.state.pendingDismiss.includes(row)) this.dismissRows.delete(request)
     }
 
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
-        for (const timer of this.dismissTimers.values()) clearTimeout(timer)
-        this.dismissTimers.clear()
         this.dismissRows.clear()
-        this.awaitFreshActions = false
+        this.dismissedJobs.clear()
         this.state.pendingDismiss = []
     }
 
@@ -754,8 +779,14 @@ export class Dashboard {
         this.state.dismissReasons = Object.fromEntries(Object.entries(this.state.dismissReasons).filter(([key]) => !rows.includes(key)))
         this.state.pendingDismiss = [...new Set([...this.state.pendingDismiss, ...rows])]
         this.state.clearingFinished = true
-        this.clearBatch = {request, rows}
-        if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})) {
+        const jobIdentities: Record<string, string> = {}
+        for (const target of jobTargets) {
+            const job = this.state.view?.repos.flatMap(repo => repo.containers).find(container => container.name === target)?.job
+            this.dismissedJobs.set(target, job?.identity ?? null)
+            jobIdentities[target] = job?.identity ?? ''
+        }
+        this.clearBatch = {request, rows, entryIds, noticeKeys, jobTargets, jobIdentities}
+        if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets, job_identities: jobIdentities})) {
             this.failClear('Disconnected; retry clearing finished')
         }
     }
@@ -770,8 +801,13 @@ export class Dashboard {
 
     resolveNotification(key: string): void {
         const row = `notice:${key}`
+        const request_id = `resolve-${++this.actionSerial}`
         this.hideRow(row)
-        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, key})) this.restoreRow(row)
+        this.dismissRows.set(request_id, row)
+        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, request_id, key})) {
+            this.dismissRows.delete(request_id)
+            this.restoreRow(row)
+        }
     }
 
     dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
@@ -791,7 +827,7 @@ export class Dashboard {
             this.dismissRows.set(request_id, `entry:${entry_id}`)
             // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
             // It may not have been listed yet, and a timeout of this paired row says nothing on its own.
-            this.hideRow(`notice:${actionNoticeKey(entry_id)}`, false)
+            this.hideRow(`notice:${actionNoticeKey(entry_id)}`)
         }
         if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && entry_id !== undefined) {
             this.dismissRows.delete(request_id)
@@ -871,21 +907,49 @@ export class Dashboard {
         }
     }
 
-    /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
-    containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
-        if (!this.socket || !this.state.connected) {
-            receive(null, "Details unavailable while disconnected")
-            return () => {}
+    private detailsKey(name: string): string {
+        const row = this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
+        return JSON.stringify(row ?? null, (key, value) =>
+            ["cells", "agent_recent_idle", "activity_age_seconds", "state_age_seconds", "cache_age_seconds", "seconds_left", "loose_seconds_left"].includes(key) ? undefined : value)
+    }
+
+    private refreshDetails(name: string): void {
+        const entry = this.details.get(name)
+        if (!entry || !entry.listeners.size || entry.requestId || !this.socket || !this.state.connected || this.held) return
+        const requestId = `details-${++this.detailsSerial}`
+        entry.requestId = requestId
+        entry.requestedKey = entry.key
+        entry.timer = setTimeout(() => this.finishDetails(requestId, null, "Details request timed out"), 6000)
+        this.socket.send({type: "container_details", v: PROTOCOL_VERSION, request_id: requestId, name})
+    }
+
+    private finishDetails(requestId: string, value: ContainerDetailsView | null, error?: string): void {
+        for (const [name, entry] of this.details) {
+            if (entry.requestId !== requestId) continue
+            if (entry.timer) clearTimeout(entry.timer)
+            entry.timer = null
+            entry.requestId = null
+            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); return }
+            entry.value = value
+            entry.error = error
+            for (const receive of entry.listeners) receive(value, error)
+            if (entry.key !== entry.requestedKey) this.refreshDetails(name)
+            return
         }
-        const request_id = `details-${++this.detailsSerial}`
-        const timeout = setTimeout(() => {
-            const pending = this.details.get(request_id)
-            this.details.delete(request_id)
-            pending?.(null, "Details request timed out")
-        }, 6000)
-        this.details.set(request_id, (details, error) => { clearTimeout(timeout); receive(details, error) })
-        this.socket.send({type: "container_details", v: PROTOCOL_VERSION, request_id, name})
-        return () => { clearTimeout(timeout); this.details.delete(request_id) }
+    }
+
+    /** Subscribe to shared details; closing one consumer never cancels another. */
+    containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
+        let entry = this.details.get(name)
+        if (!entry) {
+            entry = {value: null, key: this.detailsKey(name), requestedKey: null, requestId: null, timer: null, listeners: new Set()}
+            this.details.set(name, entry)
+        }
+        entry.listeners.add(receive)
+        if (!this.socket || !this.state.connected) receive(null, "Details unavailable while disconnected")
+        else if (entry.value || entry.error) receive(entry.value, entry.error)
+        if (entry.requestedKey !== entry.key || !entry.value) this.refreshDetails(name)
+        return () => { entry.listeners.delete(receive) }
     }
 
     /** Saves the card settings; a null sync variant restores the default. */
@@ -1044,11 +1108,16 @@ export class Dashboard {
     private resync(): void {
         if (this.held) return
         this.state.notifications = []
-        // A request sent before a reconnect may never be answered: show its notice rows again at once
-        // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
-        for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
-        this.dismissRows.clear()
-        this.awaitFreshActions = this.state.pendingDismiss.length > 0
+        // A dropped socket may have lost the request or its reply. Replay it with the
+        // same correlation id; the server treats an already-removed row as settled.
+        for (const [request_id, row] of this.dismissRows) {
+            if (row.startsWith('entry:')) this.socket?.send({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, entry_id: Number(row.slice(6))})
+            else if (row.startsWith('notice:')) this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, request_id, key: row.slice(7)})
+        }
+        if (this.clearBatch) {
+            const {request, entryIds, noticeKeys, jobTargets, jobIdentities} = this.clearBatch
+            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets, job_identities: jobIdentities})
+        }
         this.rootsVersion++
         this.rootsLoaded = false
         void this.loadFileRoots()
@@ -1057,6 +1126,7 @@ export class Dashboard {
         this.sendQuestionAttention()
         this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
         this.requestMenus()
+        for (const name of this.details.keys()) this.refreshDetails(name)
         for (const entry of this.follows.values()) this.subscribe(entry)
     }
 
@@ -1065,7 +1135,6 @@ export class Dashboard {
         switch (message.type) {
             case 'notifications':
                 this.state.notifications = message.entries
-                this.settleDismissals(row => row.startsWith('notice:') ? message.entries.some(n => !n.resolved && `notice:${n.key}` === row) : null)
                 this.state.notificationsSynced = true
                 break
             case 'action_view': {
@@ -1171,6 +1240,33 @@ export class Dashboard {
                 this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
             }
+            case 'dismiss_result': {
+                const row = this.dismissRows.get(message.request_id)
+                if (!row) {
+                    if (message.error && this.actionRequests.has(message.request_id)) this.state.actionNotice = message.error
+                    break
+                }
+                const id = row.slice('entry:'.length)
+                if (id in message.refused) {
+                    this.restoreEntryRows(Number(id))
+                    this.state.actionNotice = message.refused[id]!
+                    this.state.dismissReasons[row] = message.refused[id]!
+                }
+                this.dismissRows.delete(message.request_id)
+                break
+            }
+            case 'resolve_result': {
+                const row = this.dismissRows.get(message.request_id)
+                if (!row) break
+                const key = row.slice('notice:'.length)
+                if (key in message.refused) {
+                    this.restoreRow(row)
+                    this.state.dismissReasons[row] = message.refused[key]!
+                    this.state.actionNotice = message.refused[key]!
+                }
+                this.dismissRows.delete(message.request_id)
+                break
+            }
             case 'clear_finished_result': {
                 if (!this.clearBatch || message.request_id !== this.clearBatch.request) break
                 const rejected: Record<string, string> = {}
@@ -1230,19 +1326,6 @@ export class Dashboard {
                         pending.cancelSent = true
                     }
                 }
-                this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
-                // An entry's paired notice row stays only while the server still lists that notice unresolved.
-                for (const row of [...this.state.pendingDismiss]) {
-                    const key = row.slice('notice:'.length)
-                    if (row.startsWith('notice:') && key.startsWith('["action"')
-                        && !this.state.pendingDismiss.includes(`entry:${(JSON.parse(key) as string[])[1]}`)
-                        && !this.state.notifications.some(n => !n.resolved && n.key === key)) this.restoreRow(row)
-                }
-                if (this.awaitFreshActions) {
-                    // A request sent before the reconnect may never be answered: what the fresh list still holds comes back.
-                    this.awaitFreshActions = false
-                    for (const row of [...this.state.pendingDismiss]) if (row.startsWith('entry:')) this.restoreRow(row)
-                }
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
@@ -1260,9 +1343,7 @@ export class Dashboard {
                 break
             case "container_details":
             case "container_details_error": {
-                const receive = this.details.get(message.request_id)
-                this.details.delete(message.request_id)
-                receive?.(message.type === "container_details" ? message.details : null,
+                this.finishDetails(message.request_id, message.type === "container_details" ? message.details : null,
                     message.type === "container_details_error" ? message.message : undefined)
                 break
             }
@@ -1285,7 +1366,13 @@ export class Dashboard {
                 break
             case "front_page": {
                 const incoming = message.view
-                this.settleDismissals(row => row.startsWith('job:') ? incoming.repos.some(repo => repo.containers.some(container => `job:${container.name}` === row && !!container.job)) : null)
+                for (const container of incoming.repos.flatMap(repo => repo.containers)) {
+                    const old = this.dismissedJobs.get(container.name)
+                    if (old && container.job?.identity && container.job.identity !== old) {
+                        this.dismissedJobs.delete(container.name)
+                        this.restoreRow(`job:${container.name}`)
+                    }
+                }
                 const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
                 const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
                 const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)
@@ -1293,6 +1380,21 @@ export class Dashboard {
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
+                for (const [name, entry] of this.details) {
+                    const key = this.detailsKey(name)
+                    if (entry.key !== key) {
+                        entry.key = key
+                        if (key === "null") {
+                            if (entry.timer) clearTimeout(entry.timer)
+                            entry.timer = null
+                            entry.requestId = null
+                            entry.requestedKey = key
+                            entry.value = null
+                            entry.error = "Container not found"
+                            for (const receive of entry.listeners) receive(null, entry.error)
+                        } else this.refreshDetails(name)
+                    }
+                }
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
                     const changed = this.rootsSignature !== ""

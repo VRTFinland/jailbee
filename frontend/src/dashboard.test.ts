@@ -87,6 +87,47 @@ describe('Clear finished', () => {
 })
 
 describe('Dashboard quota refresh', () => {
+    it('settles completion on success, failure and disconnect, but never after cancellation', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const complete = vi.fn()
+        const request = () => (socket.sent.at(-1) as {request_id: string}).request_id
+        const reply = (id: string, error: string | null) => socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: id, rows: [], error, add: null})
+        dashboard.refreshQuota(complete)
+        reply(request(), null)
+        expect(complete).toHaveBeenLastCalledWith(null)
+        dashboard.refreshQuota(complete)
+        reply(request(), 'Refused')
+        expect(complete).toHaveBeenLastCalledWith('Refused')
+        const cancel = dashboard.refreshQuota(complete)
+        const cancelledId = request()
+        cancel()
+        reply(cancelledId, null)
+        expect(complete).toHaveBeenCalledTimes(2)
+        dashboard.refreshQuota(complete)
+        socket.drop()
+        expect(complete).toHaveBeenCalledTimes(3)
+        expect(complete).toHaveBeenLastCalledWith(expect.stringContaining('disconnected'))
+        dashboard.stop()
+    })
+    it('does not replace a newer account observation with a late overlapping refresh', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [], quota: []}})
+        dashboard.refreshQuota()
+        const first = socket.sent.at(-1) as {request_id: string}
+        dashboard.refreshQuota()
+        const second = socket.sent.at(-1) as {request_id: string}
+        const row = {agent: 'claude', account: 'work', group: null, repos: [], containers: ['box'], observed_at: '2026-12-04T12:00:00Z', windows: []}
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: second.request_id, rows: [row] as never, error: null, add: null})
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: first.request_id, rows: [{...row, observed_at: '2026-12-04T11:00:00Z'}] as never, error: null, add: null})
+        expect(dashboard.state.view?.quota).toEqual([row])
+        dashboard.stop()
+    })
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -208,18 +249,18 @@ describe("Dashboard optimistic dismissal", () => {
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
         expect(keys(dashboard)).not.toContain("entry:3")
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('entry:3')
     })
 
-    it("shows a dismissed row again when the server never answers", () => {
+    it("keeps a dismissed row hidden when the server never answers", () => {
         vi.useFakeTimers()
         try {
             const {dashboard} = ready()
             dashboard.dismissActions(3)
             expect(keys(dashboard)).not.toContain("entry:3")
             vi.advanceTimersByTime(10_000)
-            expect(keys(dashboard)).toContain("entry:3")
-            expect(dashboard.state.actionNotice).toMatch(/did not confirm/i)
+            expect(keys(dashboard)).not.toContain("entry:3")
+            expect(dashboard.state.actionNotice).toBeNull()
         } finally {
             vi.useRealTimers()
         }
@@ -234,21 +275,96 @@ describe("Dashboard optimistic dismissal", () => {
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
         expect(keys(dashboard).filter(key => key !== "notice:n1")).toEqual([])
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...own, resolved: true}, notice]})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('entry:3')
     })
 
-    it("keeps a dismissed entry hidden across a reconnect until the fresh action list arrives", () => {
+    it("shows a new job on a container after dismissing its previous job", () => {
+        const {dashboard, socket} = ready()
+        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
+        dashboard.clearFinished([], [], ['box'])
+        expect(keys(dashboard)).not.toContain('job:box')
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('new')})
+        expect(keys(dashboard)).toContain('job:box')
+    })
+
+    it("never replays a job dismissal against a replacement job after reconnect", () => {
+        const {dashboard, socket} = ready()
+        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
+        dashboard.clearFinished([3], [], ['box'])
+        socket.drop()
+        socket.hello()
+        const replay = socket.sent.filter(m => m.type === 'clear_finished').at(-1)!
+        expect(replay.job_targets).toEqual(['box'])
+        expect(replay.job_identities).toEqual({box: 'old'})
+        expect(dashboard.state.pendingDismiss).toContain('job:box')
+        expect(replay.entry_ids).toEqual([3])
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('new')})
+        expect(keys(dashboard)).toContain('job:box')
+    })
+
+    it("resends a pending batch after reconnect", () => {
+        const {dashboard, socket} = ready()
+        dashboard.clearFinished([3], ['n1'], [])
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'clear_finished')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]).toEqual(requests[0])
+        expect(dashboard.state.clearingFinished).toBe(true)
+    })
+
+    it("keeps a dismissed row hidden through absent and stale snapshots", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).not.toContain('entry:3')
+    })
+
+    it("resends an unacknowledged dismissal after reconnect and shows refusal", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        const first = socket.sent.filter(m => m.type === 'dismiss_actions').at(-1)!
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'dismiss_actions')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]!.entry_id).toBe(3)
+        expect(keys(dashboard)).not.toContain('entry:3')
+        socket.deliver({type: 'dismiss_result', v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, removed: [], refused: {'3': 'refused'}})
+        expect(keys(dashboard)).toContain('entry:3')
+        expect(dashboard.state.actionNotice).toBe('refused')
+        expect(first.request_id).toBeTruthy()
+    })
+
+    it("resends an unacknowledged notice resolution after reconnect", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification('n1')
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'resolve_notification')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]!.key).toBe('n1')
+        socket.deliver({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
+        expect(keys(dashboard)).not.toContain('notice:n1')
+        socket.deliver({type: 'resolve_result', v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, removed: [], refused: {n1: 'refused'}})
+        expect(keys(dashboard)).toContain('notice:n1')
+    })
+
+    it("keeps a dismissed entry hidden across a reconnect and a stale action list", () => {
         const {dashboard, socket} = ready()
         dashboard.dismissActions(3)
         socket.drop()
         socket.hello()
         expect(keys(dashboard)).not.toContain("entry:3")
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
-        expect(keys(dashboard)).toContain("entry:3")
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(keys(dashboard)).not.toContain("entry:3")
+        expect(dashboard.state.pendingDismiss).toContain("entry:3")
     })
 
-    it("clears its settle timers on hello and stop", () => {
+    it("clears dismissal state on stop without starting settle timers", () => {
         vi.useFakeTimers()
         try {
             const {dashboard, socket} = ready()
@@ -257,7 +373,7 @@ describe("Dashboard optimistic dismissal", () => {
             socket.hello()
             expect(vi.getTimerCount()).toBe(0)
             dashboard.dismissActions(3)
-            expect(vi.getTimerCount()).toBe(2)
+            expect(vi.getTimerCount()).toBe(0)
             dashboard.stop()
             expect(vi.getTimerCount()).toBe(0)
             expect(dashboard.state.pendingDismiss).toEqual([])
@@ -270,7 +386,7 @@ describe("Dashboard optimistic dismissal", () => {
         const {dashboard, socket} = ready()
         dashboard.dismissActions(3)
         const request = socket.sent.find(message => message.type === "dismiss_actions")!
-        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, reason: "Entry is still running"})
+        socket.deliver({type: "dismiss_result", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, removed: [], refused: {"3": "Entry is still running"}})
         expect(keys(dashboard)).toContain("entry:3")
         expect(dashboard.state.actionNotice).toBe("Entry is still running")
     })
@@ -326,12 +442,23 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.actionNotice).toMatch(/not connected/i)
     })
 
+    it("restores a notice only when its matching resolution is refused", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification("n1")
+        const request = socket.sent.find(message => message.type === "resolve_notification") as {request_id: string}
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: "other", removed: [], refused: {n1: "denied"}})
+        expect(keys(dashboard)).not.toContain("notice:n1")
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [], refused: {n1: "denied"}})
+        expect(keys(dashboard)).toContain("notice:n1")
+        expect(dashboard.state.actionNotice).toBe("denied")
+    })
+
     it("hides a resolved notice at once and restores it when the send fails", () => {
         const {dashboard, socket} = ready()
         dashboard.resolveNotification("n1")
         expect(keys(dashboard)).not.toContain("notice:n1")
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('notice:n1')
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
         socket.accepting = false
         dashboard.resolveNotification("n1")
@@ -352,7 +479,7 @@ describe("Dashboard", () => {
         expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([])
         dashboard.dismissSessionQuestions('alpha', 'claude', 's-1', ['message-1'])
         expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([
-            {type: 'resolve_notification', v: PROTOCOL_VERSION, key: 'questions-1'},
+            {type: 'resolve_notification', v: PROTOCOL_VERSION, request_id: 'resolve-1', key: 'questions-1'},
         ])
         socket.drop()
         socket.hello()
@@ -1077,4 +1204,123 @@ describe("Dashboard screen lock messages", () => {
         sockets[0].deliver({type: "unlocked", v: PROTOCOL_VERSION})
         expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
     })
+})
+
+it("retries a transient details error when the view is reopened", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const close = dashboard.containerDetails('alpha', () => {})
+    const requests = () => socket.sent.filter(m => m.type === 'container_details')
+    socket.deliver({type: 'container_details_error', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, message: 'temporary'})
+    close()
+    const receive = vi.fn()
+    dashboard.containerDetails('alpha', receive)
+    expect(requests()).toHaveLength(2)
+    expect(requests()[1]!.request_id).not.toBe(requests()[0]!.request_id)
+    dashboard.stop()
+})
+
+it("publishes successful details despite continuous snapshot changes and coalesces refresh", () => {
+    const {dashboard, sockets} = setup(); dashboard.start()
+    const socket = sockets[0]!; socket.hello()
+    const row = {name: 'alpha', short_name: 'alpha', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
+    const page = (state: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{...row, state}]}]})
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Running')})
+    const first = vi.fn(), second = vi.fn()
+    const close = dashboard.containerDetails('alpha', first)
+    dashboard.containerDetails('alpha', second)
+    const requests = () => socket.sent.filter(m => m.type === 'container_details')
+    close()
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Stopped')})
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Starting')})
+    const details = {name: 'alpha', card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: null, mode: 'clone'}
+    socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, details})
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenLastCalledWith(details, undefined)
+    expect(requests()).toHaveLength(2)
+    socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Running')})
+    socket.deliver({type: 'container_details', v: PROTOCOL_VERSION, request_id: requests()[1]!.request_id, details})
+    expect(second).toHaveBeenCalledTimes(2)
+    expect(requests()).toHaveLength(3)
+    dashboard.stop()
+})
+
+it("shares concurrent container details requests", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const first = vi.fn(), second = vi.fn()
+    dashboard.containerDetails("alpha", first)
+    dashboard.containerDetails("alpha", second)
+    const requests = socket.sent.filter(m => m.type === "container_details")
+    expect(requests).toHaveLength(1)
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[0]!.request_id, message: "not found"})
+    expect(first).toHaveBeenCalledWith(null, "not found")
+    expect(second).toHaveBeenCalledWith(null, "not found")
+    dashboard.stop()
+})
+
+it("refreshes details on container changes but not age ticks", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const page = (state: string, age: number) => ({seq: 1, gathered_at: "2026-01-01", columns: [], repos: [{prefix: "alpha", containers: [{name: "alpha", short_name: "alpha", agent: null, state, phase: null, cells: [`${age}s`], depth: 0, orchestrator: false, child_count: 0, child: null}]}]})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Running", 1)})
+    dashboard.containerDetails("alpha", vi.fn())
+    const requests = () => socket.sent.filter(m => m.type === "container_details")
+    const first = requests()[0]!
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: first.request_id, message: "unavailable"})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Running", 2)})
+    expect(requests()).toHaveLength(1)
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Stopped", 2)})
+    expect(requests()).toHaveLength(2)
+    dashboard.stop()
+})
+
+it("matches details replies to their request", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const first = vi.fn(), second = vi.fn()
+    dashboard.containerDetails("alpha", first)
+    dashboard.containerDetails("beta", second)
+    const requests = socket.sent.filter(m => m.type === "container_details")
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, message: "beta error"})
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith(null, "beta error")
+    socket.deliver({type: "container_details_error", v: PROTOCOL_VERSION, request_id: requests[0]!.request_id, message: "alpha error"})
+    expect(first).toHaveBeenCalledWith(null, "alpha error")
+    dashboard.stop()
+})
+
+it("clears cached details when a container disappears from scope", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start(); const socket = sockets[0]!; socket.hello()
+    const row = {name: "alpha", short_name: "alpha", agent: null, state: "Running", phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
+    const view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "alpha", containers: [row]}]}
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view})
+    const receive = vi.fn()
+    dashboard.containerDetails("alpha", receive)
+    const req = socket.sent.filter(m => m.type === "container_details")[0]!
+    const details = {name: "alpha", card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: "secret", mode: "clone"}
+    socket.deliver({type: "container_details", v: PROTOCOL_VERSION, request_id: req.request_id, details})
+    socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {...view, repos: []}})
+    expect(receive).toHaveBeenLastCalledWith(null, "Container not found")
+    const other = vi.fn(); dashboard.containerDetails("alpha", other)
+    expect(other).not.toHaveBeenCalledWith(details, undefined)
+    dashboard.stop()
+})
+
+it("reports disconnect to existing details subscribers", () => {
+    const {dashboard, sockets} = setup(); dashboard.start()
+    const socket = sockets[0]!; socket.hello()
+    const receive = vi.fn(); dashboard.containerDetails("alpha", receive)
+    socket.drop()
+    expect(receive).toHaveBeenLastCalledWith(null, "Details unavailable while disconnected")
+    dashboard.stop()
 })

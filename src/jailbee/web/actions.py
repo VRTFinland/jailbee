@@ -419,7 +419,6 @@ class BrowserActions:
         )
         global_actions = context_wire(context_menu_tree("global", **shared))
         repositories = {}
-        sessions: dict[str, list[dict[str, Any]]] = {}
         containers = {}
         card_containers = {}
         own_repositories = {}
@@ -446,10 +445,6 @@ class BrowserActions:
                     **repo_args,
                     **{**shared, "include_ancestors": False},
                 ),
-                group,
-            )
-            sessions[f"repo:{group.prefix}"] = context_wire(
-                context_menu_tree("session", group=group, container=None, **repo_args, **shared),
                 group,
             )
             for container in group.containers:
@@ -498,9 +493,6 @@ class BrowserActions:
                     group,
                     container.name,
                 )
-                sessions[container.name] = context_wire(
-                    context_menu_tree("session", **args), group, container.name
-                )
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
         return ActionMenus(
@@ -509,7 +501,6 @@ class BrowserActions:
             card_containers=card_containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
-            sessions=sessions or None,
             own_repositories=own_repositories or None,
             own_sessions=own_sessions or None,
             sections=[

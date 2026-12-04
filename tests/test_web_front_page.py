@@ -966,15 +966,15 @@ def test_row_carries_the_shared_row_phase(
     [
         (
             {"job_kind": "autostart", "job_phase": "services#2", "job_pid": 1, "job_live": True},
-            {"label": "autostart:services#2", "failed": False},
+            {"label": "autostart:services#2", "failed": False, "identity": None},
         ),
         (
             {"job_kind": "create", "job_phase": "creating", "job_pid": 1, "job_live": False},
-            {"label": "creating (dead)", "failed": True},
+            {"label": "creating (dead)", "failed": True, "identity": None},
         ),
         (
             {"job_kind": "boot", "job_phase": "failed", "job_pid": 1},
-            {"label": "failed", "failed": True},
+            {"label": "failed", "failed": True, "identity": None},
         ),
         ({"job_kind": "snapshot", "job_phase": "x", "job_pid": 1, "job_live": True}, None),
         ({}, None),

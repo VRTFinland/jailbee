@@ -96,7 +96,10 @@ from jailbee.state_service.protocol import UserNotification
 # 51 adds action notification timestamps (start, or completion when terminal).
 # 52 (#226) adds ``action_accepted``, the immediate first reply to
 #    ``run_menu_item``; action menus are pushed on change, not per front page.
-PROTOCOL_VERSION = 52
+# 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
+#    removed entry/notice/job lists to the batch dismissal result.
+# 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
+PROTOCOL_VERSION = 54
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -308,6 +311,7 @@ class ClearFinished(_Message):
     entry_ids: list[int] = Field(max_length=1000)
     notice_keys: list[str] = Field(max_length=1000)
     job_targets: list[str] = Field(default_factory=list, max_length=1000)
+    job_identities: dict[str, str] = Field(default_factory=dict, max_length=1000)
 
 
 class ClearFinishedResult(_Message):
@@ -316,6 +320,24 @@ class ClearFinishedResult(_Message):
     entry_rejections: dict[int, str] = Field(default_factory=dict)
     notice_rejections: dict[str, str] = Field(default_factory=dict)
     job_rejections: dict[str, str] = Field(default_factory=dict)
+    removed_entries: list[int] = Field(default_factory=list)
+    removed_notices: list[str] = Field(default_factory=list)
+    removed_jobs: list[str] = Field(default_factory=list)
+
+
+class DismissResult(_Message):
+    type: Literal["dismiss_result"] = "dismiss_result"
+    request_id: str
+    removed: list[int]
+    refused: dict[int, str]
+    error: str | None = None
+
+
+class ResolveResult(_Message):
+    type: Literal["resolve_result"] = "resolve_result"
+    request_id: str
+    removed: list[str]
+    refused: dict[str, str]
 
 
 class StopAction(_Message):
@@ -423,6 +445,7 @@ class NotificationVisibility(_Message):
 
 class ResolveUserNotification(_Message):
     type: Literal["resolve_notification"] = "resolve_notification"
+    request_id: str = Field(default="", max_length=128)
     key: str = Field(max_length=2048)
 
 
@@ -741,6 +764,7 @@ class ContainerJob(BaseModel):
     model_config = ConfigDict(frozen=True)
     label: str
     failed: bool
+    identity: str | None = None
 
 
 class ContainerRow(BaseModel):
@@ -1144,6 +1168,8 @@ ServerMessageType = (
     | ActionStarted
     | ActionRejected
     | ClearFinishedResult
+    | DismissResult
+    | ResolveResult
     | ActionState
     | ActionOutput
     | ActionQuestions

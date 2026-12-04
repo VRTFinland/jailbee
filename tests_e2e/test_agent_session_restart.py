@@ -17,7 +17,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import log_in_with_pin, open_context_submenu
+from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID
 
@@ -81,7 +81,10 @@ def test_restart_replaces_the_session_and_reader_follows(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name="Original session", exact=True)).to_be_visible()
     if surface == "reader":
-        panel = open_context_submenu(page, "Session")
+        page.get_by_role("banner").locator('button[aria-haspopup="dialog"]').filter(
+            has=page.locator(".status-chip")
+        ).click()
+        panel = page.get_by_role("dialog", name="Quick settings", exact=True)
         panel.get_by_role("button", name="Restart session", exact=True).click()
     elif surface == "container":
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(

@@ -16,6 +16,36 @@ from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
 
+def test_resolve_missing_notification_receives_reply(runtime_dir):
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+
+    paths.ensure_runtime_dir()
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    running = Running(FakeGatherer(), paths.socket_path())
+    running.server.notifications.entries["present"] = UserNotification(
+        key="present",
+        type="action_failed",
+        container="",
+        session=None,
+        title="failed",
+        body=None,
+        created_at=datetime.now(UTC),
+        resolved=True,
+    )
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        assert client.resolve_notification("present") is False
+        assert client.resolve_notification("missing") is False
+    finally:
+        client.close()
+
+
 def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, monkeypatch):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import ActionViewReply
@@ -108,6 +138,56 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
         assert fingerprint(replay.groups[0].containers[0]) not in replay.dismissed_jobs
     finally:
         restarted.close()
+
+
+def test_job_dismissal_rejects_stale_identity(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.state_service import paths
+    from jailbee.state_service.dismissed_jobs import fingerprint, load
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+    info = initial.groups[0].containers[0]
+    info.uuid = "new-incarnation"
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = datetime.now(UTC)
+    info.job_pid = 25
+    old_identity = fingerprint(replace(info, uuid="old-incarnation"))
+    new_identity = fingerprint(info)
+    assert old_identity and new_identity and old_identity != new_identity
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        stale = client.dismiss_batch(
+            [], [], ["alpha-one"], job_identities={"alpha-one": old_identity}
+        )
+        assert stale.job_rejections == {"alpha-one": "Job changed; review the new job"}
+        assert new_identity not in load(engine)
+        current = client.dismiss_batch(
+            [], [], ["alpha-one"], job_identities={"alpha-one": new_identity}
+        )
+        assert not current.job_rejections
+        assert new_identity in load(engine)
+    finally:
+        client.close()
 
 
 def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path, monkeypatch):

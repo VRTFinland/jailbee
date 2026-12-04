@@ -6,7 +6,7 @@ import type {OutboxKey, OutboxView} from '../protocol'
 import OutboxDialog from './OutboxDialog.vue'
 
 const wrappers: ReturnType<typeof mount>[] = []
-afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = '' })
+afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''; vi.useRealTimers() })
 
 async function openOutbox(child?: 'action' | 'comment') {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -28,6 +28,29 @@ async function openOutbox(child?: 'action' | 'comment') {
     await wrapper.setProps({open: true})
     return {views, keys}
 }
+
+it('keeps background refresh silent and shows progress for manual Refresh', async () => {
+    vi.useFakeTimers()
+    const {views} = await openOutbox()
+    // Leave the background reply pending so its visible state can be inspected.
+    let reply: (() => void) | undefined
+    const respond = views.getMockImplementation()!
+    views.mockImplementation((...args) => { reply = () => { respond(...args) }; return () => {} })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    expect(refresh.getAttribute('aria-busy')).toBe('false')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(views.mock.calls.at(-1)?.[3]?.intent).toBe('refresh')
+    expect(refresh.getAttribute('aria-busy')).toBe('false')
+    expect(document.body.querySelector('[aria-label="Reading the Outbox"]')).toBeNull()
+    reply!()
+    await nextTick()
+    refresh.click()
+    await nextTick()
+    expect(refresh.getAttribute('aria-busy')).toBe('true')
+    reply!()
+    await nextTick()
+    expect(refresh.getAttribute('aria-busy')).toBe('false')
+})
 
 it.each([[' ', 'mark'], ['Enter', 'preview']])('uses the focused row for %s rather than a different cursor row', async (key, intent) => {
     const {views, keys} = await openOutbox()

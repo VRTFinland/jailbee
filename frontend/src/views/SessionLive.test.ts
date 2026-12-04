@@ -220,6 +220,28 @@ describe("SessionView live follow", () => {
         expect(wrapper.get('[role="tooltip"]').text()).toBe("Messaging is unavailable.")
     })
 
+    it("disables cached-available Send while disconnected and restores it on reconnect", async () => {
+        transcript.chat = {available: true, code: 'available', message: ''}
+        try {
+            const {wrapper, connection, fetchMock} = await mountLive('/repos/alpha/sessions/claude/s-1')
+            await wrapper.get('textarea').setValue('Keep this')
+            const send = wrapper.get('[aria-label="Send message"]')
+            expect(send.attributes('disabled')).toBeUndefined()
+            connection(false)
+            await flushPromises()
+            expect(send.attributes('disabled')).toBeDefined()
+            expect(send.attributes('data-variant')).toBe('error')
+            expect(wrapper.get('[role="tooltip"]').text()).toBe('Not connected — reconnecting…')
+            expect(wrapper.find('.message-field .ui-field-error').exists()).toBe(false)
+            await wrapper.get('textarea').trigger('keydown', {key: 'Enter'})
+            expect(fetchMock.mock.calls.some(call => String(call[0]).endsWith('/messages'))).toBe(false)
+            connection(true)
+            await flushPromises()
+            expect(send.attributes('disabled')).toBeUndefined()
+            expect(send.attributes('data-variant')).toBe('tonal')
+        } finally { delete transcript.chat }
+    })
+
     it("retains a refused message and shows its reason", async () => {
         transcript.chat = {available: true, code: "available", message: ""}
         const {wrapper, fetchMock} = await mountLive("/repos/alpha/sessions/claude/s-1")
@@ -559,16 +581,15 @@ describe("SessionView in the e-ink profile", () => {
         localStorage.removeItem("jailbee.composerExpanded")
     })
 
-    it("applies held entries through settings when the title bar is hidden", async () => {
+    it("applies held entries through Jump to when the title bar is hidden", async () => {
         updateSettings({displayProfile: "eink", showTitleBar: false})
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await append(sessionKey, [answer, second])
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
-        await wrapper.get('button[aria-label="Quick settings, 2 new messages"]').trigger("click")
+        expect(wrapper.find('button[aria-label="Quick settings, 2 new messages"]').exists()).toBe(true)
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
         await flushPromises()
-        document.querySelector<HTMLButtonElement>('[data-submenu="Session"]')!.click()
-        await flushPromises()
-        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Jump to end, 2 new messages')
+        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'End')
         expect(jump).toBeDefined()
         jump!.click()
         await flushPromises()

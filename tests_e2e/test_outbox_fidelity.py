@@ -137,6 +137,40 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
         release.set()
 
 
+def test_outbox_automatic_refresh_keeps_loaded_content_without_spinner(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    page.clock.install()
+    server = open_outbox(make_server, page)
+    refresh = page.get_by_role("button", name="Refresh Outbox")
+    expect(refresh).to_have_attribute("aria-busy", "false")
+    release = threading.Event()
+    started = threading.Event()
+    source = server.snapshots.only
+    original = source.action_view
+
+    def gated(
+        view: str,
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+        argv: list[str] | None = None,
+    ) -> ActionViewReply:
+        started.set()
+        assert release.wait(10), "background read was not released"
+        return original(view, name, excluded_prefixes, timeout, argv)
+
+    source.__dict__["action_view"] = gated
+    try:
+        page.clock.run_for(30_000)
+        assert started.wait(3), "automatic refresh did not read the Outbox"
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible()
+        expect(page.get_by_role("status", name="Reading the Outbox")).to_have_count(0)
+    finally:
+        release.set()
+
+
 def test_outbox_keyboard_triage_and_counted_publication(
     make_server: Callable[..., E2EServer],
     page: Page,
