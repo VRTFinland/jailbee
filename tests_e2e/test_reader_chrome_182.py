@@ -49,6 +49,10 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.goto(f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    # The reader's heading changes again when the transcript arrives. Finish
+    # that render before replacing its labels for the geometry probe.
+    expect(page.locator(".transcript")).to_be_visible()
+    page.evaluate("document.fonts.ready")
     nav = page.get_by_role("navigation", name="Breadcrumb")
     expect(nav.locator(".logo, .crumb-dialog, h1")).to_have_count(3)
     # The root crumb is the logo: it keeps its own size, and the text crumbs

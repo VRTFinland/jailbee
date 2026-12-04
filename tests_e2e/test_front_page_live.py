@@ -188,22 +188,19 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     expect(
         panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
     ).to_be_visible()
-    cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
-    mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
+    expect(panel.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
+    expect(panel.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
 
     # The panel slides in and its plots size themselves after it settles: poll the
     # layout rather than measuring a frame of the opening animation under load.
     def side_by_side() -> bool:
         # Captions can wrap independently at the drawer width. Compare the
         # plot figures' grid cells, not SVGs below differently tall captions.
-        cpu_box = cpu_graph.locator("xpath=..").bounding_box()
-        mem_box = mem_graph.locator("xpath=..").bounding_box()
-        return bool(
-            cpu_box
-            and mem_box
-            and abs(cpu_box["y"] - mem_box["y"]) < 2
-            and cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
-        )
+        return panel.locator(".resources").evaluate("""el => {
+            const [cpu, mem] = [...el.querySelectorAll('figure')]
+                .slice(0, 2).map(figure => figure.getBoundingClientRect());
+            return !!cpu && !!mem && Math.abs(cpu.y - mem.y) < 2 && cpu.right <= mem.x;
+        }""")
 
     deadline = time.monotonic() + 5
     while not side_by_side() and time.monotonic() < deadline:
