@@ -196,11 +196,11 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     def side_by_side() -> bool:
         # Captions can wrap independently at the drawer width. Compare the
         # plot figures' grid cells, not SVGs below differently tall captions.
-        return panel.locator(".resources").evaluate("""el => {
+        return bool(panel.locator(".resources").evaluate("""el => {
             const [cpu, mem] = [...el.querySelectorAll('figure')]
                 .slice(0, 2).map(figure => figure.getBoundingClientRect());
             return !!cpu && !!mem && Math.abs(cpu.y - mem.y) < 2 && cpu.right <= mem.x;
-        }""")
+        }"""))
 
     deadline = time.monotonic() + 5
     while not side_by_side() and time.monotonic() < deadline:
