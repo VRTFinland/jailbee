@@ -615,9 +615,20 @@ def test_direct_outbox_matches_overview_for_awaiting_pr(env, mocker, capsys, rec
     from tests.web_fakes import container, repo_group
 
     cfg, incus, _, reader, _, _ = env
-    raw = json.dumps({"version": 1, "repo": "acme/main", "pr": None, "head_sha": None,
-                      "actions": [{"type": "description", "title": "Probe", "body_file": "body.md", "branch": "topic"}]})
-    reader.side_effect = lambda i, c, k, **kw: store(k, {"002.json": raw, "body.md": "Body"} if k == "pr" else {})
+    raw = json.dumps(
+        {
+            "version": 1,
+            "repo": "acme/main",
+            "pr": None,
+            "head_sha": None,
+            "actions": [
+                {"type": "description", "title": "Probe", "body_file": "body.md", "branch": "topic"}
+            ],
+        }
+    )
+    reader.side_effect = lambda i, c, k, **kw: store(
+        k, {"002.json": raw, "body.md": "Body"} if k == "pr" else {}
+    )
     mocker.patch("jailbee.config.loader.load_repo_config", return_value=cfg)
     mocker.patch("jailbee.pr_flow.candidate_scopes", return_value=[PrScope.for_repo(cfg)])
     mocker.patch("jailbee.pr_outbox.scope_slug", return_value="acme/main")
@@ -628,7 +639,13 @@ def test_direct_outbox_matches_overview_for_awaiting_pr(env, mocker, capsys, rec
     expected = json.loads(capsys.readouterr().out)
     group = repo_group("acme", container(IDENTITY.full_name, repo="acme"))
     group.repo_root = str(cfg.repo_root)
-    actual = outbox_rows([group], IDENTITY.full_name, ["outbox", "ls", IDENTITY.full_name, "-o", "json"], lambda _: None, incus=incus)[0]["listing"]
+    actual = outbox_rows(
+        [group],
+        IDENTITY.full_name,
+        ["outbox", "ls", IDENTITY.full_name, "-o", "json"],
+        lambda _: None,
+        incus=incus,
+    )[0]["listing"]
     proposal = expected["containers"][0]["proposals"][0]
     assert proposal["state"] == ("pending" if recorded else "awaiting-pr")
     if not recorded:
