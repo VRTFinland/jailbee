@@ -110,6 +110,7 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
     before = send.bounding_box()
     panel_before = panel.bounding_box()
     send.click()
+    panel.get_by_role("button", name="Press Enter again to send").click()
     expect(send).to_have_attribute("aria-describedby")
     assert send.bounding_box() == before
     assert panel.bounding_box() == panel_before
@@ -117,6 +118,7 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
     expect(panel.get_by_role("tooltip")).to_have_text("Agent terminal is busy")
     expect(panel.get_by_role("tooltip")).to_be_visible()
     send.click()
+    panel.get_by_role("button", name="Press Enter again to send").click()
     expect(panel).not_to_be_attached()
     assert posts == [{"text": "Q1: b"}, {"text": "Q1: b"}]
 
