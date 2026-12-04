@@ -176,10 +176,14 @@ def test_job_dismissal_rejects_stale_identity(runtime_dir, tmp_path):
     client.start()
     try:
         client.wait_first_snapshot(3)
-        stale = client.dismiss_batch([], [], ["alpha-one"], job_identities={"alpha-one": old_identity})
+        stale = client.dismiss_batch(
+            [], [], ["alpha-one"], job_identities={"alpha-one": old_identity}
+        )
         assert stale.job_rejections == {"alpha-one": "Job changed; review the new job"}
         assert new_identity not in load(engine)
-        current = client.dismiss_batch([], [], ["alpha-one"], job_identities={"alpha-one": new_identity})
+        current = client.dismiss_batch(
+            [], [], ["alpha-one"], job_identities={"alpha-one": new_identity}
+        )
         assert not current.job_rejections
         assert new_identity in load(engine)
     finally:
