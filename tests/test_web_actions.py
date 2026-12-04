@@ -1665,7 +1665,9 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             receive(two, "hello")
             assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
             finished_at = START.replace(minute=2)
-            factory.only.entries[123] = replace(entry, finished=True, state="done", status=0, finished_at=finished_at)
+            factory.only.entries[123] = replace(
+                entry, finished=True, state="done", status=0, finished_at=finished_at
+            )
             factory.only.push(snapshot("alpha-one", seq=3))
             for ws in (one, two):
                 finished = receive(ws, "action_state")["entries"][0]

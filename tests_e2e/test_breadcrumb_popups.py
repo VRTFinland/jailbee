@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable
 from datetime import timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -285,9 +286,10 @@ def test_container_popup_lists_sibling_containers_and_navigates(
         heading,
         popup.locator('[data-container="work-two"]'),
     ]
-    for first, second in zip(ordered, ordered[1:]):
+    for first, second in pairwise(ordered):
         assert first.evaluate(
-            "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+            "(el, other) => !!(el.compareDocumentPosition(other)"
+            " & Node.DOCUMENT_POSITION_FOLLOWING)",
             second.element_handle(),
         )
     expect(popup.locator('[data-container="work-stopped"]')).to_be_visible()

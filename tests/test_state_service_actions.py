@@ -1193,7 +1193,8 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
 
     paths.ensure_runtime_dir()
     server = StateServer(
-        FakeGatherer(), version="v1",
+        FakeGatherer(),
+        version="v1",
         action_spawn=lambda argv, **kw: Child(kw["prompt_sock"], "first" in argv),
     )
     thread = threading.Thread(

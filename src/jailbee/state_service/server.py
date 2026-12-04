@@ -1374,7 +1374,9 @@ class StateServer:
             declined=finish.declined,
         )
         self._actions[finish.entry_id] = entry
-        self._broadcast_action(entry if interrupted else replace(finish, finished_at=entry.finished_at))
+        self._broadcast_action(
+            entry if interrupted else replace(finish, finished_at=entry.finished_at)
+        )
         self._action_changed(entry)
         if not interrupted and not finish.cancelled:
             from jailbee.state_service.action_notifications import action_notification

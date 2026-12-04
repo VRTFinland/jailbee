@@ -67,7 +67,9 @@ def test_notification_actions_button_meets_card_right_edge(
     timestamp = row.locator("time")
     expect(timestamp).to_be_visible()
     expect(timestamp).to_have_attribute("datetime", START.isoformat().replace("+00:00", "Z"))
-    assert timestamp.get_attribute("title") == page.evaluate("at => new Date(at).toLocaleString()", START.isoformat())
+    assert timestamp.get_attribute("title") == page.evaluate(
+        "at => new Date(at).toLocaleString()", START.isoformat()
+    )
     timestamp.hover()
     assert timestamp.inner_text()
     button = row.get_by_role("button", name="Actions for restart one", exact=True)
