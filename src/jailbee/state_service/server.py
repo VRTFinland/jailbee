@@ -155,6 +155,9 @@ class StateServer:
         from jailbee.state_service.drafts import DraftStore
 
         self.drafts = DraftStore(load_drafts(engine) if engine else ())
+        from jailbee.state_service.view_workers import ViewWorkers
+
+        self._view_workers = ViewWorkers()
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -240,6 +243,7 @@ class StateServer:
                 async with self._notification_lock:
                     pass
             self._persistence_closed = True
+            self._view_workers.close()
 
     async def _schedule(self) -> None:
         next_prune = self._clock() + ACTION_PRUNE_INTERVAL_SECONDS
@@ -626,7 +630,12 @@ class StateServer:
                 writer.close()
 
     async def _send_view(self, client: _Client, query: ActionViewQuery) -> None:
-        reply = await asyncio.to_thread(self._read_action_view, client, query)
+        try:
+            reply = await self._view_workers.run(
+                client, lambda: self._read_action_view(client, query)
+            )
+        except ValueError as exc:
+            reply = ActionViewReply(query.request_id, error=str(exc))
         if client.writer.is_closing():
             return
         try:

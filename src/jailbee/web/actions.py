@@ -698,27 +698,27 @@ class BrowserActions:
         return [g for g in snapshot.groups if g.prefix not in excluded] if snapshot else []
 
     async def read_view(self, message: Any) -> Any:
-        import asyncio
-
         from jailbee.state_service.action_views import check_view_policy
         from jailbee.web.protocol import ActionView
 
         try:
             if message.view == "outbox":
-                from starlette.concurrency import run_in_threadpool
-
                 from jailbee.web.outbox import outbox_view
 
                 return ActionView(
                     request_id=message.request_id,
-                    editor=await run_in_threadpool(outbox_view, self, message),
+                    editor=await self.ctx.view_workers.run(
+                        self, lambda: outbox_view(self, message)
+                    ),
                 )
             if message.view == "orchestration":
                 from jailbee.web.orchestration import orchestration_view
 
                 return ActionView(
                     request_id=message.request_id,
-                    editor=await asyncio.to_thread(orchestration_view, self, message.name),
+                    editor=await self.ctx.view_workers.run(
+                        self, lambda: orchestration_view(self, message.name)
+                    ),
                 )
             check_view_policy(self.ctx.deps.action_policy.policy, message.view)
             groups = self.view_groups()
@@ -739,8 +739,9 @@ class BrowserActions:
             excluded = sorted(
                 self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
             )
-            reply = await asyncio.to_thread(
-                self.ctx.hub.source.action_view, message.view, message.name, excluded
+            source = self.ctx.hub.source
+            reply = await self.ctx.view_workers.run(
+                self, lambda: source.action_view(message.view, message.name, excluded)
             )
             if reply.error:
                 raise ValueError(reply.error)

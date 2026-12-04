@@ -76,6 +76,7 @@ def create_app(deps: WebDeps) -> FastAPI:
         ctx.stop_warm_up()
         ctx.follows.close()
         await ctx.hub.aclose()
+        ctx.view_workers.close()
 
     app = FastAPI(
         title="JailBee",

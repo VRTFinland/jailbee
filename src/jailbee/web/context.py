@@ -16,6 +16,7 @@ from jailbee.config.models_remote import (
     RemoteWebFilesConfig,
     RemoteWebUploadsConfig,
 )
+from jailbee.state_service.view_workers import ViewWorkers
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
@@ -119,6 +120,7 @@ class WebContext:
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    view_workers: ViewWorkers = field(default_factory=ViewWorkers)
     sessions: SessionStore = field(init=False)
     session_lock: SessionLock = field(init=False)
     notification_settings: NotificationSettingsStore = field(init=False)
