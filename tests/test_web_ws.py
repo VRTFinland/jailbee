@@ -102,6 +102,7 @@ def test_hello_names_the_device(started: tuple[TestClient, str]) -> None:
             "v": PROTOCOL_VERSION,
             "device_name": "boox",
             "build_id": None,
+            "view_timeout_seconds": 70,
             "uploads": {
                 "enabled": True,
                 "max_file_mib": 25,
