@@ -480,7 +480,18 @@ request (the terminal dashboard's or the web server's own process environment,
 never a browser's), not the service's startup shell.
 Every removal of a finished action entry (a dismissal from any dashboard, or
 retention pruning) resolves that action's notification in the same step, so the
-browser's tab count never outlives the queue.
+browser's tab count never outlives the queue. Batch dismissal runs independently
+of the connection read loop. It waits only for an in-flight database write, not
+for unrelated streaming actions, and tolerates another dashboard removing the
+same entry. Fresh per-row scope checks run off the event loop. The web connection
+also advertises its excluded repositories to the service; Clear finished refuses
+all rows when web commands are disabled and audits every accepted or refused row.
+
+Blocking view reads use dedicated bounded workers in both the web server and
+state service: at most four reads globally and two per connection. Excess reads
+receive a retryable busy error rather than queueing behind abandoned work. A
+requester disconnect does not release a running worker's slot until its blocking
+read actually ends; database writes and answer-policy checks use other workers.
 
 Version replacement queries live work first. Waiting drains the old service:
 new actions are refused while existing actions and questions finish. Explicit
