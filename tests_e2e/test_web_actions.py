@@ -329,7 +329,12 @@ def test_confirmed_merge_shows_progress_until_done(
     source.questions[entry.entry_id] = ActionQuestion(
         entry.entry_id,
         1,
-        Prompt(1, "choose_many", "Select containers to merge INTO (each takes every source):", (WireOption("0", "two", "two"),)),
+        Prompt(
+            1,
+            "choose_many",
+            "Select containers to merge INTO (each takes every source):",
+            (WireOption("0", "two", "two"),),
+        ),
         True,
     )
     server.push(snapshot("alpha-one", seq=2))
