@@ -695,7 +695,13 @@ def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
                 await pilot.resize_terminal(*size)
                 await pilot.pause()
                 scroll = screen.query_one(".question-scroll")
-                assert scroll.allow_focus() == (scroll.max_scroll_y > 0)
+                answer = screen.query_one("OptionList, SelectionList, Input, #close")
+                if size == (80, 20):
+                    answer.focus()
+                    await pilot.press("shift+tab")
+                    assert host.focused is scroll
+                else:
+                    assert host.focused is answer
                 bounds = screen.query_one(".dialog").content_region
                 for widget in screen.query("OptionList, SelectionList, Input, Button, .hint, #readonly-hint"):
                     assert widget.region.y >= bounds.y

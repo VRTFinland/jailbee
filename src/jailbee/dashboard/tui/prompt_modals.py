@@ -91,6 +91,13 @@ class QuestionScroll(VerticalScroll):
     def allow_focus(self) -> bool:
         return self.max_scroll_y > 0
 
+    def on_resize(self) -> None:
+        self.call_after_refresh(self._restore_answer_focus)
+
+    def _restore_answer_focus(self) -> None:
+        if self.has_focus and not self.allow_focus():
+            self.screen.query_one("OptionList, SelectionList, Input, #close").focus()
+
 
 LATER = object()
 
