@@ -51,7 +51,7 @@ it("shows the merge on the card and its action button", async () => {
     dashboard.state.confirmedMerges = {9: {sources: ['alpha'], label: 'Merging into dev…'}}
     const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
     expect(card.get('[role="status"]').text()).toBe('Merging into dev…')
-    expect(card.get('[aria-label="Actions for alpha, Merging into dev…, working"] .menu-button-ring').exists()).toBe(true)
+    expect(card.find('[aria-label="Actions for alpha, Merging into dev…, working"] .menu-button-ring').exists()).toBe(true)
     dashboard.state.confirmedMerges = {}
     await flushPromises()
     expect(card.find('[role="status"]').exists()).toBe(false)
