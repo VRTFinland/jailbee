@@ -143,4 +143,9 @@ def test_exception_link_scrolls_after_details_arrive(
         route.send(message)
     expect(target).to_contain_text("docs — attached, 42 min left" if section == "mounts" else "pypi.org")
     expect(target).to_be_in_viewport()
+    # The section heading must not hide underneath the sticky title bar.
+    box = target.bounding_box()
+    header = logged_in.locator('.title-bar').bounding_box()
+    assert box and header
+    assert box['y'] >= header['y'] + header['height'] - 1
     expect(logged_in.locator("[data-container-panel]")).to_have_count(0)

@@ -3,7 +3,7 @@ import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
-import {useRoute, useRouter} from "vue-router"
+import {isNavigationFailure, NavigationFailureType, useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
 import Button from "../components/ui/Button.vue"
@@ -48,10 +48,11 @@ watch(name, (selected, previous) => {
 onBeforeUnmount(() => cancelDetails?.())
 const detailsBody = ref<{$el: HTMLElement} | null>(null)
 let scrolledSection: string | null = null
-watch([name, () => route.query.section, details, fields], async ([selected, section, loaded]) => {
-    const key = loaded && typeof section === 'string' ? `${selected}/${section}` : null
+async function scrollSection(repeat = false) {
+    const section = route.query.section
+    const key = details.value && typeof section === 'string' ? `${name.value}/${section}` : null
     if (!key) { scrolledSection = null; return }
-    if (scrolledSection === key) return
+    if (!repeat && scrolledSection === key) return
     await nextTick()
     const target = [...(detailsBody.value?.$el.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
         .find(element => element.dataset.section === section)
@@ -59,7 +60,15 @@ watch([name, () => route.query.section, details, fields], async ([selected, sect
         scrolledSection = key
         target.scrollIntoView({block: 'start'})
     }
-}, {flush: 'post'})
+}
+watch([name, () => route.query.section, details, fields], () => scrollSection(), {flush: 'post'})
+// Vue Router reports a duplicate navigation when the same section link is
+// activated again. Only that explicit activation repeats the jump.
+const removeAfterEach = router.afterEach((to, _from, failure) => {
+    if (failure && isNavigationFailure(failure, NavigationFailureType.duplicated)
+        && to.name === 'container' && to.params.name === name.value) void scrollSection(true)
+})
+onBeforeUnmount(removeAfterEach)
 const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === name.value))
 function openFiles() {
     if (!fileRoot.value?.path || fileRoot.value.state !== "Running") return

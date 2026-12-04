@@ -627,6 +627,10 @@ it("scrolls to a requested details section once after loading and again after na
         await router.push('/containers/alpha-orch?section=exceptions')
         await flushPromises()
         expect(scroll).toHaveBeenCalledTimes(3)
+        // Re-activating the same link is an explicit jump, not a live refresh.
+        await router.push('/containers/alpha-orch?section=exceptions')
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(4)
     } finally {
         Element.prototype.scrollIntoView = original
         wrapper.unmount(); dashboard.stop()
