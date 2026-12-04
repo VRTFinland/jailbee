@@ -3,8 +3,8 @@ import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {afterEach} from "vitest"
 enableAutoUnmount(afterEach)
-import {createMemoryHistory, createRouter} from "vue-router"
-import {createAppRouter, routes} from "../router"
+import {createMemoryHistory} from "vue-router"
+import {createAppRouter} from "../router"
 import GalleryView from "./GalleryView.vue"
 
 function mountGallery() {
@@ -47,47 +47,29 @@ describe("GalleryView", {timeout: 30_000}, () => {
         } finally { wrapper.unmount(); dashboard.stop() }
     })
 
-    it("opens sample card details without querying the live dashboard", async () => {
+    it("shows sample details without a side panel or live query", async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
             handlers.onConnectionChange?.(true)
             return {start() {}, stop() {}, send}
         })
         dashboard.start()
-        const router = createRouter({history: createMemoryHistory(), routes})
-        await router.push('/ui')
         const wrapper = mount(GalleryView, {global: {
-            plugins: [router],
+            plugins: [createAppRouter(createMemoryHistory())],
             provide: {[DASHBOARD as symbol]: dashboard},
-        }, attachTo: document.body})
+        }})
         try {
-            // All panels share the same samples; exercise each state once, in a
-            // normal panel and in another theme's panel. A card opens only its
-            // own panel's side panel, never its look-alikes'.
-            const panels = wrapper.findAll('section[data-palette][aria-label]')
-            for (const panel of [panels[0]!, panels[3]!]) {
-                for (const link of panel.findAll('li[data-container]:not(.compact) a.list-row-link')) {
-                    await link.trigger('click')
-                    await flushPromises()
-                    expect(send).not.toHaveBeenCalled()
-                    const dialogs = document.querySelectorAll('[role="dialog"]')
-                    expect(dialogs).toHaveLength(1)
-                    const dialog = dialogs[0]!
-                    expect(dialog.textContent).not.toContain('Loading details')
-                    expect(dialog.textContent).toContain('CPU')
-                    expect(dialog.textContent).toContain('MEM')
-                    const card = link.element.closest('li')!
-                    const state = card.getAttribute('data-agent') ?? 'stopped'
-                    expect(dialog.textContent).toContain(state === 'busy' ? 'working' : state === 'waiting' ? 'waiting for you' : state)
-                    ;(dialog.querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
-                    await flushPromises()
-                    expect(document.querySelector('[role="dialog"]')).toBeNull()
-                }
+            for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+                const details = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Container details')!
+                expect(details.text()).toContain('Review the migration')
+                expect(details.text()).toContain('CPU')
+                expect(details.text()).toContain('MEM')
+                expect(details.text()).not.toContain('Open side panel')
+                expect(details.text()).not.toContain('Open container')
             }
-        } finally {
-            wrapper.unmount()
-            dashboard.stop()
-        }
+            expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
+            expect(send).not.toHaveBeenCalled()
+        } finally { wrapper.unmount(); dashboard.stop() }
     })
 
     it("shows ready, busy and failed send controls under every theme and profile", () => {

@@ -1,4 +1,4 @@
-"""Context usage on desktop and the touch details sheet."""
+"""Context usage on desktop and the touch container view."""
 
 import json
 from dataclasses import replace
@@ -68,7 +68,8 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         page.keyboard.press("Escape")
         link = page.get_by_role("link", name="main", exact=True)
         link.tap() if touch else link.click()
-        panel = page.get_by_role("dialog", name="main", exact=True)
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        panel = page.locator(".page")
         expect(
             panel.get_by_role(
                 "img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect."
@@ -81,9 +82,8 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         assert timeline.evaluate("el => el.getBoundingClientRect().height") >= 44 - 0.01
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
-        page.keyboard.press("Escape")
-        expect(panel).not_to_be_visible()
-        # Strict egress leaves the attention slot empty; its dash still opens the panel.
+        page.goto(f"{server.url}/#/")
+        # Strict egress leaves the attention slot empty; its dash still opens the view.
         network_box = card.locator('[data-slot="attention"]').bounding_box()
         assert network_box
         x, y = (
@@ -91,7 +91,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
             network_box["y"] + network_box["height"] / 2,
         )
         page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
-        expect(page).to_have_url(f"{server.url}/#/?details=work-main")
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
         expect(page.get_by_role("table", name="Agent timeline history")).not_to_be_visible()
     finally:
         context.close()
@@ -185,7 +185,8 @@ def test_unknown_window_context_severity(
         )
         log_in_with_pin(page, server.url, server.pin.current)
         page.get_by_role("link", name="main", exact=True).click()
-        panel = page.get_by_role("dialog", name="main", exact=True)
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        panel = page.locator(".page")
         meter = panel.get_by_role("img", name=f"Context {tokens // 1000}k, {level}")
         expect(meter).to_be_visible()
         assert meter.locator(".track").count() == 0

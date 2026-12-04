@@ -48,7 +48,7 @@ describe('container context details', () => {
 })
 
 describe('container details sections', () => {
-    it('gives each shown section an address to open the panel at', () => {
+    it('gives each shown section an address to navigate to', () => {
         const value = {...details, card: {...details.card, fresh_tokens: 10, network: 'strict' as const}}
         const view = mount(ContainerDetails, {props: {details: value}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         const sections = view.findAll('[data-section]').map(section => [section.attributes('data-section'), section.attributes('id')])

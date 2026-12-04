@@ -10,7 +10,7 @@ import {computed} from "vue"
 import {looseLabel, mountLabel} from "./exceptions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 /** Each section is addressable (`data-section`, and an id per container), so a
- * caller can open the side panel at one. */
+ * container view can scroll to one. */
 function sectionId(section: string) { return `container-${props.details.name}-${section}` }
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
@@ -67,10 +67,10 @@ const rates = computed(() => tokenRates(props.details.history))
             <p>Mode: {{ details.mode }}</p>
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
         </section>
-        <router-link :to="{name: 'container', params: {name: details.name}}">Open container</router-link>
     </div>
 </template>
 <style scoped>
+[data-section] { scroll-margin-top: calc(var(--title-bar-height) + var(--app-banner-height, 0px) + var(--md-space-8)); }
 .resources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--md-target-row) * 3)), 1fr)); gap: var(--md-space-8); }
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
@@ -81,5 +81,4 @@ p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
 .exceptions .mount-letter { font-family: var(--md-font-mono); font-weight: var(--md-type-emphasis-weight); }
 .exceptions [data-level="off"] .mount-letter { font-weight: normal; }
 ul { margin: 0; padding-left: var(--md-space-16); }
-a { display: inline-flex; align-items: center; min-height: var(--md-target-row); color: var(--md-primary); }
 </style>

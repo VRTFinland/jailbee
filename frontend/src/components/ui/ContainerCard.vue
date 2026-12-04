@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
-import type {CardGit, ContainerCardData, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
+import type {CardGit, ContainerCardData, ContainerRow, SyncTargetKind} from "../../protocol"
 import {busyContainer, useDashboard} from "../../dashboard"
-import {useRoute, useRouter} from "vue-router"
-import ContainerPanel from "./ContainerPanel.vue"
+import {useRouter} from "vue-router"
 import Menu, {type MenuItem} from "./Menu.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
@@ -52,7 +51,7 @@ type CardSession = ContainerCardData["sessions"][number]
 
 const props = defineProps<{row: ContainerRow; context?: boolean
     /** The repository prefix, which session links need. */
-    prefix?: string; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+    prefix?: string; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean; compact?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
@@ -72,13 +71,13 @@ function selectClick(event: MouseEvent) {
         emit('select', {shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
     } else if ((event.target as HTMLElement).closest?.('[data-metric-trigger]')) {
         // The figure is its own hover/focus target (it paints above the row's link),
-        // so a plain click on it opens the details panel like the rest of the row.
-        void router.push(panelRoute.value)
+        // so a plain click on it navigates like the rest of the row.
+        void router.push(containerRoute.value)
     }
 }
 function statusNavigate() {
     if (props.selectionEnabled && props.selecting) emit('select', {shiftKey: false, ctrlKey: false})
-    else void router.push(panelRoute.value)
+    else void router.push(containerRoute.value)
 }
 function beginPress(event: PointerEvent) {
     suppressClick = false
@@ -102,7 +101,6 @@ const descriptionId = useId()
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
 const router = useRouter()
-const route = useRoute()
 function shows(name: string): boolean {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return true
@@ -129,41 +127,14 @@ function contextMenu(event: MouseEvent) {
 }
 let pointerType: string | undefined
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
-/** The side panel (#200) is open while the route names this container. */
-function withoutPanel() {
-    const {details: _details, section: _section, ...query} = route.query
-    return query
-}
-const panelRoute = computed(() => ({query: {...withoutPanel(), details: props.row.name}, hash: route.hash}))
-/** The panel opened at one of its sections (the exception row's links). */
+const containerRoute = computed(() => ({name: 'container', params: {name: props.row.name}}))
+/** Exception links address the same details sections in the container view. */
 function sectionRoute(section: string) {
-    const query = {details: props.row.name, section}
-    // A compact card can unmount with its popup; navigate to a persistent card host.
-    if (props.compact) return props.prefix
-        ? {name: 'repo', params: {prefix: props.prefix}, query}
-        : {name: 'front', query}
-    return {query: {...withoutPanel(), ...query}, hash: route.hash}
+    return {...containerRoute.value, query: {section}}
 }
-const panelSection = computed(() => panelOpen.value && typeof route.query.section === "string" ? route.query.section : undefined)
 /** The baseline deviations, only when there is one (#200). */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
 const attachedMounts = computed(() => exceptions.value?.mounts.some(m => m.attached) ?? false)
-const panelOpen = computed({
-    get: () => route.query.details === props.row.name,
-    set: value => { if (!value) closePanel() },
-})
-function closePanel() {
-    const target = {query: withoutPanel(), hash: route.hash}
-    // Opened by a card click: going back closes it without a stale entry.
-    if (router.options.history.state.back === router.resolve(target).fullPath) router.back()
-    else void router.replace(target)
-}
-function restoreFocus(event: Event) {
-    const anchor = rowEl.value?.$el.querySelector<HTMLElement>(".list-row-link")
-    if (!anchor) return
-    event.preventDefault()
-    anchor.focus({preventScroll: true})
-}
 function sessionRoute(session: CardSession) {
     return props.prefix && session.session_id ? {name: "session", params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
 }
@@ -242,10 +213,10 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="compact ? {name: 'container', params: {name: row.name}} : panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
+        @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
         <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><BusyPill v-if="busy" :label="busy" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" @click.stop="emit('navigate')" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
         <p v-if="compact && row.child || runner" class="runner"><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
@@ -278,7 +249,6 @@ function bytes(value: number | null): string {
             <router-link v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" @click.stop="emit('navigate')" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</router-link>
         </div>
         <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <ContainerPanel v-if="!compact" v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" :section="panelSection" @close-auto-focus="restoreFocus" />
         <slot />
     </ListRow>
 </template>
@@ -287,8 +257,6 @@ function bytes(value: number | null): string {
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 .runner { margin: 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); overflow-wrap: anywhere; }
-/* The card whose details the side panel shows. */
-.row[data-panel-open] { border-color: var(--md-primary); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 /* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
@@ -307,8 +275,7 @@ function bytes(value: number | null): string {
 .pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
-/* The orchestrator stands out with an accent border and a faint accent tint; the open card (a primary border
-   alone) stays distinguishable, and an open orchestrator keeps both. Children stay neutral. */
+/* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */
 .row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
@@ -364,7 +331,7 @@ a.pr:hover { text-decoration: underline; }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
 }
-/* The exception row: compact links into the side panel, each with its tooltip. */
+/* The exception row: compact links into the container details, each with its tooltip. */
 .exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
 .loose { color: var(--md-indicator-network); }

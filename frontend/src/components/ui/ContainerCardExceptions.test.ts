@@ -3,10 +3,9 @@
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
-import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
+import {type ContainerRow} from "../../protocol"
 import {Dashboard} from "../../dashboard"
 import {DASHBOARD} from "../../dashboard"
-import type {SocketHandlers} from "../../socket"
 import ContainerCard from "./ContainerCard.vue"
 import samples from "../../test-data/protocol-samples.json"
 
@@ -95,58 +94,28 @@ describe("Card exception row", () => {
     })
 })
 
-describe("Mount letters open the side panel at its mounts section", () => {
-    function liveDashboard() {
-        let handlers!: SocketHandlers
-        const send = vi.fn<(message: ClientMessage) => void>()
-        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
-        dashboard.start()
-        handlers.onConnectionChange?.(true)
-        return {dashboard, send, handlers: () => handlers}
-    }
-    it("a compact card in a session links to the repository panel before its enclosing popup unmounts", async () => {
-        const router = stubRouter()
-        await router.push("/repos/work/sessions/claude/old")
-        await router.isReady()
-        const card = mount(ContainerCard, {props: {row: sample("work-mounts"), prefix: "work", compact: true}, global: {plugins: [router]}})
+describe("Exception links open their container view section", () => {
+    it.each([false, true])("mounts navigate directly, including compact=%s", async compact => {
+        const {card, router} = await render(sample("work-mounts"), "/repos/work/sessions/claude/old")
+        await card.setProps({compact, prefix: "work"})
         await card.get('[data-exception="mounts"]').trigger("click")
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/repos/work")
-        expect(router.currentRoute.value.query).toEqual({details: "work-mounts", section: "mounts"})
+        expect(router.currentRoute.value.path).toBe("/containers/work-mounts")
+        expect(router.currentRoute.value.query).toEqual({section: "mounts"})
         expect(card.emitted("navigate")).toHaveLength(1)
         card.unmount()
     })
-    it("a tap on the letters puts the panel and its mounts section in the route and scrolls there", async () => {
-        vi.stubGlobal("innerWidth", 390)
-        const scrolled: string[] = []
-        const original = Element.prototype.scrollIntoView
-        Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id) }
-        try {
-            const {dashboard, send, handlers} = liveDashboard()
-            const value = sample("work-mounts")
-            const {card, router} = await render(value, "/", dashboard)
-            await card.get('[data-exception="mounts"]').trigger("click")
-            await flushPromises()
-            expect(router.currentRoute.value.query).toEqual({details: "work-mounts", section: "mounts"})
-            const request = send.mock.calls.map(([m]) => m).find(m => m.type === "container_details")!
-            handlers().onMessage({type: "container_details", v: PROTOCOL_VERSION, request_id: request.request_id,
-                details: {name: "work-mounts", card: value.card!, history: [], uptime_seconds: 90, base_image: null, mode: "clone"}})
-            await flushPromises()
-            const section = document.getElementById("container-work-mounts-mounts")
-            expect(section?.textContent).toContain("docs — attached, 42 min left")
-            expect(scrolled).toEqual(["container-work-mounts-mounts"])
-            ;(document.querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
-            await flushPromises()
-            expect(router.currentRoute.value.query).toEqual({})
-            card.unmount()
-            dashboard.stop()
-        } finally {
-            Element.prototype.scrollIntoView = original
-        }
+    it.each([["work-loose", "loose"], ["work-egress", "egress"]])("%s opens exceptions", async (name, kind) => {
+        const {card, router} = await render(sample(name))
+        await card.get(`[data-exception="${kind}"]`).trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe(`/containers/${name}`)
+        expect(router.currentRoute.value.query).toEqual({section: "exceptions"})
+        card.unmount()
     })
 })
 
-describe("Side panel exceptions section", () => {
+describe("Container details exceptions section", () => {
     async function details(name: string, fields: string[] | null = []) {
         const {default: ContainerDetails} = await import("./ContainerDetails.vue")
         const value = sample(name)

@@ -1,4 +1,4 @@
-// The card's exception row and the side panel's exceptions section (#200):
+// The card's exception row and the container view's exceptions section (#200):
 // wording shared by both. Letters and TTL levels come from the server.
 import type {CardExceptions, CardMount} from "../../protocol"
 import {durationParts} from "./status"

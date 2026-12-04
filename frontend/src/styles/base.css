@@ -149,11 +149,3 @@ body {
     padding-inline: var(--eink-page-inset);
     padding-bottom: calc(var(--guard-bottom) + var(--md-space-16));
 }
-/* A docked side panel (#200) takes the right edge below the title bar; the
-   page content keeps clear of it instead of running underneath. 48rem is the
-   width where drawers dock (Dialog.vue); media queries cannot use var(). */
-@media (min-width: 48rem) {
-    :root[data-side-panel] .page {
-        margin-right: var(--md-layout-drawer-width);
-    }
-}

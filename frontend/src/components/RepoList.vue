@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import {useRoute, useRouter} from "vue-router"
+import {useRouter} from "vue-router"
 import SelectionBar from './ui/SelectionBar.vue'
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
@@ -17,7 +17,6 @@ import ContextActionViews from './ContextActionViews.vue'
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
-const route = useRoute()
 const router = useRouter()
 const SESSION_HISTORY = "client:session-history"
 /** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
@@ -107,7 +106,6 @@ const ordered = computed(() => props.view.repos.map(repo => {
 const repos = computed(() => {
     if (!selection.value) return ordered.value
     const visible = new Set(selection.value.visible)
-    if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
     })).filter(repo => props.keepEmpty || repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))

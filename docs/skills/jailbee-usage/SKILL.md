@@ -220,7 +220,7 @@ config's `dashboard.refresh` and is shared by every dashboard through one
 on-demand state service.
 Each agent session that is not busy shows its prompt-cache state: nothing while warm, `⧗`
 (cooling: answer soon) or `❆` (cold: the cache is lost) after the pill or AI
-glyph, the exact age in the web tooltip and side panel. A Claude session's TTL is the
+glyph, the exact age in the web tooltip and container details. A Claude session's TTL is the
 one its transcript records (5 min or 1 h); otherwise the TTL per model comes
 from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
 `gpt-*` and `o[0-9]*` 30 min, else 5).
@@ -1184,7 +1184,8 @@ For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
 footer with **Show all**; repository pages retain local quiet-container expansion.
-For compact cards, the click-open side panel, shared Card/Panel settings, and Claude
+For compact cards, direct card navigation to the container view, shared Card/Panel
+settings (Panel controls the inline details), and Claude
 context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Context is on by
 default on both surfaces; timeline and tokens default to Panel only. Family cards
