@@ -26,6 +26,24 @@ def chrome_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
     return server
 
 
+def test_subagent_reader_settings_drawer_reaches_viewport_bottom(
+    page: Page, chrome_server: E2EServer
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.goto(
+        f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}/subagents/{SUBAGENT_ID}"
+    )
+    expect(page.get_by_role("heading", name="Review auth", exact=True)).to_be_visible()
+    expect(page.locator(".agent-composer")).to_have_count(0)
+    open_settings_overlay(page)
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    page.wait_for_function(
+        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+    )
+    assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
+
+
 @pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 @pytest.mark.parametrize("theme", ["light", "dark"])

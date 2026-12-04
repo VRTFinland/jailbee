@@ -11,6 +11,10 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
+from jailbee.agent_status import AgentSummary, SessionMark
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import open_settings_overlay
+from tests_e2e.test_session_reading import SESSION
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
 
@@ -49,6 +53,24 @@ def intercept_socket(
     # Closing the socket before chat availability arrives would leave Send disabled.
     wait_for_chat_ready(page)
     return connections
+
+
+def test_settings_drawer_ends_at_open_answer_composer(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
+    open_settings_overlay(page)
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    page.wait_for_function(
+        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+    )
+    composer_top = page.locator(".agent-composer").evaluate("e => e.getBoundingClientRect().top")
+    assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - composer_top) <= 1
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -96,6 +118,64 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
     send.click()
     expect(panel).not_to_be_attached()
     assert posts == [{"text": "Q1: b"}, {"text": "Q1: b"}]
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_context_unknown_then_known_keeps_runner_position(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+) -> None:
+    page.set_viewport_size({"width": width, "height": 844})
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    server, _, _ = open_questions(page, make_server, tmp_path, monkeypatch)
+    summary = AgentSummary(
+        "claude",
+        "busy",
+        None,
+        None,
+        1,
+        sessions=(SessionMark("busy", session_id=SESSION, profile="claude"),),
+    )
+    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    connections = intercept_socket(page)
+    deadline = time.monotonic() + 5
+    while not connections or "key" not in connections[-1][1]:
+        assert time.monotonic() < deadline, "subscription not received"
+        page.wait_for_timeout(50)
+    strip = page.locator(".agent-composer .context-strip")
+    expect(strip.get_by_label("Context usage unknown")).to_be_visible()
+    expect(strip).to_contain_text("—")
+    expect(strip).not_to_contain_text("%")
+    runner = strip.locator(".runner-label")
+    expect(runner).to_be_visible()
+    expect(strip.locator(".runner-profile")).to_have_count(1)
+    if width < 600:
+        expect(strip.locator(".runner-profile")).to_be_hidden()
+    else:
+        expect(strip.locator(".runner-profile")).to_be_visible()
+    before = runner.evaluate("e => e.getBoundingClientRect().x")
+    route, subscription = connections[-1]
+    route.send(
+        json.dumps(
+            {
+                "type": "append",
+                "v": subscription["v"],
+                "key": subscription["key"],
+                "offset": 0,
+                "entries": [],
+                "context": {
+                    "context_tokens": 124000,
+                    "context_window": 200000,
+                    "context_level": "ok",
+                },
+            }
+        )
+    )
+    expect(strip.get_by_role("progressbar", name="Context usage")).to_be_visible()
+    assert abs(runner.evaluate("e => e.getBoundingClientRect().x") - before) <= 1
 
 
 @pytest.mark.parametrize("width", [390, 1280])

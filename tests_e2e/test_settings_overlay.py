@@ -115,8 +115,26 @@ def test_settings_drawer_reaches_viewport_bottom_on_dashboard(logged_in: Page) -
     open_settings_overlay(logged_in)
     dialog = logged_in.get_by_role("dialog", name="Settings", exact=True)
     expect(dialog).to_be_visible()
-    logged_in.wait_for_function("() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0")
+    logged_in.wait_for_function(
+        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+    )
     assert dialog.evaluate("e => e.getBoundingClientRect().bottom") == 800
+
+
+def test_settings_drawer_reaches_bottom_on_container(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    server, _ = open_transcript(page, make_server, tmp_path)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.goto(f"{server.url}/#/containers/work-main")
+    open_settings_overlay(page)
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    expect(dialog).to_be_visible()
+    page.wait_for_function(
+        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+    )
+    assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
 
 
 def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
