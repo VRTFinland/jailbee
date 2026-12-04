@@ -32,6 +32,7 @@ from jailbee.web.deps import anonymous_session, get_context
 from jailbee.web.orchestration import edit_orchestration
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
+    CLOSE_INTERNAL_ERROR,
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
@@ -168,11 +169,17 @@ class _Lanes:
     in one lane runs in arrival order, lanes run side by side, so a slow bulk
     menu never delays a run's resolution and two runs still resolve in the
     order they were chosen.
+
+    Every request carrying a ``request_id`` is answered. A job that fails
+    unexpectedly (a bug, the state service gone) cannot answer in its own
+    reply type, so ``on_failure`` closes the socket instead: the browser
+    reconnects and resyncs, replaying what it still waits for.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, on_failure: Callable[[], Awaitable[None]]) -> None:
         self._queues: dict[str, asyncio.Queue[Callable[[], Awaitable[object]]]] = {}
         self._workers: list[asyncio.Task[None]] = []
+        self._on_failure = on_failure
 
     def submit(self, lane: str, job: Callable[[], Awaitable[object]]) -> None:
         queue = self._queues.get(lane)
@@ -181,18 +188,18 @@ class _Lanes:
             self._workers.append(asyncio.create_task(self._drain(queue)))
         queue.put_nowait(job)
 
-    @staticmethod
-    async def _drain(queue: asyncio.Queue[Callable[[], Awaitable[object]]]) -> None:
+    async def _drain(self, queue: asyncio.Queue[Callable[[], Awaitable[object]]]) -> None:
         while True:
             job = await queue.get()
             try:
                 await job()
-            except (WebSocketDisconnect, RuntimeError):
-                # The socket or the state service is gone; the lane stays open
-                # for what follows (a send to a closed socket fails quietly too).
+            except WebSocketDisconnect:
                 log.debug("web socket request ended early", exc_info=True)
             except Exception:
+                # Also a RuntimeError: a send to a socket already closed (the
+                # close below is then a no-op) or the state service gone.
                 log.exception("web socket request failed")
+                await self._on_failure()
 
     async def aclose(self) -> None:
         for worker in self._workers:
@@ -422,7 +429,18 @@ async def _receive(
     details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
 
-    lanes = _Lanes()
+    async def close_unanswered() -> None:
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await ws.close(code=CLOSE_INTERNAL_ERROR, reason="Request failed")
+
+    lanes = _Lanes(close_unanswered)
+
+    async def push_menus(menus: _Message) -> None:
+        """A menu push asks the session gate like every other send: a lock that
+        came after this connection last asked is honoured, not the cached flag."""
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            if await gate.state() == "active":
+                await outbox.send_menus(menus)
 
     async def send_view(message: GetActionView) -> None:
         await outbox.send(await actions.read_view(message))
@@ -437,6 +455,17 @@ async def _receive(
             result: _Message = await run_in_threadpool(actions.run, message)
         except Exception as exc:
             log.exception("menu run failed")
+            result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
+        await outbox.send(result)
+
+    async def resolve_session(
+        resolve: Callable[..., _Message],
+        message: OpenAgentSession | CloseAgentSession | RestartAgentSession,
+    ) -> None:
+        try:
+            result = await run_in_threadpool(resolve, actions, message)
+        except Exception as exc:
+            log.exception("session action failed")
             result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
         await outbox.send(result)
 
@@ -495,6 +524,9 @@ async def _receive(
             expected = message.job_identities.get(target)
             if info is None:
                 job_errors[target] = "Job outside scope"
+            elif expected == "":
+                # The browser's row named no job identity: nothing to compare.
+                job_errors[target] = "Job unavailable or missing identity"
             elif expected is not None and fingerprint(info) != expected:
                 job_errors[target] = "Job changed; review the new job"
             else:
@@ -618,8 +650,16 @@ async def _receive(
                 allowed.append(entry_id)
         try:
             result = await asyncio.to_thread(ctx.hub.source.dismiss_batch, allowed, [], [])
+            # A refusal of an entry that is gone by now lost a race to another
+            # dismissal (another tab, or this request's replayed original): it
+            # is removed, as asked.
+            remaining = ctx.hub.source.action_entries() if result.entry_rejections else {}
             refused.update(
-                {actions.wire_id(key): reason for key, reason in result.entry_rejections.items()}
+                {
+                    actions.wire_id(key): reason
+                    for key, reason in result.entry_rejections.items()
+                    if key in remaining
+                }
             )
         except Exception:
             log.exception("dismissal failed")
@@ -671,7 +711,11 @@ async def _receive(
         else:
             try:
                 if not await asyncio.to_thread(ctx.hub.source.resolve_notification, message.key):
-                    reason = "Notice already resolved or unavailable"
+                    # False is also "already resolved": the service publishes
+                    # notifications before it replies, so the cache tells which.
+                    now = ctx.hub.source.notifications().get(message.key)
+                    if now is not None and not now.resolved:
+                        reason = "Notice already resolved or unavailable"
             except Exception:
                 log.exception("notification resolution failed")
                 reason = "Notification resolution unavailable; retry"
@@ -796,20 +840,20 @@ async def _receive(
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, open_agent_session, actions, message),
+                        partial(resolve_session, open_agent_session, message),
                     )
                 elif isinstance(message, RestartAgentSession):
                     await outbox.send(ActionAccepted(request_id=message.request_id))
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, restart_agent_session, actions, message),
+                        partial(resolve_session, restart_agent_session, message),
                     )
                 elif isinstance(message, CloseAgentSession):
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, close_agent_session, actions, message),
+                        partial(resolve_session, close_agent_session, message),
                     )
                 elif isinstance(message, EditOrchestration):
                     lanes.submit(
@@ -820,7 +864,7 @@ async def _receive(
                     # An explicit load (first, resync, a context change) is
                     # served from the shared cache; later changes are pushed.
                     actions.context_container = message.context_container
-                    cached = ctx.menus.watch(outbox, message.context_container, outbox.send_menus)
+                    cached = ctx.menus.watch(outbox, message.context_container, push_menus)
                     if cached is not None:
                         await outbox.send_menus(cached)
                 elif isinstance(message, RunMenuItem):

@@ -1053,10 +1053,11 @@ dashboard prompt channel. Missing values use destructive pickers even for one ca
 the session picker lists only live Claude sessions. The `X` action is under Agent and
 in the web session menu; closed sessions do not offer it. The web opens the exact new
 session reported by the successful command only if the user has not left the source
-view; the result remains in the action queue either way. Web restart waits for the
-server acknowledgement instead of timing out after six seconds; a duplicate session
-action click reports that it is already running, and unavailable actions toast their
-reason. If the original launch cannot
+view; the result remains in the action queue either way. Restart replaces the
+process in the same tmux pane, preserving an attached terminal's view. The web
+keeps the accepted restart across a brief disconnect (up to one minute), and a
+repeat click reopens its pending question or Preparing state. Cancel releases the
+browser wait silently; unavailable actions toast their reason. If the original launch cannot
 be recovered safely (including a missing `claude-jb` profile), restart refuses without
 closing it. Resume is unchanged.
 

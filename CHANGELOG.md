@@ -41,20 +41,22 @@ before editing `## Unreleased`.
   details never wait behind a menu rebuild
   ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Dismissals receive
   explicit removed/refused results, and only a refusal restores an optimistically
-  dismissed row; browser-local notices stay dismissed. Container views share a
-  details cache and in-flight request, refreshing on container changes rather than
-  card-age ticks. Chat availability survives resubscriptions and reconnects while
-  probes update it, and automatic Outbox refreshes keep loaded content without
-  spinning Refresh. Both dashboards batch-clear finished
+  dismissed row; browser-local notices stay dismissed, and a session that waits
+  again raises its notice anew. Container views share a details cache and
+  in-flight request, refreshing on container lifecycle changes rather than live
+  resource samples or card-age ticks. Chat availability survives resubscriptions
+  and reconnects while probes update it, and automatic Outbox refreshes keep
+  loaded content without spinning Refresh; a Refresh click during one joins it. Both dashboards batch-clear finished
   actions, notices and job records without changing the underlying jobs. Outbox
   loads show skeletons and Refresh progress with a server-negotiated timeout,
   and read host stores directly instead of starting one CLI per container.
   Merge pickers reuse gathered state, and web context menus offer both explicit
   cross-container directions ([#225](https://github.com/VRTFinland/jailbee/issues/225)).
   Confirmed merges show their target on the source card and action-button spinner
-  until completion or failure. Slow session restarts retain their acknowledgement
-  and reader follow instead of timing out after six seconds; duplicate or unavailable
-  action clicks show running feedback or their refusal reason
+  until completion or failure, including merges chosen from the card's target picker.
+  Session restart replaces the agent in its existing tmux pane and follows the exact
+  new session, including after a brief reconnect. Repeated restart clicks reopen the
+  pending action; unavailable action clicks show their refusal reason
   ([#228](https://github.com/VRTFinland/jailbee/issues/228)).
   Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded

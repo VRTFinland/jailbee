@@ -14,7 +14,14 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import START, FakeSourceFactory, enabled_items, flat_items, snapshot
+from tests.web_fakes import (
+    START,
+    FakeSourceFactory,
+    enabled_items,
+    flat_items,
+    snapshot,
+    wait_until,
+)
 
 
 def receive(ws, kind):
@@ -954,10 +961,15 @@ def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
             "/repos/alpha",
             "alpha",
             output="first\n",
+            merge_targets=["destination"],
+            request_id="tab-a-restart-uuid",
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
-        assert receive(ws, "action_state")["entries"][0]["output"] == "first\n"
+        published = receive(ws, "action_state")["entries"][0]
+        assert published["output"] == "first\n"
+        assert published["merge_targets"] == ["destination"]
+        assert published["request_id"] == "tab-a-restart-uuid"
         factory.only.entries[123] = replace(entry, output="first\nsecond\n")
         factory.only.push(snapshot("alpha-one", seq=3))
         update = ws.receive_json()
@@ -1047,9 +1059,11 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         send(ws, "dismiss_actions", request_id="finished")
         assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {3}
         assert set(factory.only.entries) == {3, 4}
-        events = recent_events(deps.engine)
-        assert sum(e.event == "action_dismiss" for e in events) == 3
-        assert any(e.event == "action_refused" for e in events)
+        # The audit row is written after the state push that removed the entry.
+        wait_until(
+            lambda: sum(e.event == "action_dismiss" for e in recent_events(deps.engine)) == 3
+        )
+        assert any(e.event == "action_refused" for e in recent_events(deps.engine))
 
 
 def test_stop_forwards_only_a_running_scoped_policy_checked_entry_and_audits():
@@ -2014,8 +2028,60 @@ def test_clear_finished_scopes_each_kind_and_audits_results():
             job_identities={"alpha-one": "previous-incarnation"},
         )
         changed = receive(ws, "clear_finished_result")
-        assert "alpha-one" in changed["job_rejections"]
+        assert changed["job_rejections"] == {"alpha-one": "Job changed; review the new job"}
+        assert factory.only.dismissed_job_targets == ["alpha-one"]
+        send(
+            ws,
+            "clear_finished",
+            request_id="no-identity",
+            entry_ids=[],
+            notice_keys=[],
+            job_targets=["alpha-one"],
+            job_identities={"alpha-one": ""},
+        )
+        unknown = receive(ws, "clear_finished_result")
+        assert unknown["job_rejections"] == {"alpha-one": "Job unavailable or missing identity"}
         assert factory.only.dismissed_job_targets == ["alpha-one"]
         events = recent_events(deps.engine)
         assert sum(e.event == "action_dismiss" for e in events) == 3
-        assert sum(e.event == "action_refused" for e in events) == 4
+        assert sum(e.event == "action_refused" for e in events) == 5
+
+
+def test_run_checks_only_the_target_containers_leaves(mocker):
+    """One click resolves one container's menu, however many are visible.
+
+    Finding 226/08-7: `run` built every visible container's leaves to check
+    one item, so run→started grew linearly with the dashboard.
+    """
+    import jailbee.web.actions as web_actions
+
+    names = [f"alpha-{i:02d}" for i in range(12)]
+    factory = FakeSourceFactory(initial=snapshot(*names))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        restart = next(
+            i for i in flat_items(menus["containers"]["alpha-07"]) if i["label"] == "Restart"
+        )
+        resolved: list[str] = []
+        real = web_actions.container_actions_and_refusals
+
+        def counting(groups, name, **kwargs):
+            resolved.append(name)
+            return real(groups, name, **kwargs)
+
+        mocker.patch.object(web_actions, "container_actions_and_refusals", counting)
+        send(ws, "run_menu_item", request_id="r", item_id=restart["id"])
+        receive(ws, "action_started")
+        assert resolved == ["alpha-07"]
+        assert factory.only.runs[-1].argv == ["restart", "alpha-07"]

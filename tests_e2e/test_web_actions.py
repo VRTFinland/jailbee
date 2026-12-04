@@ -327,17 +327,26 @@ def test_confirmed_merge_shows_progress_until_done(
     )
     source.entries[entry.entry_id] = entry
     source.questions[entry.entry_id] = ActionQuestion(
-        entry.entry_id, 1, Prompt(1, "confirm", "Merge one into two?"), True
+        entry.entry_id,
+        1,
+        Prompt(
+            1,
+            "choose_many",
+            "Select containers to merge INTO (each takes every source):",
+            (WireOption("0", "two", "two"),),
+        ),
+        True,
     )
     server.push(snapshot("alpha-one", seq=2))
     dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_contain_text("Merge one into two?")
-    dialog.get_by_role("button", name="Yes", exact=True).click()
+    expect(dialog).to_contain_text("Select containers to merge INTO")
+    dialog.get_by_role("checkbox", name="two", exact=True).check()
+    dialog.get_by_role("button", name="OK", exact=True).click()
     wait_until(lambda: bool(source.answers))
     # The real action host resolves the answered question before it starts
     # merging. Release the modal so card roles are accessible to the browser.
     source.questions.clear()
-    source.entries[entry.entry_id] = replace(entry, state="running")
+    source.entries[entry.entry_id] = replace(entry, state="running", merge_targets=["two"])
     server.push(snapshot("alpha-one", seq=3))
     expect(dialog).to_have_count(0)
     card = page.locator('[data-container="alpha-one"]')

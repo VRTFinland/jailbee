@@ -411,9 +411,12 @@ starts a fresh Claude conversation with the recorded runner and recoverable mode
 and opens that specific new session once it is live, unless the user has left the
 source view. Container-level Restart targets the current session when the reader
 is showing a session in that container; otherwise the CLI resolves or prompts for
-the session. A slow start keeps Preparing visible until the server acknowledges
-and starts the action; there is no six-second restart timeout. Repeated clicks
-show that the session action is already running, and unavailable or stale action
+the session. Restart replaces the process in the same tmux pane, keeping an
+attached terminal on the new agent. Preparing stays visible until the action starts
+or asks its first question; there is no six-second restart timeout. An accepted
+restart survives a brief disconnect (up to one minute); Cancel releases the browser
+wait without a refusal toast. Repeated clicks reopen that restart's question or
+Preparing state instead of launching another one. Unavailable or stale action
 targets show their reason through the shared action-feedback toast. The action
 queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
 when the first and latest observed response models match the alias's family. Model
@@ -447,8 +450,9 @@ an All notifications link and quota. Container actions live in the breadcrumb an
 Legacy `?details=<name>` links redirect to that container view, preserving the
 section when supplied. The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
-After confirming a merge, its source card and three-dot action button show
-**Merging into target…** until the action finishes or fails.
+After accepting the merge target picker or explicit confirmation, its source card
+and three-dot action button show **Merging into target…** until the action finishes
+or fails. This shared progress also appears after a reload or on another device.
 The reader's agent-state indicator opens the session actions; its header and
 tooltip give the state and age.
 Repository headings offer repository actions grouped as creating (New container,

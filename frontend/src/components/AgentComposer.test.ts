@@ -1,11 +1,29 @@
 import {config, flushPromises, mount} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {beforeEach, describe, expect, it, vi} from "vitest"
-import {nextTick} from "vue"
+import {nextTick, shallowRef} from "vue"
+import {ANNOUNCEMENT} from "../announcement"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
 
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
+
+it('reveals and announces the reason when Enter is blocked during a check', async () => {
+    const announcement = shallowRef<{text: string} | null>(null)
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Hello'}, global: {provide: {[ANNOUNCEMENT as symbol]: announcement}}})
+    await w.setProps({available: false, checking: true, reason: 'Checking availability'})
+    await w.get('textarea').trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send')).toBeUndefined()
+    expect(w.find('[role="tooltip"].is-open').exists()).toBe(true)
+    expect(announcement.value?.text).toBe('Checking availability')
+    w.unmount()
+})
+
+it('does not expose an unnamed group for a ready Send', () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Hello'}})
+    expect(w.get('.send-control').attributes('role')).toBeUndefined()
+    w.unmount()
+})
 
 it("exposes a failed send on the retry button without a status line", async () => {
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry me', error: 'Network failed'}})
@@ -96,7 +114,6 @@ it("gives the answer panel's last-step send icon-only with the same error behavi
     expect(w.emitted('send-answers')).toBeUndefined()
     expect(w.get('[role="dialog"]').text()).toContain('Agent busy')
     await w.get('[data-send-retry]').trigger('click')
-    await w.get('[aria-label="Press Enter again to send"]').trigger('click')
     expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
     await w.get('input[value="b"]').setValue()
     expect(w.find('[role="tooltip"]').exists()).toBe(false)
@@ -442,6 +459,20 @@ describe("agent composer", () => {
         expect(w.get("textarea").attributes("disabled")).toBeUndefined()
         expect(w.get('[role="tooltip"]').text()).toBe("Not permitted")
     })
+    it('starts in the normal Send display while the initial connection is checking', async () => {
+        vi.useFakeTimers()
+        const w = mount(AgentComposer, {props: {available: false, checking: true, reason: 'Not connected — reconnecting…', draft: 'Keep me'}})
+        try {
+            const send = w.get('button[aria-label="Send message"]')
+            expect(send.attributes('disabled')).toBeUndefined()
+            expect(send.attributes('data-variant')).toBe('tonal')
+            await vi.advanceTimersByTimeAsync(999)
+            expect(send.attributes('disabled')).toBeUndefined()
+            await vi.advanceTimersByTimeAsync(1)
+            expect(send.attributes('disabled')).toBeDefined()
+            expect(send.attributes('data-variant')).toBe('error')
+        } finally { w.unmount(); vi.useRealTimers() }
+    })
     it("keeps Send unchanged for checks under one second without sending during a check", async () => {
         vi.useFakeTimers()
         const w = mount(AgentComposer, {props: {available: true, draft: 'Keep me'}})
@@ -524,6 +555,14 @@ describe("agent composer", () => {
             expect(w.get('[role="tooltip"]').text()).toBe('Agent chat is disabled')
             await field.trigger("keydown", {key: "Enter"})
             expect(w.emitted("send")).toBeUndefined()
+        })
+        it('keeps a touch explanation open when its reason changes', async () => {
+            const w = mount(AgentComposer, {props: unavailable})
+            await w.get('.send-control').trigger('pointerup', {pointerType: 'touch'})
+            await w.setProps({reason: 'Session not running'})
+            expect(w.get('[role="tooltip"]').text()).toBe('Session not running')
+            expect(w.get('[role="tooltip"]').classes()).toContain('is-open')
+            w.unmount()
         })
         it("makes the disabled reason reachable by touch without offering retry", async () => {
             const w = mount(AgentComposer, {props: unavailable})

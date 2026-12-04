@@ -811,7 +811,10 @@ class _Pickers:
         mocker.patch("jailbee.tui.pick_containers_multi", side_effect=self._multi_asked)
         mocker.patch("jailbee.tui.pick_container", side_effect=self._single_asked)
 
-    def _multi_asked(self, containers, *, message: str, initial: str | None = None):
+    def _multi_asked(
+        self, containers, *, message: str, initial: str | None = None, purpose: str | None = None
+    ):
+        assert purpose == ("merge_targets" if "INTO" in message else None)
         end = "sources" if "FROM" in message else "targets"
         self._record(end, containers, message)
         self.initial[end] = initial

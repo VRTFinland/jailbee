@@ -99,8 +99,9 @@ from jailbee.state_service.protocol import UserNotification
 # 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
 #    removed entry/notice/job lists to the batch dismissal result.
 # 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
-# 55 removes the unused ActionMenus.sessions field.
-PROTOCOL_VERSION = 55
+# 55 (#228/06) adds shared merge targets and originating request IDs to action entries.
+# 56 (#227/08) removes the unused sessions tree and ActionMenus.sessions field.
+PROTOCOL_VERSION = 56
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -110,6 +111,9 @@ CLOSE_SETUP_MODE = 4003
 """The server runs FIDO2 setup mode, not the dashboard: the browser opens the setup view."""
 CLOSE_BAD_MESSAGE = 4400
 """A message that is not valid JSON or not a known message type."""
+CLOSE_INTERNAL_ERROR = 1011
+"""A request failed unexpectedly and could not be answered: the browser
+reconnects as after any drop and resyncs (the standard WebSocket code)."""
 
 
 class ProtocolError(ValueError):

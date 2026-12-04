@@ -44,6 +44,13 @@ MAX_SUBSCRIPTIONS = 32
 """Followed transcripts per socket; each holds a file watch and a read position."""
 TOO_MANY_SUBSCRIPTIONS = "Too many subscriptions"
 
+CHAT_CACHE_LIMIT = 512
+"""Sessions whose last availability is kept; the least recently observed goes first."""
+CHAT_CACHE_POLLS = 3
+"""A cached availability older than this many poll intervals is not reported."""
+CHAT_CACHE_MAX_AGE = 30.0
+"""The age bound, in seconds, when polling is off or faster than it implies."""
+
 
 class _InSession(Protocol):
     @property
@@ -52,6 +59,38 @@ class _InSession(Protocol):
     def agent(self) -> str: ...
     @property
     def session_id(self) -> str: ...
+
+
+def remember_chat(
+    cache: dict[tuple[str, str, str], tuple[ChatAvailability, float]],
+    session: tuple[str, str, str],
+    status: ChatAvailability,
+    *,
+    now: float,
+) -> None:
+    """Record ``status`` as observed at ``now``; bounded to `CHAT_CACHE_LIMIT`."""
+    cache.pop(session, None)
+    cache[session] = (status, now)
+    while len(cache) > CHAT_CACHE_LIMIT:
+        cache.pop(next(iter(cache)))
+
+
+def cached_chat(
+    cache: dict[tuple[str, str, str], tuple[ChatAvailability, float]],
+    session: tuple[str, str, str],
+    *,
+    now: float,
+    max_age: float,
+) -> ChatAvailability | None:
+    """The last observed availability, unless it is older than ``max_age`` seconds.
+
+    An old value (say "available" for a container stopped since) would be sent
+    as current until the first probe returns, and a send then refused.
+    """
+    held = cache.get(session)
+    if held is None or now - held[1] > max_age:
+        return None
+    return held[0]
 
 
 class SessionRef(NamedTuple):
@@ -126,7 +165,14 @@ class ConnectionFollows:
                     available=False, code="permission_denied", message="Agent chat is disabled"
                 )
                 if not ctx.deps.agent_chat
-                else ctx.chat_status.get(SessionRef.of(key))
+                else cached_chat(
+                    ctx.chat_status,
+                    SessionRef.of(key),
+                    now=ctx.deps.monotonic(),
+                    max_age=max(
+                        CHAT_CACHE_MAX_AGE, CHAT_CACHE_POLLS * (ctx.deps.chat_poll_seconds or 0)
+                    ),
+                )
                 or ChatAvailability(
                     available=False, code="checking", message="Checking availability"
                 )
@@ -259,12 +305,9 @@ class ConnectionFollows:
                 )
 
     def _remember_chat(self, key: FollowKey, status: ChatAvailability) -> None:
-        cache = self._ctx.chat_status
-        session = SessionRef.of(key)
-        cache.pop(session, None)
-        cache[session] = status
-        if len(cache) > 512:
-            cache.pop(next(iter(cache)))
+        remember_chat(
+            self._ctx.chat_status, SessionRef.of(key), status, now=self._ctx.deps.monotonic()
+        )
 
     def _drop(self, key: FollowKey) -> None:
         self._states.pop(key, None)

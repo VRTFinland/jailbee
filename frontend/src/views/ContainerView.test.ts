@@ -669,3 +669,30 @@ it("scrolls to a requested details section once after loading and again after na
         wrapper.unmount(); dashboard.stop()
     }
 })
+
+it("shows the live card from the front page over the fetched details", async () => {
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start(); handlers.onConnectionChange?.(true)
+    const view = orchestrationView()
+    const row = view.repos.flatMap(repo => repo.containers).find(item => item.name === 'alpha-orch')!
+    const card = (task: string) => ({sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 1, latest_task: task}], cpu: {percent: 12, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: 1, behind: 0}})
+    row.card = card('Live task one')
+    dashboard.state.view = view
+    const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch')
+    const request = sent.find(m => m.type === 'container_details')!
+    handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
+        details: {name: 'alpha-orch', card: card('Fetched task'), history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+    await flushPromises()
+    const body = () => wrapper.get('.container-details').text()
+    expect(body()).toContain('Live task one')
+    const next = orchestrationView()
+    next.repos.flatMap(repo => repo.containers).find(item => item.name === 'alpha-orch')!.card = card('Live task two')
+    handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: next})
+    await flushPromises()
+    expect(body()).toContain('Live task two')
+    expect(body()).toContain('Ubuntu')
+    expect(sent.filter(m => m.type === 'container_details')).toHaveLength(1)
+    wrapper.unmount(); dashboard.stop()
+})

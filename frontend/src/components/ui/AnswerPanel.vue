@@ -20,7 +20,7 @@ type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
-const emit = defineEmits<{send: [text: string]; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const emit = defineEmits<{send: [text: string]; blocked: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | undefined
@@ -133,7 +133,8 @@ function chooseAt(index: number, value: string) {
     selectStep(index, false)
     choose(value)
 }
-defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt})
+const sendControl = ref<InstanceType<typeof SendControl> | null>(null)
+defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt, showSendReason: () => sendControl.value?.showReason()})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
@@ -141,13 +142,14 @@ const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastSte
     !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
 const nextLabel = computed(() => {
     const label = armed.value ? 'Press Enter again to send' : lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
-    return nextReason.value ? `${label}: ${nextReason.value}` : label
+    return nextReason.value && !props.error ? `${label}: ${nextReason.value}` : label
 })
-function next() {
-    if (nextReason.value || (lastStep.value && !props.available)) return
+function next(confirmed = false) {
+    if (lastStep.value && !props.available) { emit('blocked'); return }
+    if (nextReason.value) return
     if (!lastStep.value) selectStep(step.value + 1)
     else if (unanswered.value >= 0) selectStep(unanswered.value)
-    else if (!armed.value) {
+    else if (!armed.value && !confirmed) {
         armed.value = true
         if (announcement) announcement.value = {text: 'Press Enter again to send'}
         armTimer = setTimeout(disarm, 5000)
@@ -241,7 +243,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
+                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" @retry="next(true)" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

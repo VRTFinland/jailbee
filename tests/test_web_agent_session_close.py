@@ -120,6 +120,36 @@ def test_restart_confirmation_gets_attention_after_selecting_from_an_overlay():
         assert questions[0]["show_now"] is True
 
 
+@pytest.mark.parametrize(
+    "kind,command",
+    [
+        ("open_agent_session", "agent open"),
+        ("close_agent_session", "agent close"),
+        ("restart_agent_session", "agent restart"),
+    ],
+)
+def test_session_action_unexpected_error_is_refused(monkeypatch, kind, command):
+    from jailbee.web.actions import BrowserActions
+
+    def fail(*args, **kwargs):
+        raise KeyError("unexpected")
+
+    monkeypatch.setattr(BrowserActions, "start_command", fail)
+    allowed = RemoteWebConfig(commands={"mode": "allowlist", "allow": [command]})
+    with opened(allowed) as (_, ws, _factory, _deps):
+        fields = {"container": "alpha-one", "session_id": SESSION}
+        send(ws, kind, request_id="failed", **fields)
+        send(ws, kind, request_id="sentinel", container="missing", session_id=SESSION)
+        if kind == "restart_agent_session":
+            accepted = receive(ws, ("action_accepted", "action_started", "action_rejected"))
+            assert accepted["type"] == "action_accepted"
+            assert accepted["request_id"] == "failed"
+        answer = receive(ws, ("action_started", "action_rejected"))
+        assert answer["request_id"] == "failed", answer
+        assert answer["type"] == "action_rejected"
+        assert "unexpected" in answer["reason"]
+
+
 def test_restart_runs_policy_checked_command_through_action_runner():
     allowed = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent restart"]})
     with opened(allowed) as (_, ws, factory, _deps):
@@ -130,12 +160,14 @@ def test_restart_runs_policy_checked_command_through_action_runner():
             container="alpha-one",
             session_id=SESSION,
         )
-        accepted = receive(ws, "action_accepted")
+        accepted = receive(ws, ("action_accepted", "action_started", "action_rejected"))
+        assert accepted["type"] == "action_accepted"
         assert accepted["request_id"] == "restart-1"
         answer = receive(ws, "action_started")
         assert answer["request_id"] == "restart-1"
         [run] = factory.only.runs
         assert run.argv == ["agent", "restart", "alpha-one", SESSION]
+        assert run.request_id == "restart-1"
         assert run.transport == "web"
     with opened(ALLOWED) as (_, ws, factory, _deps):
         send(

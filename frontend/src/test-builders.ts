@@ -173,7 +173,7 @@ export function transcriptView(entries: RenderedEntry[], overrides: Partial<Tran
 
 /** One queue entry as `action_state` carries a state-service `ActionEntry`. */
 export function actionEntry(entry_id: number, argv: string[], overrides: Partial<ActionEntry> = {}): ActionEntry {
-    return {argv, dismissable: true, entry_id, error: null, finished: false, origin: "Phone", output: "", refused: null, state: "running", status: null, target: argv.at(-1) ?? "", transport: "web", timestamp: null, ...overrides}
+    return {argv, dismissable: true, entry_id, error: null, finished: false, origin: "Phone", output: "", refused: null, state: "running", status: null, target: argv.at(-1) ?? "", transport: "web", timestamp: null, merge_targets: [], request_id: null, ...overrides}
 }
 
 /** A pending command question (`ActionQuestion` on the state service). */

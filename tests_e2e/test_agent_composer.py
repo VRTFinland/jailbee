@@ -37,6 +37,11 @@ def test_chat_availability_does_not_flash_checking_after_browser_reload(
     monkeypatch.setattr("jailbee.web.chat.availability", availability)
     page.add_init_script("""(() => {
         window.chatCodes = [];
+        window.sendErrors = [];
+        new MutationObserver(() => {
+            if (document.querySelector('[aria-label="Send message"][data-variant="error"]'))
+                window.sendErrors.push(true);
+        }).observe(document, {subtree: true, childList: true, attributes: true});
         const Socket = WebSocket;
         window.WebSocket = class extends Socket {
             constructor(...args) {
@@ -55,6 +60,7 @@ def test_chat_availability_does_not_flash_checking_after_browser_reload(
     page.wait_for_function("() => window.chatCodes.length > 0")
     assert page.evaluate("() => window.chatCodes[0]") == "available"
     assert page.evaluate("() => window.chatCodes.includes('checking')") is False
+    assert page.evaluate("() => window.sendErrors") == []
 
 
 @pytest.mark.browser_context_args(has_touch=True)
@@ -195,8 +201,9 @@ def test_composer_delivery_and_refusal(
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()
     page.get_by_role("button", name=re.compile(r"^Quick settings")).click()
-    page.get_by_role("button", name="Lifecycle", exact=True).click()
-    page.get_by_role("button", name="Restart", exact=True).click()
+    page.get_by_role("button", name="Actions for work-1", exact=True).click()
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    page.get_by_role("menuitem", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     run = server.snapshots.only.runs[0]
     server.snapshots.only.entries[run.entry_id] = ActionEntry(
