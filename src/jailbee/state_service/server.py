@@ -45,6 +45,8 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    DismissBatch,
+    DismissBatchReply,
     DraftRefused,
     Drafts,
     DraftUpdate,
@@ -582,6 +584,8 @@ class StateServer:
                     self._start_batch(client, message)
                 elif isinstance(message, RunAction):
                     self._start_action(client, message)
+                elif isinstance(message, DismissBatch):
+                    await self._dismiss_batch(client, message)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
                 elif isinstance(message, CancelAction):
@@ -1103,6 +1107,44 @@ class StateServer:
                 )
                 self._send_action(recipient, outgoing)
 
+    async def _dismiss_batch(self, client: _Client, batch: DismissBatch) -> None:
+        from jailbee.state_service.action_notifications import action_key
+
+        entry_rejections: dict[int, str] = {}
+        notice_rejections: dict[str, str] = {}
+        visible_notices = {entry.key for entry in self._notification_state(client).entries}
+        changed_notices = False
+        for key in dict.fromkeys(batch.notice_keys):
+            if key not in visible_notices:
+                notice_rejections[key] = "notification not found or outside dashboard scope"
+            else:
+                changed_notices |= self.notifications.resolve(key)
+        for entry_id in dict.fromkeys(batch.entry_ids):
+            entry = self._actions.get(entry_id)
+            if entry is None or not entry.finished:
+                entry_rejections[entry_id] = "action not found or not finished"
+                continue
+            try:
+                if not self._in_scope(entry, client) or not self._resolve_action_scope(
+                    entry, client
+                ):
+                    raise ValueError("action is outside the dashboard scope")
+            except (ValueError, OSError) as exc:
+                entry_rejections[entry_id] = str(exc)
+                continue
+            del self._actions[entry_id]
+            self._queue_persist(entry_id, None)
+            changed_notices |= self.notifications.resolve(action_key(entry_id))
+            for recipient in list(self._clients):
+                if self._in_scope(entry, recipient):
+                    self._send_action(recipient, ActionDismissed(entry_id))
+                recipient.action_scope.pop(entry_id, None)
+        if changed_notices:
+            await self.publish_notifications()
+        self._send_action(
+            client, DismissBatchReply(batch.request_id, entry_rejections, notice_rejections)
+        )
+
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)
         if entry is None or not entry.finished or not self._in_scope(entry, client):
@@ -1110,7 +1152,6 @@ class StateServer:
         try:
             if not self._resolve_action_scope(entry, client):
                 raise ValueError("action is outside the dashboard scope")
-            self._check_policy(client, entry.argv)
         except (ValueError, OSError) as exc:
             self._send_action(client, ActionRejected(entry_id, str(exc)))
             return
@@ -1228,18 +1269,22 @@ class StateServer:
             await asyncio.to_thread(write, *args, **kwargs)
 
     async def _persist_actions(self) -> None:
-        from jailbee.db.actions import delete, save
+        from jailbee.db.actions import delete_many, save
 
         assert self._engine is not None
         while self._persist_pending:
             # Coalesce rapidly arriving output before rewriting the snapshot.
             await asyncio.sleep(0.1)
             pending, self._persist_pending = self._persist_pending, {}
+            deleted = [entry_id for entry_id, entry in pending.items() if entry is None]
+            if deleted:
+                try:
+                    await self._write(delete_many, self._engine, deleted)
+                except Exception:
+                    log.exception("Could not persist dismissed actions")
             for entry_id, entry in pending.items():
                 try:
-                    if entry is None:
-                        await self._write(delete, self._engine, entry_id)
-                    else:
+                    if entry is not None:
                         await self._write(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
@@ -1252,6 +1297,7 @@ class StateServer:
         | ActionFinish
         | ActionRejected
         | ActionDismissed
+        | DismissBatchReply
         | ActionSyncStart
         | ActionSyncEnd
         | ActionQuestion

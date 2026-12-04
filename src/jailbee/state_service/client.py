@@ -47,6 +47,8 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    DismissBatch,
+    DismissBatchReply,
     Draft,
     DraftKey,
     DraftRefused,
@@ -159,6 +161,7 @@ class StateClient:
         self._connect_timeout = connect_timeout
         self._backoff = backoff
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
+        self._dismissals: dict[str, tuple[threading.Event, list[DismissBatchReply]]] = {}
         self._views: dict[str, tuple[threading.Event, list[ActionViewReply]]] = {}
         self._details_serial = 0
         self._lock = threading.Lock()
@@ -408,6 +411,26 @@ class StateClient:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(AnswerActionQuestion(entry_id, question_id, value)))
 
+    def dismiss_batch(
+        self, entry_ids: list[int], notice_keys: list[str], timeout: float = 5
+    ) -> DismissBatchReply:
+        event = threading.Event()
+        replies: list[DismissBatchReply] = []
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._details_serial += 1
+            request_id = f"dismiss-{self._details_serial}"
+            self._dismissals[request_id] = (event, replies)
+        try:
+            self._send(DismissBatch(request_id, entry_ids, notice_keys))
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("dismiss batch timed out")
+            return replies[0]
+        finally:
+            with self._lock:
+                self._dismissals.pop(request_id, None)
+
     def dismiss_action(self, entry_id: int) -> None:
         """Dismiss a finished shared entry for every dashboard."""
         self._send(DismissAction(entry_id))
@@ -559,6 +582,13 @@ class StateClient:
                     DraftOutcome(message.client_revision, refused=True, stale=message.stale),
                 )
             self._notify()
+            return False
+        if isinstance(message, DismissBatchReply):
+            with self._lock:
+                pending_dismissal = self._dismissals.get(message.request_id)
+                if pending_dismissal is not None:
+                    pending_dismissal[1].append(message)
+                    pending_dismissal[0].set()
             return False
         if isinstance(message, ActionViewReply):
             with self._lock:
