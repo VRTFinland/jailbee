@@ -8,13 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_quick_settings, open_settings, pause_reader_follow
+from tests_e2e.flows import log_in_with_pin, open_notifications, open_quick_settings, open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import (
     OTHER_TITLE,
@@ -494,21 +495,6 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
 
 
-def _open_notification_drawer(page: Page) -> Locator:
-    open_quick_settings(page)
-    menu = page.get_by_role("dialog", name="Quick settings")
-    notifications = menu.get_by_role("button", name="Notifications", exact=True)
-    global_menu = menu.get_by_role("button", name="Global", exact=True)
-    # The server menus arrive after the page: wait for either context.
-    notifications.or_(global_menu).first.wait_for()
-    if global_menu.count():
-        global_menu.click()
-    notifications.click()
-    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
-    expect(sheet).to_be_visible()
-    return sheet
-
-
 def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     make_server: Callable[..., E2EServer], agent_home: Path, page: Page
 ) -> None:
@@ -524,7 +510,14 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     # At scale 100 the page's CSS pixels equal the viewport's.
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     log_in_with_pin(page, server.url, server.pin.current)
-    sheet = _open_notification_drawer(page)
+    expect(page.locator('[data-container="work-main"]')).to_be_visible()
+    # The drawer opens from an activity summary, not a global menu leaf.
+    server.snapshots.only.entries[77] = ActionEntry(
+        77, ["restart", "work-main"], "/repos/work", "work-main", "terminal",
+        "none", "/repos/work", "work", state="running",
+    )
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,)))))
+    sheet = open_notifications(page)
     box = sheet.bounding_box()
     assert box is not None
     assert box["y"] + box["height"] == pytest.approx(800, abs=1)
@@ -537,7 +530,7 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     expect(composer).to_be_visible()
     composer_box = composer.bounding_box()
     assert composer_box is not None
-    sheet = _open_notification_drawer(page)
+    sheet = open_notifications(page)
     box = sheet.bounding_box()
     assert box is not None
     assert box["y"] + box["height"] == pytest.approx(composer_box["y"], abs=1)
