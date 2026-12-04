@@ -444,7 +444,11 @@ def _channel_end() -> pc.CommandEnd | None:
 
 
 def _wire_context(context: PromptContext | None) -> pc.WireContext | None:
-    return None if context is None else pc.WireContext(context.repo, context.container, context.purpose)
+    return (
+        None
+        if context is None
+        else pc.WireContext(context.repo, context.container, context.purpose)
+    )
 
 
 def _wire_options(options: Sequence[Option[Any]]) -> tuple[pc.WireOption, ...]:

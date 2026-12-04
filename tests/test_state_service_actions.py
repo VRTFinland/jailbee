@@ -3476,11 +3476,18 @@ def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
         def __init__(self, sock):
             def ask():
                 command = CommandEnd(sock)
-                command.ask(lambda n: Prompt(n, "choose_many", "Choose",
-                    options=(WireOption("0", "row", "dest"),),
-                    context=WireContext(purpose="merge_targets")))
+                command.ask(
+                    lambda n: Prompt(
+                        n,
+                        "choose_many",
+                        "Choose",
+                        options=(WireOption("0", "row", "dest"),),
+                        context=WireContext(purpose="merge_targets"),
+                    )
+                )
                 release.wait(5)
                 command.close()
+
             self.thread = threading.Thread(target=ask)
             self.thread.start()
 
@@ -3492,23 +3499,48 @@ def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
             release.set()
 
     paths.ensure_runtime_dir()
-    server = StateServer(FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
-    thread = threading.Thread(target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True)
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
     thread.start()
     track_server(server, thread)
     _until(paths.socket_path().exists)
-    clients = [StateClient(None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,)) for name in ("one", "two")]
+    clients = [
+        StateClient(None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,))
+        for name in ("one", "two")
+    ]
     for client in clients:
         client.start()
         client.wait_first_snapshot(3)
     try:
-        clients[0].run_action(RunAction(991, ["merge", "source"], str(tmp_path), "source", "one", "none", str(tmp_path), "repo"))
+        clients[0].run_action(
+            RunAction(
+                991,
+                ["merge", "source"],
+                str(tmp_path),
+                "source",
+                "one",
+                "none",
+                str(tmp_path),
+                "repo",
+            )
+        )
         _until(lambda: 991 in clients[0].action_questions())
         question = clients[0].action_questions()[991]
         clients[0].answer_action_question(991, question.question_id, ["0"])
-        _until(lambda: clients[1].action_entries().get(991) is not None and clients[1].action_entries()[991].state == "running")
+        _until(
+            lambda: (
+                clients[1].action_entries().get(991) is not None
+                and clients[1].action_entries()[991].state == "running"
+            )
+        )
         assert clients[1].action_entries()[991].merge_targets == ["dest"]
-        late = StateClient(None, dashboard_id="late", version="v1", spawn=lambda: None, backoff=(0.05,))
+        late = StateClient(
+            None, dashboard_id="late", version="v1", spawn=lambda: None, backoff=(0.05,)
+        )
         late.start()
         try:
             late.wait_first_snapshot(3)
