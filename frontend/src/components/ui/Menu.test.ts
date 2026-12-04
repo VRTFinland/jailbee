@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import {flushPromises, mount} from "@vue/test-utils"
 import {defineComponent} from "vue"
 import {getAllByRole, getByRole} from "@testing-library/dom"
@@ -12,6 +12,7 @@ const mounted: ReturnType<typeof mount>[] = []
 afterEach(() => {
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
     document.body.innerHTML = ""
+    vi.unstubAllGlobals()
 })
 
 const ENTRIES: MenuEntry[] = [
@@ -80,6 +81,7 @@ describe("Menu", () => {
     })
 
     it('shows a reason for touch on a fine-pointer device without selecting', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: false, addEventListener() {}, removeEventListener() {}}))
         const wrapper = await open([{value: 'no', label: 'Refused', disabled: true, hint: 'Not permitted'}])
         const {menuFeedback} = await import('../../menuFeedback')
         menuFeedback.value = ''

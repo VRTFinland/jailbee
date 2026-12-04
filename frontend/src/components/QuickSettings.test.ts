@@ -144,7 +144,7 @@ describe("Global menu", () => {
         menuFeedback.value = ''
         await chip.trigger('keydown', {key: 'Enter'})
         expect(menuFeedback.value).toBe('Files unavailable')
-        const refused = wrapper.get('button[title="Not permitted"]')
+        const refused = wrapper.get<HTMLButtonElement>('button[title="Not permitted"]')
         refused.element.focus()
         await dialog.trigger('keydown', {key: 'ArrowUp'})
         await dialog.trigger('keydown', {key: 'ArrowDown'})
@@ -344,7 +344,7 @@ describe("Notification state on the menu button", () => {
 
     it("opens the whole list from the activity summary without a Notifications item", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
-            dashboard.state.globalActions = dashboard.state.globalActions.filter(item => item.view !== 'notifications')
+            dashboard.state.globalActions = dashboard.state.globalActions.filter(item => !('view' in item) || item.view !== 'notifications')
             dashboard.state.actionEntries = [runningEntry, failedEntry]
             dashboard.state.commandQuestions = [mergeQuestion]
             dashboard.state.notificationFilter = 'failed'
