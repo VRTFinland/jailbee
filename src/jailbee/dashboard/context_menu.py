@@ -286,7 +286,9 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
         "git retarget",
         "git diff",
     ]
-    git_nodes = sorted(git.children if git else (), key=lambda n: git_order.index(bare_verb(n.verb)))
+    git_nodes = sorted(
+        git.children if git else (), key=lambda n: git_order.index(bare_verb(n.verb))
+    )
     git_nodes = [replace(n, section="Git") for n in git_nodes]
     pr_nodes = [replace(n, section="Pull request") for n in (pr.children if pr else ())]
     network = by_label.get("Network →")

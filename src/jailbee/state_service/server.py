@@ -670,7 +670,10 @@ class StateServer:
                 from jailbee.state_service.action_views import outbox_rows
 
                 rows = outbox_rows(
-                    groups, query.name, query.argv, lambda argv: self._check_policy(client, argv),
+                    groups,
+                    query.name,
+                    query.argv,
+                    lambda argv: self._check_policy(client, argv),
                     incus=self._view_incus,
                 )
             else:

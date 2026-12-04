@@ -1,6 +1,5 @@
 """The state service bounds Outbox reads and deletion before running a child."""
 
-import json
 from unittest.mock import Mock
 
 import pytest
@@ -14,7 +13,10 @@ def test_repository_outbox_reads_each_authorized_container_before_filtering(mock
     group = repo_group("alpha", container("alpha-one"), container("alpha-two"))
     from jailbee.outbox.models import ContainerView
 
-    run = mocker.patch("jailbee.dashboard.accounts.run_cli_quiet", return_value=CliResult(True, '', '{"schema":1,"containers":[]}'))
+    run = mocker.patch(
+        "jailbee.dashboard.accounts.run_cli_quiet",
+        return_value=CliResult(True, "", '{"schema":1,"containers":[]}'),
+    )
     load = mocker.patch(
         "jailbee.outbox.service.load_container",
         side_effect=lambda cfg, incus, name: ContainerView(None, name, True, None, (), ()),
@@ -24,7 +26,7 @@ def test_repository_outbox_reads_each_authorized_container_before_filtering(mock
     check = Mock()
     result = outbox_rows([group], "alpha", ["outbox", "ls", "-o", "json"], check)
     run.assert_not_called()
-    assert [call.args[2] for call in load.call_args_list] == ['alpha-one', 'alpha-two']
+    assert [call.args[2] for call in load.call_args_list] == ["alpha-one", "alpha-two"]
     assert [c["name"] for c in result[0]["listing"]["containers"]] == ["alpha-one", "alpha-two"]
     assert check.call_count == 2
 

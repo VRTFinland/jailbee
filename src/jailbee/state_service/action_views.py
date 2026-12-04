@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -107,12 +106,16 @@ def outbox_rows(
     from jailbee.outbox.inspect import overview_json
     from jailbee.outbox.service import load_container
 
-    selected_containers = [info for info in group.containers if container is None or info.name == container]
+    selected_containers = [
+        info for info in group.containers if container is None or info.name == container
+    ]
     for info in selected_containers:
         check(["outbox", "ls", info.name, "-o", "json"])
     cfg = load_repo_config(Path(group.repo_root))
     reader = incus if incus is not None else Incus()
-    listing = overview_json([load_container(cfg, reader, info.name) for info in selected_containers])
+    listing = overview_json(
+        [load_container(cfg, reader, info.name) for info in selected_containers]
+    )
     live = {c.name: c.uuid for c in group.containers}
     selected = next((c for c in group.containers if c.name == container), None)
     sent = read_sent(
