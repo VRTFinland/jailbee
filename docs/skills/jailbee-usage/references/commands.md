@@ -510,7 +510,11 @@ compact card before actions and the Other containers heading and sibling cards.
 Menu category headings share the logo menu's heading style. Repository
 recents contain three entries including the current repository, with the rest
 under More; Other containers are compact cards excluding the current one. Logo
-and session popups also put actions before siblings. Inside the quick menu,
+and session popups also put actions before siblings. Session surfaces share the
+server's order: Restart session, Close session…, Jump to…, Jump to end, More
+sessions. Close from the breadcrumb or status pill uses the same confirmation;
+container-level Restart uses the session restart path. Titles in session menus
+and More sessions clamp to two lines and keep their full tooltip. Inside the quick menu,
 1–4 open the logo, repository, container and session popups when present; outside
 it digits are unbound. Sessions has key `e`. Remove repo… in the web repository
 menu runs `repo rm` with its existing command confirmation and refusals.

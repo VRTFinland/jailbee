@@ -160,6 +160,18 @@ describe('breadcrumb sibling switcher', () => {
         expect(run).toHaveBeenCalledWith('own')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
+    it('keeps complete tooltips for both live and historical session titles in clamped rows', async () => {
+        const {wrapper, dialog} = await popup('session')
+        const title = 'A very long session title that must wrap across several lines without making the popup grow forever'
+        const liveRow = structuredClone(row)
+        liveRow.card!.sessions[0]!.latest_task = title
+        liveRow.card!.sessions[0]!.session_id = 'live'
+        await wrapper.setProps({row: liveRow, session: {agent: 'claude', id: 'historical', title}})
+        const titles = dialog.querySelectorAll('.ui-session-title')
+        expect(titles.length).toBeGreaterThanOrEqual(2)
+        expect(Array.from(titles).filter(el => el.textContent === title)).toHaveLength(2)
+        for (const el of titles) expect(el.getAttribute('title')).toBe(el.textContent)
+    })
     it('session lists addressable sibling sessions, marks current and delegates session actions', async () => {
         const {wrapper, dialog, user} = await popup('session')
         expect(getAllByRole(dialog, 'link').every(link => link.getAttribute('href')?.includes('/sessions/'))).toBe(true)

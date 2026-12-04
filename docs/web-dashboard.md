@@ -74,7 +74,12 @@ a session on its own, however many are live.
 `jailbee agent close` through the action runner: the session's tmux window is
 killed and the agent ends, while the transcript stays readable. It is a dedicated
 request like New session, checked against `remote.web`; the menu offers it only
-for a live session and while commands are enabled.
+for a live session and while commands are enabled. The session breadcrumb popup
+and the reader's status pill offer the same ordered actions: **Restart session**,
+**Close session…**, **Jump to…**, **Jump to end**, **More sessions**. Both use the
+same Close confirmation; container-level Restart uses the same restart path.
+Titles in these menus and More sessions wrap to at most two lines with an
+ellipsis and retain their complete text in a tooltip.
 
 The repository page is the front page scoped to one repository: the same
 cards, header and menus (including the repository actions menu), and no session

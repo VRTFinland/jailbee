@@ -39,6 +39,7 @@ import QueueEntry from "../components/ui/QueueEntry.vue"
 import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
+import SessionTitle from "../components/ui/SessionTitle.vue"
 import MenuRowList from "../components/MenuRowList.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
@@ -541,6 +542,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Breadcrumb popups</h3>
+                        <MenuRow><SessionTitle title="A long session title keeps its full tooltip while wrapping to two lines instead of making every session menu taller and taller" /></MenuRow>
                         <div class="breadcrumb-samples">
                             <BreadcrumbPopup label="Logo breadcrumb" level="global" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>

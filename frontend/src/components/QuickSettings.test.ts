@@ -356,12 +356,12 @@ describe("Quick settings", () => {
     })
 
     describe("Close session", () => {
-        async function openSessionMenu(sessionId: string, actionsDisabled = false) {
+        async function openSessionMenu(sessionId: string, actionsDisabled = false, state = 'idle') {
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
             seedContextMenus(dashboard, {prefix: "repo", commands: !actionsDisabled})
             dashboard.state.actionsDisabled = actionsDisabled
             dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-                {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
+                {agent: "claude", state, session_id: "one", latest_task: "First task", activity_age_seconds: 4},
             ]}} as never]}]}
             const stub = {template: "<div />"}
             const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: stub}, {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub}]})
@@ -374,6 +374,20 @@ describe("Quick settings", () => {
             return {dashboard, wrapper}
         }
 
+        it("renders the session-only actions in server order without restoring the three-dot tree", async () => {
+            const {dashboard, wrapper} = await openSessionMenu("one")
+            const labels = () => wrapper.findAll('button.menu-row').map(button => menuLabel(button.element))
+            expect(labels().slice(0, 5)).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'])
+            const actions = dashboard.state.ownSessionMenus.box!
+            dashboard.state.ownSessionMenus.box = [actions[4]!, ...actions.slice(0, 4)]
+            await flushPromises()
+            expect(labels().slice(0, 5)).toEqual(['More sessions', 'Restart session', 'Close session…', 'Jump to…', 'Jump to end'])
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await wrapper.get('button.quick-trigger').trigger('click')
+            expect(wrapper.find('[data-action="close-session"]').exists()).toBe(false)
+            expect(wrapper.text()).toContain('All notifications (0)')
+        })
+
         it("asks first, then closes the open live session of its container", async () => {
             const {dashboard, wrapper} = await openSessionMenu("one")
             const close = vi.spyOn(dashboard, "closeAgentSession").mockResolvedValue({entryId: 1})
@@ -385,6 +399,19 @@ describe("Quick settings", () => {
             expect(close).toHaveBeenCalledExactlyOnceWith("box", "one")
         })
 
+        it.each(['close-session', 'jump', 'more-sessions'])("returns from breadcrumb %s to the session actions", async action => {
+            const {wrapper} = await openSessionMenu("one")
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await wrapper.vm.openContext(action)
+            await flushPromises()
+            await wrapper.get('[data-action="back"]').trigger('click')
+            await flushPromises()
+            expect(wrapper.find('[data-action="close-session"]').exists()).toBe(true)
+            expect(wrapper.find('[aria-label="Display shortcuts"]').exists()).toBe(false)
+            const selector = action === 'more-sessions' ? 'sessions' : action
+            expect(document.activeElement).toBe(wrapper.get(`[data-action="${selector}"]`).element)
+        })
+
         it("shows a refusal and keeps the menu open", async () => {
             const {dashboard, wrapper} = await openSessionMenu("one")
             vi.spyOn(dashboard, "closeAgentSession").mockResolvedValue({reason: "Jailbee command is not allowed: agent close"})
@@ -392,6 +419,16 @@ describe("Quick settings", () => {
             await wrapper.get('[data-action="confirm-close-session"]').trigger("click")
             await flushPromises()
             expect(wrapper.get('[role="alert"]').text()).toContain("not allowed")
+        })
+
+        it.each(['shell', 'error:quota'])("closes a registered live session in %s state", async state => {
+            const {dashboard, wrapper} = await openSessionMenu('one', false, state)
+            const close = vi.spyOn(dashboard, 'closeAgentSession').mockResolvedValue({entryId: 1})
+            expect(wrapper.find('[data-action="close-session"]').exists()).toBe(true)
+            await wrapper.get('[data-action="close-session"]').trigger('click')
+            await wrapper.get('[data-action="confirm-close-session"]').trigger('click')
+            await flushPromises()
+            expect(close).toHaveBeenCalledExactlyOnceWith('box', 'one')
         })
 
         it("is not offered for a session that is not live or while commands are disabled", async () => {
@@ -431,9 +468,11 @@ describe("Quick settings", () => {
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await openSessionActions()
         expect(wrapper.text()).toContain("Needs answer")
+        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toContain('Needs answer')
         expect(wrapper.text()).toContain("1 waiting")
         await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
         expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
+        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toEqual(['Needs answer', 'First task'])
         const headings = wrapper.findAll('[role="heading"]')
         expect(headings.map(heading => heading.text())).toEqual(['Waiting', 'Idle'])
         expect(headings.every(heading => heading.classes().includes('ui-menu-row-heading'))).toBe(true)
@@ -554,12 +593,11 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Latest answer")
     })
 
-    it("offers jump to end only when the title bar is hidden", async () => {
+    it.each([true, false])("offers the shared jump to end action with title bar %s", async showTitleBar => {
         const wrapper = await menu("session")
         await openSessionActions()
         await wrapper.setProps({canJumpToEnd: true, followCount: 2})
-        expect(wrapper.findAll('button').some(button => menuLabel(button.element) === 'Jump to end, 2 new messages')).toBe(false)
-        settings.showTitleBar = false
+        settings.showTitleBar = showTitleBar
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
         await flushPromises()
@@ -601,6 +639,28 @@ describe("Quick settings", () => {
             await flushPromises()
             expect((wrapper.findAll('button').find(button => menuLabel(button.element) === 'Jump to end')!.element as HTMLElement).hidden).toBe(true)
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
+    it("repaginates a reordered same-length session action list on e-ink", async () => {
+        vi.stubGlobal('innerHeight', 180)
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains('quick-panel') ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = 'eink'
+            const {wrapper, dashboard} = await globalMenu('session')
+            await openSessionActions()
+            const actions = dashboard.state.ownSessionMenus.box!
+            dashboard.state.ownSessionMenus.box = [actions[4]!, ...actions.slice(0, 4)]
+            await flushPromises()
+            const more = wrapper.get('[data-action="sessions"]').element as HTMLElement
+            const jump = wrapper.get('[data-action="jump"]').element as HTMLElement
+            expect(more.hidden).toBe(true)
+            expect(jump.hidden).toBe(true)
+            await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'PageDown'})
+            expect(more.hidden).toBe(false)
+            expect(jump.hidden).toBe(true)
+        } finally { vi.unstubAllGlobals() }
     })
 
     it("repaginates live session changes in More sessions on e-ink", async () => {

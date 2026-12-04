@@ -17,14 +17,14 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import log_in_with_pin, open_context_submenu
+from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID
 
 NEW_SESSION = "22222222-2222-4222-8222-222222222222"
 
 
-@pytest.mark.parametrize("surface", ["reader", "session"])
+@pytest.mark.parametrize("surface", ["reader", "session", "container"])
 def test_restart_replaces_the_session_and_reader_follows(
     make_server: Callable[..., E2EServer],
     page: Page,
@@ -81,8 +81,18 @@ def test_restart_replaces_the_session_and_reader_follows(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name="Original session", exact=True)).to_be_visible()
     if surface == "reader":
-        panel = open_context_submenu(page, "Session")
+        page.get_by_role("banner").locator('button[aria-haspopup="dialog"]').filter(
+            has=page.locator(".status-chip")
+        ).click()
+        panel = page.get_by_role("dialog", name="Quick settings", exact=True)
         panel.get_by_role("button", name="Restart session", exact=True).click()
+    elif surface == "container":
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="main", exact=True
+        ).click()
+        menu = page.get_by_role("dialog", name="main", exact=True)
+        menu.get_by_role("button", name="Agent", exact=True).click()
+        menu.get_by_role("button", name="Restart session…", exact=True).click()
     else:
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="Original session", exact=True
@@ -95,7 +105,12 @@ def test_restart_replaces_the_session_and_reader_follows(
     wait_until(lambda: bool(server.snapshots.only.runs), timeout=12)
     source = server.snapshots.only
     [run] = source.runs
-    assert run.argv == ["agent", "restart", "work-main", SESSION_ID]
+    assert run.argv == [
+        "agent",
+        "restart",
+        "work-main",
+        *([] if surface == "container" else [SESSION_ID]),
+    ]
     entry = ActionEntry(
         run.entry_id,
         run.argv,

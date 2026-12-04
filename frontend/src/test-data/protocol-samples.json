@@ -1275,40 +1275,6 @@
      "asks_itself": false,
      "context": "session",
      "danger": false,
-     "icon": "sessions",
-     "id": "More sessions",
-     "label": "More sessions",
-     "section": "",
-     "target": "alpha-one",
-     "view": "more-sessions"
-    },
-    {
-     "asks_itself": false,
-     "context": "session",
-     "danger": false,
-     "hotkey": "j",
-     "icon": "list",
-     "id": "Jump to…",
-     "label": "Jump to…",
-     "section": "",
-     "target": "alpha-one",
-     "view": "jump"
-    },
-    {
-     "asks_itself": false,
-     "context": "session",
-     "danger": false,
-     "icon": "list",
-     "id": "Jump to end",
-     "label": "Jump to end",
-     "section": "",
-     "target": "alpha-one",
-     "view": "jump-end"
-    },
-    {
-     "asks_itself": false,
-     "context": "session",
-     "danger": false,
      "hotkey": "K",
      "icon": "cancel",
      "id": "Close session…",
@@ -1316,19 +1282,6 @@
      "section": "",
      "target": "alpha-one",
      "view": "close-session"
-    }
-   ],
-   "repo:alpha": [
-    {
-     "asks_itself": false,
-     "context": "session",
-     "danger": false,
-     "icon": "sessions",
-     "id": "More sessions",
-     "label": "More sessions",
-     "section": "",
-     "target": "",
-     "view": "more-sessions"
     },
     {
      "asks_itself": false,
@@ -1339,7 +1292,7 @@
      "id": "Jump to…",
      "label": "Jump to…",
      "section": "",
-     "target": "",
+     "target": "alpha-one",
      "view": "jump"
     },
     {
@@ -1350,9 +1303,22 @@
      "id": "Jump to end",
      "label": "Jump to end",
      "section": "",
-     "target": "",
+     "target": "alpha-one",
      "view": "jump-end"
     },
+    {
+     "asks_itself": false,
+     "context": "session",
+     "danger": false,
+     "icon": "sessions",
+     "id": "More sessions",
+     "label": "More sessions",
+     "section": "",
+     "target": "alpha-one",
+     "view": "more-sessions"
+    }
+   ],
+   "repo:alpha": [
     {
      "asks_itself": false,
      "context": "session",
@@ -1366,6 +1332,40 @@
      "section": "",
      "target": "",
      "view": "close-session"
+    },
+    {
+     "asks_itself": false,
+     "context": "session",
+     "danger": false,
+     "hotkey": "j",
+     "icon": "list",
+     "id": "Jump to…",
+     "label": "Jump to…",
+     "section": "",
+     "target": "",
+     "view": "jump"
+    },
+    {
+     "asks_itself": false,
+     "context": "session",
+     "danger": false,
+     "icon": "list",
+     "id": "Jump to end",
+     "label": "Jump to end",
+     "section": "",
+     "target": "",
+     "view": "jump-end"
+    },
+    {
+     "asks_itself": false,
+     "context": "session",
+     "danger": false,
+     "icon": "sessions",
+     "id": "More sessions",
+     "label": "More sessions",
+     "section": "",
+     "target": "",
+     "view": "more-sessions"
     }
    ]
   },

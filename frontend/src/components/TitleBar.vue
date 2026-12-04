@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
             </template>
         </nav>
         <slot :icon-only-status="context === 'session'" />
-        <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" />
+        <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />
     </header>

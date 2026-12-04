@@ -94,7 +94,10 @@ before editing `## Unreleased`.
   and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
   intermediate side panel. Menu category headings share one style
-  ([#227](https://github.com/VRTFinland/jailbee/issues/227)).
+  ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
+  one ordered action list, including Close from the breadcrumb and status pill;
+  session menu titles clamp to two lines with full tooltips. Container-level
+  Restart uses the same session restart path.
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
   Remote repository removal requires the new `remote.ssh.repo_remove` or

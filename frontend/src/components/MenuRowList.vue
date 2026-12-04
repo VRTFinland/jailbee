@@ -6,6 +6,7 @@ import {useId} from "vue"
 import {showUnavailable} from "../menuFeedback"
 import Icon from "./ui/Icon.vue"
 import MenuRow from "./ui/MenuRow.vue"
+import SessionTitle from "./ui/SessionTitle.vue"
 import type {FlatMenuRow} from "./ui/menuTree"
 
 const id = useId()
@@ -17,7 +18,9 @@ withDefaults(defineProps<{
     itemAttrs?: Record<string, Record<string, string>>
     /** A trailing count or hint for item rows, by item value. */
     itemBadges?: Record<string, string>
-}>(), {leadingDivider: false, itemAttrs: () => ({}), itemBadges: () => ({})})
+    /** Full session titles for navigation rows, by item value. */
+    sessionTitles?: Record<string, string>
+}>(), {leadingDivider: false, itemAttrs: () => ({}), itemBadges: () => ({}), sessionTitles: () => ({})})
 defineEmits<{select: [value: string]; open: [label: string]}>()
 </script>
 
@@ -34,7 +37,7 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
             <span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </MenuRow>
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :aria-describedby="row.entry.disabled && row.entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="row.entry.disabled || undefined" :data-disabled="row.entry.disabled || undefined" :title="row.entry.hint" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value)"><span class="ui-menu-label">{{ row.label }}</span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value)"><SessionTitle v-if="sessionTitles[row.entry.value]" :title="sessionTitles[row.entry.value]!" /><span v-else class="ui-menu-label">{{ row.label }}</span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
     </template>
 </template>
 

@@ -249,10 +249,10 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
     # The session breadcrumb and status menu still consume the session-only tree.
     session = menus["own_sessions"]["alpha-one"]
     assert [item["label"] for item in session] == [
-        "More sessions",
+        "Close session…",
         "Jump to…",
         "Jump to end",
-        "Close session…",
+        "More sessions",
     ]
 
 

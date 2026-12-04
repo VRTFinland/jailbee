@@ -7,6 +7,7 @@ import MenuRow from "./ui/MenuRow.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
+import SessionTitle from "./ui/SessionTitle.vue"
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
@@ -121,11 +122,11 @@ function select(id: string) {
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
                             :current="session?.agent === s.agent && session?.id === s.session_id" @click="close">
-                            <span class="session-name">{{ s.latest_task || s.agent }}</span>
+                            <SessionTitle :title="s.latest_task || s.agent" />
                             <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
-                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close">{{ session.title || label }}</MenuRow>
+                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /></MenuRow>
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>
@@ -134,7 +135,3 @@ function select(id: string) {
     </Dialog>
     <ContextActionViews :actions="actions" />
 </template>
-
-<style scoped>
-.session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-</style>

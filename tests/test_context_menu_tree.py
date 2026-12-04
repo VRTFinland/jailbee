@@ -143,11 +143,11 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
     assert tree[2].children[0].verb == "start"
     session = next(n for n in tree if n.label == "Session ▸")
     assert [(n.label, n.key) for n in session.children] == [
-        ("Yesterday", None),
-        ("More sessions", None),
+        ("Close session…", "K"),
         ("Jump to…", "j"),
         ("Jump to end", None),
-        ("Close session…", "K"),
+        ("More sessions", None),
+        ("Yesterday", None),
     ]
     global_nodes = tree[-1].children
     assert [(n.label, n.key) for n in global_nodes] == [
@@ -492,6 +492,26 @@ def test_restart_has_x_only_for_live_sessions(frontend):
     assert [(n.label, n.key) for n in session if n.view == "restart-session"] == [
         ("Restart session", "X")
     ]
+    if frontend == "web":
+        nested = context_menu_tree(
+            "session",
+            include_ancestors=True,
+            group=group,
+            container=row.name,
+            frontend=frontend,
+            transport="web",
+        )
+        assert next(n for n in nested if n.verb == "context:session").children == session
+        assert [n.label for n in session] == [
+            "Restart session",
+            "Close session…",
+            "Jump to…",
+            "Jump to end",
+            "More sessions",
+        ]
+        assert next(n for n in agent.children if "Restart session" in n.label).view == (
+            next(n for n in session if n.label == "Restart session").view
+        )
     row.agent_status = ()
     closed = context_menu_tree(
         "session",
