@@ -386,13 +386,15 @@ function clearQuestionHighlight() {
     highlighted = []
     placedIndex = null
 }
-async function showQuestion(index: number): Promise<boolean> {
+async function showQuestion(index: number, place = true): Promise<boolean> {
     if (!positionReady) { queuedQuestion = index; return false }
     const question = answerSet.value?.questions[index]
     if (!question) return false
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
     const message = answerSources.value.find(message => message.id === question.sourceId)
+    const placed = placedIndex
     clearQuestionHighlight()
+    if (!place) placedIndex = placed
     const documents = (message?.entries ?? []).flatMap(id => {
         const prose = document.getElementById(entryDomId(id))?.querySelector(".prose")
         return prose ? [prose] : []
@@ -406,6 +408,7 @@ async function showQuestion(index: number): Promise<boolean> {
     highlighted.forEach(el => el.classList.add("question-highlight"))
     const selected = answerSequence.value?.answers[index]
     if (selected && !selected.other) markQuestionOption(selected.value)
+    if (!place) return true
     following.value = false
     answerJumpSpace.value = false
     await nextTick()
@@ -552,10 +555,13 @@ function markScrollKey(event: KeyboardEvent) {
 // themselves invalidates the highlighted source block.
 watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
     [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), async () => {
+    const placed = placedIndex
     clearQuestionHighlight()
+    placedIndex = placed
     await nextTick()
+    // A new-set or explicit jump may already have highlighted its destination.
     const index = composerEl.value?.visibleQuestion()
-    if (index != null) void showQuestion(index)
+    if (!highlighted.length && index != null) void showQuestion(index, false)
 }, {flush: 'post'})
 
 watch([() => route.query.answers, answerSet, composerEl], async ([requested, questions, composer]) => {

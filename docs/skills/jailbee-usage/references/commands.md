@@ -596,8 +596,11 @@ chip switches back, retaining drafts.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends on the last step, Shift+Enter goes back, Tab reaches the
-note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+Enter advances or sends on the last step, and Shift+Enter goes back. Opening
+answers focuses the selected or first option without interrupting message typing.
+Tab or Shift+Tab switches between a focused choice and the message field; when a
+note is open, forward Tab from a choice reaches it instead. Note and free-answer
+fields retain normal Tab navigation. Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
 PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 

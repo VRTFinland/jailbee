@@ -1135,8 +1135,11 @@ answer status shares the composer row.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends completed answers on the last step, Shift+Enter goes back, and Tab reaches
-the note. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
+Enter advances or sends completed answers on the last step, and Shift+Enter goes back.
+Opening answers focuses the selected or first option without interrupting message
+typing. Tab or Shift+Tab switches between a focused choice and the message field;
+when a note is open, forward Tab from a choice reaches it instead. Note and
+free-answer fields retain normal Tab navigation. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
 Shift+Enter to go back. Escape from a note focuses its question's answer control;
 from a free answer it leaves the field, and elsewhere it hides the composer. During
 discard confirmation, Escape means **Keep answers**. Escape from **Message agent**

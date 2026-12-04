@@ -766,8 +766,12 @@ menu is open.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
 devices, `.` opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances (the last-question forward control sends completed answers), Shift+Enter goes back, and Tab reaches
-the note. In a free-text answer, Shift+Enter inserts a newline instead: press
+Enter advances (the last-question forward control sends completed answers), and Shift+Enter goes back.
+Opening answers focuses the selected option or first option immediately. New
+questions do not replace the message field while it has focus. Tab or Shift+Tab
+switches between a focused choice and the message field, keeping both drafts.
+If the optional note is open, forward Tab from a choice reaches it instead;
+Tab inside note and free-answer fields follows the normal control order. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it hides
 the composer. During discard confirmation, Escape means **Keep answers**. Escape from
