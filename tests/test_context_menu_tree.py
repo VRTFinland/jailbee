@@ -494,12 +494,20 @@ def test_restart_has_x_only_for_live_sessions(frontend):
     ]
     if frontend == "web":
         nested = context_menu_tree(
-            "session", include_ancestors=True, group=group, container=row.name,
-            frontend=frontend, transport="web",
+            "session",
+            include_ancestors=True,
+            group=group,
+            container=row.name,
+            frontend=frontend,
+            transport="web",
         )
         assert next(n for n in nested if n.verb == "context:session").children == session
         assert [n.label for n in session] == [
-            "Restart session", "Close session…", "Jump to…", "Jump to end", "More sessions"
+            "Restart session",
+            "Close session…",
+            "Jump to…",
+            "Jump to end",
+            "More sessions",
         ]
         assert next(n for n in agent.children if "Restart session" in n.label).view == (
             next(n for n in session if n.label == "Restart session").view

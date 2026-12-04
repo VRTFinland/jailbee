@@ -232,7 +232,13 @@ def _session_nodes(
         ),
     )
     if frontend == "web":
-        order = {"restart-session": 0, "close-session": 1, "jump": 2, "jump-end": 3, "more-sessions": 4}
+        order = {
+            "restart-session": 0,
+            "close-session": 1,
+            "jump": 2,
+            "jump-end": 3,
+            "more-sessions": 4,
+        }
         session = tuple(sorted(session, key=lambda node: order.get(node.view or "", 5)))
     return _scoped(session, "session")
 
@@ -501,7 +507,9 @@ def context_menu_tree(
     row = next((row for row in group.containers if row.name == container), None)
     if row is None and kind == "session" and frontend == "web":
         if not include_ancestors:
-            return _scoped(_session_nodes(session_items, None, policy, transport, frontend=frontend), "session")
+            return _scoped(
+                _session_nodes(session_items, None, policy, transport, frontend=frontend), "session"
+            )
         return (
             MenuNode(
                 "Session ▸",
@@ -652,7 +660,7 @@ def context_menu_tree(
             policy,
             transport,
             live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
-                    frontend=frontend,
+            frontend=frontend,
         )
         ancestors.append(
             MenuNode(
