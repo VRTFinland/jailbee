@@ -591,6 +591,7 @@ describe("App", () => {
         const {wrapper, sockets} = await mountAt('/')
         const socket = sockets[0]
         socket.handlers.onConnectionChange?.(true)
+        socket.handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'test', view_timeout_seconds: 70})
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: false, global_actions: [
             ...globalMenuItems().filter(item => 'view' in item && ['settings', 'shortcuts', 'lock'].includes(item.view!)),
             {id: 'stop', label: 'Stop all…', section: '', danger: true, context: 'global'},

@@ -3,6 +3,7 @@
   "card_containers": {
    "alpha-one": [
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "disabled": true,
@@ -16,6 +17,7 @@
      "view": "files"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "e",
@@ -27,6 +29,7 @@
      "view": "sessions"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "o",
@@ -43,6 +46,7 @@
      "icon": "agent",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "Y",
@@ -53,6 +57,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "K",
@@ -63,6 +68,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "icon": "agent",
@@ -72,6 +78,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -84,6 +91,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "G",
@@ -104,6 +112,7 @@
      "icon": "git",
      "items": [
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "m",
@@ -114,6 +123,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "u",
@@ -124,6 +134,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "M",
@@ -134,6 +145,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "l",
@@ -144,6 +156,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "b",
@@ -154,6 +167,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "d",
@@ -164,6 +178,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "P",
@@ -174,6 +189,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "B",
@@ -193,6 +209,7 @@
      "icon": "network",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -205,6 +222,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "e",
@@ -225,6 +243,7 @@
      "icon": "lifecycle",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "r",
@@ -235,6 +254,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "W",
@@ -245,6 +265,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "H",
@@ -255,6 +276,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": true,
        "hotkey": "D",
@@ -265,6 +287,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "f",
@@ -275,6 +298,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "R",
@@ -290,6 +314,7 @@
        "icon": "snapshot",
        "items": [
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "N",
@@ -300,6 +325,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "c",
@@ -310,6 +336,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -320,6 +347,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "d",
@@ -334,6 +362,7 @@
        "section": "Housekeeping"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "z",
@@ -352,6 +381,7 @@
   "containers": {
    "alpha-one": [
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "disabled": true,
@@ -365,6 +395,7 @@
      "view": "files"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "e",
@@ -376,6 +407,7 @@
      "view": "sessions"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "o",
@@ -392,6 +424,7 @@
      "icon": "agent",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "Y",
@@ -402,6 +435,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "K",
@@ -412,6 +446,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "icon": "agent",
@@ -421,6 +456,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -433,6 +469,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "G",
@@ -453,6 +490,7 @@
      "icon": "git",
      "items": [
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "m",
@@ -463,6 +501,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "u",
@@ -473,6 +512,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "M",
@@ -483,6 +523,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "l",
@@ -493,6 +534,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "b",
@@ -503,6 +545,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "d",
@@ -513,6 +556,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "P",
@@ -523,6 +567,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "B",
@@ -542,6 +587,7 @@
      "icon": "network",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -554,6 +600,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "e",
@@ -574,6 +621,7 @@
      "icon": "lifecycle",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "r",
@@ -584,6 +632,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "W",
@@ -594,6 +643,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "H",
@@ -604,6 +654,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": true,
        "hotkey": "D",
@@ -614,6 +665,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "f",
@@ -624,6 +676,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "R",
@@ -639,6 +692,7 @@
        "icon": "snapshot",
        "items": [
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "N",
@@ -649,6 +703,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "c",
@@ -659,6 +714,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -669,6 +725,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "d",
@@ -683,6 +740,7 @@
        "section": "Housekeeping"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "z",
@@ -702,6 +760,7 @@
      "icon": "new",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "n",
@@ -712,6 +771,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "p",
@@ -722,6 +782,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -734,6 +795,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "g",
@@ -749,6 +811,7 @@
        "icon": "network",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "e",
@@ -764,6 +827,7 @@
        "section": "Configure"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "o",
@@ -775,6 +839,7 @@
        "view": "outbox"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -792,6 +857,7 @@
        "icon": "doctor",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "d",
@@ -803,6 +869,7 @@
          "target": "repo:alpha"
         },
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "u",
@@ -818,6 +885,7 @@
        "section": "Maintenance"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "hotkey": "X",
@@ -828,6 +896,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "disabled": true,
@@ -840,6 +909,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "v",
@@ -860,6 +930,7 @@
      "icon": "settings",
      "items": [
       {
+       "asks_itself": false,
        "context": "global",
        "danger": true,
        "hotkey": "s",
@@ -870,6 +941,7 @@
        "target": ""
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "A",
@@ -881,6 +953,7 @@
        "view": "accounts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "Q",
@@ -892,6 +965,7 @@
        "view": "notifications"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "F2",
@@ -903,6 +977,7 @@
        "view": "settings"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "icon": "network-strict",
@@ -913,6 +988,7 @@
        "view": "lock"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "?",
@@ -924,6 +1000,7 @@
        "view": "shortcuts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "h",
@@ -943,6 +1020,7 @@
   "disabled": false,
   "global_actions": [
    {
+    "asks_itself": false,
     "context": "global",
     "danger": true,
     "hotkey": "s",
@@ -953,6 +1031,7 @@
     "target": ""
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "hotkey": "A",
@@ -964,6 +1043,7 @@
     "view": "accounts"
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "hotkey": "Q",
@@ -975,6 +1055,7 @@
     "view": "notifications"
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "hotkey": "F2",
@@ -986,6 +1067,7 @@
     "view": "settings"
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "icon": "network-strict",
@@ -996,6 +1078,7 @@
     "view": "lock"
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "hotkey": "?",
@@ -1007,6 +1090,7 @@
     "view": "shortcuts"
    },
    {
+    "asks_itself": false,
     "context": "global",
     "danger": false,
     "hotkey": "h",
@@ -1021,6 +1105,7 @@
   "own_repositories": {
    "alpha": [
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "n",
@@ -1031,6 +1116,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "p",
@@ -1041,6 +1127,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "disabled": true,
@@ -1053,6 +1140,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "g",
@@ -1068,6 +1156,7 @@
      "icon": "network",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "e",
@@ -1083,6 +1172,7 @@
      "section": "Configure"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "o",
@@ -1094,6 +1184,7 @@
      "view": "outbox"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "disabled": true,
@@ -1111,6 +1202,7 @@
      "icon": "doctor",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "d",
@@ -1122,6 +1214,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "u",
@@ -1137,6 +1230,7 @@
      "section": "Maintenance"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": true,
      "hotkey": "X",
@@ -1147,6 +1241,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": true,
      "disabled": true,
@@ -1159,6 +1254,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "v",
@@ -1174,6 +1270,7 @@
   "own_sessions": {
    "alpha-one": [
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "icon": "sessions",
@@ -1184,6 +1281,7 @@
      "view": "more-sessions"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "hotkey": "j",
@@ -1195,6 +1293,7 @@
      "view": "jump"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "icon": "list",
@@ -1205,6 +1304,7 @@
      "view": "jump-end"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "hotkey": "K",
@@ -1218,6 +1318,7 @@
    ],
    "repo:alpha": [
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "icon": "sessions",
@@ -1228,6 +1329,7 @@
      "view": "more-sessions"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "hotkey": "j",
@@ -1239,6 +1341,7 @@
      "view": "jump"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "icon": "list",
@@ -1249,6 +1352,7 @@
      "view": "jump-end"
     },
     {
+     "asks_itself": false,
      "context": "session",
      "danger": false,
      "disabled": true,
@@ -1266,6 +1370,7 @@
   "repositories": {
    "alpha": [
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "n",
@@ -1276,6 +1381,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "p",
@@ -1286,6 +1392,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "disabled": true,
@@ -1298,6 +1405,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "g",
@@ -1313,6 +1421,7 @@
      "icon": "network",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "e",
@@ -1328,6 +1437,7 @@
      "section": "Configure"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "o",
@@ -1339,6 +1449,7 @@
      "view": "outbox"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "disabled": true,
@@ -1356,6 +1467,7 @@
      "icon": "doctor",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "d",
@@ -1367,6 +1479,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "u",
@@ -1382,6 +1495,7 @@
      "section": "Maintenance"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": true,
      "hotkey": "X",
@@ -1392,6 +1506,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": true,
      "disabled": true,
@@ -1404,6 +1519,7 @@
      "target": "repo:alpha"
     },
     {
+     "asks_itself": false,
      "context": "repository",
      "danger": false,
      "hotkey": "v",
@@ -1420,6 +1536,7 @@
      "icon": "settings",
      "items": [
       {
+       "asks_itself": false,
        "context": "global",
        "danger": true,
        "hotkey": "s",
@@ -1430,6 +1547,7 @@
        "target": ""
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "A",
@@ -1441,6 +1559,7 @@
        "view": "accounts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "Q",
@@ -1452,6 +1571,7 @@
        "view": "notifications"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "F2",
@@ -1463,6 +1583,7 @@
        "view": "settings"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "icon": "network-strict",
@@ -1473,6 +1594,7 @@
        "view": "lock"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "?",
@@ -1484,6 +1606,7 @@
        "view": "shortcuts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "h",
@@ -1577,6 +1700,7 @@
   "sessions": {
    "alpha-one": [
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "disabled": true,
@@ -1590,6 +1714,7 @@
      "view": "files"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "e",
@@ -1601,6 +1726,7 @@
      "view": "sessions"
     },
     {
+     "asks_itself": false,
      "context": "container",
      "danger": false,
      "hotkey": "o",
@@ -1617,6 +1743,7 @@
      "icon": "agent",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "Y",
@@ -1627,6 +1754,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "K",
@@ -1637,6 +1765,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "icon": "agent",
@@ -1646,6 +1775,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -1658,6 +1788,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "G",
@@ -1678,6 +1809,7 @@
      "icon": "git",
      "items": [
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "m",
@@ -1688,6 +1820,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "u",
@@ -1698,6 +1831,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "M",
@@ -1708,6 +1842,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "l",
@@ -1718,6 +1853,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "b",
@@ -1728,6 +1864,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "d",
@@ -1738,6 +1875,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "P",
@@ -1748,6 +1886,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "B",
@@ -1767,6 +1906,7 @@
      "icon": "network",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "disabled": true,
@@ -1779,6 +1919,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "e",
@@ -1799,6 +1940,7 @@
      "icon": "lifecycle",
      "items": [
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "r",
@@ -1809,6 +1951,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "W",
@@ -1819,6 +1962,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "H",
@@ -1829,6 +1973,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": true,
        "hotkey": "D",
@@ -1839,6 +1984,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": true,
        "context": "container",
        "danger": false,
        "hotkey": "f",
@@ -1849,6 +1995,7 @@
        "target": "alpha-one"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "R",
@@ -1864,6 +2011,7 @@
        "icon": "snapshot",
        "items": [
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "N",
@@ -1874,6 +2022,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": false,
          "hotkey": "c",
@@ -1884,6 +2033,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -1894,6 +2044,7 @@
          "target": "alpha-one"
         },
         {
+         "asks_itself": false,
          "context": "container",
          "danger": true,
          "hotkey": "d",
@@ -1908,6 +2059,7 @@
        "section": "Housekeeping"
       },
       {
+       "asks_itself": false,
        "context": "container",
        "danger": false,
        "hotkey": "z",
@@ -1926,6 +2078,7 @@
      "icon": "sessions",
      "items": [
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "icon": "sessions",
@@ -1936,6 +2089,7 @@
        "view": "more-sessions"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "hotkey": "j",
@@ -1947,6 +2101,7 @@
        "view": "jump"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "icon": "list",
@@ -1957,6 +2112,7 @@
        "view": "jump-end"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "hotkey": "K",
@@ -1977,6 +2133,7 @@
      "icon": "new",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "n",
@@ -1987,6 +2144,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "p",
@@ -1997,6 +2155,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -2009,6 +2168,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "g",
@@ -2024,6 +2184,7 @@
        "icon": "network",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "e",
@@ -2039,6 +2200,7 @@
        "section": "Configure"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "o",
@@ -2050,6 +2212,7 @@
        "view": "outbox"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -2067,6 +2230,7 @@
        "icon": "doctor",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "d",
@@ -2078,6 +2242,7 @@
          "target": "repo:alpha"
         },
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "u",
@@ -2093,6 +2258,7 @@
        "section": "Maintenance"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "hotkey": "X",
@@ -2103,6 +2269,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "disabled": true,
@@ -2115,6 +2282,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "v",
@@ -2135,6 +2303,7 @@
      "icon": "settings",
      "items": [
       {
+       "asks_itself": false,
        "context": "global",
        "danger": true,
        "hotkey": "s",
@@ -2145,6 +2314,7 @@
        "target": ""
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "A",
@@ -2156,6 +2326,7 @@
        "view": "accounts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "Q",
@@ -2167,6 +2338,7 @@
        "view": "notifications"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "F2",
@@ -2178,6 +2350,7 @@
        "view": "settings"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "icon": "network-strict",
@@ -2188,6 +2361,7 @@
        "view": "lock"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "?",
@@ -2199,6 +2373,7 @@
        "view": "shortcuts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "h",
@@ -2220,6 +2395,7 @@
      "icon": "sessions",
      "items": [
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "icon": "sessions",
@@ -2230,6 +2406,7 @@
        "view": "more-sessions"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "hotkey": "j",
@@ -2241,6 +2418,7 @@
        "view": "jump"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "icon": "list",
@@ -2251,6 +2429,7 @@
        "view": "jump-end"
       },
       {
+       "asks_itself": false,
        "context": "session",
        "danger": false,
        "disabled": true,
@@ -2273,6 +2452,7 @@
      "icon": "new",
      "items": [
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "n",
@@ -2283,6 +2463,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "p",
@@ -2293,6 +2474,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -2305,6 +2487,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "g",
@@ -2320,6 +2503,7 @@
        "icon": "network",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "e",
@@ -2335,6 +2519,7 @@
        "section": "Configure"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "o",
@@ -2346,6 +2531,7 @@
        "view": "outbox"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "disabled": true,
@@ -2363,6 +2549,7 @@
        "icon": "doctor",
        "items": [
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "d",
@@ -2374,6 +2561,7 @@
          "target": "repo:alpha"
         },
         {
+         "asks_itself": false,
          "context": "repository",
          "danger": false,
          "hotkey": "u",
@@ -2389,6 +2577,7 @@
        "section": "Maintenance"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "hotkey": "X",
@@ -2399,6 +2588,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": true,
        "disabled": true,
@@ -2411,6 +2601,7 @@
        "target": "repo:alpha"
       },
       {
+       "asks_itself": false,
        "context": "repository",
        "danger": false,
        "hotkey": "v",
@@ -2431,6 +2622,7 @@
      "icon": "settings",
      "items": [
       {
+       "asks_itself": false,
        "context": "global",
        "danger": true,
        "hotkey": "s",
@@ -2441,6 +2633,7 @@
        "target": ""
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "A",
@@ -2452,6 +2645,7 @@
        "view": "accounts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "Q",
@@ -2463,6 +2657,7 @@
        "view": "notifications"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "F2",
@@ -2474,6 +2669,7 @@
        "view": "settings"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "icon": "network-strict",
@@ -2484,6 +2680,7 @@
        "view": "lock"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "?",
@@ -2495,6 +2692,7 @@
        "view": "shortcuts"
       },
       {
+       "asks_itself": false,
        "context": "global",
        "danger": false,
        "hotkey": "h",
@@ -2512,7 +2710,7 @@
    ]
   },
   "type": "action_menus",
-  "v": 48
+  "v": 50
  },
  "action_state": {
   "entries": [
@@ -2535,7 +2733,7 @@
    }
   ],
   "type": "action_state",
-  "v": 48
+  "v": 50
  },
  "answers": {
   "content_blocks": {
@@ -3076,7 +3274,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 48,
+  "v": 50,
   "view": {
    "columns": [
     {
@@ -4642,7 +4840,8 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 48
+  "v": 50,
+  "view_timeout_seconds": 70
  },
  "orchestration_editor": {
   "add": null,
@@ -4859,7 +5058,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 48
+  "v": 50
  },
  "transcript": {
   "agent": "claude",

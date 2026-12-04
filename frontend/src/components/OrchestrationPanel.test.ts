@@ -19,6 +19,7 @@ async function mountPanel() {
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
     dashboard.start()
     handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'test', view_timeout_seconds: 70})
     handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false})
     const wrapper = mount(OrchestrationPanel, {props: {name: "alpha-orch"}, global: {provide: {[DASHBOARD]: dashboard}}})
     unmount = () => wrapper.unmount()
