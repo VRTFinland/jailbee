@@ -639,8 +639,16 @@ async def _receive(
                 allowed.append(entry_id)
         try:
             result = await asyncio.to_thread(ctx.hub.source.dismiss_batch, allowed, [], [])
+            # A refusal of an entry that is gone by now lost a race to another
+            # dismissal (another tab, or this request's replayed original): it
+            # is removed, as asked.
+            remaining = ctx.hub.source.action_entries() if result.entry_rejections else {}
             refused.update(
-                {actions.wire_id(key): reason for key, reason in result.entry_rejections.items()}
+                {
+                    actions.wire_id(key): reason
+                    for key, reason in result.entry_rejections.items()
+                    if key in remaining
+                }
             )
         except Exception:
             log.exception("dismissal failed")
@@ -692,7 +700,11 @@ async def _receive(
         else:
             try:
                 if not await asyncio.to_thread(ctx.hub.source.resolve_notification, message.key):
-                    reason = "Notice already resolved or unavailable"
+                    # False is also "already resolved": the service publishes
+                    # notifications before it replies, so the cache tells which.
+                    now = ctx.hub.source.notifications().get(message.key)
+                    if now is not None and not now.resolved:
+                        reason = "Notice already resolved or unavailable"
             except Exception:
                 log.exception("notification resolution failed")
                 reason = "Notification resolution unavailable; retry"
