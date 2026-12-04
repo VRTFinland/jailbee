@@ -736,6 +736,7 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 1280, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     source = server.snapshots.only
     base = ActionEntry(
         1, ["stop", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id", "none",
