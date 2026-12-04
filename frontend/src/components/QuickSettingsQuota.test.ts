@@ -96,6 +96,15 @@ describe('quick settings quota', () => {
         await flushPromises()
         expect(document.querySelector('[aria-label="Quota for codex work"]')).not.toBeNull()
         expect(document.querySelector('[aria-label="Quota for claude other"]')).toBeNull()
+        const panel = document.querySelector('[role="dialog"][aria-label="Quick settings"]')!
+        const ordered = [
+            panel.querySelector('[aria-label="Display shortcuts"]')!,
+            panel.querySelector('[aria-label="Content width"]')!,
+            panel.querySelector('[aria-label="Quota for codex work"]')!,
+        ]
+        for (let index = 1; index < ordered.length; index++) {
+            expect(ordered[index - 1]!.compareDocumentPosition(ordered[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
         ;(document.querySelector('[aria-label="Quota for codex work"]') as HTMLButtonElement).click()
         await flushPromises()
         expect(document.body.textContent).toContain('Read-only logins')

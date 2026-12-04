@@ -544,7 +544,7 @@ onBeforeUnmount(() => {
                 <MenuRowList :rows="[]" />
             </div>
             <MenuRowList v-if="sessionQuickRows.length" :rows="sessionQuickRows" :item-badges="itemBadges" @select="selectContext" />
-            <div v-if="quotaRows.length" role="group" aria-label="Quota" :class="{'session-divider': context === 'session' && sessionQuickRows.length}">
+            <div v-if="context !== 'session' && quotaRows.length" role="group" aria-label="Quota">
                 <QuotaRow v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
             </div>
             <div v-if="context !== 'session' && summaryRows.length" role="group" aria-label="Notifications summary">
@@ -553,7 +553,7 @@ onBeforeUnmount(() => {
                     <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
-            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts" :class="{'session-divider': context === 'session' && sessionQuickRows.length && !quotaRows.length}">
+            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts" :class="{'session-divider': context === 'session' && sessionQuickRows.length}">
                 <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
@@ -564,6 +564,9 @@ onBeforeUnmount(() => {
                     :value="settings.contentWidth === 'full' ? CONTENT_WIDTH_RANGE.max : settings.contentWidth"
                     @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
             </label>
+            <div v-if="context === 'session' && quotaRows.length" role="group" aria-label="Quota">
+                <QuotaRow v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
+            </div>
             <MenuRow v-if="context === 'containers'" action class="menu-row" icon="filter" data-action="filter" @click="setView('filter')">Show: {{ currentFilter.label }}</MenuRow>
             <ul v-if="context === 'session' && containerRow" class="compact-context menu-row session-divider"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
             <div v-if="context === 'session' && summaryRows.length" role="group" aria-label="Notifications summary" class="session-divider">
