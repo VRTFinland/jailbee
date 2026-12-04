@@ -1109,6 +1109,7 @@ export class Dashboard {
                 }
                 this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
+            }
             case 'clear_finished_result': {
                 if (!this.clearBatch || message.request_id !== this.clearBatch.request) break
                 const rejected: Record<string, string> = {}
