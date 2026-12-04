@@ -405,11 +405,13 @@ Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The card, container page and transcript reader use one context
 menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
 title-bar menus and compact-card nested menus retain **Repository** and **Global**
-below a separator. A reader also has **Session** for its recent sessions, Jump
-to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
+below a separator. A reader has a separate **Session** menu for its recent sessions,
+Jump to, Jump to end, Restart session and Close session; it has no ancestors. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
 and opens that specific new session once it is live, unless the user has left the
-source view. A slow start keeps Preparing visible until the server acknowledges
+source view. Container-level Restart targets the current session when the reader
+is showing a session in that container; otherwise the CLI resolves or prompts for
+the session. A slow start keeps Preparing visible until the server acknowledges
 and starts the action; there is no six-second restart timeout. Repeated clicks
 show that the session action is already running, and unavailable or stale action
 targets show their reason through the shared action-feedback toast. The action
@@ -439,9 +441,11 @@ accessible reason; Enter or Space shows the same toast, while hotkeys skip them.
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
 The three-dot menu starts with display controls and a Settings shortcut, followed by
-the current container's compact card when available, the three newest notifications,
+the current container's compact card when available, up to three notifications
+(prioritizing questions and ongoing work, then the newest completed items),
 an All notifications link and quota. Container actions live in the breadcrumb and card menus.
-The container page also uses compact cards for its Children section, with their own
+Legacy `?details=<name>` links redirect to that container view, preserving the
+section when supplied. The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
 After confirming a merge, its source card and three-dot action button show
 **Merging into target…** until the action finishes or fails.
@@ -1376,8 +1380,8 @@ Everything else under `remote.web` is the shared
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
 Theme, scale and **Settings** buttons start the menu, followed by content width,
-the current container's compact card (except on the dashboard), the three newest
-notifications, **All notifications (n) →** and quota. The Settings button's tooltip
+the current container's compact card (except on the dashboard), up to three
+notifications (questions and ongoing work first, then the newest completed items), **All notifications (n) →** and quota. The Settings button's tooltip
 is **Settings · F2** and opens the existing Settings overlay. There are no inline
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
@@ -1525,16 +1529,10 @@ end ends with the latest content at the bottom of the readable area.
 
 **Jump to** in the menu, the page counter or the `j` key opens the quick menu's
 Jump to submenu, with user prompts and Start, Latest answer and End. There is no
-separate Jump dialog. Reading positions are not remembered. **Show title bar**
-can hide the bar for more reading space; the floating ⋮ remains available.
-Only with the title bar hidden does the menu offer **Jump to end**; its trigger
-shows the follow highlight and unseen-count badge, and the action includes the
-count and restores follow. There is
-no separate floating jump control. The live agent-state chip is omitted while the title bar is hidden.
-The title bar carries no context bar or page counter. The context and prompt-cache
-strip sits on the top edge of the bottom panel, also while the composer is
-collapsed and in subagent views. The host status row stays with the title bar
-hidden, as a thin strip at the top.
+separate Jump dialog. Reading positions are not remembered. The title bar is always
+visible; the **Show title bar** preference has been removed. There is no separate
+floating jump control. The context and prompt-cache strip sits on the top edge of
+the bottom panel, also while the composer is collapsed and in subagent views.
 
 ## Install as an app
 
