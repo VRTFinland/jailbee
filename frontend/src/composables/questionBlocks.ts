@@ -60,6 +60,24 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
             fragment.append(text.slice(offset))
             node.replaceWith(fragment)
         }
+        // Include inline Markdown siblings up to the end of the option line.
+        for (const option of block.querySelectorAll<HTMLElement>('[data-question-option]')) {
+            while (option.nextSibling) {
+                const next = option.nextSibling
+                if (next.nodeType === Node.TEXT_NODE) {
+                    const text = next as Text
+                    const newline = text.data.indexOf('\n')
+                    if (newline === 0) break
+                    if (newline > 0) {
+                        text.splitText(newline)
+                        option.append(text)
+                        break
+                    }
+                }
+                if (next instanceof HTMLElement && next.hasAttribute('data-question-option')) break
+                option.append(next)
+            }
+        }
     }
     return selected
 }

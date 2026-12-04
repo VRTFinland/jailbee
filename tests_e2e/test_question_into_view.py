@@ -39,6 +39,10 @@ def test_streamed_question_preserves_current_highlight_and_answer(
         "All at once"
     )
     panel.evaluate("el => el.dataset.testIdentity = 'retained'")
+    pause_reader_follow(page, from_end=False)
+    page.evaluate("window.scrollTo(0, 200)")
+    page.wait_for_function("() => window.scrollY === 200")
+    wait_for_scroll_settled(page)
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later"))
     server.watches.open[-1].fire()
@@ -50,6 +54,8 @@ def test_streamed_question_preserves_current_highlight_and_answer(
     )
     expect(panel.locator('input[value="b"]')).to_be_checked()
     assert panel.get_attribute("data-test-identity") == "retained"
+    wait_for_scroll_settled(page)
+    assert page.evaluate("window.scrollY") == 200
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

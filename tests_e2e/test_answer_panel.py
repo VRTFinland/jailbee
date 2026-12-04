@@ -324,6 +324,25 @@ def test_transcript_option_click_selects_only_open_set(
     expect(delta).not_to_have_css("cursor", "pointer")
 
 
+def test_formatted_transcript_options_are_clickable(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = "❓ **Q1** - **Pick**: Choose.\n\na) Use **bold** and `code`\nb) Use **other**"
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    transcript = page.locator(".transcript")
+    transcript.get_by_text("bold", exact=True).click()
+    expect(panel.locator('input[value="a"]')).to_be_checked()
+    expect(transcript.locator(".question-option-selected strong")).to_have_text("bold")
+    transcript.get_by_text("other", exact=True).click()
+    expect(panel.locator('input[value="b"]')).to_be_checked()
+    transcript.get_by_text("code", exact=True).click()
+    expect(panel.locator('input[value="a"]')).to_be_checked()
+
+
 def test_other_clears_the_recommended_transcript_highlight(
     page: Page,
     make_server: Callable[..., E2EServer],

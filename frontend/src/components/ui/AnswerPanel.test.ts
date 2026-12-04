@@ -9,6 +9,25 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
+it('chooseAt selects a valid option and refuses hidden, busy or invalid choices', async () => {
+    const set = {questions: [q('1', ['First']), q('2', ['Second', 'Third'])]}
+    const wrapper = mount(AnswerPanel, {props: {set, available: true, visible: true}})
+    wrapper.vm.chooseAt(1, 'b')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.currentStep()).toBe(1)
+    expect(wrapper.emitted('choose')).toEqual([[1, 'b']])
+    expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.setProps({visible: false})
+    wrapper.vm.chooseAt(0, 'a')
+    await wrapper.setProps({visible: true, busy: true})
+    wrapper.vm.chooseAt(0, 'a')
+    await wrapper.setProps({busy: false})
+    wrapper.vm.chooseAt(0, 'z')
+    wrapper.vm.chooseAt(99, 'a')
+    expect(wrapper.vm.currentStep()).toBe(1)
+    expect(wrapper.emitted('choose')).toEqual([[1, 'b']])
+})
+
 it("shows a titled compact answer with a selected recommendation", () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First", "Second"], {recommendation: "a"})]}, available: true}})
     expect(wrapper.get('.question-title').text()).toBe('Q1 - Title 1')

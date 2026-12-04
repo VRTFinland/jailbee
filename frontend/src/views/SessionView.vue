@@ -386,22 +386,26 @@ function clearQuestionHighlight() {
     highlighted = []
     placedIndex = null
 }
+function sourceQuestionBlocks(question: NonNullable<typeof answerSet.value>['questions'][number]): HTMLElement[] {
+    const message = answerSources.value.find(source => source.id === question.sourceId)
+    const sourceSet = message && parseQuestionSet(message.text)
+    if (!message || !sourceSet) return []
+    const documents = message.entries.flatMap(id => {
+        const prose = document.getElementById(entryDomId(id))?.querySelector('.prose')
+        return prose ? [prose] : []
+    })
+    return questionBlocks(documents, sourceSet, question.sourceIndex)
+}
+
 async function showQuestion(index: number, place = true): Promise<boolean> {
     if (!positionReady) { queuedQuestion = index; return false }
     const question = answerSet.value?.questions[index]
     if (!question) return false
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
-    const message = answerSources.value.find(message => message.id === question.sourceId)
     const placed = placedIndex
     clearQuestionHighlight()
     if (!place) placedIndex = placed
-    const documents = (message?.entries ?? []).flatMap(id => {
-        const prose = document.getElementById(entryDomId(id))?.querySelector(".prose")
-        return prose ? [prose] : []
-    })
-    const sourceSet = message ? parseQuestionSet(message.text) : null
-    if (!sourceSet) return false
-    highlighted = questionBlocks(documents, sourceSet, question.sourceIndex)
+    highlighted = sourceQuestionBlocks(question)
     const blocks = highlighted
     const target = blocks[0]
     if (!target) return false
@@ -432,20 +436,13 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
 }
 
 function chooseTranscriptOption(event: MouseEvent) {
-    if (composerEl.value?.visibleQuestion() == null || !(event.target instanceof Element)) return
+    if (composerEl.value?.visibleQuestion() == null || !(event.target instanceof Element) || event.target.closest('a')) return
     const option = event.target.closest<HTMLElement>('[data-question-option]')
     const value = option?.dataset.questionOption
     if (!option || !value || !transcriptEl.value?.contains(option)) return
     const questions = answerSet.value?.questions ?? []
     for (const [index, question] of questions.entries()) {
-        const message = answerSources.value.find(source => source.id === question.sourceId)
-        const sourceSet = message && parseQuestionSet(message.text)
-        if (!message || !sourceSet) continue
-        const documents = message.entries.flatMap(id => {
-            const prose = document.getElementById(entryDomId(id))?.querySelector('.prose')
-            return prose ? [prose] : []
-        })
-        if (questionBlocks(documents, sourceSet, question.sourceIndex).some(block => block.contains(option))) {
+        if (sourceQuestionBlocks(question).some(block => block.contains(option))) {
             composerEl.value.chooseTranscriptOption(index, value)
             return
         }

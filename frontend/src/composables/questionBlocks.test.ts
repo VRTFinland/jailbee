@@ -11,6 +11,22 @@ describe("questionBlocks", () => {
         expect(blocks[0]!.querySelector('[data-question-option="a"]')?.textContent).toBe('a) Alpha')
         expect(blocks[0]!.querySelector('[data-question-option="b"]')?.textContent).toBe('b) Beta')
     })
+    it('keeps formatted option content and links within their own option line', () => {
+        const prose = document.createElement('div')
+        prose.innerHTML = '<p>❓ <strong>Q1</strong> - <strong>Choice</strong>: Pick</p><p>a) Use <strong>bold</strong> and <code>code</code>\nb) Visit <a href="/file">file</a>\nAfter</p>'
+        const set = parseQuestionSet('❓ **Q1** - **Choice**: Pick\n\na) Use **bold** and `code`\nb) Visit [file](/file)\nAfter')!
+        questionBlocks(prose, set, 0)
+        const first = prose.querySelector('[data-question-option="a"]')!
+        const second = prose.querySelector('[data-question-option="b"]')!
+        expect(first.textContent).toBe('a) Use bold and code')
+        expect(first.querySelector('strong')?.textContent).toBe('bold')
+        expect(first.querySelector('code')?.textContent).toBe('code')
+        expect(second.textContent).toBe('b) Visit file')
+        expect(second.querySelector('a')?.getAttribute('href')).toBe('/file')
+        expect(prose.textContent).toContain('file\nAfter')
+        questionBlocks(prose, set, 0)
+        expect(prose.querySelectorAll('[data-question-option]')).toHaveLength(2)
+    })
     it.each(["-", "–", "—"])("locates colon-free questions with the %s dash", dash => {
         const set = parseQuestionSet(`❓ **Q6** ${dash} **Build?** Rebuild.\n❓ **Q7** ${dash} **Account**: Ready?`)!
         const prose = document.createElement("div")
