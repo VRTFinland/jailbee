@@ -246,6 +246,7 @@ export class Dashboard {
     /** Requests of menu items the server marks `show_output`, and the entries they started. */
     private readonly outputRequests = new Set<string>()
     private readonly outputEntries = new Set<number>()
+    private readonly cancellingQuestions = new Set<string>()
     private readonly toastRequests = new Map<string, string>()
     private readonly toastEntries = new Map<number, string>()
     private readonly toastTimers = new Map<number, ReturnType<typeof setTimeout>>()
@@ -709,6 +710,10 @@ export class Dashboard {
             // Later only closes the dialog here; the question stays open on the server either way.
             this.socket?.send(message)
             this.state.activeQuestion = null
+        } else if (disposition === 'cancel') {
+            this.cancellingQuestions.add(`${question.entry_id}:${question.question_id}`)
+            this.sendUserRequest(message)
+            this.state.activeQuestion = null
         } else if (this.sendUserRequest(message)) this.state.questionSending = true
     }
 
@@ -839,6 +844,7 @@ export class Dashboard {
                 this.dismissToast(entry.entry_id)
                 continue
             }
+            if (entry.state === 'cancelled') { this.dismissToast(entry.entry_id); continue }
             const kind = waiting ? 'question' : entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
@@ -925,12 +931,13 @@ export class Dashboard {
                     this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
                     if (!this.state.activeQuestion) this.state.questionSending = false
                 }
-                const question = message.questions.find(q => q.show_now)
+                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`))
                 if (question && !this.state.activeQuestion) this.openQuestion(question)
                 this.updateToasts()
                 break
             }
             case 'question_resolved':
+                this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)
                 this.state.commandQuestions = this.state.commandQuestions.filter(q => q.entry_id !== message.entry_id || q.question_id !== message.question_id)
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
                     this.state.activeQuestion = null
@@ -939,6 +946,10 @@ export class Dashboard {
                 this.updateToasts()
                 break
             case 'question_refused':
+                if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
+                    this.dismissToast(message.entry_id)
+                    this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
+                }
                 this.state.questionSending = false
                 this.state.actionNotice = message.reason
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {

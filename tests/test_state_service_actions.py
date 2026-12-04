@@ -1574,6 +1574,8 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
         _until(lambda: 19 not in client.action_questions())
         _until(lambda: client.action_entries()[19].finished)
         assert client.action_entries()[19].cancelled
+        assert client.action_entries()[19].state == "cancelled"
+        assert not any(n.type == "action_failed" for n in server.notifications.entries.values())
     finally:
         release.set()
         client.close()
@@ -2956,3 +2958,68 @@ def test_a_remote_dashboard_stops_an_action_only_in_scope_and_under_policy(
         children[0].kill()
         local.close()
         web.close()
+
+
+def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monkeypatch):
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+
+    entered, release = threading.Event(), threading.Event()
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            self.thread = threading.Thread(
+                target=lambda: CommandEnd(sock).ask(lambda n: Prompt(n, "confirm", "Proceed?")),
+                daemon=True,
+            )
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(timeout=5)
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    loops = []
+
+    async def serve():
+        loops.append(asyncio.get_running_loop())
+        await server.serve(paths.socket_path())
+
+    thread = threading.Thread(target=lambda: asyncio.run(serve()), daemon=True)
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="origin", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(99, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: 99 in client.action_questions())
+        original = server._check_policy
+
+        def slow_policy(*args):
+            entered.set()
+            release.wait(5)
+            return original(*args)
+
+        monkeypatch.setattr(server, "_check_policy", slow_policy)
+        client.answer_action_question(99, client.action_questions()[99].question_id, True)
+        assert entered.wait(2)
+        tick = threading.Event()
+        loops[0].call_soon_threadsafe(tick.set)
+        assert tick.wait(2), "event loop blocked by answer policy"
+    finally:
+        release.set()
+        client.close()

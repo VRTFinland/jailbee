@@ -323,7 +323,14 @@ QUEUE_TAIL_LINES = 3
 QUEUE_NO_OUTPUT_YET = "(no output yet)"
 QUEUE_ROW_TAIL_CHARS = 60
 
-_QUEUE_ICONS = {"running": "⟳", "awaiting": "?", "done": "✓", "failed": "✗", "interrupted": "✗"}
+_QUEUE_ICONS = {
+    "running": "⟳",
+    "awaiting": "?",
+    "done": "✓",
+    "failed": "✗",
+    "interrupted": "✗",
+    "cancelled": "-",
+}
 
 
 def _queue_state(entry: QueueEntry) -> str:
@@ -331,8 +338,8 @@ def _queue_state(entry: QueueEntry) -> str:
         return "running"
     if entry.state == "awaiting":
         return "awaiting answer"
-    if entry.state == "interrupted":
-        return "interrupted"
+    if entry.state in ("interrupted", "cancelled"):
+        return entry.state
     return f"{entry.state} (exit {entry.status})"
 
 

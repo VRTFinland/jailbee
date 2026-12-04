@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
 
-EntryState = Literal["running", "awaiting", "done", "failed", "interrupted"]
+EntryState = Literal["running", "awaiting", "done", "failed", "interrupted", "cancelled"]
 
 # Entry ids reach browsers as JSON numbers: keep them exact in JavaScript
 # (below 2**53). The web pairs an entry with its notice (`["action", "<id>"]`)

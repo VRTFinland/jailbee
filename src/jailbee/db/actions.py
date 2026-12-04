@@ -95,6 +95,8 @@ def load(engine: Engine) -> list[ActionEntry]:
             except (ValueError, TypeError) as exc:
                 log.warning("Skipping invalid persisted action %s: %s", row.entry_id, exc)
                 continue
+            if entry.state == "failed" and entry.cancelled:
+                entry = replace(entry, state="cancelled")
             if entry.state in ("running", "awaiting"):
                 entry = replace(
                     entry, state="interrupted", finished=True, finished_at=datetime.now(UTC)
