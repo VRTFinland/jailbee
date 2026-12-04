@@ -32,9 +32,12 @@ def test_system_group_is_global_inline_and_under_global_in_container_and_repo_vi
     log_in_with_pin(page, server.url, server.pin.current)
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
-    expect(panel.get_by_role("heading", name="Actions", exact=True)).to_be_visible()
-    expect(panel.get_by_text("Containers", exact=True)).to_have_count(0)
-    expect(panel.get_by_role("button", name="Stop all…")).to_be_visible()
+    expect(panel.get_by_role("button", name="Stop all…")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="JailBee").click()
+    global_popup = page.get_by_role("dialog", name="JailBee")
+    expect(global_popup.get_by_role("heading", name="Actions", exact=True)).to_be_visible()
+    expect(global_popup.get_by_role("button", name="Stop all…")).to_be_visible()
     page.keyboard.press("Escape")
 
     for route in ("/containers/alpha-one", "/repos/alpha"):
@@ -43,14 +46,15 @@ def test_system_group_is_global_inline_and_under_global_in_container_and_repo_vi
         panel = page.get_by_role("dialog", name="Quick settings")
         expect(panel.get_by_text("System", exact=True)).to_have_count(0)
         expect(panel.get_by_role("button", name="Stop all…")).to_have_count(0)
-        panel.get_by_role("button", name="Global", exact=True).click()
-        expect(panel.get_by_role("heading", name="Actions", exact=True)).to_be_visible()
-        expect(panel.get_by_role("button", name="Stop all…")).to_be_visible()
-        expect(panel.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
+        expect(panel.get_by_role("button", name="Global", exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
-        expect(panel.get_by_role("button", name="Global", exact=True)).to_be_visible()
+        page.get_by_role("button", name="JailBee", exact=True).click()
+        global_popup = page.get_by_role("dialog", name="JailBee")
+        expect(global_popup.get_by_role("heading", name="Actions", exact=True)).to_be_visible()
+        expect(global_popup.get_by_role("button", name="Stop all…")).to_be_visible()
+        expect(global_popup.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
-        expect(panel).not_to_be_visible()
+        expect(global_popup).not_to_be_visible()
 
 
 def test_stopped_status_chip_opens_lifecycle_with_start_and_runs_it(

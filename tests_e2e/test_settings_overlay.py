@@ -60,6 +60,7 @@ def test_hide_unavailable_filters_all_menu_kinds(
                     repositories={"work": entries("Repository")},
                     global_actions=entries("Global"),
                     sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},
+                    own_sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},
                     sections=[
                         {"path": "Hidden", "label": "Hidden group", "kind": "group"},
                         {"path": "Visible", "label": "Visible group", "kind": "group"},
@@ -76,11 +77,12 @@ def test_hide_unavailable_filters_all_menu_kinds(
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
 
     def check(kind: str, enabled: bool) -> None:
-        popup = (
-            page.get_by_role("menu")
-            if kind in ("Container", "Repository")
-            else page.get_by_role("dialog", name="Quick settings")
-        )
+        if kind in ("Container", "Repository"):
+            popup = page.get_by_role("menu")
+        elif kind == "Global":
+            popup = page.get_by_role("dialog", name="JailBee")
+        else:
+            popup = page.get_by_role("dialog", name="Investigate the long session transcript and keep all of this title accessible on a phone")
         expect(popup.get_by_text(f"{kind} available", exact=True)).to_be_visible()
         expect(popup.get_by_text(f"{kind} unavailable", exact=True)).to_have_count(
             0 if enabled else 1
@@ -110,13 +112,26 @@ def test_hide_unavailable_filters_all_menu_kinds(
     for enabled in (False, True):
         page.goto(f"{server.url}/#/")
         page.get_by_role("button", name="Quick settings", exact=True).click()
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Global available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="JailBee", exact=True).click()
         check("Global", enabled)
         page.get_by_role("button", name="Actions for repository work", exact=True).click()
         check("Repository", enabled)
         page.get_by_role("button", name="Actions for main", exact=True).click()
         check("Container", enabled)
+        page.goto(f"{server.url}/#/containers/work-main")
+        page.keyboard.press("Control+k")
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Container available", exact=True)).to_have_count(0)
+        page.get_by_role("heading", name="main").get_by_role("button", name="main").click()
+        check("Container", enabled)
         page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
-        page.get_by_role("button", name="Quick settings", exact=True).click()
+        page.keyboard.press("Control+k")
+        quick = page.get_by_role("dialog", name="Quick settings")
+        expect(quick.get_by_text("Reader available", exact=True)).to_have_count(0)
+        page.get_by_role("heading", name="Investigate the long session transcript and keep all of this title accessible on a phone").get_by_role("button", name="Investigate the long session transcript and keep all of this title accessible on a phone").click()
         check("Reader", enabled)
         if not enabled:
             open_settings_overlay(page)

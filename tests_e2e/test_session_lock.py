@@ -11,7 +11,7 @@ from playwright.sync_api import BrowserContext, Page, expect
 
 from tests.web_fakes import FakeClock, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings
+from tests_e2e.flows import log_in_with_pin, open_settings, open_settings_overlay
 from tests_e2e.server import E2EServer
 
 
@@ -265,14 +265,20 @@ def test_lock_now_in_quick_settings_only_with_a_lock_and_ends_on_the_lock_screen
     panel = page.get_by_role("dialog", name="Quick settings")
 
     quick.click()
-    expect(panel.get_by_role("button", name="Keyboard shortcuts")).to_be_visible()
+    expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Lock now")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("1")
+    global_menu = page.get_by_role("dialog", name="JailBee")
+    expect(global_menu.get_by_role("button", name="Keyboard shortcuts")).to_be_visible()
     page.keyboard.press("Escape")
 
     open_settings(page)
     _turn_on_lock(page)
     quick.click()
-    lock_now = panel.get_by_role("button", name="Lock now")
+    expect(panel.get_by_role("button", name="Lock now")).to_have_count(0)
+    page.keyboard.press("Escape")
+    lock_now = page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now")
     expect(lock_now).to_be_visible()
     lock_now.click()
 
