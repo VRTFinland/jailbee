@@ -3230,6 +3230,7 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
 
         monkeypatch.setattr(dismissed_jobs, "save_batch", save)
         _until(lambda: server._persist_task is None or server._persist_task.done())
+
         def fail(*args, **kwargs):
             raise OSError("disk failed")
 
@@ -3238,7 +3239,11 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
         assert set(failed.entry_rejections) == {501, 502}
         assert set(failed.notice_rejections) == {action_key(501), action_key(502)}
         assert len(action_db.load(engine)) == 2
-        assert all(not n.resolved for n in notification_db.load(engine) if n.key in {action_key(501), action_key(502)})
+        assert all(
+            not n.resolved
+            for n in notification_db.load(engine)
+            if n.key in {action_key(501), action_key(502)}
+        )
         monkeypatch.setattr(dismissed_jobs, "save_batch", save)
         reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
         assert not reply.entry_rejections and not reply.notice_rejections

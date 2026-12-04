@@ -740,7 +740,11 @@ class DashboardSession:
             for c in g.containers
             if fingerprint(c) in snapshot.dismissed_jobs
         }
-        jobs = tuple(job for job in job_rows(self.groups) if job.target not in hidden_jobs and job.target not in self._clearing_jobs)
+        jobs = tuple(
+            job
+            for job in job_rows(self.groups)
+            if job.target not in hidden_jobs and job.target not in self._clearing_jobs
+        )
         if jobs != self.queue.jobs:
             self.queue.set_jobs(jobs)
             self.queue_changed()
@@ -1350,7 +1354,10 @@ class DashboardSession:
                         return self.queue_picker()
                     self._clearing_entries.update(shared)
                     self._clearing_jobs.update(job_targets)
-                    self.queue.set_jobs(tuple(job for job in self.queue.jobs if job.target not in job_targets))
+                    self.queue.set_jobs(
+                        tuple(job for job in self.queue.jobs if job.target not in job_targets)
+                    )
+
                     def run_batch() -> Any:
                         try:
                             return batch(shared, notice_keys, job_targets)
@@ -1363,7 +1370,11 @@ class DashboardSession:
                         if isinstance(result, Exception):
                             self.set_notice(str(result), FAILURE_NOTICE_SECONDS)
                         else:
-                            failures = [*result.entry_rejections.values(), *result.notice_rejections.values(), *result.job_rejections.values()]
+                            failures = [
+                                *result.entry_rejections.values(),
+                                *result.notice_rejections.values(),
+                                *result.job_rejections.values(),
+                            ]
                             if failures:
                                 self.set_notice(failures[0], FAILURE_NOTICE_SECONDS)
                         self.queue_changed()

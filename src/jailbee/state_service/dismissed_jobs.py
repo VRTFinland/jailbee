@@ -52,7 +52,9 @@ def save_batch(
             if row is not None:
                 session.delete(row)
         for entry in entries:
-            session.merge(UserNotificationRow(key=entry.key, payload=adapter.dump_json(entry).decode()))
+            session.merge(
+                UserNotificationRow(key=entry.key, payload=adapter.dump_json(entry).decode())
+            )
         session.commit()
 
 

@@ -778,7 +778,9 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
 
     session.client.dismiss_batch = held
     try:
-        session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
+        session._queue_chosen(
+            session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x")
+        )
         assert started.wait(1)
         assert len(session.queue) == 0
         assert [j.target for j in session.queue.jobs] == ["live-box"]

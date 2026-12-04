@@ -1120,9 +1120,8 @@ class StateServer:
                 self._send_action(recipient, outgoing)
 
     async def _dismiss_batch(self, client: _Client, batch: DismissBatch) -> None:
-        from jailbee.state_service.action_notifications import action_key
-
         from jailbee.dashboard.notifications import job_row
+        from jailbee.state_service.action_notifications import action_key
         from jailbee.state_service.dismissed_jobs import fingerprint, save_batch
 
         entry_rejections: dict[int, str] = {}
@@ -1135,15 +1134,26 @@ class StateServer:
         for target in dict.fromkeys(batch.job_targets):
             group = next((g for g in groups if any(c.name == target for c in g.containers)), None)
             info = next((c for c in group.containers if c.name == target), None) if group else None
-            allowed = bool(group and group.prefix not in client.excluded_prefixes and (
-                client.cwd_root is None or group.repo_root is not None
-                and Path(group.repo_root).resolve().is_relative_to(client.cwd_root.resolve())
-            ))
+            allowed = bool(
+                group
+                and group.prefix not in client.excluded_prefixes
+                and (
+                    client.cwd_root is None
+                    or (
+                        group.repo_root is not None
+                        and Path(group.repo_root)
+                        .resolve()
+                        .is_relative_to(client.cwd_root.resolve())
+                    )
+                )
+            )
             if allowed and client.transport != "none":
                 try:
                     assert group is not None and group.repo_root is not None
                     root, prefix = self._remote_repo(client, group.repo_root, group.repo_root)
-                    allowed = prefix == group.prefix and root == str(Path(group.repo_root).resolve())
+                    allowed = prefix == group.prefix and root == str(
+                        Path(group.repo_root).resolve()
+                    )
                 except (ValueError, OSError, AssertionError):
                     allowed = False
             row = job_row(info) if info and allowed else None
@@ -1170,19 +1180,29 @@ class StateServer:
             else:
                 actions[entry_id] = entry
                 notices.add(action_key(entry_id))
-        changed = [replace(n, resolved=True) for key, n in self.notifications.entries.items()
-                   if key in notices and not n.resolved]
+        changed = [
+            replace(n, resolved=True)
+            for key, n in self.notifications.entries.items()
+            if key in notices and not n.resolved
+        ]
         if jobs or actions or changed:
             try:
                 # Drain earlier queued action writes so they cannot resurrect deleted rows.
                 if self._persist_task is not None:
                     await self._persist_task
                 if self._engine is not None:
-                    await self._write(save_batch, self._engine, set(jobs.values()), list(actions), changed)
+                    await self._write(
+                        save_batch, self._engine, set(jobs.values()), list(actions), changed
+                    )
             except Exception:
                 log.exception("Could not persist batch dismissal")
                 entry_rejections.update(dict.fromkeys(actions, "Could not save action dismissal"))
-                notice_rejections.update(dict.fromkeys(notices.intersection(batch.notice_keys), "Could not save notification dismissal"))
+                notice_rejections.update(
+                    dict.fromkeys(
+                        notices.intersection(batch.notice_keys),
+                        "Could not save notification dismissal",
+                    )
+                )
                 job_rejections.update(dict.fromkeys(jobs, "Could not save job dismissal"))
                 actions.clear()
                 jobs.clear()
@@ -1194,17 +1214,32 @@ class StateServer:
                 for entry_id in actions:
                     del self._actions[entry_id]
                 if self._latest is not None and jobs:
-                    self._latest = replace(self._latest, dismissed_jobs=sorted(self._dismissed_jobs))
+                    self._latest = replace(
+                        self._latest, dismissed_jobs=sorted(self._dismissed_jobs)
+                    )
                 for recipient in list(self._clients):
-                    visible = [entry_id for entry_id, entry in actions.items() if self._in_scope(entry, recipient)]
+                    visible = [
+                        entry_id
+                        for entry_id, entry in actions.items()
+                        if self._in_scope(entry, recipient)
+                    ]
                     for entry_id in actions:
                         recipient.action_scope.pop(entry_id, None)
                     state = self._notification_state(recipient)
-                    self._send_action(recipient, replace(state, dismissed_actions=visible,
-                        dismissed_jobs=sorted(self._dismissed_jobs) if jobs else None))
-        self._send_action(client, DismissBatchReply(
-            batch.request_id, entry_rejections, notice_rejections, job_rejections
-        ))
+                    self._send_action(
+                        recipient,
+                        replace(
+                            state,
+                            dismissed_actions=visible,
+                            dismissed_jobs=sorted(self._dismissed_jobs) if jobs else None,
+                        ),
+                    )
+        self._send_action(
+            client,
+            DismissBatchReply(
+                batch.request_id, entry_rejections, notice_rejections, job_rejections
+            ),
+        )
 
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)
