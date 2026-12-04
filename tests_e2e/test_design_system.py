@@ -280,23 +280,20 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         if name == "JailBee palette, Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
         if name == "JailBee palette, Dark theme, e-ink profile":
-            for icon in panel.locator("svg.icon").all():
-                if (
-                    icon.locator("path").first.evaluate("el => getComputedStyle(el).fill")
-                    != "rgb(0, 0, 0)"
-                ):
-                    continue
-                assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .exception.loose, "
-                    ".metric.pr, button:disabled')"
-                )
-                assert icon.evaluate("""el => {
+            # Inspect every icon in one browser round trip; per-icon protocol
+            # calls turn this into minutes of overhead on a loaded gate.
+            black_icons = panel.locator("svg.icon").evaluate_all("""icons => icons
+                .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
+                .map(el => {
+                    const allowed = !!el.closest('.metric[data-load], .exception.loose, .metric.pr, button:disabled');
+                    let white = false;
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
-                        if (bg !== 'rgba(0, 0, 0, 0)') return bg === 'rgb(255, 255, 255)';
+                        if (bg !== 'rgba(0, 0, 0, 0)') { white = bg === 'rgb(255, 255, 255)'; break; }
                     }
-                    return false;
-                }""")
+                    return [allowed, white];
+                })""")
+            assert all(allowed and white for allowed, white in black_icons), black_icons
 
     sizes = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile"
