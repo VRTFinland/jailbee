@@ -46,8 +46,10 @@ def prune_finished(
 
 def _encode(entry: ActionEntry) -> str:
     payload = asdict(entry)
-    if entry.finished_at is not None:
-        payload["finished_at"] = entry.finished_at.isoformat()
+    for name in ("started_at", "finished_at"):
+        timestamp = getattr(entry, name)
+        if timestamp is not None:
+            payload[name] = timestamp.isoformat()
     return json.dumps({"version": 1, "entry": payload}, separators=(",", ":"))
 
 

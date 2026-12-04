@@ -288,6 +288,13 @@ def test_a_snapshot_without_an_update_notice_decodes_to_none():
     assert decode(encode(_full_snapshot())).update is None
 
 
+def test_action_entry_carries_its_start_time():
+    entry = protocol.ActionEntry(1, ["ls"], "/repo", "repo", "Phone", "web", "/repo", "repo", started_at=T0)
+    restored = decode(encode(entry))
+    assert isinstance(restored, protocol.ActionEntry)
+    assert restored.started_at == T0
+
+
 def test_snapshot_preserves_mount_ttl_defaults():
     snapshot = _full_snapshot()
     snapshot.groups[0].mount_ttl_defaults = {"aws": "15m", "docs": None}
@@ -497,7 +504,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (77, "94c3989c5a7429ceddb85645c5243e8711252e276b7a63c3cfdae17caf4a42be")
+WIRE_SCHEMA = (78, "45bbcb7a6467474c1e1745d0684a6dda230419c38b2ff59b0146e0686c0a51e4")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

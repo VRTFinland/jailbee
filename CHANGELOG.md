@@ -70,7 +70,9 @@ before editing `## Unreleased`.
   Every web breadcrumb level exposes its actions before siblings
   ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository and
   container popups start with an Open view link, repositories show three recents
-  plus More, and other containers retain compact cards with live controls.
+  plus More, and container popups show their own compact card before actions
+  and other containers with live controls. Menu category headings share one style
+  ([#227](https://github.com/VRTFinland/jailbee/issues/227)).
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
   Remote repository removal requires the new `remote.ssh.repo_remove` or
@@ -79,7 +81,8 @@ before editing `## Unreleased`.
   Both dashboards use short container names (qualified by repository when
   ambiguous), show attention toasts once, and preserve full identities in
   tooltips/details, paths and quoted commands. Web notification details clamp to
-  two lines; notification toasts share the bounded action stack, announce politely,
+  two lines and rows show relative event times with exact local timestamps on
+  hover; notification toasts share the bounded action stack, announce politely,
   and retain attention/failures until dismissed or acted on. Successful action
   notifications do not raise attention toasts.
   The logo lists repositories by recent activity, with Dashboard navigation,

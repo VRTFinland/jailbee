@@ -484,7 +484,10 @@ All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A singl
 action is shown directly; multiple actions use the card's right-edge menu.
 Question cards open the answer dialog (`Answer: …` accessible name) and session
 cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
-the remaining controls sit at the card's right edge.
+the remaining controls sit at the card's right edge. Notification rows show
+relative creation times (actions: start while running, completion when finished),
+a local date after one day and exact local time on hover. Missing timestamps are
+omitted; toasts stay timestamp-free.
 Panels fill the viewport height except for a visible reader composer.
 One shared context tree groups container actions under Agent, Git & PR, Network
 and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
@@ -502,7 +505,9 @@ Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, an
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
 suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
-container popups start with Open view, then actions, then siblings. Repository
+container popups start with Open view; the container popup then shows its current
+compact card before actions and the Other containers heading and sibling cards.
+Menu category headings share the logo menu's heading style. Repository
 recents contain three entries including the current repository, with the rest
 under More; Other containers are compact cards excluding the current one. Logo
 and session popups also put actions before siblings. Inside the quick menu,
