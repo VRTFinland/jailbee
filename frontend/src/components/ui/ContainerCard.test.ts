@@ -262,6 +262,17 @@ describe("ContainerCard side panel", () => {
         expect(card.emitted('select')).toHaveLength(1)
         card.unmount()
     })
+    it("selects rather than navigates from a short plain-status touch in selection mode", async () => {
+        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped'}})
+        await card.setProps({selectionEnabled: true, selecting: true})
+        const chip = card.get('[data-status-gesture]')
+        await chip.trigger('pointerdown', {pointerType: 'touch'})
+        await chip.trigger('pointerup', {pointerType: 'touch'})
+        await flushPromises()
+        expect(router.currentRoute.value.query.details).toBeUndefined()
+        expect(card.emitted('select')).toHaveLength(1)
+        card.unmount()
+    })
     it("requests details only while open and drops a superseded answer", async () => {
         const {dashboard, detailsRequests, handlers} = liveDashboard()
         const {card, router} = await mountAt('/?details=alpha', {dashboard})
