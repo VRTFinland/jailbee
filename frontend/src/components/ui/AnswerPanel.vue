@@ -116,7 +116,7 @@ function chooseAt(index: number, value: string) {
     selectStep(index)
     choose(value)
 }
-defineExpose({openAnswers, currentStep: () => step.value, chooseAt})
+defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
