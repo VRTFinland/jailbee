@@ -41,6 +41,17 @@ describe("disabled leaves", () => {
 })
 
 describe("actionMenuEntries", () => {
+    it("hides disabled leaves and removes empty nested groups when requested", () => {
+        const entries = actionMenuEntries([
+            {...item("hidden", "Git"), disabled: true},
+            {label: "Empty", items: [{...item("disabled", ""), disabled: true}]},
+            {label: "Mixed", items: [{...item("no", ""), disabled: true}, item("yes", "")]},
+        ], SECTIONS, true)
+        expect(entries).toEqual([{kind: "submenu", label: "Mixed", icon: undefined, items: [
+            {value: "yes", label: "yes", icon: undefined, variant: undefined},
+        ]}])
+    })
+
     it("builds groups, nested submenus and runs from section descriptors in first-appearance order", () => {
         const entries = actionMenuEntries([
             item("outbox", "Extras", "outbox"),

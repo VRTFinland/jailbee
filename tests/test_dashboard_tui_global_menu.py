@@ -169,12 +169,10 @@ def test_web_global_actions_omit_terminal_only_entries_and_top_level_settings():
     assert menus.global_menu_actions(policy, transport="web", frontend="web") == [
         ("Stop all…", "global-stop-all"),
         ("Accounts", "global-accounts"),
-        ("Notifications", "global-queue"),
         ("Help", "global-help"),
     ]
     restrictive = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["version"]})
     assert menus.global_menu_actions(restrictive, transport="web", frontend="web") == [
-        ("Notifications", "global-queue"),
         ("Help", "global-help"),
     ]
 

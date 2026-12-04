@@ -45,6 +45,7 @@ export interface Settings {
     agentContext: MetaMode
     containerFilter: ContainerFilter
     liveSessionsOnly: boolean
+    hideUnavailableMenuItems: boolean
 }
 
 interface Field<K extends keyof Settings> {
@@ -91,6 +92,7 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    hideUnavailableMenuItems: {key: "jailbee.hideUnavailableMenuItems", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     einkMode: {key: "jailbee.einkMode", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     previousTheme: {key: "jailbee.previousTheme", parse: raw => THEMES.find(t => t !== "eink" && t === raw), serialize: String, fallback: () => "auto"},
     liveSessionsOnly: {
@@ -228,6 +230,7 @@ function loadAll(): Settings {
         agentContext: load("agentContext"),
         containerFilter: load("containerFilter"),
         liveSessionsOnly: load("liveSessionsOnly"),
+        hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
     }
 }
 

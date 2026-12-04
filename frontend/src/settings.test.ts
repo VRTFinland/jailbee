@@ -18,6 +18,14 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("defaults to showing unavailable menu items and persists the hide choice", () => {
+        expect(settings.hideUnavailableMenuItems).toBe(false)
+        updateSettings({hideUnavailableMenuItems: true})
+        reloadSettings()
+        expect(settings.hideUnavailableMenuItems).toBe(true)
+        expect(readItem("jailbee.hideUnavailableMenuItems")).toBe("1")
+    })
+
     it("restores the previous theme after e-ink mode and reload", () => {
         updateSettings({theme: "dark"})
         updateSettings({einkMode: true})

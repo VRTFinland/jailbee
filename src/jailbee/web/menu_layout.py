@@ -52,19 +52,17 @@ REPOSITORY_SECTIONS: tuple[SectionSpec, ...] = (
     _spec("Repository/Base image", "base-build", "group", ""),
 )
 
-# The global menu: the all-container actions under a System heading, then the views
-# (notifications, accounts) and the settings rows (the browser adds its own
-# Settings and Keyboard shortcuts there, before Help) as heading-less groups.
+# Browser settings precede all-container actions; Help stands on its own.
 GLOBAL_SECTIONS: tuple[SectionSpec, ...] = (
-    _spec("System", "stop-all", "group"),
-    _spec("Views", "notifications", "group", ""),
-    _spec("Settings", "settings", "group", ""),
+    _spec("Settings", "settings", "group"),
+    _spec("Actions", "stop-all", "group"),
+    _spec("Help", "help", "group", ""),
 )
 _GLOBAL_SECTION = {
-    "global-resume": "System",
-    "global-stop-all": "System",
-    "global-queue": "Views",
-    "global-accounts": "Views",
+    "global-resume": "Actions",
+    "global-stop-all": "Actions",
+    "global-accounts": "Settings",
+    "global-help": "Help",
 }
 
 _REPOSITORY_SECTION = {

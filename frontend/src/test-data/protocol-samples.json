@@ -108,8 +108,8 @@
        "danger": false,
        "hotkey": "m",
        "icon": "git-merge",
-       "id": "Merge into…",
-       "label": "Merge into…",
+       "id": "Merge this container into…",
+       "label": "Merge this container into…",
        "section": "Git",
        "target": "alpha-one"
       },
@@ -457,8 +457,8 @@
        "danger": false,
        "hotkey": "m",
        "icon": "git-merge",
-       "id": "Merge into…",
-       "label": "Merge into…",
+       "id": "Merge this container into…",
+       "label": "Merge this container into…",
        "section": "Git",
        "target": "alpha-one"
       },
@@ -861,38 +861,6 @@
      "items": [
       {
        "context": "global",
-       "danger": true,
-       "hotkey": "s",
-       "icon": "stop-all",
-       "id": "Stop all…",
-       "label": "Stop all…",
-       "section": "System",
-       "target": ""
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "A",
-       "icon": "accounts",
-       "id": "Accounts",
-       "label": "Accounts",
-       "section": "Views",
-       "target": "",
-       "view": "accounts"
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "Q",
-       "icon": "notifications",
-       "id": "Notifications",
-       "label": "Notifications",
-       "section": "Views",
-       "target": "",
-       "view": "notifications"
-      },
-      {
-       "context": "global",
        "danger": false,
        "hotkey": "F2",
        "icon": "settings",
@@ -901,6 +869,29 @@
        "section": "Settings",
        "target": "",
        "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Settings",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "E",
+       "icon": "config",
+       "id": "Global config",
+       "label": "Global config",
+       "reason": "Open global config from a local terminal",
+       "section": "Settings",
+       "target": ""
       },
       {
        "context": "global",
@@ -925,12 +916,22 @@
       },
       {
        "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "Actions",
+       "target": ""
+      },
+      {
+       "context": "global",
        "danger": false,
        "hotkey": "h",
        "icon": "help",
        "id": "Help",
        "label": "Help",
-       "section": "Settings",
+       "section": "Help",
        "target": "",
        "view": "help"
       }
@@ -944,38 +945,6 @@
   "global_actions": [
    {
     "context": "global",
-    "danger": true,
-    "hotkey": "s",
-    "icon": "stop-all",
-    "id": "Stop all…",
-    "label": "Stop all…",
-    "section": "System",
-    "target": ""
-   },
-   {
-    "context": "global",
-    "danger": false,
-    "hotkey": "A",
-    "icon": "accounts",
-    "id": "Accounts",
-    "label": "Accounts",
-    "section": "Views",
-    "target": "",
-    "view": "accounts"
-   },
-   {
-    "context": "global",
-    "danger": false,
-    "hotkey": "Q",
-    "icon": "notifications",
-    "id": "Notifications",
-    "label": "Notifications",
-    "section": "Views",
-    "target": "",
-    "view": "notifications"
-   },
-   {
-    "context": "global",
     "danger": false,
     "hotkey": "F2",
     "icon": "settings",
@@ -984,6 +953,29 @@
     "section": "Settings",
     "target": "",
     "view": "settings"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "hotkey": "A",
+    "icon": "accounts",
+    "id": "Accounts",
+    "label": "Accounts",
+    "section": "Settings",
+    "target": "",
+    "view": "accounts"
+   },
+   {
+    "context": "global",
+    "danger": false,
+    "disabled": true,
+    "hotkey": "E",
+    "icon": "config",
+    "id": "Global config",
+    "label": "Global config",
+    "reason": "Open global config from a local terminal",
+    "section": "Settings",
+    "target": ""
    },
    {
     "context": "global",
@@ -1008,12 +1000,22 @@
    },
    {
     "context": "global",
+    "danger": true,
+    "hotkey": "s",
+    "icon": "stop-all",
+    "id": "Stop all…",
+    "label": "Stop all…",
+    "section": "Actions",
+    "target": ""
+   },
+   {
+    "context": "global",
     "danger": false,
     "hotkey": "h",
     "icon": "help",
     "id": "Help",
     "label": "Help",
-    "section": "Settings",
+    "section": "Help",
     "target": "",
     "view": "help"
    }
@@ -1421,38 +1423,6 @@
      "items": [
       {
        "context": "global",
-       "danger": true,
-       "hotkey": "s",
-       "icon": "stop-all",
-       "id": "Stop all…",
-       "label": "Stop all…",
-       "section": "System",
-       "target": ""
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "A",
-       "icon": "accounts",
-       "id": "Accounts",
-       "label": "Accounts",
-       "section": "Views",
-       "target": "",
-       "view": "accounts"
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "Q",
-       "icon": "notifications",
-       "id": "Notifications",
-       "label": "Notifications",
-       "section": "Views",
-       "target": "",
-       "view": "notifications"
-      },
-      {
-       "context": "global",
        "danger": false,
        "hotkey": "F2",
        "icon": "settings",
@@ -1461,6 +1431,29 @@
        "section": "Settings",
        "target": "",
        "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Settings",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "E",
+       "icon": "config",
+       "id": "Global config",
+       "label": "Global config",
+       "reason": "Open global config from a local terminal",
+       "section": "Settings",
+       "target": ""
       },
       {
        "context": "global",
@@ -1485,12 +1478,22 @@
       },
       {
        "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "Actions",
+       "target": ""
+      },
+      {
+       "context": "global",
        "danger": false,
        "hotkey": "h",
        "icon": "help",
        "id": "Help",
        "label": "Help",
-       "section": "Settings",
+       "section": "Help",
        "target": "",
        "view": "help"
       }
@@ -1556,22 +1559,22 @@
     "path": "Base image"
    },
    {
-    "icon": "stop-all",
-    "kind": "group",
-    "label": "System",
-    "path": "System"
-   },
-   {
-    "icon": "sessions",
-    "kind": "group",
-    "label": "Views",
-    "path": "Views"
-   },
-   {
     "icon": "settings",
     "kind": "group",
     "label": "Settings",
     "path": "Settings"
+   },
+   {
+    "icon": "stop-all",
+    "kind": "group",
+    "label": "Actions",
+    "path": "Actions"
+   },
+   {
+    "icon": "help",
+    "kind": "group",
+    "label": "",
+    "path": "Help"
    }
   ],
   "sessions": {
@@ -1682,8 +1685,8 @@
        "danger": false,
        "hotkey": "m",
        "icon": "git-merge",
-       "id": "Merge into…",
-       "label": "Merge into…",
+       "id": "Merge this container into…",
+       "label": "Merge this container into…",
        "section": "Git",
        "target": "alpha-one"
       },
@@ -2136,38 +2139,6 @@
      "items": [
       {
        "context": "global",
-       "danger": true,
-       "hotkey": "s",
-       "icon": "stop-all",
-       "id": "Stop all…",
-       "label": "Stop all…",
-       "section": "System",
-       "target": ""
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "A",
-       "icon": "accounts",
-       "id": "Accounts",
-       "label": "Accounts",
-       "section": "Views",
-       "target": "",
-       "view": "accounts"
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "Q",
-       "icon": "notifications",
-       "id": "Notifications",
-       "label": "Notifications",
-       "section": "Views",
-       "target": "",
-       "view": "notifications"
-      },
-      {
-       "context": "global",
        "danger": false,
        "hotkey": "F2",
        "icon": "settings",
@@ -2176,6 +2147,29 @@
        "section": "Settings",
        "target": "",
        "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Settings",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "E",
+       "icon": "config",
+       "id": "Global config",
+       "label": "Global config",
+       "reason": "Open global config from a local terminal",
+       "section": "Settings",
+       "target": ""
       },
       {
        "context": "global",
@@ -2200,12 +2194,22 @@
       },
       {
        "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "Actions",
+       "target": ""
+      },
+      {
+       "context": "global",
        "danger": false,
        "hotkey": "h",
        "icon": "help",
        "id": "Help",
        "label": "Help",
-       "section": "Settings",
+       "section": "Help",
        "target": "",
        "view": "help"
       }
@@ -2432,38 +2436,6 @@
      "items": [
       {
        "context": "global",
-       "danger": true,
-       "hotkey": "s",
-       "icon": "stop-all",
-       "id": "Stop all…",
-       "label": "Stop all…",
-       "section": "System",
-       "target": ""
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "A",
-       "icon": "accounts",
-       "id": "Accounts",
-       "label": "Accounts",
-       "section": "Views",
-       "target": "",
-       "view": "accounts"
-      },
-      {
-       "context": "global",
-       "danger": false,
-       "hotkey": "Q",
-       "icon": "notifications",
-       "id": "Notifications",
-       "label": "Notifications",
-       "section": "Views",
-       "target": "",
-       "view": "notifications"
-      },
-      {
-       "context": "global",
        "danger": false,
        "hotkey": "F2",
        "icon": "settings",
@@ -2472,6 +2444,29 @@
        "section": "Settings",
        "target": "",
        "view": "settings"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "hotkey": "A",
+       "icon": "accounts",
+       "id": "Accounts",
+       "label": "Accounts",
+       "section": "Settings",
+       "target": "",
+       "view": "accounts"
+      },
+      {
+       "context": "global",
+       "danger": false,
+       "disabled": true,
+       "hotkey": "E",
+       "icon": "config",
+       "id": "Global config",
+       "label": "Global config",
+       "reason": "Open global config from a local terminal",
+       "section": "Settings",
+       "target": ""
       },
       {
        "context": "global",
@@ -2496,12 +2491,22 @@
       },
       {
        "context": "global",
+       "danger": true,
+       "hotkey": "s",
+       "icon": "stop-all",
+       "id": "Stop all…",
+       "label": "Stop all…",
+       "section": "Actions",
+       "target": ""
+      },
+      {
+       "context": "global",
        "danger": false,
        "hotkey": "h",
        "icon": "help",
        "id": "Help",
        "label": "Help",
-       "section": "Settings",
+       "section": "Help",
        "target": "",
        "view": "help"
       }

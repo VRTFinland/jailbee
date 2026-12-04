@@ -17,6 +17,7 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 
 | Dashboard name | Material Symbol |
 | --- | --- |
+| home | home |
 | pin | push_pin (filled) |
 | collapse-content | collapse_content |
 | expand-content | expand_content |

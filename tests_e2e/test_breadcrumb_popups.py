@@ -106,7 +106,12 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
     logo = page.get_by_role("dialog", name="JailBee", exact=True)
     # The scoped server activity order differs from repository registration order.
-    expect(logo.get_by_role("link")).to_have_text(["other", "work"])
+    expect(logo.get_by_role("link")).to_have_text(["Dashboard", "other", "work"])
+    expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
+    expect(logo.locator(".ui-menu-row-heading")).to_have_text([
+        "Settings", "Actions", "Repositories"
+    ])
+    expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
     expect(logo.get_by_role("link", name="work", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
@@ -119,6 +124,7 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(popup.get_by_role("link")).to_have_text(["Open repository view", "other", "work"])
     expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
     expect(popup.get_by_role("button", name="Session history", exact=True)).to_be_visible()
+    expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global"))
     box = popup.bounding_box()
     assert box is not None and 0 <= box["x"] and box["x"] + box["width"] <= width
@@ -134,6 +140,28 @@ def test_logo_and_repository_popups_list_sibling_repositories(
         "link", name="work", exact=True
     ).click()
     expect(page).to_have_url(f"{server.url}/#/repos/work")
+
+
+def test_logo_dashboard_link_navigates_home_and_marks_current(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.goto(f"{server.url}/#/containers/work-main")
+    trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    )
+    trigger.click()
+    logo = page.get_by_role("dialog", name="JailBee", exact=True)
+    home = logo.get_by_role("link", name="Dashboard", exact=True)
+    expect(home).not_to_have_attribute("aria-current", "true")
+    home.click()
+    expect(page).to_have_url(f"{server.url}/#/")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    ).click()
+    expect(page.get_by_role("dialog", name="JailBee", exact=True).get_by_role(
+        "link", name="Dashboard", exact=True
+    )).to_have_attribute("aria-current", "true")
 
 
 def test_short_container_name_preserves_identity_and_full_tooltip(

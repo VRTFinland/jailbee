@@ -6,12 +6,13 @@
 // server change. Icon keys map to bundled symbols through `menu-icons.json`;
 // an unknown key renders without an icon.
 import type {ActionMenuEntry, ActionMenuGroup, ActionMenuItem, MenuSection} from "../../protocol"
+import {settings} from "../../settings"
 import {ICON_PATHS, type IconName} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
 
 export type {MenuSection}
 
-export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, drawn under the label. */ hint?: string; variant?: "danger"; icon?: IconName}
+export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
 export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; quick?: boolean; items: MenuEntry[]}
@@ -40,7 +41,15 @@ function leafEntry(member: ActionMenuItem): MenuItem {
  * in its `section` like a leaf (the top level when it names none); sectioned
  * leaves around it keep the section tree.
  */
-export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: MenuSection[] = []): MenuEntry[] {
+export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: MenuSection[] = [], hideUnavailable = settings.hideUnavailableMenuItems): MenuEntry[] {
+    if (hideUnavailable) {
+        const filter = (entries: readonly ActionMenuEntry[]): ActionMenuEntry[] => entries.flatMap<ActionMenuEntry>(entry => {
+            if (!isGroup(entry)) return entry.disabled ? [] : [entry]
+            const children = filter(entry.items)
+            return children.length ? [{...entry, items: children}] : []
+        })
+        items = filter(items)
+    }
     const specs = new Map(sections.map(section => [section.path, section]))
     function level(members: readonly ActionMenuEntry[], prefix: string): MenuEntry[] {
         const entries: (MenuEntry | {path: string; members: ActionMenuEntry[]})[] = []
