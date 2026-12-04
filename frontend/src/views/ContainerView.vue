@@ -2,7 +2,6 @@
 import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
-import ContainerActions from "../components/ContainerActions.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
