@@ -256,6 +256,17 @@ describe("Notification state on the menu button", () => {
         ])
     })
 
+    it.each(['job', 'refusal'] as const)('keeps an untimestamped %s ahead of completed notifications', async source => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [1, 2, 3].map(entry_id => ({...doneEntry, entry_id, timestamp: `2026-12-04T10:0${entry_id}:00Z`}))
+            if (source === 'refusal') dashboard.state.actionNotice = 'Not permitted'
+            else dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'Update from base · running', failed: false}}]}]} as never
+        })
+        const first = wrapper.findAll('.summary-row')[0]!
+        expect(first.text()).toContain(source === 'job' ? 'Update from base · running' : 'Not permitted')
+        expect(wrapper.findAll('.summary-row')).toHaveLength(3)
+    })
+
     it("shows the three newest notifications after display controls and opens the full list", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [
