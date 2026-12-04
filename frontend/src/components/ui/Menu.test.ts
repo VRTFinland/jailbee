@@ -67,6 +67,34 @@ describe("Menu", () => {
         expect(wrapper.find("output").text()).toBe("")
     })
 
+    it("allows keyboard focus on unavailable items and explains them without selecting", async () => {
+        const wrapper = await open([{value: 'yes', label: 'Allowed'}, {value: 'no', label: 'Refused', disabled: true, hint: 'Not permitted'}])
+        const user = userEvent.setup()
+        row('Allowed').focus()
+        await user.keyboard('{ArrowDown}')
+        expect(document.activeElement).toBe(row('Refused'))
+        expect(row('Refused').getAttribute('aria-disabled')).toBe('true')
+        await user.keyboard('{Enter}')
+        expect(wrapper.get('output').text()).toBe('')
+        expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    })
+
+    it('shows a reason for touch on a fine-pointer device without selecting', async () => {
+        const wrapper = await open([{value: 'no', label: 'Refused', disabled: true, hint: 'Not permitted'}])
+        const {menuFeedback} = await import('../../menuFeedback')
+        menuFeedback.value = ''
+        const event = new Event('pointerup', {bubbles: true})
+        Object.defineProperty(event, 'pointerType', {value: 'touch'})
+        row('Refused').dispatchEvent(event)
+        expect(menuFeedback.value).toBe('Not permitted')
+        expect(wrapper.get('output').text()).toBe('')
+    })
+
+    it('shows the full disabled quick chip tooltip', async () => {
+        await open([{kind: 'group', quick: true, items: [{value: 'files', label: 'Files', hotkey: 'F', disabled: true, hint: 'Not permitted'}]}])
+        expect(row('Files · F').getAttribute('title')).toBe('Files · F — Not permitted')
+    })
+
     it("separates groups with dividers and labels a headed group", async () => {
         await open(ENTRIES)
         const menu = getByRole(document.body, "menu", {name: "Actions"})
