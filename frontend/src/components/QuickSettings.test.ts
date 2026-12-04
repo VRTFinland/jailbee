@@ -357,7 +357,7 @@ describe("Quick settings", () => {
 
     it("omits device, parent and filter rows", async () => {
         const wrapper = await menu("containers")
-        await wrapper.setProps({parent: {label: "work", to: "/"}, session: {agent: "codex", models: [], id: "123"}} as never)
+        await wrapper.setProps({session: {agent: "codex", models: [], id: "123"}})
         expect(wrapper.text()).not.toContain("Back to work")
         expect(wrapper.find('[aria-label="This device"]').exists()).toBe(false)
         expect(wrapper.find('[data-action="filter"]').exists()).toBe(false)
@@ -605,7 +605,7 @@ describe("Quick settings", () => {
     it("offers the shared jump to end action in the session menu", async () => {
         const wrapper = await menu("session")
         await openSessionActions()
-        await wrapper.setProps({canJumpToEnd: true, followCount: 2})
+        await wrapper.setProps({followCount: 2})
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
         await flushPromises()
@@ -642,7 +642,6 @@ describe("Quick settings", () => {
             settings.displayProfile = "eink"
             const wrapper = await menu("session")
             await openSessionActions()
-            await wrapper.setProps({canJumpToEnd: true})
             await flushPromises()
             expect((wrapper.findAll('button').find(button => menuLabel(button.element) === 'Jump to end')!.element as HTMLElement).hidden).toBe(true)
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }

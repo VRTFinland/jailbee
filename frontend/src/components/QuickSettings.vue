@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
-import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
+import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
@@ -39,7 +39,7 @@ function stepScale(direction: -1 | 1) {
 const accountsOpen = ref(false)
 
 const displayContainer = (name: string) => containerName(dashboard?.state.view, name, true)
-const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue supplies the trigger's dot/ring and summary rows.
@@ -66,8 +66,7 @@ const itemBadges = computed<Record<string, string>>(() => {
     if (sessions && waiting) badges[sessions.id] = `${waiting} waiting`
     return badges
 })
-const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
-const triggerLabel = computed(() => [baseTriggerLabel.value, notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
+const triggerLabel = computed(() => ['Quick settings', notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
@@ -307,7 +306,7 @@ function turn(delta: number) {
 const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? sessionRows.value : []]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
-watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention], () => {
+watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
 watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
