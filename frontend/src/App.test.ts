@@ -493,6 +493,19 @@ describe("App", () => {
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 2, disposition: 'answer', value: kind === 'confirm' ? true : kind === 'choose_many' ? ['opt'] : kind === 'choose_one' ? 'opt' : 'initial'})
     })
 
+    it('labels the preparing dialog close control as Cancel and cancels the action', async () => {
+        setToken('tok')
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 16, disabled: false})
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        await flushPromises()
+        const dialog = wrapper.get('[aria-label="Command question"]')
+        await dialog.get('button[aria-label="Cancel"]').trigger('click')
+        expect(dashboard.state.preparingAction).toBeNull()
+    })
+
     it('retains a secret draft when another pending question updates', async () => {
         setToken('tok')
         const {wrapper, sockets} = await mountAt('/')

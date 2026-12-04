@@ -46,7 +46,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
         <ActionQueue />
         <ActionAnnouncer />
-        <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
+        <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface :close-label="dashboard.state.preparingAction ? 'Cancel' : 'Later question'"
             @update:open="open => { if (!open) { if (dashboard?.state.preparingAction) dashboard.cancelPreparing(); else dashboard?.answerQuestion('later') } }">
             <PreparingAction v-if="dashboard.state.preparingAction" :label="dashboard.state.preparingAction.label" @cancel="dashboard.cancelPreparing()" />
             <CommandQuestion v-else-if="dashboard.state.activeQuestion" :key="`${dashboard.state.activeQuestion.entry_id}/${dashboard.state.activeQuestion.question_id}`"
