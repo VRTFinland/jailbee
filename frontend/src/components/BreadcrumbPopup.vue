@@ -135,4 +135,3 @@ function select(id: string) {
     </Dialog>
     <ContextActionViews :actions="actions" />
 </template>
-
