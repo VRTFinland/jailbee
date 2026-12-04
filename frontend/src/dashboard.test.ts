@@ -860,9 +860,12 @@ describe("Dashboard agent session requests", () => {
         vi.useFakeTimers()
         try {
             const {dashboard, socket} = connected()
+            const timers = vi.spyOn(globalThis, 'setTimeout')
             const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+            expect(timers.mock.calls.some(([, delay]) => delay === 6_000)).toBe(false)
             const id = requestId(socket)
             socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: id})
+            expect(dashboard.state.preparingAction?.accepted).toBe(true)
             await vi.advanceTimersByTimeAsync(7_000)
             expect(await settled(reply)).toBe('pending')
             socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: id, entry_id: 9})

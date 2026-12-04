@@ -515,7 +515,7 @@ export class Dashboard {
     restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-restart", "check the session and try again.", request_id => ({
             type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }), () => {}, {label: "Restart session", target: container, asks: true})
+        }), undefined, {label: "Restart session", target: container, asks: true}, true)
     }
 
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
@@ -528,12 +528,13 @@ export class Dashboard {
      * Send one run request whose caller shows the refusal itself; resolves with the run's entry or the refusal.
      * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`; with `onSlow`
      * the caller is told instead and the request stays registered until a reply or a disconnect settles it.
+     * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
-    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}): Promise<RunReply> {
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}, acknowledged = false): Promise<RunReply> {
         const request_id = `${prefix}-${++this.actionSerial}`
         if (pending) this.startPending(request_id, pending.label, pending.target, pending.asks)
         return new Promise(resolve => {
-            const timeout = setTimeout(() => {
+            const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()
                 else settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`})
             }, 6000)
