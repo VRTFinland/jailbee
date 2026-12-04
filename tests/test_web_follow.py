@@ -460,6 +460,47 @@ def test_chat_polling_can_be_disabled(started, monkeypatch):
         assert len(calls) == 1
 
 
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize("reconnect", [False, True])
+def test_chat_availability_survives_resubscribe_and_reconnect(started, monkeypatch, reconnect):
+    import threading
+
+    from jailbee.web.protocol import ChatAvailability
+
+    client, token = started
+    object.__setattr__(client.app.state.web.deps, "agent_chat", True)
+    object.__setattr__(client.app.state.web.deps, "chat_poll_seconds", None)
+    release = threading.Event()
+    calls = []
+
+    def availability(*args):
+        calls.append(1)
+        assert release.wait(5), "availability probe was not released"
+        return ChatAvailability(available=True, code="available", message="Available")
+
+    offset = rest_offset(client)
+    monkeypatch.setattr("jailbee.web.chat.availability", availability)
+    try:
+        with connect(client, token) as ws:
+            subscribe(ws, offset)
+            assert ws.receive_json()["chat"]["code"] == "checking"
+            release.set()
+            assert ws.receive_json()["chat"]["code"] == "available"
+            release.clear()
+            if not reconnect:
+                unsubscribe(ws)
+                subscribe(ws, offset)
+                assert ws.receive_json()["chat"]["code"] == "available"
+                release.set()
+        if reconnect:
+            with connect(client, token) as ws:
+                subscribe(ws, offset)
+                assert ws.receive_json()["chat"]["code"] == "available"
+                release.set()
+    finally:
+        release.set()
+
+
 def test_a_failing_read_is_logged_not_lost(
     tmp_path: Path, watches: FakeWatchFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
