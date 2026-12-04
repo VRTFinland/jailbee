@@ -8,7 +8,8 @@ const props = withDefaults(defineProps<{label: string; error?: string; descripti
 const emit = defineEmits<{click: []; retry: []}>()
 const id = useId()
 const root = ref<HTMLElement | null>(null)
-const open = ref(false)
+const hovered = ref(false)
+const focused = ref(false)
 const pinned = ref(false)
 defineExpose({showReason: () => { pinned.value = true }})
 function explain(event: PointerEvent) {
@@ -18,7 +19,8 @@ function dismiss(event: Event) {
     if (event instanceof KeyboardEvent && event.key !== 'Escape') return
     if (event.type === 'pointerdown' && root.value?.contains(event.target as Node)) return
     pinned.value = false
-    open.value = false
+    hovered.value = false
+    focused.value = false
 }
 onMounted(() => {
     document.addEventListener('pointerdown', dismiss)
@@ -42,11 +44,11 @@ watch(() => props.disabled, () => { dialogOpen.value = false; pinned.value = fal
 watch(() => props.error, () => { dialogOpen.value = false })
 </script>
 <template>
-    <span ref="root" class="send-control" :class="{armed, unavailable: disabled && !!error}" :tabindex="disabled && error ? 0 : undefined" :role="disabled && error ? 'group' : undefined" :aria-label="disabled && error ? `Unavailable: ${label}` : undefined" :aria-describedby="disabled && error ? id : undefined" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="open = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
+    <span ref="root" class="send-control" :class="{armed, unavailable: disabled && !!error}" :tabindex="disabled && error ? 0 : undefined" :role="disabled && error ? 'group' : undefined" :aria-label="disabled && error ? `Unavailable: ${label}` : undefined" :aria-describedby="disabled && error ? id : undefined" @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focused = true" @focusout="focused = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
         <IconButton v-if="iconOnly" :icon="armed ? 'success' : 'page-up'" target="phone-row" :label="label" :variant="error ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" :title="error || description ? undefined : label" @click="activate" />
         <Button v-else :variant="error ? 'error' : 'primary'" :aria-label="label" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" :title="error || description ? undefined : label" @click="activate">Send</Button>
         <span v-if="error" class="error-badge" aria-hidden="true">!</span>
-        <span v-if="error || description" :id="id" class="send-error" :class="{'is-open': open || pinned}" role="tooltip">{{ error || description }}</span>
+        <span v-if="error || description" :id="id" class="send-error" :class="{'is-open': hovered || focused || pinned}" role="tooltip">{{ error || description }}</span>
         <Dialog v-model:open="dialogOpen" title="Send failed" :description="error" close-label="Close dialog">
             <template #actions="{close}">
                 <Button variant="text" data-send-close @click="close()">Close</Button>
