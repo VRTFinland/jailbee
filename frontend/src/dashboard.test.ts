@@ -1097,6 +1097,89 @@ describe("Dashboard agent session requests", () => {
         dashboard.stop()
     })
 
+    it('preserves Cancel across lock without restoring its sensitive presentation', async () => {
+        vi.useFakeTimers()
+        const {dashboard, socket} = connected()
+        try {
+            const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+            const id = requestId(socket)
+            socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: id})
+            dashboard.cancelPreparing()
+            expect(await settled(reply)).toMatchObject({cancelled: true})
+            socket.deliver({type: 'locked', v: PROTOCOL_VERSION})
+            expect(dashboard.state.pendingActions).toEqual([])
+            expect(dashboard.state.preparingAction).toBeNull()
+            expect(dashboard.state.actionEntries).toEqual([])
+            socket.deliver({type: 'unlocked', v: PROTOCOL_VERSION})
+            const entry = {entry_id: 19, request_id: id, argv: ['agent', 'restart', 'alpha-1', 's-1'], target: 'alpha-1', origin: 'boox', state: 'awaiting', finished: false}
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+            expect(socket.sent).toContainEqual(expect.objectContaining({type: 'stop_action', entry_id: 19, cancelled: true}))
+            expect(dashboard.state.preparingAction).toBeNull()
+            expect(dashboard.state.actionNotice).toBeNull()
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+            expect(socket.sent.filter(m => m.type === 'stop_action')).toHaveLength(1)
+            socket.drop(); socket.hello()
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+            expect(socket.sent.filter(m => m.type === 'stop_action')).toHaveLength(2)
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state: 'cancelled', finished: true}]})
+            expect(vi.getTimerCount()).toBe(0)
+        } finally { dashboard.stop(); vi.useRealTimers() }
+    })
+
+    it('retries an already sent Cancel after unlock without duplicating it on ordinary replay', async () => {
+        const {dashboard, socket} = connected()
+        const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+        const id = requestId(socket)
+        dashboard.cancelPreparing()
+        await settled(reply)
+        const entry = {entry_id: 19, request_id: id, argv: ['agent', 'restart', 'alpha-1', 's-1'], target: 'alpha-1', origin: 'boox', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        expect(socket.sent.filter(m => m.type === 'stop_action')).toHaveLength(1)
+        socket.deliver({type: 'locked', v: PROTOCOL_VERSION})
+        socket.deliver({type: 'unlocked', v: PROTOCOL_VERSION})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        expect(socket.sent.filter(m => m.type === 'stop_action')).toHaveLength(2)
+        dashboard.stop()
+    })
+
+    it('expires Cancel recovery even while locked', async () => {
+        vi.useFakeTimers()
+        const {dashboard, socket} = connected()
+        try {
+            const reply = dashboard.restartAgentSession('alpha-1', 's-1')
+            const id = requestId(socket)
+            dashboard.cancelPreparing()
+            expect(await settled(reply)).toMatchObject({cancelled: true})
+            socket.deliver({type: 'locked', v: PROTOCOL_VERSION})
+            expect(vi.getTimerCount()).toBe(1)
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(vi.getTimerCount()).toBe(0)
+            socket.deliver({type: 'unlocked', v: PROTOCOL_VERSION})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 19, request_id: id, argv: ['agent', 'restart', 'alpha-1', 's-1'], target: 'alpha-1', origin: 'boox', state: 'awaiting', finished: false}]})
+            expect(socket.sent.filter(m => m.type === 'stop_action')).toEqual([])
+            expect(dashboard.state.actionNotice).toBeNull()
+        } finally { dashboard.stop(); vi.useRealTimers() }
+    })
+
+    it('stopping settles restart waiters silently and removes recovery timers', async () => {
+        vi.useFakeTimers()
+        const {dashboard, socket} = connected()
+        try {
+            const waiting = dashboard.restartAgentSession('alpha-1', 's-1')
+            socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: requestId(socket)})
+            dashboard.beginRestart('alpha-2', 's-2')
+            const cancelled = dashboard.restartAgentSession('alpha-2', 's-2')
+            dashboard.cancelPreparing()
+            expect(await settled(cancelled)).toMatchObject({cancelled: true})
+            socket.drop()
+            dashboard.stop()
+            expect(await settled(waiting)).toMatchObject({cancelled: true})
+            expect(vi.getTimerCount()).toBe(0)
+            expect(dashboard.beginRestart('alpha-2', 's-2')).toBe(true)
+            dashboard.finishRestart('alpha-2', 's-2')
+        } finally { dashboard.stop(); vi.useRealTimers() }
+    })
+
     it('expires cancelled restart recovery without a refusal or a stale question suppression', async () => {
         vi.useFakeTimers()
         const {dashboard, socket} = connected()

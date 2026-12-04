@@ -306,7 +306,7 @@ export class Dashboard {
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
-    private readonly restartRequests = new Map<string, {accepted: boolean; cancelled?: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
+    private readonly restartRequests = new Map<string, {accepted: boolean; cancelled?: boolean; cancelSent?: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
     private readonly restartRuns = new Map<string, {container: string; sessionId?: string; requestId?: string; entryId?: number}>()
     private readonly actionRuns = new Set<number>()
     private readonly actionOpened = new Set<number>()
@@ -368,6 +368,7 @@ export class Dashboard {
                         for (const receive of entry.listeners) receive(null, entry.error)
                     }
                 }
+                if (!connected) for (const restart of this.restartRequests.values()) restart.cancelSent = false
                 if (!connected) for (const pending of [...this.state.pendingActions]) {
                     const restart = this.restartRequests.get(pending.requestId)
                     if (!restart?.accepted && !pending.cancelRequested) this.finishPending(pending.requestId)
@@ -398,6 +399,10 @@ export class Dashboard {
 
     stop(): void {
         this.active = false
+        for (const settle of [...this.runReplies.values()]) settle({reason: '', cancelled: true})
+        for (const id of this.restartRequests.keys()) this.forgetRestartRequest(id)
+        this.restartRuns.clear()
+        this.actionRequests.clear()
         this.dropData()
         this.socket?.stop()
         this.socket = null
@@ -760,13 +765,14 @@ export class Dashboard {
                 this.actionRequests.delete(pending.requestId)
                 this.finishPending(pending.requestId)
             }, 60_000)
-            this.pendingTimers.set(pending.requestId, timer)
             if (restart) restart.timer = timer
+            else this.pendingTimers.set(pending.requestId, timer)
         }
         this.runReplies.get(pending.requestId)?.({reason: '', cancelled: true})
         if (pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
             this.cancelPendingEntry(pending.entryId)
             pending.cancelSent = true
+            if (restart) restart.cancelSent = true
         }
     }
 
@@ -1289,6 +1295,7 @@ export class Dashboard {
                     if (pending.cancelRequested && this.state.actionEntries.some(e => e.entry_id === message.entry_id && !e.finished)) {
                         this.cancelPendingEntry(message.entry_id)
                         pending.cancelSent = true
+                        if (restart) restart.cancelSent = true
                     }
                     else if (pending.asks && !pending.cancelRequested) {
                         const question = this.state.commandQuestions.find(q => q.entry_id === message.entry_id)
@@ -1394,7 +1401,14 @@ export class Dashboard {
                     restart.entryId = entry.entry_id
                     const pending = this.state.pendingActions.find(p => p.requestId === id)
                     if (pending) pending.entryId = entry.entry_id
-                    if (restart.cancelled && entry.finished) this.forgetRestartRequest(id)
+                    if (restart.cancelled) {
+                        if (entry.finished) this.forgetRestartRequest(id)
+                        else if (!this.held && !restart.cancelSent) {
+                            this.cancelPendingEntry(entry.entry_id)
+                            restart.cancelSent = true
+                            if (pending) pending.cancelSent = true
+                        }
+                    }
                     this.runReplies.get(id)?.({entryId: entry.entry_id})
                 }
                 for (const pending of [...this.state.pendingActions]) {
@@ -1434,6 +1448,7 @@ export class Dashboard {
                 break
             case "locked":
                 this.held = true
+                for (const restart of this.restartRequests.values()) restart.cancelSent = false
                 this.clear()
                 this.lockChange(true)
                 break
