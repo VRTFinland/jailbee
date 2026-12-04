@@ -1,5 +1,6 @@
 """Automatic question placement in the transcript reader."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -56,6 +57,69 @@ def test_streamed_question_preserves_current_highlight_and_answer(
     assert panel.get_attribute("data-test-identity") == "retained"
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") == 200
+
+
+def test_same_source_stream_preserves_highlight_step_and_panel(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    latest = "❓ **Q2** - **Deploy**: How?\n\na) Canary\nb) All at once"
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.locator('input[value="b"]').check()
+    panel.evaluate("el => el.dataset.testIdentity = 'retained'")
+    # Claude streams text blocks as separate records sharing the API message id.
+    streamed = json.loads(record(3, "assistant", "\n\n❓ **Q3** - **When**: Ready?\n\na) Now\nb) Later"))
+    streamed["message"]["id"] = "entry-2"
+    with transcript.open("a") as stream:
+        stream.write(json.dumps(streamed) + "\n")
+    server.watches.open[-1].fire()
+    expect(panel.get_by_role("button", name="Q3 unanswered")).to_be_visible()
+    expect(panel.locator(".question-title")).to_contain_text("Q2")
+    expect(panel.locator('input[value="b"]')).to_be_checked()
+    expect(page.locator(".question-highlight").first).to_contain_text("How?")
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text(
+        "All at once"
+    )
+    assert panel.get_attribute("data-test-identity") == "retained"
+
+
+def test_streamed_earlier_number_retains_placed_question_on_resize(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    latest = (
+        "❓ **Q2** - **Owner**: Who?\n\na) Alice\nb) Bob\n\n"
+        "❓ **Q4** - **Deploy**: How?\n\na) Canary\nb) All at once"
+    )
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    select_question(panel, 4)
+    panel.locator('input[value="b"]').check()
+    panel.locator(".question-title").click()
+    wait_for_scroll_settled(page)
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q1** - **When**: Ready?\n\na) Now\nb) Later"))
+    server.watches.open[-1].fire()
+    expect(panel.get_by_role("button", name="Q1 unanswered")).to_be_visible()
+    expect(panel.locator(".question-title")).to_contain_text("Q4")
+    page.evaluate(GROW_COMPOSER)
+    wait_for_scroll_settled(page)
+    expect(page.locator(".question-highlight").first).to_contain_text("How?")
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text(
+        "All at once"
+    )
+    page.wait_for_function("""() => {
+        const last = [...document.querySelectorAll('.question-highlight')].at(-1);
+        const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+        return !!last && Math.abs(composer.top - last.getBoundingClientRect().bottom -
+            parseFloat(getComputedStyle(last).lineHeight)) <= 3;
+    }""")
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

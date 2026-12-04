@@ -65,11 +65,11 @@ const sourceSuffix = computed(() => {
     const duplicate = props.set.questions.filter(item => item.number === current.number).length > 1
     return current.older || duplicate ? ` · ${current.sourceLabel}` : ""
 })
-function selectStep(index: number) {
+function selectStep(index: number, place = true) {
     const moved = index !== step.value
     step.value = index
     if (moved && question.value) emit('update:openQuestion', questionKey(question.value))
-    if (props.visible && question.value) emit('show', index)
+    if (place && props.visible && question.value) emit('show', index)
 }
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
@@ -113,7 +113,7 @@ async function focusAnswer() {
 async function openAnswers() { selectStep(step.value); await focusAnswer() }
 function chooseAt(index: number, value: string) {
     if (!props.visible || props.busy || !props.set.questions[index]?.options.some(option => option.letter === value)) return
-    selectStep(index)
+    selectStep(index, false)
     choose(value)
 }
 defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt})

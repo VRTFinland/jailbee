@@ -318,10 +318,44 @@ def test_transcript_option_click_selects_only_open_set(
     delta.click()
     expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
     expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("Delta")
-    page.locator('[data-question-option="b"]').filter(has_text="All at once").first.click()
+    closed = page.locator('[data-question-option="b"]').filter(has_text="All at once").first
+    expect(closed).not_to_have_css("cursor", "pointer")
+    closed.click()
     expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
     panel.get_by_role("button", name="Hide composer").click()
     expect(delta).not_to_have_css("cursor", "pointer")
+    beta.click()
+    expect(panel).to_be_hidden()
+    page.get_by_role("button", name=re.compile("Message agent, .* pending")).click()
+    expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_transcript_option_click_keeps_reading_position(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    from tests_e2e.test_session_reading import wait_for_scroll_settled
+
+    latest = (
+        "❓ **Q1** - **First**: Choose.\n\na) Alpha\nb) Beta\n\n"
+        + "Context between questions.\n\n" * 8
+        + "❓ **Q2** - **Second**: Choose.\n\na) Gamma\nb) Delta"
+    )
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest, profile=profile)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    delta = page.locator('[data-question-option="b"]').filter(has_text="Delta")
+    delta.evaluate("el => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 250)")
+    wait_for_scroll_settled(page)
+    position = page.evaluate("window.scrollY")
+    delta.click()
+    expect(panel.get_by_role("radio", name="b) Delta")).to_be_checked()
+    expect(page.locator(".question-highlight .question-option-selected")).to_contain_text("Delta")
+    wait_for_scroll_settled(page)
+    assert page.evaluate("window.scrollY") == position
 
 
 def test_formatted_transcript_options_are_clickable(
