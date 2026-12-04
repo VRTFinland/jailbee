@@ -146,24 +146,37 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
-    source = server.snapshots.only
-    entry = ActionEntry(77, ["restart", "alpha-one"], "/repos/alpha", "alpha-one",
-                        "web", "web", "/repos/alpha", "alpha", state="awaiting")
-    source.entries[77] = entry
-    source.questions[77] = ActionQuestion(77, 1, Prompt(1, "confirm", "Proceed?"), True)
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    page.get_by_role("menuitem", name="Snapshots", exact=True).click()
+    page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    source = server.snapshots.only
+    request = source.runs[-1]
+    entry = ActionEntry(
+        request.entry_id, request.argv, request.cwd, request.target, request.origin,
+        "web", request.repo_root, request.prefix, state="awaiting",
+    )
+    source.entries[entry.entry_id] = entry
+    source.questions[entry.entry_id] = ActionQuestion(
+        entry.entry_id, 1, Prompt(1, "confirm", "Proceed?"), True
+    )
+    server.push(snapshot("alpha-one"))
     dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Proceed?")
     dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_have_count(0)
     wait_until(lambda: bool(source.answers))
-    assert source.answers[-1] == (77, 1, None)
+    assert source.answers[-1] == (entry.entry_id, 1, None)
     source.questions.clear()
-    source.entries[77] = replace(entry, state="cancelled", finished=True, cancelled=True, status=1)
-    server.push(snapshot("alpha-one", seq=2))
+    source.entries[entry.entry_id] = replace(
+        entry, state="cancelled", finished=True, cancelled=True, status=1
+    )
+    server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    expect(queue.get_by_text("Cancelled · alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("Cancelled · one", exact=True)).to_be_visible()
 
 
 def test_repository_egress_opens_rules_without_background_command(
@@ -243,7 +256,7 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Merge into…", exact=True).click()
     dialog = page.get_by_role("dialog", name="Command question", exact=True)
     expect(dialog).to_contain_text("Preparing")

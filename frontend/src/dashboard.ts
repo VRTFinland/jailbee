@@ -940,7 +940,7 @@ export class Dashboard {
     private reportActionFinishes(): void {
         this.updateToasts()
         for (const entry of this.state.actionEntries) {
-            if (this.actionRuns.has(entry.entry_id) && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) && !this.actionOpened.has(entry.entry_id)) {
+            if (this.actionRuns.has(entry.entry_id) && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) && !this.actionOpened.has(entry.entry_id) && !this.state.pendingActions.some(pending => pending.asks && pending.entryId === entry.entry_id) && this.state.activeQuestion?.entry_id !== entry.entry_id) {
                 this.actionOpened.add(entry.entry_id)
                 this.state.expandedActions[entry.entry_id] = true
                 this.state.activeAction = entry.entry_id

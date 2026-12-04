@@ -588,6 +588,8 @@ describe('pending actions', () => {
         if (first.type !== 'run_menu_item') throw new Error('wrong request')
         socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: first.request_id, entry_id: 8})
         expect(dashboard.state.preparingAction).not.toBeNull()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 8, argv: ['merge', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}]})
+        expect(dashboard.state.activeAction).toBeNull()
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 8, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}}]})
         expect(dashboard.state.preparingAction).toBeNull()
         expect(dashboard.state.activeQuestion?.entry_id).toBe(8)
