@@ -107,7 +107,10 @@ def test_status_long_press_shows_label_without_opening_card(
             trigger = card.get_by_role("button", name="stopped, lifecycle of main", exact=True)
         else:
             trigger = card.get_by_role("img", name="stopped", exact=True)
-        expect(trigger).to_be_visible()
+        # Even with commands disabled, the separate card menu arrives later
+        # and moves the chip. Measure only after its layout is stable.
+        expect(card.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
+        trigger.click(trial=True)
         box = trigger.bounding_box()
         assert box
         cdp = context.new_cdp_session(page)
