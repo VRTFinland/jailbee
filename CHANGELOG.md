@@ -34,10 +34,10 @@ before editing `## Unreleased`.
   dashboards and publication questions include the plan. Terminal question dialogs
   keep their header, answer controls and actions visible while output and detail
   scroll separately, including on small terminals
-  ([#231](https://github.com/VRTFinland/jailbee/issues/231)). Terminal actions run
-  without a blocking Preparing dialog until a question arrives; their queue and
-  status line show progress. The web dashboard keeps its Preparing dialogs and
-  container busy markers; Cancel closes at once and records a neutral cancelled
+  ([#231](https://github.com/VRTFinland/jailbee/issues/231)). In the terminal
+  dashboard, a running action shows in the queue and status line, and its question
+  opens when it arrives. The web dashboard shows Preparing with Cancel until
+  the first question; Cancel closes at once and records a neutral cancelled
   result. The web server acknowledges each
   action request as soon as it reads it, Preparing stays until the first question,
   finish or refusal (a neutral "Still waiting for the server…" line after 30 s, no
