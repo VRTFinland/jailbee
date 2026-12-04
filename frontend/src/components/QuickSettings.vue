@@ -160,7 +160,7 @@ function containerAction(id: string) {
     else if (item.view === 'egress') egressOpen.value = true
     else if (item.view === 'orchestration') orchestrationOpen.value = true
     else if (!openView(props.container!, item)) {
-        if (dashboard.state.actionsDisabled) dashboard.state.actionNotice = 'Actions are unavailable.'
+        if (dashboard.state.actionsDisabled) dashboard.reportActionNotice('Actions are unavailable.')
         else dashboard.runMenuItem(item.id)
     }
 }
@@ -253,17 +253,17 @@ function selectContext(value: string) {
     if (value.startsWith('recent:')) {
         const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
         if (session) openSession(session)
-        else if (dashboard) dashboard.state.actionNotice = 'The session is unavailable; refresh and try again.'
+        else if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
         return
     }
     const item = flatMenuItems(contextItems.value).find(item => item.id === value)
-    if (!item || item.disabled) { if (dashboard) dashboard.state.actionNotice = item?.reason || 'This action is unavailable.'; return }
+    if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
     if (item.view === 'more-sessions') { void setView('sessions'); return }
     if (item.view === 'jump') { showJump(); return }
     if (item.view === 'restart-session') {
         const target = closable.value
         if (item.context !== 'container' && !target) {
-            if (dashboard) dashboard.state.actionNotice = 'The session is unavailable; refresh and try again.'
+            if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
             return
         }
         void close(false)

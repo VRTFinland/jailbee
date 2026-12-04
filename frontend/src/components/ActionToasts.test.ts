@@ -9,7 +9,7 @@ it('shows action refusals visibly in the shared toast stack', async () => {
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
     const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-    dashboard.state.actionNotice = 'Actions are unavailable.'
+    dashboard.reportActionNotice('Actions are unavailable.')
     await flushPromises()
     expect(wrapper.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
     await wrapper.get('button[aria-label="Close notification"]').trigger('click')

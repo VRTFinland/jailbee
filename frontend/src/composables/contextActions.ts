@@ -28,10 +28,10 @@ export function useContextActions() {
     const shortcuts = inject<(origin: HTMLElement | null) => void>('open-shortcuts', () => {})
     const egress = ref(''), orchestration = ref(''), outbox = ref(''), outboxOpen = ref(false), mounts = ref(''), mountsOpen = ref(false), accounts = ref(false), help = ref(false)
     function select(item: ActionMenuItem, container = '') {
-        if (item.disabled) { if (dashboard) dashboard.state.actionNotice = item.reason || 'This action is unavailable.'; return }
+        if (item.disabled) { if (dashboard) dashboard.reportActionNotice(item.reason || 'This action is unavailable.'); return }
         const target = item.target || container
         if (item.view === 'restart-session') {
-            if (!target) { if (dashboard) dashboard.state.actionNotice = 'The container is unavailable; refresh and try again.'; return }
+            if (!target) { if (dashboard) dashboard.reportActionNotice('The container is unavailable; refresh and try again.'); return }
             restartTarget.value = target; void restart({menuId: item.id})
         }
         else if (item.view === 'egress') egress.value = target

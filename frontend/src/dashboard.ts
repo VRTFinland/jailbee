@@ -7,6 +7,7 @@ import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
+import {showUnavailable} from './menuFeedback'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -476,10 +477,16 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
     }
 
+    /** Record a refusal and show it on every activation, including repeated identical refusals. */
+    reportActionNotice(reason: string): void {
+        this.state.actionNotice = reason
+        showUnavailable(reason)
+    }
+
     /** A send the user asked for: refused with a visible notice rather than lost while the socket is down. */
     private sendUserRequest(message: ClientMessage): boolean {
         if (this.socket && this.socket.send(message) !== false) return true
-        this.state.actionNotice = NOT_CONNECTED_NOTICE
+        this.reportActionNotice(NOT_CONNECTED_NOTICE)
         return false
     }
 
@@ -712,7 +719,7 @@ export class Dashboard {
         const timer = setTimeout(() => {
             this.dismissTimers.delete(row)
             this.restoreRow(row)
-            if (announce) this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
+            if (announce) this.reportActionNotice(DISMISS_UNCONFIRMED_NOTICE)
         }, DISMISS_SETTLE_MS)
         this.dismissTimers.set(row, timer)
     }
@@ -1107,7 +1114,7 @@ export class Dashboard {
                     this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
                 }
                 this.state.questionSending = false
-                this.state.actionNotice = message.reason
+                this.reportActionNotice(message.reason)
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
                     this.state.activeQuestion.can_answer = false
                     this.state.activeQuestion.reason = message.reason
@@ -1184,7 +1191,7 @@ export class Dashboard {
                 this.toastRequests.delete(message.request_id)
                 if (runReply) runReply({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) {
-                    this.state.actionNotice = message.reason
+                    this.reportActionNotice(message.reason)
                     const row = this.dismissRows.get(message.request_id)
                     if (row) this.restoreEntryRows(Number(row.slice('entry:'.length)))
                 }

@@ -108,6 +108,11 @@ it('reports when a selected command becomes disabled', async () => {
     await flushPromises()
     expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
     await toasts.get('[aria-label="Close notification"]').trigger('click')
+    expect(toasts.get('[aria-label="Action feedback"]').text()).not.toContain('Actions are unavailable.')
+    wrapper.vm.selectContext('command')
+    await flushPromises()
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
+    await toasts.get('[aria-label="Close notification"]').trigger('click')
     expect(run).not.toHaveBeenCalled()
 })
 

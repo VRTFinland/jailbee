@@ -35,7 +35,7 @@ export function useAgentSessionStart(container: () => string) {
     const sessionsOf = (name: string) => apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
     const report = (message: string) => {
         notice.value = message
-        if (dashboard) dashboard.state.actionNotice = message
+        if (dashboard) dashboard.reportActionNotice(message)
     }
 
     async function start(options: {agent?: string | null; sessionId?: string | null}) {
