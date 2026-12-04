@@ -34,6 +34,10 @@ let id = ''
 let cancel = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
 let pending = false
+/** The read in flight is the silent background one, with no user request joined to it. */
+let pendingBackground = false
+/** The error shown came from a background read: the next background success clears it. */
+let backgroundError = false
 const refreshing = ref(false)
 const queued: {intent: string; key: OutboxKey | null; value?: string}[] = []
 function sameKey(a: OutboxKey | null | undefined, b: OutboxKey | null | undefined) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b) }
@@ -45,16 +49,23 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
     if (!dashboard) return
     if (pending) {
         if (intent !== 'state' && intent !== 'refresh') queued.push({intent, key, value})
+        // A Refresh click joins the read in flight: its reply is the fresh state.
+        else if (intent === 'refresh' && !background) { refreshing.value = true; pendingBackground = false }
         return
     }
     pending = true
+    pendingBackground = background
     if (intent === 'refresh' && !background) refreshing.value = true
     const dialogId = id
     cancel = dashboard.actionView('outbox', props.name, reply => {
         if (dialogId !== id || !open.value) return
         pending = false
         refreshing.value = false
-        error.value = reply.error
+        // A silent read never replaces an error a user's own request produced.
+        if (!pendingBackground || reply.error || backgroundError) {
+            error.value = reply.error
+            backgroundError = pendingBackground && !!reply.error
+        }
         if (!reply.error) {
             view.value = reply.editor as unknown as OutboxView
             if (!queued.length) navigationCursor.value = view.value.cursor
@@ -98,7 +109,7 @@ function treeKey(event: KeyboardEvent) {
     if (event.key.startsWith('Arrow')) tree.value?.focus()
 }
 function closeSession() {
-    cancel(); pending = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null
+    cancel(); pending = false; pendingBackground = false; backgroundError = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null
     if (id && !props.sample) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'})
     id = ''
 }
