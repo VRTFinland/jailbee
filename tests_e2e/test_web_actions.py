@@ -152,6 +152,7 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
+    expect(page.get_by_role('menu')).to_have_count(0)
     wait_until(lambda: bool(server.snapshots.only.runs))
     source = server.snapshots.only
     request = source.runs[-1]
@@ -224,6 +225,7 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
+    expect(page.get_by_role('menu')).to_have_count(0)
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
     assert request.argv == ["snapshot", "restore", "alpha-one"]
