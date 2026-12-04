@@ -1718,7 +1718,9 @@ still records **interrupted**. Clear finished batches finished actions,
 notifications and failed job records in one request. Job dismissal is view-only
 and never changes the underlying job. The web sidebar hides rows immediately,
 shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
-finished entries can also be dismissed from the web within repository scope.
+finished entries can also be dismissed from the web within repository scope. Slow
+confirmations never restore dismissed rows; explicit refusals show their reason.
+Dismissing a browser-local notice is final.
 Web Clear finished is unavailable with commands disabled and audits each accepted
 or refused row. Preparing's close button and Escape both cancel; once a question
 arrives, Later leaves it pending instead.

@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 52
+export const PROTOCOL_VERSION = 53
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -11,7 +11,7 @@ export interface UserNotification {
 }
 export interface UserNotifications {type: 'notifications'; v: number; entries: UserNotification[]}
 export interface NotificationVisibility {type: 'notification_visibility'; v: number; visible: boolean}
-export interface ResolveNotification {type: 'resolve_notification'; v: number; key: string}
+export interface ResolveNotification {type: 'resolve_notification'; v: number; request_id: string; key: string}
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -112,6 +112,8 @@ export interface ActionState {type: "action_state"; v: number; entries: ActionEn
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
 export interface ClearFinished {type: 'clear_finished'; v: number; request_id: string; entry_ids: number[]; notice_keys: string[]; job_targets: string[]}
+export interface DismissResult {type: 'dismiss_result'; v: number; request_id: string; removed: number[]; refused: Record<string, string>}
+export interface ResolveResult {type: 'resolve_result'; v: number; request_id: string; removed: string[]; refused: Record<string, string>}
 export interface ClearFinishedResult {type: 'clear_finished_result'; v: number; request_id: string; entry_rejections: Record<string, string>; notice_rejections: Record<string, string>; job_rejections: Record<string, string>}
 export interface StopAction {type: 'stop_action'; v: number; request_id: string; entry_id: number; cancelled?: boolean}
 export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'choose_many' | 'text' | 'secret'; question: string; options: {id: string; title: string; label: string; description?: string}[]; default?: boolean | string | string[] | null; destructive?: boolean; /** A text prompt's suggestions; with `must_match` only one of them is accepted. */ completions?: string[] | null; must_match?: boolean; detail?: string | null; error?: string | null; context?: {repo?: string | null; container?: string | null} | null}
@@ -380,7 +382,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionAccepted | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = DismissResult | ResolveResult | ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionAccepted | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

@@ -286,8 +286,6 @@ export class Dashboard {
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
-    /** After a reconnect, dismissed entries stay hidden until the first fresh action list arrives. */
-    private awaitFreshActions = false
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
@@ -701,19 +699,16 @@ export class Dashboard {
 
     private restoreRow(row: string): void {
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
-        if (!this.state.pendingDismiss.some(key => key.startsWith('entry:'))) this.awaitFreshActions = false
     }
 
     /** The server's lists no longer hold these rows: the dismissal is confirmed. */
     private settleDismissals(present: (row: string) => boolean | null): void {
         for (const row of this.state.pendingDismiss) if (present(row) === false) this.restoreRow(row)
-        for (const [request, row] of this.dismissRows) if (!this.state.pendingDismiss.includes(row)) this.dismissRows.delete(request)
     }
 
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
-        this.awaitFreshActions = false
         this.state.pendingDismiss = []
     }
 
@@ -741,8 +736,13 @@ export class Dashboard {
 
     resolveNotification(key: string): void {
         const row = `notice:${key}`
+        const request_id = `resolve-${++this.actionSerial}`
         this.hideRow(row)
-        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, key})) this.restoreRow(row)
+        this.dismissRows.set(request_id, row)
+        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, request_id, key})) {
+            this.dismissRows.delete(request_id)
+            this.restoreRow(row)
+        }
     }
 
     dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
@@ -758,7 +758,6 @@ export class Dashboard {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         if (entry_id !== undefined) {
-            this.awaitFreshActions = false
             this.hideRow(`entry:${entry_id}`)
             this.dismissRows.set(request_id, `entry:${entry_id}`)
             // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
@@ -995,11 +994,7 @@ export class Dashboard {
     private resync(): void {
         if (this.held) return
         this.state.notifications = []
-        // A request sent before a reconnect may never be answered: show its notice rows again at once
-        // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
-        for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
-        this.dismissRows.clear()
-        this.awaitFreshActions = this.state.pendingDismiss.length > 0
+        // Keep optimistic dismissals hidden across reconnects; only a refusal restores them.
         this.rootsVersion++
         this.rootsLoaded = false
         void this.loadFileRoots()
@@ -1120,6 +1115,30 @@ export class Dashboard {
                 this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
             }
+            case 'dismiss_result': {
+                const row = this.dismissRows.get(message.request_id)
+                if (!row) break
+                const id = row.slice('entry:'.length)
+                if (id in message.refused) {
+                    this.restoreEntryRows(Number(id))
+                    this.state.actionNotice = message.refused[id]!
+                    this.state.dismissReasons[row] = message.refused[id]!
+                }
+                this.dismissRows.delete(message.request_id)
+                break
+            }
+            case 'resolve_result': {
+                const row = this.dismissRows.get(message.request_id)
+                if (!row) break
+                const key = row.slice('notice:'.length)
+                if (key in message.refused) {
+                    this.restoreRow(row)
+                    this.state.dismissReasons[row] = message.refused[key]!
+                    this.state.actionNotice = message.refused[key]!
+                }
+                this.dismissRows.delete(message.request_id)
+                break
+            }
             case 'clear_finished_result': {
                 if (!this.clearBatch || message.request_id !== this.clearBatch.request) break
                 const rejected: Record<string, string> = {}
@@ -1174,11 +1193,6 @@ export class Dashboard {
                     if (row.startsWith('notice:') && key.startsWith('["action"')
                         && !this.state.pendingDismiss.includes(`entry:${(JSON.parse(key) as string[])[1]}`)
                         && !this.state.notifications.some(n => !n.resolved && n.key === key)) this.restoreRow(row)
-                }
-                if (this.awaitFreshActions) {
-                    // A request sent before the reconnect may never be answered: what the fresh list still holds comes back.
-                    this.awaitFreshActions = false
-                    for (const row of [...this.state.pendingDismiss]) if (row.startsWith('entry:')) this.restoreRow(row)
                 }
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {

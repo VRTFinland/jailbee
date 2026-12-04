@@ -514,8 +514,9 @@ including cancelled actions and terminal-started entries, are view-only records
 and may be dismissed within the dashboard's repository scope. Running work,
 unanswered questions and agents still waiting cannot be dismissed. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
-if the server refuses or the connection is down; other open dashboards clear it
-when the server confirms. The sweep
+if the server refuses or the request cannot be sent; a slow confirmation never
+restores it. Browser-local notices are dismissed permanently. Other open dashboards
+clear shared rows when the server confirms. The sweep
 button sends one batch for finished actions, notices and job rows: swept rows
 disappear immediately and the header shows **Clearing…** until confirmation.
 Rejected rows return with a reason; stale updates do not restore accepted rows.

@@ -236,15 +236,15 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
-    it("keeps a dismissed entry hidden across a reconnect until the fresh action list arrives", () => {
+    it("keeps a dismissed entry hidden across a reconnect and a stale action list", () => {
         const {dashboard, socket} = ready()
         dashboard.dismissActions(3)
         socket.drop()
         socket.hello()
         expect(keys(dashboard)).not.toContain("entry:3")
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
-        expect(keys(dashboard)).toContain("entry:3")
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(keys(dashboard)).not.toContain("entry:3")
+        expect(dashboard.state.pendingDismiss).toContain("entry:3")
     })
 
     it("clears dismissal state on stop without starting settle timers", () => {
@@ -269,7 +269,7 @@ describe("Dashboard optimistic dismissal", () => {
         const {dashboard, socket} = ready()
         dashboard.dismissActions(3)
         const request = socket.sent.find(message => message.type === "dismiss_actions")!
-        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, reason: "Entry is still running"})
+        socket.deliver({type: "dismiss_result", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, removed: [], refused: {"3": "Entry is still running"}})
         expect(keys(dashboard)).toContain("entry:3")
         expect(dashboard.state.actionNotice).toBe("Entry is still running")
     })
@@ -325,6 +325,17 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.actionNotice).toMatch(/not connected/i)
     })
 
+    it("restores a notice only when its matching resolution is refused", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification("n1")
+        const request = socket.sent.find(message => message.type === "resolve_notification") as {request_id: string}
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: "other", removed: [], refused: {n1: "denied"}})
+        expect(keys(dashboard)).not.toContain("notice:n1")
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [], refused: {n1: "denied"}})
+        expect(keys(dashboard)).toContain("notice:n1")
+        expect(dashboard.state.actionNotice).toBe("denied")
+    })
+
     it("hides a resolved notice at once and restores it when the send fails", () => {
         const {dashboard, socket} = ready()
         dashboard.resolveNotification("n1")
@@ -351,7 +362,7 @@ describe("Dashboard", () => {
         expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([])
         dashboard.dismissSessionQuestions('alpha', 'claude', 's-1', ['message-1'])
         expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([
-            {type: 'resolve_notification', v: PROTOCOL_VERSION, key: 'questions-1'},
+            {type: 'resolve_notification', v: PROTOCOL_VERSION, request_id: 'resolve-1', key: 'questions-1'},
         ])
         socket.drop()
         socket.hello()

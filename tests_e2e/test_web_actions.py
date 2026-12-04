@@ -804,13 +804,13 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     queue = open_notifications(page)
     # Hold the server's handling of the dismissal: the row must vanish before any reply.
     release = threading.Event()
-    handle = source.dismiss_action
+    handle = source.dismiss_batch
 
-    def held_dismiss(entry_id: int) -> None:
+    def held_dismiss(entry_ids, notice_keys, job_targets=None, timeout=5):
         release.wait(timeout=10)
-        handle(entry_id)
+        return handle(entry_ids, notice_keys, job_targets, timeout)
 
-    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
+    source.__dict__["dismiss_batch"] = held_dismiss
     try:
         queue.get_by_role("button", name="Dismiss stop one", exact=True).click()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
@@ -819,6 +819,8 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         release.set()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_have_count(0)
+    page.wait_for_timeout(20_000)
+    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
     source.entries[entry.entry_id] = replace(
         entry, output="first\nsecond\n", finished=True, state="done"
     )

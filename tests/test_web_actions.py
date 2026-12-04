@@ -1039,7 +1039,9 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         }
         for entry_id in (3, 4):
             send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
-            assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
+            result = receive(ws, "dismiss_result")
+            assert result["request_id"] == f"denied-{entry_id}"
+            assert str(entry_id) in result["refused"]
         send(ws, "dismiss_actions", request_id="one", entry_id=1)
         assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {2, 3, 5}
         send(ws, "dismiss_actions", request_id="finished")

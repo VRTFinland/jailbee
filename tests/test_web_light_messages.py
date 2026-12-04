@@ -125,14 +125,42 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         assert promptly(ws, "action_accepted")["request_id"] == "run"
         assert promptly(ws, "action_started")["request_id"] == "run"
         send(ws, "dismiss_actions", request_id="dismiss", entry_id=999)
-        assert promptly(ws, "action_rejected")["request_id"] == "dismiss"
+        dismissal = promptly(ws, "dismiss_result")
+        assert dismissal["request_id"] == "dismiss"
+        assert dismissal["removed"] == []
+        assert "999" in dismissal["refused"]
         send(ws, "container_details", request_id="details", name="alpha-one")
         assert promptly(ws, "container_details")["request_id"] == "details"
-        send(ws, "resolve_notification", key="n-1")
+        send(ws, "resolve_notification", request_id="resolve", key="n-1")
+        resolution = promptly(ws, "resolve_result")
+        assert resolution["request_id"] == "resolve"
+        assert resolution["removed"] == ["n-1"]
+        assert resolution["refused"] == {}
         wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
+        send(ws, "resolve_notification", request_id="again", key="n-1")
+        again = promptly(ws, "resolve_result")
+        assert again["removed"] == []
+        assert "n-1" in again["refused"]
         menus.released.set()
         bulk.released.set()
         assert until(ws, "bulk_actions")["request_id"] == "bulk"
+
+
+def test_dismiss_and_resolve_unexpected_failure_still_reply(mocker):
+    from jailbee.state_service.protocol import ActionEntry, UserNotification
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"), notification_generation=1)
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        factory.only.entries[1] = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
+        factory.only.user_notifications["n"] = UserNotification(key="n", type="action_failed", container="alpha-one", session=None, title="failed", body=None, created_at=START, prefix="alpha")
+        mocker.patch.object(factory.only, "dismiss_batch", side_effect=ValueError("unexpected"))
+        mocker.patch.object(factory.only, "resolve_notification", side_effect=ValueError("unexpected"))
+        send(ws, "dismiss_actions", request_id="d", entry_id=1)
+        assert "1" in promptly(ws, "dismiss_result")["refused"]
+        send(ws, "resolve_notification", request_id="r", key="n")
+        assert "n" in promptly(ws, "resolve_result")["refused"]
 
 
 def test_a_run_is_accepted_at_once_while_the_state_service_is_slow_then_started(mocker):

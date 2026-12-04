@@ -48,6 +48,7 @@ from jailbee.web.protocol import (
     ContainerDetailsRequest,
     ContainerDetailsView,
     DismissActions,
+    DismissResult,
     DraftUpdate,
     EditOrchestration,
     FrontPage,
@@ -64,6 +65,7 @@ from jailbee.web.protocol import (
     QuestionAttention,
     QuestionResolved,
     ResolveUserNotification,
+    ResolveResult,
     RestartAgentSession,
     RunBulkAction,
     RunMenuItem,
@@ -514,13 +516,20 @@ async def _receive(
                     **batch_result.job_rejections,
                 },
             )
-        except (RuntimeError, OSError, TimeoutError) as exc:
+        except Exception:
+            log.exception("batch dismissal failed")
+            reason = "Dismissal unavailable; retry"
             reply = ClearFinishedResult(
                 request_id=message.request_id,
-                entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
-                notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
-                job_rejections=dict.fromkeys(message.job_targets, str(exc)),
+                entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                job_rejections=dict.fromkeys(message.job_targets, reason),
             )
+        reply = reply.model_copy(update={
+            "removed_entries": [value for value in message.entry_ids if value not in reply.entry_rejections],
+            "removed_notices": [value for value in message.notice_keys if value not in reply.notice_rejections],
+            "removed_jobs": [value for value in message.job_targets if value not in reply.job_rejections],
+        })
         outcomes = [
             *(
                 ("entry", str(value), reply.entry_rejections.get(value))
@@ -538,6 +547,45 @@ async def _receive(
             else:
                 actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
         await outbox.send(reply)
+
+    async def dismiss_actions(message: DismissActions) -> None:
+        entries = ctx.hub.source.action_entries()
+        ids = ([actions.source_id(message.entry_id)] if message.entry_id is not None else
+               [entry.entry_id for entry in entries.values() if entry.finished and ctx.scope.allows(entry.prefix)])
+        refused: dict[int, str] = {}
+        allowed = []
+        for entry_id in ids:
+            entry = entries.get(entry_id)
+            if ctx.deps.action_policy.commands.mode == "disabled" or entry is None or not entry.finished or not ctx.scope.allows(entry.prefix):
+                refused[actions.wire_id(entry_id)] = "Entry unavailable or outside scope"
+            else:
+                allowed.append(entry_id)
+        try:
+            result = await asyncio.to_thread(ctx.hub.source.dismiss_batch, allowed, [], [])
+            refused.update({actions.wire_id(key): reason for key, reason in result.entry_rejections.items()})
+        except Exception:
+            log.exception("dismissal failed")
+            refused.update(dict.fromkeys((actions.wire_id(key) for key in allowed), "Dismissal unavailable; retry"))
+        removed = [actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused]
+        for entry_id in removed:
+            actions.audit("action_dismiss", f"entry {entry_id}")
+        for entry_id, reason in refused.items():
+            actions.audit("action_refused", f"dismiss {entry_id}: {reason}")
+        await outbox.send(DismissResult(request_id=message.request_id, removed=removed, refused=refused))
+
+    async def resolve_notice(message: ResolveUserNotification) -> None:
+        entry = ctx.hub.source.notifications().get(message.key)
+        reason = None
+        if entry is None or not ctx.scope.allows(entry.prefix):
+            reason = "Notice unavailable or outside scope"
+        else:
+            try:
+                if not await asyncio.to_thread(ctx.hub.source.resolve_notification, message.key):
+                    reason = "Notice already resolved or unavailable"
+            except Exception:
+                log.exception("notification resolution failed")
+                reason = "Notification resolution unavailable; retry"
+        await outbox.send(ResolveResult(request_id=message.request_id, removed=[message.key] if reason is None else [], refused={message.key: reason} if reason else {}))
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
@@ -608,14 +656,7 @@ async def _receive(
                 elif isinstance(message, NotificationVisibility):
                     ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
                 elif isinstance(message, ResolveUserNotification):
-                    entry = ctx.hub.source.notifications().get(message.key)
-                    if entry is not None and ctx.scope.allows(entry.prefix):
-                        lanes.submit(
-                            "notifications",
-                            partial(
-                                asyncio.to_thread, ctx.hub.source.resolve_notification, entry.key
-                            ),
-                        )
+                    lanes.submit("notifications", partial(resolve_notice, message))
                 elif isinstance(message, GetActionView):
                     task = asyncio.create_task(send_view(message))
                     view_tasks.add(task)
@@ -628,9 +669,7 @@ async def _receive(
                 elif isinstance(message, ClearFinished):
                     lanes.submit("dismissals", partial(clear_finished, message))
                 elif isinstance(message, DismissActions):
-                    dismiss_refusal = actions.dismiss(message)
-                    if dismiss_refusal is not None:
-                        await outbox.send(dismiss_refusal)
+                    lanes.submit("dismissals", partial(dismiss_actions, message))
                 elif isinstance(message, StopAction):
                     stop_refusal = actions.stop(message)
                     if stop_refusal is not None:

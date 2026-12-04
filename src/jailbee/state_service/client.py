@@ -62,6 +62,7 @@ from jailbee.state_service.protocol import (
     ProtocolError,
     Refresh,
     ResolveNotification,
+    ResolveNotificationReply,
     RunAction,
     RunActionBatch,
     ServiceActivity,
@@ -162,6 +163,7 @@ class StateClient:
         self._backoff = backoff
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
         self._dismissals: dict[str, tuple[threading.Event, list[DismissBatchReply]]] = {}
+        self._resolutions: dict[str, tuple[threading.Event, list[ResolveNotificationReply]]] = {}
         self._views: dict[str, tuple[threading.Event, list[ActionViewReply]]] = {}
         self._details_serial = 0
         self._lock = threading.Lock()
@@ -245,11 +247,23 @@ class StateClient:
         with self._lock:
             return self._latest
 
-    def resolve_notification(self, key: str) -> None:
+    def resolve_notification(self, key: str, timeout: float = 5) -> bool:
+        event = threading.Event()
+        replies: list[ResolveNotificationReply] = []
         with self._lock:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
-            self._sock.sendall(encode(ResolveNotification(key)))
+            self._details_serial += 1
+            request_id = f"resolve-{self._details_serial}"
+            self._resolutions[request_id] = (event, replies)
+        try:
+            self._send(ResolveNotification(key, request_id))
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("notification resolution timed out")
+            return replies[0].resolved
+        finally:
+            with self._lock:
+                self._resolutions.pop(request_id, None)
 
     def notifications(self) -> dict[str, UserNotification]:
         """Current service-produced notifications, keyed by source identity."""
@@ -590,6 +604,13 @@ class StateClient:
                     DraftOutcome(message.client_revision, refused=True, stale=message.stale),
                 )
             self._notify()
+            return False
+        if isinstance(message, ResolveNotificationReply):
+            with self._lock:
+                pending_resolution = self._resolutions.get(message.request_id)
+                if pending_resolution is not None:
+                    pending_resolution[1].append(message)
+                    pending_resolution[0].set()
             return False
         if isinstance(message, DismissBatchReply):
             with self._lock:

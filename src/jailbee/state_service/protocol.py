@@ -110,7 +110,8 @@ from jailbee.update_check import UpdateNotice
 # 75 adds batch dismissal requests and replies.
 # 77 publishes batch dismissal changes atomically with notification state.
 # 78 adds action start times and propagates completion times on live finishes.
-PROTOCOL = 78
+# 79 acknowledges notification resolution, including failed resolutions.
+PROTOCOL = 79
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -261,6 +262,13 @@ class UserNotification:
 @dataclass(frozen=True)
 class ResolveNotification:
     key: str
+    request_id: str = ""
+
+
+@dataclass(frozen=True)
+class ResolveNotificationReply:
+    request_id: str
+    resolved: bool
 
 
 @dataclass(frozen=True)
@@ -492,6 +500,7 @@ Message = (
     | GatherError
     | Notifications
     | ResolveNotification
+    | ResolveNotificationReply
     | DraftUpdate
     | DraftRefused
     | Drafts
@@ -545,6 +554,7 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
+    ResolveNotificationReply: "resolve_notification_reply",
     DraftUpdate: "draft_update",
     DraftRefused: "draft_refused",
     Drafts: "drafts",

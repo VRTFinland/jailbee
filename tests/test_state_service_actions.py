@@ -16,6 +16,30 @@ from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
 
+def test_resolve_missing_notification_receives_reply(runtime_dir):
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+
+    paths.ensure_runtime_dir()
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    running = Running(FakeGatherer(), paths.socket_path())
+    running.server.notifications.entries["present"] = UserNotification(
+        key="present", type="action_failed", container="", session=None,
+        title="failed", body=None, created_at=datetime.now(UTC), resolved=True,
+    )
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        assert client.resolve_notification("present") is False
+        assert client.resolve_notification("missing") is False
+    finally:
+        client.close()
+
+
 def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, monkeypatch):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import ActionViewReply
