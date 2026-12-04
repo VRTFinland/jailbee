@@ -51,11 +51,11 @@ it("shows the shared busy pill for a pending container action", async () => {
 it("shows the merge on the card and its action button", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [{id: 'merge', label: 'Merge', section: '', danger: false}]}
-    dashboard.state.confirmedMerges = {9: {sources: ['alpha'], label: 'Merging into dev…'}}
+    dashboard.state.actionEntries = [{entry_id: 9, argv: ['merge', 'alpha', '--into', 'dev'], target: 'alpha', origin: 'web', state: 'running', finished: false}]
     const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
     expect(card.get('[role="status"]').text()).toBe('Merging into dev…')
     expect(card.find('[aria-label="Actions for alpha, Merging into dev…, working"] .menu-button-ring').exists()).toBe(true)
-    dashboard.state.confirmedMerges = {}
+    dashboard.state.actionEntries = []
     await flushPromises()
     expect(card.find('[role="status"]').exists()).toBe(false)
 })
