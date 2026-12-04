@@ -181,6 +181,9 @@ def test_job_dismissal_rejects_stale_identity(runtime_dir, tmp_path):
         )
         assert stale.job_rejections == {"alpha-one": "Job changed; review the new job"}
         assert new_identity not in load(engine)
+        # A browser that knew no identity is told so, not that the job changed.
+        unknown = client.dismiss_batch([], [], ["alpha-one"], job_identities={"alpha-one": ""})
+        assert unknown.job_rejections == {"alpha-one": "Job unavailable or missing identity"}
         current = client.dismiss_batch(
             [], [], ["alpha-one"], job_identities={"alpha-one": new_identity}
         )

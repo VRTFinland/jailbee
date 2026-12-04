@@ -513,6 +513,9 @@ async def _receive(
             expected = message.job_identities.get(target)
             if info is None:
                 job_errors[target] = "Job outside scope"
+            elif expected == "":
+                # The browser's row named no job identity: nothing to compare.
+                job_errors[target] = "Job unavailable or missing identity"
             elif expected is not None and fingerprint(info) != expected:
                 job_errors[target] = "Job changed; review the new job"
             else:
