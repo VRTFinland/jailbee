@@ -210,7 +210,7 @@ def test_concurrent_details_keep_both_request_ids(mocker):
     from tests.web_fakes import FakeSnapshotSource
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
-    with (TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws):
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         until(ws, "hello")
         until(ws, "front_page")
@@ -221,5 +221,6 @@ def test_concurrent_details_keep_both_request_ids(mocker):
         held.released.set()
         replies = [until(ws, "container_details"), until(ws, "container_details")]
         assert {reply["request_id"]: reply["details"]["name"] for reply in replies} == {
-            "first": "alpha-one", "second": "alpha-two"
+            "first": "alpha-one",
+            "second": "alpha-two",
         }

@@ -691,7 +691,10 @@ async def _receive(
                     task = asyncio.create_task(_details(ctx, message, outbox))
                     tasks = details_tasks.setdefault(message.request_id, set())
                     tasks.add(task)
-                    def forget(done: asyncio.Task[None], request_id: str = message.request_id) -> None:
+
+                    def forget(
+                        done: asyncio.Task[None], request_id: str = message.request_id
+                    ) -> None:
                         group = details_tasks.get(request_id)
                         if group is not None:
                             group.discard(done)
