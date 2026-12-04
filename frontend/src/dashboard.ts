@@ -357,7 +357,16 @@ export class Dashboard {
                         for (const receive of entry.listeners) receive(null, entry.error)
                     }
                 }
-                if (!connected) for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
+                if (!connected) {
+                    // A run sent or accepted but not yet started may or may not run: the
+                    // server's queue says which (a run that started has an entry of its own).
+                    const unstarted = this.state.pendingActions.filter(pending => pending.entryId === undefined && this.actionRequests.has(pending.requestId))
+                    if (unstarted.length) {
+                        const labels = unstarted.map(pending => `“${pending.label}”`).join(', ')
+                        this.state.actionNotice = `The connection dropped before ${labels} started; check the queue before trying again.`
+                    }
+                    for (const pending of [...this.state.pendingActions]) this.finishPending(pending.requestId)
+                }
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.

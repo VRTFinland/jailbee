@@ -775,6 +775,33 @@ describe("Dashboard", () => {
 })
 
 describe('pending actions', () => {
+    it('says a run that had not started when the connection dropped may need checking', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: '', danger: false, target: 'box'}]}
+        dashboard.runMenuItem('restart')
+        const request = socket.sent.at(-1) as {request_id: string}
+        socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})
+        socket.drop()
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        expect(dashboard.state.actionNotice).toMatch(/connection dropped before “Restart” started; check the queue/)
+    })
+
+    it('says nothing on a drop once the run has started', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const request = socket.sent.at(-1) as {request_id: string}
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 8})
+        socket.drop()
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+
     it('replaces preparing with its question and clears on rejection, never on a timer', () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
