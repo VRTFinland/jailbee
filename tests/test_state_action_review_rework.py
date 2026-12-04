@@ -97,9 +97,7 @@ def test_batch_remnant_is_interrupted_before_and_after_reconnect(runtime_dir, tm
 
 
 @pytest.mark.parametrize("allowed", [False, True])
-def test_remote_dismiss_is_view_only(
-    runtime_dir, tmp_path, monkeypatch, allowed
-):
+def test_remote_dismiss_is_view_only(runtime_dir, tmp_path, monkeypatch, allowed):
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy
     from jailbee.remote_ssh import repo_scope
@@ -238,7 +236,9 @@ def test_remote_output_burst_reuses_scope_until_invalidation(
         remote.close()
 
 
-def test_batch_dismiss_returns_rejections_and_ignores_command_policy(runtime_dir, tmp_path, monkeypatch):
+def test_batch_dismiss_returns_rejections_and_ignores_command_policy(
+    runtime_dir, tmp_path, monkeypatch
+):
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy
     from jailbee.remote_ssh import repo_scope
@@ -246,7 +246,9 @@ def test_batch_dismiss_returns_rejections_and_ignores_command_policy(runtime_dir
     config = global_config.GlobalConfig()
     config.remote.ssh.commands = RemoteCommandPolicy(mode="disabled")
     monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
-    monkeypatch.setattr(repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("repo", tmp_path)])
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
 
     class Child:
         stdout = None
@@ -261,16 +263,26 @@ def test_batch_dismiss_returns_rejections_and_ignores_command_policy(runtime_dir
             pass
 
     paths.ensure_runtime_dir()
-    Running(FakeGatherer(), paths.socket_path(), action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
+    Running(
+        FakeGatherer(), paths.socket_path(), action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
     local = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
-    remote = StateClient(None, dashboard_id="remote", transport="ssh", version="v1", spawn=lambda: None)
+    remote = StateClient(
+        None, dashboard_id="remote", transport="ssh", version="v1", spawn=lambda: None
+    )
     local.start()
     remote.start()
     try:
         local.wait_first_snapshot(3)
         remote.wait_first_snapshot(3)
-        local.run_action(RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo"))
-        _until(lambda: remote.action_entries().get(1) is not None and remote.action_entries()[1].finished)
+        local.run_action(
+            RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
+        )
+        _until(
+            lambda: (
+                remote.action_entries().get(1) is not None and remote.action_entries()[1].finished
+            )
+        )
         reply = remote.dismiss_batch([1, 999], ["missing"])
         assert 1 not in reply.entry_rejections
         assert 999 in reply.entry_rejections
@@ -282,8 +294,8 @@ def test_batch_dismiss_returns_rejections_and_ignores_command_policy(runtime_dir
 
 
 def test_batch_dismiss_enforces_scope(runtime_dir, tmp_path):
-    from jailbee.state_service.protocol import ActionEntry
     from jailbee.state_service.action_notifications import action_key, action_notification
+    from jailbee.state_service.protocol import ActionEntry
 
     allowed = tmp_path / "allowed"
     denied = tmp_path / "denied"
@@ -293,11 +305,21 @@ def test_batch_dismiss_enforces_scope(runtime_dir, tmp_path):
     running = Running(FakeGatherer(), paths.socket_path())
     for number, root in ((1, allowed), (2, denied)):
         running.server._actions[number] = ActionEntry(
-            number, ["ls"], str(root), "t", "local", "none", str(root), "allowed" if number == 1 else "denied",
-            finished=True, state="done",
+            number,
+            ["ls"],
+            str(root),
+            "t",
+            "local",
+            "none",
+            str(root),
+            "allowed" if number == 1 else "denied",
+            finished=True,
+            state="done",
         )
         running.server.notifications.publish(action_notification(running.server._actions[number]))
-    client = StateClient(None, excluded_prefixes=["denied"], dashboard_id="scoped", version="v1", spawn=lambda: None)
+    client = StateClient(
+        None, excluded_prefixes=["denied"], dashboard_id="scoped", version="v1", spawn=lambda: None
+    )
     client.start()
     try:
         client.wait_first_snapshot(3)

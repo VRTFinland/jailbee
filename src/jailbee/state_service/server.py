@@ -1125,7 +1125,9 @@ class StateServer:
                 entry_rejections[entry_id] = "action not found or not finished"
                 continue
             try:
-                if not self._in_scope(entry, client) or not self._resolve_action_scope(entry, client):
+                if not self._in_scope(entry, client) or not self._resolve_action_scope(
+                    entry, client
+                ):
                     raise ValueError("action is outside the dashboard scope")
             except (ValueError, OSError) as exc:
                 entry_rejections[entry_id] = str(exc)
@@ -1139,7 +1141,9 @@ class StateServer:
                 recipient.action_scope.pop(entry_id, None)
         if changed_notices:
             await self.publish_notifications()
-        self._send_action(client, DismissBatchReply(batch.request_id, entry_rejections, notice_rejections))
+        self._send_action(
+            client, DismissBatchReply(batch.request_id, entry_rejections, notice_rejections)
+        )
 
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)
