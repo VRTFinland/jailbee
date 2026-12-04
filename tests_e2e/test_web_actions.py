@@ -334,6 +334,12 @@ def test_confirmed_merge_shows_progress_until_done(
     expect(dialog).to_contain_text("Merge one into two?")
     dialog.get_by_role("button", name="Yes", exact=True).click()
     wait_until(lambda: bool(source.answers))
+    # The real action host resolves the answered question before it starts
+    # merging. Release the modal so card roles are accessible to the browser.
+    source.questions.clear()
+    source.entries[entry.entry_id] = replace(entry, state="running")
+    server.push(snapshot("alpha-one", seq=3))
+    expect(dialog).to_have_count(0)
     card = page.locator('[data-container="alpha-one"]')
     expect(card.get_by_role("status")).to_have_text("Merging into two…")
     button = card.get_by_role("button", name="Actions for one, Merging into two…, working")
@@ -342,6 +348,10 @@ def test_confirmed_merge_shows_progress_until_done(
     source.entries[entry.entry_id] = replace(entry, state="done", finished=True, status=0)
     server.push(snapshot("alpha-one", seq=3))
     expect(card.get_by_role("status")).to_have_count(0)
+    # Critical merge actions retain their log dialog on completion.
+    log = page.get_by_role("dialog", name="merge alpha-one", exact=True)
+    expect(log).to_be_visible()
+    log.get_by_role("button", name="Close", exact=True).click()
     sheet = open_notifications(page)
     expect(sheet.get_by_text("done · one", exact=True)).to_be_visible()
 
