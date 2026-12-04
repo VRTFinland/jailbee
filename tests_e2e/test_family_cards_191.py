@@ -43,7 +43,8 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     stopped = children.locator('[data-container="work-child-b"]')
     expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()
     expect(stopped.get_by_text("stopped", exact=True)).to_be_visible()
-    expect(live.get_by_text("Runner: codex/opus", exact=True)).to_be_visible()
+    expect(live.get_by_text("State: working · Runner: codex/opus", exact=True)).to_be_visible()
+    expect(stopped.get_by_text("State: working", exact=True)).to_be_visible()
     for card, name, action, argv in (
         (live, "child", "Stop", ["stop", "work-child"]),
         (stopped, "child-b", "Start", ["start", "work-child-b"]),
