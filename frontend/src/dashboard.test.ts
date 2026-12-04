@@ -210,15 +210,15 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
-    it("shows a dismissed row again when the server never answers", () => {
+    it("keeps a dismissed row hidden when the server never answers", () => {
         vi.useFakeTimers()
         try {
             const {dashboard} = ready()
             dashboard.dismissActions(3)
             expect(keys(dashboard)).not.toContain("entry:3")
             vi.advanceTimersByTime(10_000)
-            expect(keys(dashboard)).toContain("entry:3")
-            expect(dashboard.state.actionNotice).toMatch(/did not confirm/i)
+            expect(keys(dashboard)).not.toContain("entry:3")
+            expect(dashboard.state.actionNotice).toBeNull()
         } finally {
             vi.useRealTimers()
         }
@@ -247,7 +247,7 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
-    it("clears its settle timers on hello and stop", () => {
+    it("clears dismissal state on stop without starting settle timers", () => {
         vi.useFakeTimers()
         try {
             const {dashboard, socket} = ready()
@@ -256,7 +256,7 @@ describe("Dashboard optimistic dismissal", () => {
             socket.hello()
             expect(vi.getTimerCount()).toBe(0)
             dashboard.dismissActions(3)
-            expect(vi.getTimerCount()).toBe(2)
+            expect(vi.getTimerCount()).toBe(0)
             dashboard.stop()
             expect(vi.getTimerCount()).toBe(0)
             expect(dashboard.state.pendingDismiss).toEqual([])

@@ -47,14 +47,12 @@ export interface SocketLike {
 export type RunReply = {entryId: number} | {reason: string}
 
 /** How long a dismissed row stays hidden without any answer before it comes back. */
-const DISMISS_SETTLE_MS = 10_000
 
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
-const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
@@ -295,7 +293,6 @@ export class Dashboard {
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
-    private readonly dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
@@ -697,22 +694,12 @@ export class Dashboard {
         this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
     }
 
-    /** Hide `row` now; a refused or dropped request brings it back. */
-    private hideRow(row: string, announce = true): void {
-        if (this.state.pendingDismiss.includes(row)) return
-        this.state.pendingDismiss.push(row)
-        // A request the server accepts without a refusal or a new list never settles: show the row again.
-        const timer = setTimeout(() => {
-            this.dismissTimers.delete(row)
-            this.restoreRow(row)
-            if (announce) this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
-        }, DISMISS_SETTLE_MS)
-        this.dismissTimers.set(row, timer)
+    /** Hide a row until its dismissal is settled. */
+    private hideRow(row: string): void {
+        if (!this.state.pendingDismiss.includes(row)) this.state.pendingDismiss.push(row)
     }
 
     private restoreRow(row: string): void {
-        clearTimeout(this.dismissTimers.get(row))
-        this.dismissTimers.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
         if (!this.state.pendingDismiss.some(key => key.startsWith('entry:'))) this.awaitFreshActions = false
     }
@@ -725,8 +712,6 @@ export class Dashboard {
 
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
-        for (const timer of this.dismissTimers.values()) clearTimeout(timer)
-        this.dismissTimers.clear()
         this.dismissRows.clear()
         this.awaitFreshActions = false
         this.state.pendingDismiss = []
@@ -773,11 +758,12 @@ export class Dashboard {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         if (entry_id !== undefined) {
+            this.awaitFreshActions = false
             this.hideRow(`entry:${entry_id}`)
             this.dismissRows.set(request_id, `entry:${entry_id}`)
             // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
             // It may not have been listed yet, and a timeout of this paired row says nothing on its own.
-            this.hideRow(`notice:${actionNoticeKey(entry_id)}`, false)
+            this.hideRow(`notice:${actionNoticeKey(entry_id)}`)
         }
         if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && entry_id !== undefined) {
             this.dismissRows.delete(request_id)
