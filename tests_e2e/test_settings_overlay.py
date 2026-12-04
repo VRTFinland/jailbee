@@ -116,7 +116,8 @@ def test_settings_drawer_reaches_viewport_bottom_on_dashboard(logged_in: Page) -
     dialog = logged_in.get_by_role("dialog", name="Settings", exact=True)
     expect(dialog).to_be_visible()
     logged_in.wait_for_function(
-        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+        "() => document.querySelector('[role=dialog][aria-label=Settings]')"
+        ".getAnimations().length === 0"
     )
     assert dialog.evaluate("e => e.getBoundingClientRect().bottom") == 800
 
@@ -132,7 +133,8 @@ def test_settings_drawer_reaches_bottom_on_container(
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     expect(dialog).to_be_visible()
     page.wait_for_function(
-        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+        "() => document.querySelector('[role=dialog][aria-label=Settings]')"
+        ".getAnimations().length === 0"
     )
     assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
 

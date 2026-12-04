@@ -14,9 +14,9 @@ from playwright.sync_api import Page, Route, WebSocketRoute, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings_overlay
-from tests_e2e.test_session_reading import SESSION
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
+from tests_e2e.test_session_reading import SESSION
 
 
 def intercept_socket(
@@ -67,7 +67,8 @@ def test_settings_drawer_ends_at_open_answer_composer(
     open_settings_overlay(page)
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     page.wait_for_function(
-        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+        "() => document.querySelector('[role=dialog][aria-label=Settings]')"
+        ".getAnimations().length === 0"
     )
     composer_top = page.locator(".agent-composer").evaluate("e => e.getBoundingClientRect().top")
     assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - composer_top) <= 1

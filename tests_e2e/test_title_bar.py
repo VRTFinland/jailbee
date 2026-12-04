@@ -39,7 +39,8 @@ def test_subagent_reader_settings_drawer_reaches_viewport_bottom(
     open_settings_overlay(page)
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
     page.wait_for_function(
-        "() => document.querySelector('[role=dialog][aria-label=Settings]').getAnimations().length === 0"
+        "() => document.querySelector('[role=dialog][aria-label=Settings]')"
+        ".getAnimations().length === 0"
     )
     assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
 
