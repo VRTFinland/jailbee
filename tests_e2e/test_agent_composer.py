@@ -31,7 +31,7 @@ def test_chat_availability_does_not_flash_checking_after_browser_reload(
 ) -> None:
     from jailbee.web.protocol import ChatAvailability
 
-    def availability(*args):
+    def availability(*args: object) -> ChatAvailability:
         return ChatAvailability(available=True, code="available", message="Available")
 
     monkeypatch.setattr("jailbee.web.chat.availability", availability)

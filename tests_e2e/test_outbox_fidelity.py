@@ -149,14 +149,20 @@ def test_outbox_automatic_refresh_keeps_loaded_content_without_spinner(
     source = server.snapshots.only
     original = source.action_view
 
-    def gated(*args, **kwargs):
+    def gated(
+        view: str,
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+        argv: list[str] | None = None,
+    ) -> ActionViewReply:
         started.set()
         assert release.wait(10), "background read was not released"
-        return original(*args, **kwargs)
+        return original(view, name, excluded_prefixes, timeout, argv)
 
     source.__dict__["action_view"] = gated
     try:
-        page.clock.fast_forward(30_000)
+        page.clock.run_for(30_000)
         assert started.wait(3), "automatic refresh did not read the Outbox"
         expect(refresh).to_have_attribute("aria-busy", "false")
         expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible()
