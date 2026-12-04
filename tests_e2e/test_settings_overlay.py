@@ -76,8 +76,10 @@ def test_hide_unavailable_filters_all_menu_kinds(
     server, _ = open_transcript(page, make_server, tmp_path)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
 
-    def check(kind: str, enabled: bool) -> None:
-        if kind in ("Container", "Repository"):
+    def check(kind: str, enabled: bool, *, breadcrumb: bool = False) -> None:
+        if breadcrumb:
+            popup = page.get_by_role("dialog", name="main", exact=True)
+        elif kind in ("Container", "Repository"):
             popup = page.get_by_role("menu")
         elif kind == "Global":
             popup = page.get_by_role("dialog", name="JailBee")
@@ -90,12 +92,12 @@ def test_hide_unavailable_filters_all_menu_kinds(
         expect(popup.get_by_text("Hidden group", exact=True)).to_have_count(0 if enabled else 1)
         if not enabled:
             unavailable = popup.get_by_role(
-                "menuitem" if kind in ("Container", "Repository") else "button",
+                "menuitem" if kind in ("Container", "Repository") and not breadcrumb else "button",
                 name=f"{kind} unavailable",
                 exact=True,
             )
             available = popup.get_by_role(
-                "menuitem" if kind in ("Container", "Repository") else "button",
+                "menuitem" if kind in ("Container", "Repository") and not breadcrumb else "button",
                 name=f"{kind} available",
                 exact=True,
             )
@@ -125,12 +127,14 @@ def test_hide_unavailable_filters_all_menu_kinds(
         page.keyboard.press("Control+k")
         quick = page.get_by_role("dialog", name="Quick settings")
         expect(quick.get_by_text("Container available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
         page.get_by_role("heading", name="main").get_by_role("button", name="main").click()
-        check("Container", enabled)
+        check("Container", enabled, breadcrumb=True)
         page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
         page.keyboard.press("Control+k")
         quick = page.get_by_role("dialog", name="Quick settings")
         expect(quick.get_by_text("Reader available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
         page.get_by_role("heading", name="Investigate the long session transcript and keep all of this title accessible on a phone").get_by_role("button", name="Investigate the long session transcript and keep all of this title accessible on a phone").click()
         check("Reader", enabled)
         if not enabled:
