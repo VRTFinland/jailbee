@@ -597,10 +597,12 @@ Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
 Enter advances or sends on the last step, and Shift+Enter goes back. Opening
-answers focuses the selected or first option without interrupting message typing.
-Tab or Shift+Tab switches between a focused choice and the message field; when a
-note is open, forward Tab from a choice reaches it instead. Note and free-answer
-fields retain normal Tab navigation. Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+answers focuses the selected or first option without interrupting text entry,
+dialogs or controls outside the composer. Tab follows the sheet's normal control
+order, including notes, discard and navigation; Tab from its last enabled control
+or Shift+Tab from its first switches to the message field. Tab or Shift+Tab from
+the message field focuses the selected answer without moving the transcript or
+pausing follow. Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
 PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 
@@ -628,8 +630,9 @@ follow, including opening a session with pending questions. A collapsed composer
 waits until answers open; edits and merges to the same set do not repeat the jump.
 Streamed questions preserve the current step, answers and transcript highlights
 without remounting the sheet. While answers are open, clicking a transcript option
-of any question in the open set selects it and opens that question in the sheet.
-Options outside the set are ignored; the pointer cursor disappears when answers
+of any question in the open set selects it and opens that question in the sheet
+without scrolling or turning an e-ink page. Only those options have a pointer
+cursor; options outside the set are ignored. The cursor disappears when answers
 are closed.
 Explicit opening, title activation and step changes also place and highlight the
 question: short blocks end one transcript line above the composer, tall blocks
