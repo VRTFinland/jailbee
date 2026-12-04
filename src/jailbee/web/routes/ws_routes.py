@@ -32,6 +32,7 @@ from jailbee.web.deps import anonymous_session, get_context
 from jailbee.web.orchestration import edit_orchestration
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
+    CLOSE_INTERNAL_ERROR,
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
@@ -168,11 +169,17 @@ class _Lanes:
     in one lane runs in arrival order, lanes run side by side, so a slow bulk
     menu never delays a run's resolution and two runs still resolve in the
     order they were chosen.
+
+    Every request carrying a ``request_id`` is answered. A job that fails
+    unexpectedly (a bug, the state service gone) cannot answer in its own
+    reply type, so ``on_failure`` closes the socket instead: the browser
+    reconnects and resyncs, replaying what it still waits for.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, on_failure: Callable[[], Awaitable[None]]) -> None:
         self._queues: dict[str, asyncio.Queue[Callable[[], Awaitable[object]]]] = {}
         self._workers: list[asyncio.Task[None]] = []
+        self._on_failure = on_failure
 
     def submit(self, lane: str, job: Callable[[], Awaitable[object]]) -> None:
         queue = self._queues.get(lane)
@@ -181,18 +188,18 @@ class _Lanes:
             self._workers.append(asyncio.create_task(self._drain(queue)))
         queue.put_nowait(job)
 
-    @staticmethod
-    async def _drain(queue: asyncio.Queue[Callable[[], Awaitable[object]]]) -> None:
+    async def _drain(self, queue: asyncio.Queue[Callable[[], Awaitable[object]]]) -> None:
         while True:
             job = await queue.get()
             try:
                 await job()
-            except (WebSocketDisconnect, RuntimeError):
-                # The socket or the state service is gone; the lane stays open
-                # for what follows (a send to a closed socket fails quietly too).
+            except WebSocketDisconnect:
                 log.debug("web socket request ended early", exc_info=True)
             except Exception:
+                # Also a RuntimeError: a send to a socket already closed (the
+                # close below is then a no-op) or the state service gone.
                 log.exception("web socket request failed")
+                await self._on_failure()
 
     async def aclose(self) -> None:
         for worker in self._workers:
@@ -422,7 +429,11 @@ async def _receive(
     details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
 
-    lanes = _Lanes()
+    async def close_unanswered() -> None:
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await ws.close(code=CLOSE_INTERNAL_ERROR, reason="Request failed")
+
+    lanes = _Lanes(close_unanswered)
 
     async def push_menus(menus: _Message) -> None:
         """A menu push asks the session gate like every other send: a lock that

@@ -314,3 +314,33 @@ def test_concurrent_details_keep_both_request_ids(mocker):
             "first": "alpha-one",
             "second": "alpha-two",
         }
+
+
+@pytest.mark.parametrize("error", [RuntimeError("state service gone"), ValueError("bug")])
+def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error):
+    """No request is left unanswered (finding 226/08-4): the browser reconnects
+    and resyncs, as before the lanes."""
+    from starlette.websockets import WebSocketDisconnect
+
+    from jailbee.web.app import WebDeps, create_app
+
+    mocker.patch("jailbee.web.routes.ws_routes.open_agent_session", side_effect=error)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        assert ws.receive_json()["type"] == "hello"
+        send(ws, "open_agent_session", request_id="open", container="alpha-one")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            for _ in range(200):
+                time.sleep(0.01)
+                send(ws, "get_card_settings")
+                while ws.receive_json()["type"] != "card_settings":
+                    pass
+        assert closed.value.code == 1011
