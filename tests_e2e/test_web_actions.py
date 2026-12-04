@@ -193,6 +193,8 @@ def test_repository_egress_opens_rules_without_background_command(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    # The login page returns before the dashboard's socket opens the source.
+    wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["egress"] = [
         {"entry": "repo.example", "source": "repo", "redundant": False},
     ]
