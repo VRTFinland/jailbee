@@ -245,10 +245,10 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
         "Settings",
         "Keyboard shortcuts",
     }
-    session = menus["sessions"]["alpha-one"]
-    assert [item["label"] for item in session[-3:]] == ["Session", "Repository", "Global"]
-    assert session[-3].get("hotkey") is None
-    assert [item["label"] for item in session[-3]["items"]] == [
+    assert not menus.get("sessions")
+    # The session breadcrumb and status menu still consume the session-only tree.
+    session = menus["own_sessions"]["alpha-one"]
+    assert [item["label"] for item in session] == [
         "More sessions",
         "Jump to…",
         "Jump to end",

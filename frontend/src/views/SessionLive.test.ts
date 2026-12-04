@@ -559,16 +559,15 @@ describe("SessionView in the e-ink profile", () => {
         localStorage.removeItem("jailbee.composerExpanded")
     })
 
-    it("applies held entries through settings when the title bar is hidden", async () => {
+    it("applies held entries through Jump to when the title bar is hidden", async () => {
         updateSettings({displayProfile: "eink", showTitleBar: false})
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await append(sessionKey, [answer, second])
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
-        await wrapper.get('button[aria-label="Quick settings, 2 new messages"]').trigger("click")
+        expect(wrapper.find('button[aria-label="Quick settings, 2 new messages"]').exists()).toBe(true)
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
         await flushPromises()
-        document.querySelector<HTMLButtonElement>('[data-submenu="Session"]')!.click()
-        await flushPromises()
-        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Jump to end, 2 new messages')
+        const jump = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'End')
         expect(jump).toBeDefined()
         jump!.click()
         await flushPromises()

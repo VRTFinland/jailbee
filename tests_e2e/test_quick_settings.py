@@ -46,7 +46,10 @@ def reader_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
     return server
 
 
-def test_reader_menu_group_order_and_dividers(reader_server: E2EServer, page: Page) -> None:
+@pytest.mark.parametrize("context", ["reader", "container", "dashboard"])
+def test_menu_structure_and_keyboard_order(
+    reader_server: E2EServer, page: Page, context: str
+) -> None:
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
     reader_server.snapshots.only.entries[77] = ActionEntry(
         77,
@@ -59,29 +62,44 @@ def test_reader_menu_group_order_and_dividers(reader_server: E2EServer, page: Pa
         "work",
         state="running",
     )
-    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
-    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    path = {"reader": f"/repos/work/sessions/claude/{SESSION_ID}",
+            "container": "/containers/work-main", "dashboard": "/"}[context]
+    page.goto(f"{reader_server.url}/#{path}")
+    heading = {"reader": SESSION_TITLE, "container": "main", "dashboard": "JailBee"}[context]
+    expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
     open_quick_settings(page)
     menu = page.get_by_role("dialog", name="Quick settings")
-    quick = menu.get_by_role("group", name="Quick actions")
     display = menu.get_by_role("group", name="Display shortcuts")
+    width = menu.get_by_role("slider", name="Content width")
     card = menu.locator(".compact-context")
-    summary = menu.get_by_role("group", name="Notifications summary")
-    expect(quick).to_be_visible()
+    notifications = menu.get_by_role("group", name="Notifications", exact=True)
+    expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
+    expect(menu.locator("[data-submenu]")).to_have_count(0)
     expect(display).to_be_visible()
-    expect(card).to_be_visible()
-    expect(summary).to_be_visible()
-    groups = [quick, display, card, summary]
+    expect(width).to_be_visible()
+    expect(card).to_have_count(0 if context == "dashboard" else 1)
+    expect(notifications).to_be_visible()
+    groups = [display, width, *([] if context == "dashboard" else [card]), notifications]
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
-            "Node.DOCUMENT_POSITION_FOLLOWING)",
-            second.element_handle(),
+            "Node.DOCUMENT_POSITION_FOLLOWING)", second.element_handle(),
         )
-        assert second.evaluate("el => getComputedStyle(el).borderTopStyle") != "none"
-    next_row = summary.locator("xpath=following-sibling::*[1]")
-    assert next_row.count() > 0
-    assert next_row.get_attribute("data-section-start") is not None
+    page.keyboard.press("Home")
+    theme = display.get_by_role("button", name="Theme:", exact=False)
+    expect(theme).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(display.get_by_role("button", name="Decrease scale", exact=False)).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(display.get_by_role("button", name="Increase scale", exact=False)).to_be_focused()
+    page.keyboard.press("Tab")
+    settings = display.get_by_role("button", name="Settings", exact=True)
+    expect(settings).to_be_focused()
+    expect(settings).to_have_attribute("title", "Settings · F2")
+    page.keyboard.press("Tab")
+    expect(width).to_be_focused()
+    settings.click()
+    expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
 
 
 def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
@@ -222,7 +240,7 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> None:
+def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 240})
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
@@ -240,9 +258,10 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
     else:
         next_page = panel.get_by_role("button", name="Next settings page")
         expect(next_page).to_be_visible()
-        while next_page.is_visible() and next_page.is_enabled():
-            next_page.click()
         expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
+        expect(panel.get_by_role("button", name="Theme:", exact=False)).to_have_count(0)
+        next_page.click()
+        expect(panel.get_by_role("button", name="Previous settings page")).to_be_enabled()
     page.keyboard.press("Escape")
     open_settings_overlay(page)
     expect(page.get_by_role("slider", name="Body:")).to_be_visible()

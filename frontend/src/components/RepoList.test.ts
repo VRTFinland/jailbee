@@ -1,9 +1,10 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {mount} from "@vue/test-utils"
+import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {defineComponent} from "vue"
-import QuickSettings from "./QuickSettings.vue"
-import {beforeEach, describe, expect, it} from "vitest"
+import ContainerFilter from "./ContainerFilter.vue"
+import {getByRole} from "@testing-library/dom"
+import {afterEach, beforeEach, describe, expect, it} from "vitest"
 import {reloadSettings, updateSettings} from "../settings"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../router"
@@ -34,9 +35,17 @@ const view: FrontPageView = {
 
 function mountList() {
     return mount(defineComponent({
-        components: {QuickSettings, RepoList}, props: ["view", "listedContainers"],
-        template: '<QuickSettings context="containers" /><RepoList :view="view" :listed-containers="listedContainers" />',
+        components: {ContainerFilter, RepoList}, props: ["view", "listedContainers"],
+        template: '<ContainerFilter /><RepoList :view="view" :listed-containers="listedContainers" />',
     }), {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+}
+
+enableAutoUnmount(afterEach)
+async function chooseFilter(wrapper: ReturnType<typeof mount>, name: string) {
+    await wrapper.get('button[aria-label^="Container filter:"]').trigger('click')
+    await flushPromises()
+    getByRole(document.body, 'menuitem', {name}).click()
+    await flushPromises()
 }
 
 describe("RepoList", () => {
@@ -239,10 +248,8 @@ describe("RepoList", () => {
             filters: {running: {visible: [child.name, parent.name], context: [parent.name]},
                 active: {visible: [child.name, parent.name], context: [parent.name]}}}
         await wrapper.setProps({view: filteredView})
-        await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('button[aria-label="Active"]').trigger("click")
-        expect(wrapper.get('[data-action="filter"]').text()).toBe("Show: Active")
+        await chooseFilter(wrapper, 'Active')
+        expect(wrapper.find('button[aria-label="Container filter: Active"]').exists()).toBe(true)
         expect(wrapper.findAll("section.repo")).toHaveLength(1)
         expect(wrapper.findAll("li.row")[0].attributes("data-context")).toBe("true")
         expect(wrapper.findAll("li.row")[0].classes()).not.toContain("filter-context")
@@ -254,11 +261,9 @@ describe("RepoList", () => {
         expect(wrapper.get('.filter-notice').text()).toBe("Showing: Active · show all")
         expect(wrapper.find('.filters').exists()).toBe(false)
         expect(wrapper.find('.filter-marker').exists()).toBe(false)
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('button[aria-label="Running"]').trigger("click")
+        await chooseFilter(wrapper, 'Running')
         expect(wrapper.findAll("li.row")).toHaveLength(2)
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('button[aria-label="All"]').trigger("click")
+        await chooseFilter(wrapper, 'All')
         expect(wrapper.findAll("section.repo")).toHaveLength(2)
         expect(wrapper.find(".filter-context").exists()).toBe(false)
         expect(wrapper.find(".filter-notice").exists()).toBe(false)
@@ -302,12 +307,9 @@ describe("RepoList", () => {
             child: {orchestrator: parent.name, orchestrator_short_name: "1", state: "working", runner: null}}))
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [parent, ...children]}],
             filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name]}}}})
-        await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('button[aria-label="Active"]').trigger("click")
+        await chooseFilter(wrapper, 'Active')
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('button[aria-label="All"]').trigger("click")
+        await chooseFilter(wrapper, 'All')
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
 

@@ -246,13 +246,12 @@ repositories, quiet containers and stopped containers. **Show all** switches the
 filter to **All**, restoring every repository and container. Repository pages keep
 their local **N quiet containers** expansion, including the stopped count. Card
 ordering stays stable, including when quiet containers return.
-On the front page, an icon and the current filter word
-(**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
-The front page has no separate device bar or filter notice, and the quick-settings
-icon has no filter dot. Repository pages retain their **Showing: … · show all** line.
-The quick-settings menu retains the container filters, including when the title
-bar is hidden or the e-ink profile is selected. Device name and **Log out** live
-in Settings; logging out closes the live connection and returns to the login page.
+On the front page and repository pages, the title bar's filter icon opens a
+one-tap filter menu (**All**, **Running** or **Active**); its tooltip names the
+current choice and a dot marks an active filter. The front page has no separate
+device bar or filter notice, and the quick-settings icon has no filter dot.
+Container filters are not repeated in Quick settings. Device name and **Log out**
+live in Settings; logging out closes the live connection and returns to the login page.
 Nonmatching listed orchestrators remain normal cards above matching children;
 connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.
@@ -429,8 +428,9 @@ hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
-The reader menu puts quick chips first, followed by quick settings, its container's
-compact card, notifications summary and the remaining actions, separated by dividers.
+The three-dot menu starts with display controls and a Settings shortcut, followed by
+the current container's compact card when available, the three newest notifications,
+an All notifications link and quota. Container actions live in the breadcrumb and card menus.
 The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
 The reader's agent-state indicator opens the session actions; its header and
@@ -445,10 +445,10 @@ listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
 Keyboard shortcuts), **Actions** (Stop all, Resume), Help and a **Repositories**
 heading. Global config is unavailable on the web: its tooltip directs you to a
-local terminal. Notifications stays in the three-dot menu's summary, not the logo
-menu. Global actions remain available from **Global** in every context under the
-same policy; Resume appears only when recovery candidates exist. The front-page **Show:** filter stays with the quick settings, outside
-the action hierarchy. A container card's status chip (stopped,
+local terminal. Notifications stays in the three-dot menu, not the logo
+menu. Global actions remain available in the logo menu under the same policy;
+Resume appears only when recovery candidates exist. The front-page filter is in
+the title bar. A container card's status chip (stopped,
 booting, ...) opens that container's lifecycle actions: the contextual Start
 (stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
 Destroy, as the card's own menu offers them. A plainly running card shows an
@@ -1349,10 +1349,13 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-Notification summaries, theme and scale buttons stay above the context menu;
-**Settings** and **Keyboard shortcuts** belong to its Global level. The front
-page keeps the container filter in a **Show:** quick-settings row. In the
-transcript reader, **Session** contains up to three other live sessions most
+Theme, scale and **Settings** buttons start the menu, followed by content width,
+the current container's compact card (except on the dashboard), the three newest
+notifications, **All notifications (n) →** and quota. The Settings button's tooltip
+is **Settings · F2** and opens the existing Settings overlay. There are no inline
+container commands or ancestor submenus; the card retains its own nested action
+menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
+In the transcript reader, the session status menu contains up to three other live sessions most
 recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
 that transcript. **More sessions** lists every live session, grouped waiting,
@@ -1361,8 +1364,8 @@ This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
 **Jump to** opens an in-place submenu with Start, Latest answer, End and user
-prompts. A back row or Escape returns to Session; Escape then returns to the
-context root and closes it from there.
+prompts. A back row or Escape returns to the session status menu when opened
+there; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 

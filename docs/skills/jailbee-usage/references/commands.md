@@ -2918,7 +2918,12 @@ are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
 up to three accounts used by the current repository's containers, or up to three
-accounts in use globally, before notifications. Rows show 5-hour
+accounts in use globally, after notifications. The menu starts with theme, scale
+and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
+content width and the current compact container card outside the dashboard.
+Container and session actions stay in breadcrumb/card and session-status menus,
+not inline in Quick settings. The three newest notifications precede an All
+notifications link. Quota rows show 5-hour
 and weekly percentages, reset tooltips and age; click one for the full Accounts
 view. A current-context window at least 90% marks the trigger. Opening the menu
 or Accounts requests quota on demand. Periodic state-service gathers never probe

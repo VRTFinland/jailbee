@@ -155,7 +155,7 @@ The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile. Page shortcuts
 `j`, `/`, `.` and `?` open the quick menu's Jump to submenu, focus messaging, open answers and show the
 shortcut reference. The reference uses `Dialog` and the same registry as the
-page handler; QuickSettings offers it too. In answers, letters and arrows select,
+page handler; the logo menu offers it too. In answers, letters and arrows select,
 `y` accepts a yes recommendation, Enter advances or arms Send on the last step; Enter again sends, and Shift+Enter
 goes back. Opening answers focuses the selected or first option without interrupting text entry, dialogs or controls outside the composer. Tab follows the panel's normal control order, including notes, discard and navigation; forward Tab from its last enabled control or Shift+Tab from its first switches to the message field. Tab or Shift+Tab from the message field focuses the selected answer without placing the transcript or pausing follow. Shift+Enter inserts a newline in a free
 answer; Esc, then Shift+Enter goes back. Escape from a note returns to its answer
@@ -256,14 +256,17 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   A pending question with no entry yet still counts as a waiting question.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
-  controls in QuickSettings. Other pages leave that slot empty; the title bar has exactly one menu, QuickSettings. Its display shortcuts and notification summaries stay above the shared context tree; the reader lifts Quick chips first, followed by display shortcuts, the compact card, notification summaries and the remaining tree, with dividers. Container actions start with a quick-access icon row, then Agent, Git & PR, Network and Lifecycle submenus. Title-bar contexts retain Repository and Global ancestors below a separator; the reader adds Session. Ordinary card menus omit ancestors, while compact-card nested menus retain them. Repository contexts end with Global; front-page global actions are inline. Settings, Lock now (only with a configured lock) and Keyboard shortcuts belong to Global. Reader Session contains three recent live
+  controls in QuickSettings. Other pages leave that slot empty; the title bar has exactly one menu, QuickSettings. The menu begins with theme, scale and Settings controls and content width, followed by the current compact container card when present, the three newest notifications and an All notifications row. Quota follows last. Container actions belong to breadcrumb and card menus, not the quick settings surface. Ordinary card menus omit ancestors, while compact-card nested menus retain them. Settings, Lock now (only with a configured lock) and Keyboard shortcuts belong to Global. Session navigation retains three recent live
   sessions (browser-local history, activity fallback), More sessions grouped by
   waiting/working/idle with a waiting badge, Jump to, Jump to end when the title is hidden, and the live session's Restart session and Close session. Restart always confirms through the command prompt channel and navigates to the fresh session. In-place submenus have
   a back row; Escape backs out one level and closing resets the view. Entering
   focuses the first row; returning restores the originating row. Normal menus
   scroll; e-ink uses measured whole-row pagination for each view. Quick settings
-  starts with icon controls for theme and interface scale, then context
-  rows, Keyboard shortcuts and Settings. E-ink remains selectable only in Settings.
+  starts with icon controls for theme, interface scale and Settings, then content
+  width, the current compact card and notifications. The session status menu still
+  uses the shared session-only action tree and recent-session navigation; Jump to
+  and More sessions remain available through it and the session breadcrumb.
+  E-ink remains selectable only in Settings.
   Interface scale applies across UI type, spacing,
   icons and controls. Existing font-size settings layer on top, and text inputs remain
   at least 16px on coarse pointers. These are browser preferences, not YAML config

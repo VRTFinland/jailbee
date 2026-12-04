@@ -84,7 +84,7 @@ describe("card actions", () => {
 
         await trigger.trigger("click")
         await flushPromises()
-        await wrapper.get('[data-summary="activity"]').trigger("click")
+        await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger("click")
         await flushPromises()
         const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
         expect(sheet.text()).toContain("Command refused by remote.web.commands")

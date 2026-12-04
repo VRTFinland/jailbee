@@ -247,7 +247,7 @@ describe("FrontPage", () => {
         expect(wrapper.find(".filter-marker").exists()).toBe(false)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         expect(wrapper.text()).not.toContain("Log out")
-        await wrapper.get('.settings-action').trigger("click")
+        await wrapper.get('button[title="Settings · F2"]').trigger("click")
         expect(openSettings).toHaveBeenCalledOnce()
         wrapper.unmount()
     })
