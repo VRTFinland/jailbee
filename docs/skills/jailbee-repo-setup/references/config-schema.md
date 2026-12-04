@@ -90,6 +90,8 @@ host-only. Attach-style commands and config editors remain unavailable.
 Session restart uses `agent restart` under the same command policy, always
 confirms through the command prompt channel, and preserves the selected live
 session's recorded agent, runner and model rather than current repo defaults.
+The web waits for restart acknowledgement without a six-second timeout and shows
+refusal reasons through shared action feedback; no additional configuration is needed.
 Restart the web server after policy changes. Critical actions open expanded with
 inline command questions; output actions show retained output with theme-token
 ANSI colours and diff highlighting. Running job logs follow through the shared

@@ -404,7 +404,11 @@ below a separator. A reader also has **Session** for its recent sessions, Jump
 to, Jump to end, Restart session and Close session. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
 and opens that specific new session once it is live, unless the user has left the
-source view. The action queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
+source view. A slow start keeps Preparing visible until the server acknowledges
+and starts the action; there is no six-second restart timeout. Repeated clicks
+show that the session action is already running, and unavailable or stale action
+targets show their reason through the shared action-feedback toast. The action
+queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
 when the first and latest observed response models match the alias's family. Model
 switches keep the launch context suffix; an unreadable baseline uses the latest model,
 and plain Claude without a recorded model uses its default. A same-family switch
@@ -433,6 +437,8 @@ The reader menu puts quick chips first, followed by quick settings, its containe
 compact card, notifications summary and the remaining actions, separated by dividers.
 The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
+After confirming a merge, its source card and three-dot action button show
+**Merging into target…** until the action finishes or fails.
 The reader's agent-state indicator opens the session actions; its header and
 tooltip give the state and age.
 Repository headings offer repository actions grouped as creating (New container,
