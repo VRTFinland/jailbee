@@ -1202,6 +1202,12 @@ export class Dashboard {
                 }
                 break
             case "action_state":
+                for (const entry of this.state.actionEntries) {
+                    if (!message.entries.some(current => current.entry_id === entry.entry_id)) {
+                        delete this.state.confirmedMerges[entry.entry_id]
+                        delete this.state.mergeAnswers[entry.entry_id]
+                    }
+                }
                 this.state.actionEntries = message.entries
                 for (const entry of message.entries) {
                     if (entry.finished) {

@@ -711,6 +711,21 @@ describe('pending actions', () => {
         expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
     })
 
+    it('reconciles a confirmed merge after reconnect when its entry was dismissed', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('alpha-one'))]).view
+        const entry = {entry_id: 9, argv: ['merge', 'alpha-one'], target: 'alpha-one', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        dashboard.openQuestion({entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge one into two?', options: []}})
+        dashboard.answerQuestion('answer', true)
+        socket.drop(); socket.hello()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBe('Merging into two…')
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
+        expect(busyContainer(dashboard.state, 'alpha-one')).toBeNull()
+    })
+
     it('shows confirmed merge when its action state arrives after the question', () => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()
