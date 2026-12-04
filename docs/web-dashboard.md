@@ -817,8 +817,13 @@ The sheet shows one question at a time. The first time an answer set is visible
 in this page view, its current question is highlighted in the conversation and
 following pauses. This also applies when opening a session with pending questions;
 a collapsed composer waits until answers are opened. Updates to the same set do
-not pull you back. Opening the sheet yourself and moving between questions also
-shows the current question. In normal scrolling the full block's bottom sits just
+not pull you back. As more questions stream in, the current question and selected
+option stay highlighted, and the sheet keeps its answers and current step without
+remounting. Opening the sheet yourself and moving between questions also shows the
+current question. While the sheet is open, clicking an option in its transcript
+question selects that option and opens that question in the sheet, including a
+different question in the open set. Options outside that set do nothing; closing
+the sheet removes the pointer cursor. In normal scrolling the full block's bottom sits just
 one text line above the composer so earlier context stays visible; a question taller than the
 reading area starts below the title bar instead. E-ink turns to the question's page.
 Use the title-bar down arrow to return to the live end. Recommended lettered choices
