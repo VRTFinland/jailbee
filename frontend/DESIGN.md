@@ -127,7 +127,8 @@ not across repositories. Refused dispatches use `Dashboard.reportActionNotice`,
 which retains the notification and shows the shared reason toast on every click,
 including another click with the same reason after dismissal. Views do not watch
 notice strings or render a second local refusal. Session restart uses the
-acknowledgement-driven Preparing path without a six-second settle timer.
+acknowledgement-driven Preparing path, recovers accepted runs after a brief
+reconnect and reopens the existing pending action on a repeated click.
 
 ### Message composer
 
