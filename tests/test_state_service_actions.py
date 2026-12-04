@@ -27,8 +27,14 @@ def test_resolve_missing_notification_receives_reply(runtime_dir):
 
     running = Running(FakeGatherer(), paths.socket_path())
     running.server.notifications.entries["present"] = UserNotification(
-        key="present", type="action_failed", container="", session=None,
-        title="failed", body=None, created_at=datetime.now(UTC), resolved=True,
+        key="present",
+        type="action_failed",
+        container="",
+        session=None,
+        title="failed",
+        body=None,
+        created_at=datetime.now(UTC),
+        resolved=True,
     )
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()

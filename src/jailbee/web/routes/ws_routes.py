@@ -64,8 +64,8 @@ from jailbee.web.protocol import (
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
-    ResolveUserNotification,
     ResolveResult,
+    ResolveUserNotification,
     RestartAgentSession,
     RunBulkAction,
     RunMenuItem,
@@ -525,11 +525,19 @@ async def _receive(
                 notice_rejections=dict.fromkeys(message.notice_keys, reason),
                 job_rejections=dict.fromkeys(message.job_targets, reason),
             )
-        reply = reply.model_copy(update={
-            "removed_entries": [value for value in message.entry_ids if value not in reply.entry_rejections],
-            "removed_notices": [value for value in message.notice_keys if value not in reply.notice_rejections],
-            "removed_jobs": [value for value in message.job_targets if value not in reply.job_rejections],
-        })
+        reply = reply.model_copy(
+            update={
+                "removed_entries": [
+                    value for value in message.entry_ids if value not in reply.entry_rejections
+                ],
+                "removed_notices": [
+                    value for value in message.notice_keys if value not in reply.notice_rejections
+                ],
+                "removed_jobs": [
+                    value for value in message.job_targets if value not in reply.job_rejections
+                ],
+            }
+        )
         outcomes = [
             *(
                 ("entry", str(value), reply.entry_rejections.get(value))
@@ -550,28 +558,48 @@ async def _receive(
 
     async def dismiss_actions(message: DismissActions) -> None:
         entries = ctx.hub.source.action_entries()
-        ids = ([actions.source_id(message.entry_id)] if message.entry_id is not None else
-               [entry.entry_id for entry in entries.values() if entry.finished and ctx.scope.allows(entry.prefix)])
+        ids = (
+            [actions.source_id(message.entry_id)]
+            if message.entry_id is not None
+            else [
+                entry.entry_id
+                for entry in entries.values()
+                if entry.finished and ctx.scope.allows(entry.prefix)
+            ]
+        )
         refused: dict[int, str] = {}
         allowed = []
         for entry_id in ids:
             entry = entries.get(entry_id)
-            if ctx.deps.action_policy.commands.mode == "disabled" or entry is None or not entry.finished or not ctx.scope.allows(entry.prefix):
+            if (
+                ctx.deps.action_policy.commands.mode == "disabled"
+                or entry is None
+                or not entry.finished
+                or not ctx.scope.allows(entry.prefix)
+            ):
                 refused[actions.wire_id(entry_id)] = "Entry unavailable or outside scope"
             else:
                 allowed.append(entry_id)
         try:
             result = await asyncio.to_thread(ctx.hub.source.dismiss_batch, allowed, [], [])
-            refused.update({actions.wire_id(key): reason for key, reason in result.entry_rejections.items()})
+            refused.update(
+                {actions.wire_id(key): reason for key, reason in result.entry_rejections.items()}
+            )
         except Exception:
             log.exception("dismissal failed")
-            refused.update(dict.fromkeys((actions.wire_id(key) for key in allowed), "Dismissal unavailable; retry"))
+            refused.update(
+                dict.fromkeys(
+                    (actions.wire_id(key) for key in allowed), "Dismissal unavailable; retry"
+                )
+            )
         removed = [actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused]
         for entry_id in removed:
             actions.audit("action_dismiss", f"entry {entry_id}")
         for entry_id, reason in refused.items():
             actions.audit("action_refused", f"dismiss {entry_id}: {reason}")
-        await outbox.send(DismissResult(request_id=message.request_id, removed=removed, refused=refused))
+        await outbox.send(
+            DismissResult(request_id=message.request_id, removed=removed, refused=refused)
+        )
 
     async def resolve_notice(message: ResolveUserNotification) -> None:
         entry = ctx.hub.source.notifications().get(message.key)
@@ -585,7 +613,13 @@ async def _receive(
             except Exception:
                 log.exception("notification resolution failed")
                 reason = "Notification resolution unavailable; retry"
-        await outbox.send(ResolveResult(request_id=message.request_id, removed=[message.key] if reason is None else [], refused={message.key: reason} if reason else {}))
+        await outbox.send(
+            ResolveResult(
+                request_id=message.request_id,
+                removed=[message.key] if reason is None else [],
+                refused={message.key: reason} if reason else {},
+            )
+        )
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:

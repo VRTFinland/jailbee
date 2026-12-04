@@ -575,7 +575,9 @@ class StateServer:
                     if resolved:
                         await self.publish_notifications()
                     if message.request_id:
-                        self._send_action(client, ResolveNotificationReply(message.request_id, resolved))
+                        self._send_action(
+                            client, ResolveNotificationReply(message.request_id, resolved)
+                        )
                 elif isinstance(message, DraftUpdate):
                     draft, evicted, stale = self._store_draft(client, message)
                     if draft is None:

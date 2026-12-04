@@ -153,10 +153,32 @@ def test_dismiss_and_resolve_unexpected_failure_still_reply(mocker):
     with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         until(ws, "hello")
-        factory.only.entries[1] = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
-        factory.only.user_notifications["n"] = UserNotification(key="n", type="action_failed", container="alpha-one", session=None, title="failed", body=None, created_at=START, prefix="alpha")
+        factory.only.entries[1] = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        factory.only.user_notifications["n"] = UserNotification(
+            key="n",
+            type="action_failed",
+            container="alpha-one",
+            session=None,
+            title="failed",
+            body=None,
+            created_at=START,
+            prefix="alpha",
+        )
         mocker.patch.object(factory.only, "dismiss_batch", side_effect=ValueError("unexpected"))
-        mocker.patch.object(factory.only, "resolve_notification", side_effect=ValueError("unexpected"))
+        mocker.patch.object(
+            factory.only, "resolve_notification", side_effect=ValueError("unexpected")
+        )
         send(ws, "dismiss_actions", request_id="d", entry_id=1)
         assert "1" in promptly(ws, "dismiss_result")["refused"]
         send(ws, "resolve_notification", request_id="r", key="n")
