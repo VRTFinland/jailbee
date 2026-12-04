@@ -1331,15 +1331,17 @@ def test_git_merge_declining_merges_nothing(merge_repo, mocker):
     called.assert_not_called()
 
 
-def test_git_merge_one_into_one_is_not_asked(merge_repo, mocker):
+def test_git_merge_one_into_one_asks_only_explicit_confirmation(merge_repo, mocker):
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
-    ask = mocker.patch("jailbee.cli.default_confirm", return_value=False)
+    ask = mocker.patch("jailbee.cli.default_confirm", return_value=True)
+    picker = mocker.patch("jailbee.tui.pick_containers_multi")
     mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
 
     result = runner.invoke(app, ["git", "merge", "--confirm", "c1", "--into", "c4"])
 
     assert result.exit_code == 0, result.output
-    ask.assert_not_called()
+    ask.assert_called_once_with("Merge c1 into c4?")
+    picker.assert_not_called()
 
 
 def test_git_merge_without_confirm_is_not_asked(merge_repo, mocker):

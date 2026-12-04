@@ -8791,8 +8791,7 @@ def git_merge(
         )
         raise typer.Exit(2)
 
-    if len(resolved) > 1 or len(targets) > 1:
-        _confirm_batch(f"Merge {', '.join(resolved)} into {', '.join(targets)}?", flag=confirm)
+    _confirm_batch(f"Merge {', '.join(resolved)} into {', '.join(targets)}?", flag=confirm)
 
     outcomes = [
         _merge_sources_into_target(

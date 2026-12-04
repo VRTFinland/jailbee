@@ -434,6 +434,7 @@ async def _receive(
                     await outbox.send(await run_in_threadpool(edit_orchestration, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if isinstance(message, GetActionMenus):
+                        actions.context_container = message.context_container
                         menu_result = await run_in_threadpool(actions.menus)
                         # Disabled means no action data, not a list of dead controls.
                         await outbox.send(menu_result, exclude_none=True)

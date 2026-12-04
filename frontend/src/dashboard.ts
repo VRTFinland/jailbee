@@ -765,6 +765,18 @@ export class Dashboard {
 
     private nextNoticeToastId = -1
     private readonly toastStates = new Map<number, string>()
+    private menuContext: string | null = null
+
+    setMenuContext(name: string | null): void {
+        if (this.menuContext === name) return
+        this.menuContext = name
+        if (this.state.connected && !this.held) this.requestMenus()
+    }
+
+    private requestMenus(): void {
+        this.socket?.send({type: 'get_action_menus', v: PROTOCOL_VERSION, context_container: this.menuContext})
+    }
+
     private toastRoute: {name: unknown; params: Readonly<Record<string, unknown>>} = {name: undefined, params: {}}
 
     setToastRoute(route: {name: unknown; params: Readonly<Record<string, unknown>>}): void {
@@ -884,7 +896,7 @@ export class Dashboard {
         void this.loadNotificationSettings()
         this.sendQuestionAttention()
         this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
-        this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
+        this.requestMenus()
         for (const entry of this.follows.values()) this.subscribe(entry)
     }
 
@@ -1063,7 +1075,7 @@ export class Dashboard {
                     }
                     void this.loadFileRoots()
                 }
-                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
+                this.requestMenus()
                 break
             }
             case "status":

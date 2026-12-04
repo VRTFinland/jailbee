@@ -116,6 +116,7 @@ class BrowserActions:
     def __init__(self, ctx: WebContext, device: str) -> None:
         self.ctx = ctx
         self.device = device
+        self.context_container: str | None = None
         self.egress_choices: dict[str, tuple[str, str | None]] = {}
         self.items: dict[str, tuple[str, str, str]] = {}
         self.ids: dict[tuple[str, str, str], str] = {}
@@ -189,6 +190,7 @@ class BrowserActions:
                     remote=True,
                     ssh_policy=self.ctx.deps.action_policy.policy,
                     transport="web",
+                    context_container=self.context_container,
                 )
                 result[container.name] = []
                 refused[container.name] = []

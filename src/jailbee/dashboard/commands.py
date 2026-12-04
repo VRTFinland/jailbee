@@ -25,6 +25,10 @@ def requests_help(argv: Sequence[str]) -> bool:
 
 def dashboard_action_argv(verb: str, name: str, *, force: bool = False) -> list[str]:
     """Build canonical user-visible argv for one dashboard container action."""
+    if verb.startswith("merge-from:"):
+        return ["git", "merge", verb.removeprefix("merge-from:"), "--into", name, "--confirm"]
+    if verb.startswith("merge-into:"):
+        return ["git", "merge", name, "--into", verb.removeprefix("merge-into:"), "--confirm"]
     return [*verb.split(), name, *(["--force"] if force else [])]
 
 

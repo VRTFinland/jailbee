@@ -80,7 +80,7 @@ export interface CardSettingsError {type: "card_settings_error"; v: number; mess
 export interface GetCardSettings {type: "get_card_settings"; v: number}
 export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null; sync?: SyncVariant | null}
 export interface GetActionState {type: 'get_action_state'; v: number}
-export interface GetActionMenus {type: "get_action_menus"; v: number}
+export interface GetActionMenus {type: "get_action_menus"; v: number; context_container?: string | null}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
 /** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}

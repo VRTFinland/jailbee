@@ -77,6 +77,10 @@ class MenuContext:
     # stopped and mount rows too, unlike `git_status`.
     outbox_pr: int | None = None
     outbox_issue: int | None = None
+    context_container: str | None = None
+    container_name: str | None = None
+    container_label: str | None = None
+    context_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -300,6 +304,8 @@ def bare_verb(verb: str) -> str:
     """``verb`` as the terminal names it: a web leaf prefixes its prompt
     commands with `dact.PROMPT_COMMAND_PREFIX`. Every grouping rule that
     matches such a verb goes through here, so both frontends group alike."""
+    if verb.startswith(("merge-from:", "merge-into:")):
+        return "merge"
     return verb.removeprefix(dact.PROMPT_COMMAND_PREFIX)
 
 
@@ -385,7 +391,7 @@ def group_menu_actions(
     pr_verbs = _PR_MENU_VERBS - _PENDING_APPLY_VERBS if terminal_order else _PR_MENU_VERBS
     launch_actions = tuple(action for action in actions if action[0].startswith("Launch "))
     pr_actions = tuple(action for action in actions if action[1] in pr_verbs)
-    git_actions = tuple(action for action in actions if action[1] in _GIT_MENU_VERBS)
+    git_actions = tuple(action for action in actions if bare_verb(action[1]) in _GIT_MENU_VERBS)
     network_actions = tuple(action for action in actions if action[1].startswith("net "))
     autostart_actions = tuple(
         (label, action[1])
@@ -654,6 +660,13 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
             actions.append(("Fetch PR from GitHub", "pr fetch"))
     if _bridge_possible(ctx):
         actions.append(("Merge into…", "merge"))
+        if ctx.context_container and ctx.context_container != ctx.container_name:
+            source = ctx.context_label or ctx.context_container
+            target = ctx.container_label or ctx.container_name
+            actions.extend([
+                (f"Merge {source} into {target}", f"merge-from:{ctx.context_container}"),
+                (f"Merge {target} into {source}", f"merge-into:{ctx.context_container}"),
+            ])
         if _has_commits_for_host(ctx.git_status):
             actions.append(("Send commits to host (git pull)", "git pull"))
         actions.append(("Update from base (git push)", "git push"))
@@ -858,6 +871,7 @@ def container_actions_and_refusals(
     ssh_policy: RemotePolicy | None = None,
     transport: Transport = "none",
     orphans: bool = False,
+    context_container: str | None = None,
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
     """The permitted ``(label, verb)`` leaves and the refused ``(label, verb, reason)`` ones.
 
@@ -884,6 +898,9 @@ def container_actions_and_refusals(
         and container.job_pid is not None
         and background.clearable(container.job_phase, container.job_pid, live=container.job_live)
     )
+    context = next((c for c in group.containers if c.name == context_container), None)
+    if context is None or context.state != "Running" or context.mode == "mount":
+        context_container = None
     actions = menu_actions(
         MenuContext(
             state=container.state,
@@ -910,6 +927,10 @@ def container_actions_and_refusals(
             sent_count=container.sent_count,
             outbox_pr=container.outbox_pr,
             outbox_issue=container.outbox_issue,
+            context_container=context_container,
+            container_name=name,
+            container_label=name.removeprefix(group.prefix + "-"),
+            context_label=context_container.removeprefix(group.prefix + "-") if context_container else None,
         )
     )
     commands: dict[str, tuple[str, list[str]]] = {}

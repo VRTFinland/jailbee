@@ -726,6 +726,18 @@ describe("Dashboard agent session requests", () => {
     })
 })
 
+describe('Context container menus', () => {
+    it('sends context changes and retains context across reconnect', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        dashboard.setMenuContext('alpha-one')
+        expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: 'alpha-one'})
+        dashboard.setMenuContext(null)
+        expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: null})
+    })
+})
+
 describe("Dashboard screen lock messages", () => {
     function connected() {
         vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})))

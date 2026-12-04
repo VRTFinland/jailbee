@@ -229,6 +229,7 @@ class EditOrchestration(_Message):
 
 class GetActionMenus(_Message):
     type: Literal["get_action_menus"] = "get_action_menus"
+    context_container: str | None = Field(default=None, max_length=256)
 
 
 class GetActionState(_Message):
