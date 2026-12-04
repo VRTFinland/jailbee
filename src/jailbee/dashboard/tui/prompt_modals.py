@@ -46,7 +46,7 @@ PromptModal > .dialog > .error { height: 1; text-overflow: ellipsis; }
 PromptModal .full-header, ReadOnlyQuestion .full-header { display: none; }
 PromptModal .detail, ReadOnlyQuestion .detail { margin: 1 0; }
 PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: 1fr; overflow-y: auto; }
-PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 6; }
+PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 40vh; }
 PromptModal Input { margin: 1 0 0 0; }
 PromptModal Horizontal { height: auto; }
 PromptModal Button, ReadOnlyQuestion Button { min-width: 0; }

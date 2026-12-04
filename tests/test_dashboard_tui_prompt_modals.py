@@ -571,6 +571,24 @@ def test_question_detail_scrolls_by_keyboard_and_mouse():
 
 
 @pytest.mark.parametrize("kind", ["choose_one", "choose_many"])
+def test_normal_terminal_shows_fourteen_short_options_without_scrolling(kind):
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(120, 40)) as pilot:
+            host.ask(
+                Prompt(1, kind, "Which containers?", options=opts(*(f"container-{i}" for i in range(14))))
+            )
+            await pilot.pause()
+            choices = host.screen.query_one(OptionList)
+            assert choices.max_scroll_y == 0
+            assert choices.content_region.height >= 14
+            assert "container-13" in choices.render_line(13).text
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("kind", ["choose_one", "choose_many"])
 def test_long_option_list_scrolls_and_selects_last_option(kind):
     host = Host()
 
