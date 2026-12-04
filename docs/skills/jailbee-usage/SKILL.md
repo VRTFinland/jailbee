@@ -1117,6 +1117,10 @@ Both composer modes have one collapse-content **Hide composer** control. The fir
 time a question set becomes visible per page view, including on session open, it
 shows and highlights the current question and pauses follow. A collapsed composer
 waits until answers open; later edits/merges to the same set do not scroll again.
+Streaming preserves the current step, answers and selected transcript highlight
+without remounting. While answers are open, a transcript option in the open set
+has a pointer cursor: clicking selects it and opens its question in the sheet.
+Options outside the set do nothing, and closed answers have no pointer cursor.
 The question title also shows its source when activated, as do explicit opening
 and step changes. Short blocks end above the composer, tall blocks start below
 the title bar; e-ink turns to the question's page. Recommendation-only questions

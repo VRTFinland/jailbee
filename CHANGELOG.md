@@ -34,7 +34,12 @@ before editing `## Unreleased`.
   dashboards and publication questions include the plan. Action logs maximize,
   Mounts has a switch-based overview, and the transcript reader shows the recorded
   runner profile/model, compact answer pills, inline local images and highlighted
-  code at the configured size in every theme. Commit and range Markdown links
+  code at the configured size in every theme. Answer sheets focus their selected
+  option on opening without interrupting message typing, Tab switches between
+  message and answers, and transcript options select their question's answer
+  while the sheet is open. Streamed questions retain the current step, answers
+  and transcript highlights
+  ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
   demand. Review ranges are capped at 100 commits, undecodable paths are omitted

@@ -623,6 +623,11 @@ their ordinary rendering. The first
 visible appearance of each set per page view shows its current question and pauses
 follow, including opening a session with pending questions. A collapsed composer
 waits until answers open; edits and merges to the same set do not repeat the jump.
+Streamed questions preserve the current step, answers and transcript highlights
+without remounting the sheet. While answers are open, clicking a transcript option
+of any question in the open set selects it and opens that question in the sheet.
+Options outside the set are ignored; the pointer cursor disappears when answers
+are closed.
 Explicit opening, title activation and step changes also place and highlight the
 question: short blocks end one transcript line above the composer, tall blocks
 start below the title bar, and e-ink turns to the question's page. The compact
