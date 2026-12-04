@@ -82,11 +82,23 @@ async function globalMenu(context: "containers" | "container" | "session", setup
 }
 
 describe("Global menu", () => {
-    it('navigates and activates quick chips with the keyboard', async () => {
+    it('places session quick actions before display controls and other actions', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
             dashboard.state.actionMenus.box = [{id: 'files', label: 'Files', section: 'Quick', danger: false, hotkey: 'f'}]
         })
+        const dialog = wrapper.get('[role="dialog"]').element
+        const quick = dialog.querySelector('[aria-label="Quick actions"]')!
+        const display = dialog.querySelector('[aria-label="Display shortcuts"]')!
+        expect(quick.compareDocumentPosition(display) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+    it.each(['files', 'sessions'] as const)('opens the actual %s view from its quick chip hotkey', async view => {
+        const {wrapper, router, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.fileRoots = [{name: 'box', path: '/workspace', state: 'Running'}]
+            dashboard.state.actionMenus.box = [{id: 'quick', label: view === 'files' ? 'Files' : 'Sessions', view, section: 'Quick', danger: false, hotkey: 'f'}]
+        })
+        const run = vi.spyOn(dashboard, 'runMenuItem')
         const chips = wrapper.findAll<HTMLButtonElement>('.ui-menu-quick-chip:not(:disabled)')
         expect(chips.length).toBeGreaterThan(0)
         const first = chips[0]!.element
@@ -95,7 +107,12 @@ describe("Global menu", () => {
         expect(hotkey).toBeTruthy()
         const event = new KeyboardEvent('keydown', {key: hotkey, bubbles: true, cancelable: true})
         first.dispatchEvent(event)
+        await flushPromises()
         expect(event.defaultPrevented).toBe(true)
+        expect(router.currentRoute.value.name).toBe(view === 'files' ? 'container-files' : 'container')
+        expect(router.currentRoute.value.params.name).toBe('box')
+        expect(run).not.toHaveBeenCalled()
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     })
     it('does not consume hotkeys from the focused content width input', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
@@ -407,7 +424,7 @@ describe("Quick settings", () => {
         }
         const button = (label: string) => wrapper.findAll('button').find(b => menuLabel(b.element) === label)!
         await open()
-        expect(button('Files').attributes('disabled')).toBeDefined()
+        expect(button('Files').attributes('aria-disabled')).toBe('true')
         dashboard.state.actionMenus = {box: items(false)}
         dashboard.state.sessionMenus = {box: sessionMenuItems('box', 'alpha', items(false))}
         await flushPromises()

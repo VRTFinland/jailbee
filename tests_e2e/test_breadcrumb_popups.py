@@ -90,6 +90,52 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     return server
 
 
+@pytest.mark.parametrize("view,hotkey", [("files", "F"), ("sessions", "e")])
+def test_container_breadcrumb_hotkey_opens_its_view(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    monkeypatch: pytest.MonkeyPatch,
+    view: str,
+    hotkey: str,
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+    from tests_e2e.flows import log_in_with_pin
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00/home/dev/repo\x00directory\x005\x001\x00"
+            return b"ok\x001\x00directory\x00docs\x000\x001\x00\x001\x00"
+
+    server = make_server(incus_factory=FileIncus)
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", repo_dir="/home/dev/repo")))
+    )
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/work-main")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="main", exact=True
+    ).click()
+    popup = page.get_by_role("dialog", name="main", exact=True)
+    expect(
+        popup.get_by_role(
+            "button", name=f"{'Files' if view == 'files' else 'Sessions'} · {hotkey}", exact=True
+        )
+    ).to_be_visible()
+    page.keyboard.press(hotkey)
+    expect(popup).not_to_be_visible()
+    if view == "files":
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main/files/home/dev/repo")
+        expect(page.get_by_role("button", name="Open docs", exact=True)).to_be_visible()
+    else:
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
+    assert not server.snapshots.only.runs
+
+
 def assert_own_context(popup: Locator, *, absent: tuple[str, ...]) -> None:
     for label in absent:
         expect(popup.get_by_role("button", name=label, exact=True)).to_have_count(0)
@@ -106,7 +152,12 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
     logo = page.get_by_role("dialog", name="JailBee", exact=True)
     # The scoped server activity order differs from repository registration order.
-    expect(logo.get_by_role("link")).to_have_text(["other", "work"])
+    expect(logo.get_by_role("link")).to_have_text(["Dashboard", "other", "work"])
+    expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
+    expect(logo.locator(".ui-menu-row-heading")).to_have_text(
+        ["Settings", "Actions", "Repositories"]
+    )
+    expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
     expect(logo.get_by_role("link", name="work", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
@@ -119,6 +170,7 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(popup.get_by_role("link")).to_have_text(["Open repository view", "other", "work"])
     expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
     expect(popup.get_by_role("button", name="Session history", exact=True)).to_be_visible()
+    expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global"))
     box = popup.bounding_box()
     assert box is not None and 0 <= box["x"] and box["x"] + box["width"] <= width
@@ -134,6 +186,30 @@ def test_logo_and_repository_popups_list_sibling_repositories(
         "link", name="work", exact=True
     ).click()
     expect(page).to_have_url(f"{server.url}/#/repos/work")
+
+
+def test_logo_dashboard_link_navigates_home_and_marks_current(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.goto(f"{server.url}/#/containers/work-main")
+    trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    )
+    trigger.click()
+    logo = page.get_by_role("dialog", name="JailBee", exact=True)
+    home = logo.get_by_role("link", name="Dashboard", exact=True)
+    expect(home).not_to_have_attribute("aria-current", "true")
+    home.click()
+    expect(page).to_have_url(f"{server.url}/#/")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    ).click()
+    expect(
+        page.get_by_role("dialog", name="JailBee", exact=True).get_by_role(
+            "link", name="Dashboard", exact=True
+        )
+    ).to_have_attribute("aria-current", "true")
 
 
 def test_short_container_name_preserves_identity_and_full_tooltip(
@@ -166,6 +242,26 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Quick settings").click()
+    menu = page.get_by_role("dialog", name="Quick settings")
+    quick = menu.get_by_role("group", name="Quick actions")
+    display = menu.get_by_role("group", name="Display shortcuts")
+    assert quick.evaluate(
+        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        display.element_handle(),
+    )
+    chips = quick.locator(".ui-menu-quick-chip")
+    assert chips.count() > 0
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
+    for chip in chips.all():
+        if chip.get_attribute("aria-disabled") == "true":
+            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
+        else:
+            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
+    page.keyboard.press("Escape")
     trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="main", exact=True
     )
@@ -175,7 +271,19 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.locator('[data-container="work-main"]')).to_have_count(0)
     expect(popup.locator('[data-container="work-two"]')).to_be_visible()
     expect(popup.locator('[data-container="work-stopped"]')).to_be_visible()
-    expect(popup.get_by_role("button", name="Sessions", exact=True)).to_be_visible()
+    quick = popup.get_by_role("group", name="Quick actions")
+    chips = quick.locator(".ui-menu-quick-chip")
+    assert chips.count() > 0
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
+    for chip in chips.all():
+        assert chip.get_attribute("aria-label")
+        if chip.get_attribute("aria-disabled") == "true":
+            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
+        else:
+            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()

@@ -422,7 +422,15 @@ refused remotely. The unlock exposes host credential holders read-write to
 containers; see [Remote credential groups](security.md#remote-credential-groups). The menu starts with quick chips for **Files**, **Sessions**, **Outbox** (with its pending count) and available **Mounts**. It then groups actions under **Agent** (`i`), **Git & PR** (`g`), **Network** (`w`) and **Lifecycle** (`l`). Git & PR separates Git and Pull request actions; **Fetch PR from GitHub** (`F`) fetches the PR head, while **Refresh from PR head** updates the container. Lifecycle holds restart, stop and destroy followed by fork, rename, snapshots, autostart and memory. **Orchestration…** opens the grant editor. Eligibility and policy refusal reasons remain visible. A menu taller than the screen scrolls (or pages
 whole rows on e-ink). Disabled entries retain their policy reason. Under a
 read-only policy browser views remain available, never a hidden command path.
-The reader menu shows its container's compact card below the quick settings.
+Quick chips are icon-only; their tooltips and accessible names include the label
+and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
+a touch tap shows the reason as a toast and never runs the action. **Settings →
+Hide unavailable menu items** (off by default) hides these actions and empty groups
+in this browser across every menu. The terminal dashboard is unchanged.
+The reader menu puts quick chips first, followed by quick settings, its container's
+compact card, notifications summary and the remaining actions, separated by dividers.
+The container page also uses compact cards for its Children section, with their own
+state and action menus. Both dashboards name the merge action **Merge this container into…**.
 The reader's agent-state indicator opens the session actions; its header and
 tooltip give the state and age.
 Repository headings offer repository actions grouped as creating (New container,
@@ -431,11 +439,13 @@ Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
 terminal dashboard's repository menu. Repository **Network → Egress…** opens a
 read-only rules panel for that repository rather than starting a background
-listing. The global menu has **System** (Stop all, Resume), **Views**
-(Notifications, Accounts) and **Settings** (Settings, Lock now when configured,
-Keyboard shortcuts, Help). These actions are available from **Global** in every
-context under the same policy; Resume appears only when recovery candidates
-exist. The front-page **Show:** filter stays with the quick settings, outside
+listing. The logo menu starts with **Dashboard**, highlighted on the front page,
+then **Settings** (Settings, Accounts, Global config, Lock now when configured,
+Keyboard shortcuts), **Actions** (Stop all, Resume), Help and a **Repositories**
+heading. Global config is unavailable on the web: its tooltip directs you to a
+local terminal. Notifications stays in the three-dot menu's summary, not the logo
+menu. Global actions remain available from **Global** in every context under the
+same policy; Resume appears only when recovery candidates exist. The front-page **Show:** filter stays with the quick settings, outside
 the action hierarchy. A container card's status chip (stopped,
 booting, ...) opens that container's lifecycle actions: the contextual Start
 (stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
@@ -460,12 +470,11 @@ and a dot for the most severe unread state: blue for finished work, the primary
 colour for a question waiting for you, red for a failure (including a request
 the server refused). Opening the notification list marks what it shows as read
 in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
-is static and dashed, and in e-ink the dot is black. The opened menu starts with
+is static and dashed, and in e-ink the dot is black. The opened menu includes
 summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waiting"
-(between them they open every row of the list, also when commands are disabled
-and the menu has no Notifications item), and on the
-dashboard "N agents waiting for you", which opens the first waiting container;
-the Notifications row counts unread entries. A summary row opens the notification
+(between them they open every row of the list, also when commands are disabled),
+and on the dashboard "N agents waiting for you", which opens the first waiting
+container. In the reader these summaries follow the compact container card. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Cards fill the panel's inner width. A sole
 action is a direct icon-only button with its name in a tooltip and accessible label; multiple actions use a three-dot menu
@@ -842,7 +851,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
+in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge always reserves the session's context area (unknown usage shows an empty muted track and a dash, never zero percent, without moving the runner label) and shows its context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its

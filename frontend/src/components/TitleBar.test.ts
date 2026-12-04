@@ -112,6 +112,7 @@ describe("TitleBar breadcrumbs", () => {
         view.repos.push({prefix: 'recent', containers: []})
         view.repository_activity_order = ['recent', 'work']
         const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', name: 'front', component: {template: '<div />'}},
             {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
             {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
         ]})
@@ -126,7 +127,7 @@ describe("TitleBar breadcrumbs", () => {
         mounted.push(wrapper)
         const user = userEvent.setup()
         await user.click(getByRole(wrapper.element, 'button', {name: 'JailBee'}))
-        expect(Array.from(getByRole(document.body, 'dialog').querySelectorAll('a')).map(a => a.textContent)).toEqual(['recent', 'work'])
+        expect(Array.from(getByRole(document.body, 'dialog').querySelectorAll('a')).map(a => a.textContent)).toEqual(['Dashboard', 'recent', 'work'])
         await user.keyboard('{Escape}')
         await user.click(getByRole(wrapper.element, 'button', {name: 'Closed task'}))
         const dialog = getByRole(document.body, 'dialog', {name: 'Closed task'})

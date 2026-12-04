@@ -213,6 +213,8 @@ const contextEntries = computed(() => {
     return decorate(actionMenuEntries(contextItems.value, sections.value))
 })
 const dashboardRows = computed(() => menuRows(contextEntries.value))
+const sessionQuickRows = computed(() => props.context === 'session' ? dashboardRows.value.filter(row => row.kind === 'quick') : [])
+const remainingRows = computed(() => props.context === 'session' ? dashboardRows.value.filter(row => row.kind !== 'quick') : dashboardRows.value)
 const localAttrs = computed<Record<string, Record<string, string>>>(() => {
     const result: Record<string, Record<string, string>> = {}
     for (const item of flatMenuItems(contextItems.value)) {
@@ -492,7 +494,7 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled):not([aria-disabled="true"]), a[href]'))
     const hotkey = rows.find(row => row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -541,16 +543,17 @@ onBeforeUnmount(() => {
             <div v-if="context === 'container' && containerItems.length" role="group" aria-label="Page context" class="context-start">
                 <MenuRowList :rows="[]" />
             </div>
-            <div v-if="quotaRows.length" role="group" aria-label="Quota">
+            <MenuRowList v-if="sessionQuickRows.length" :rows="sessionQuickRows" :item-badges="itemBadges" @select="selectContext" />
+            <div v-if="quotaRows.length" role="group" aria-label="Quota" :class="{'session-divider': context === 'session' && sessionQuickRows.length}">
                 <QuotaRow v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
             </div>
-            <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
+            <div v-if="context !== 'session' && summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
                     <NotificationMark :kind="row.mark" />
                     <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
-            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
+            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts" :class="{'session-divider': context === 'session' && sessionQuickRows.length && !quotaRows.length}">
                 <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
@@ -562,8 +565,14 @@ onBeforeUnmount(() => {
                     @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
             </label>
             <MenuRow v-if="context === 'containers'" action class="menu-row" icon="filter" data-action="filter" @click="setView('filter')">Show: {{ currentFilter.label }}</MenuRow>
-            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
-            <MenuRowList :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectContext" @open="label => { submenu = {root: 'container', path: [label]}; setView('submenu') }" />
+            <ul v-if="context === 'session' && containerRow" class="compact-context menu-row session-divider"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
+            <div v-if="context === 'session' && summaryRows.length" role="group" aria-label="Notifications summary" class="session-divider">
+                <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
+                    <NotificationMark :kind="row.mark" />
+                    <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span><Icon name="forward" size="small" />
+                </MenuRow>
+            </div>
+            <MenuRowList :rows="remainingRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectContext" @open="label => { submenu = {root: 'container', path: [label]}; setView('submenu') }" />
             </template>
             <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
@@ -627,6 +636,7 @@ onBeforeUnmount(() => {
 <style src="./ui/clamp-secondary.css"></style>
 <style scoped>
 .compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
+.session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }

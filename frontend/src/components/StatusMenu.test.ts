@@ -2,9 +2,10 @@ import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {Dashboard, DASHBOARD} from "../dashboard"
 import StatusMenu from "./StatusMenu.vue"
+import {settings, updateSettings} from "../settings"
 
 const mounted: VueWrapper[] = []
-afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = "" })
+afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = ""; updateSettings({hideUnavailableMenuItems: false}) })
 
 function mountChip(menu: Dashboard["state"]["actionMenus"][string], props: Record<string, unknown> = {status: {status: "stopped", label: "stopped"}}) {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -16,6 +17,19 @@ function mountChip(menu: Dashboard["state"]["actionMenus"][string], props: Recor
 const leaf = (id: string, label: string, icon: string) => ({id, label, section: "", danger: false, icon})
 
 describe("StatusMenu", () => {
+    it("hides unavailable lifecycle actions reactively and removes an empty trigger", async () => {
+        updateSettings({hideUnavailableMenuItems: false})
+        const {wrapper} = mountChip([{...leaf("start", "Start", "start"), disabled: true, reason: "Not allowed"}])
+        expect(settings.hideUnavailableMenuItems).toBe(false)
+        await wrapper.get("[data-status-menu]").trigger("click")
+        await flushPromises()
+        expect(document.querySelector('[role="menuitem"]')?.textContent).toContain("Start")
+        updateSettings({hideUnavailableMenuItems: true})
+        await flushPromises()
+        expect(document.querySelector('[role="menuitem"]')).toBeNull()
+        expect(wrapper.find("[data-status-menu]").exists()).toBe(false)
+        expect(wrapper.text()).toContain("stopped")
+    })
     it("opens the lifecycle leaves from the chip and runs the chosen one by id", async () => {
         const {wrapper, dashboard} = mountChip([leaf("start", "Start", "start"), {label: "Lifecycle", icon: "lifecycle", items: [leaf("restart-with", "Restart with…", "restart"), leaf("destroy", "Destroy", "destroy")]}])
         const run = vi.spyOn(dashboard, "runMenuItem").mockImplementation(() => {})

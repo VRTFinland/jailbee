@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useDashboard} from '../dashboard'
 import Toast from './ui/Toast.vue'
+import {menuFeedback} from '../menuFeedback'
 import {useRouter} from 'vue-router'
 import {notificationTarget} from '../browserNotifications'
 const dashboard = useDashboard()
@@ -15,6 +16,7 @@ function open(entryId: number) {
 
 <template>
     <div class="toast-stack" role="status" aria-live="polite" aria-label="Action feedback">
+        <Toast v-if="menuFeedback" kind="info" label="Unavailable action" :detail="menuFeedback" @close="menuFeedback = ''" />
         <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
             @open="open(toast.entryId)" @close="dashboard?.dismissToast(toast.entryId)" />
     </div>

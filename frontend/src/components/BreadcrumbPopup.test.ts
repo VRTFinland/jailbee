@@ -21,6 +21,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
         {path: '/', name: 'front', component: {template: '<div />'}},
         {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
         {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        {path: '/files/:name/:path(.*)*', name: 'container-files', component: {template: '<div />'}},
         {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
     ]})
     await router.push('/')
@@ -39,9 +40,44 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it.each(['files', 'sessions'] as const)('opens the actual %s view with its chip hotkey', async view => {
+        const {wrapper, dialog, router, dashboard, run} = await popup('container')
+        dashboard.state.fileRoots = [{name: row.name, path: '/workspace', state: 'Running'}]
+        await wrapper.setProps({items: [{id: 'quick', label: view === 'files' ? 'Files' : 'Sessions', view, hotkey: 'F', section: 'Quick', danger: false}], sections: [{path: 'Quick', label: '', icon: 'files', kind: 'group'}]})
+        dialog.dispatchEvent(new KeyboardEvent('keydown', {key: 'F', bubbles: true, cancelable: true}))
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe(view === 'files' ? 'container-files' : 'container')
+        expect(router.currentRoute.value.params.name).toBe(row.name)
+        if (view === 'files') expect(router.currentRoute.value.params.path).toEqual(['workspace'])
+        expect(run).not.toHaveBeenCalled()
+        expect(dialog.isConnected).toBe(false)
+    })
+    it('does not consume disabled hotkeys, modifiers or typing in fields', async () => {
+        const {wrapper, dialog, run} = await popup('container')
+        await wrapper.setProps({items: [{id: 'blocked', label: 'Refused', hotkey: 'x', disabled: true, section: '', danger: false}, {id: 'run', label: 'Run', hotkey: 'r', section: '', danger: false}]})
+        for (const options of [{key: 'x'}, {key: 'r', ctrlKey: true}, {key: 'r', metaKey: true}, {key: 'r', altKey: true}]) {
+            const event = new KeyboardEvent('keydown', {...options, bubbles: true, cancelable: true})
+            dialog.dispatchEvent(event)
+            expect(event.defaultPrevented).toBe(false)
+        }
+        for (const tag of ['input', 'textarea', 'select', 'div']) {
+            const field = document.createElement(tag)
+            if (tag === 'div') field.setAttribute('contenteditable', 'true')
+            dialog.append(field)
+            const event = new KeyboardEvent('keydown', {key: 'r', bubbles: true, cancelable: true})
+            field.dispatchEvent(event)
+            expect(event.defaultPrevented).toBe(false)
+            field.remove()
+        }
+        expect(run).not.toHaveBeenCalled()
+        expect(dialog.isConnected).toBe(true)
+    })
     it.each(['global'] as const)('%s lists only repositories in the supplied order and marks the current repository', async level => {
         const {dialog, user, router} = await popup(level)
-        const links = getAllByRole(dialog, 'link')
+        const home = getByRole(dialog, 'link', {name: 'Dashboard'})
+        expect(home.getAttribute('aria-current')).toBe('true')
+        expect(getByRole(dialog, 'heading', {name: 'Repositories'})).toBeTruthy()
+        const links = getAllByRole(dialog, 'link').filter(link => link !== home)
         expect(links.map(link => link.textContent?.trim())).toEqual([repo.prefix, 'other'])
         expect(links[0]!.getAttribute('aria-current')).toBe('true')
         expect(dialog.textContent!.indexOf('Own action')).toBeLessThan(dialog.textContent!.indexOf(repo.prefix))

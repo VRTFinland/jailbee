@@ -491,7 +491,9 @@ class BrowserActions:
             sections=[
                 {
                     "path": label,
-                    "label": "" if label in {"Quick", "Housekeeping", "Ancestors"} else label,
+                    "label": ""
+                    if label in {"Quick", "Housekeeping", "Ancestors", "Help"}
+                    else label,
                     "icon": {
                         "Quick": "list",
                         "Git": "list",
@@ -502,9 +504,9 @@ class BrowserActions:
                         "Configure": "config",
                         "Maintenance": "doctor",
                         "Base image": "base-build",
-                        "System": "stop-all",
-                        "Views": "sessions",
+                        "Actions": "stop-all",
                         "Settings": "settings",
+                        "Help": "help",
                     }[label],
                     "kind": "group",
                 }
@@ -518,9 +520,9 @@ class BrowserActions:
                     "Configure",
                     "Maintenance",
                     "Base image",
-                    "System",
-                    "Views",
                     "Settings",
+                    "Actions",
+                    "Help",
                 )
             ],
         )

@@ -19,11 +19,12 @@ const label = computed(() => props.cache && props.cache !== 'warm' && idle.value
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div v-if="(context?.context_window && context.context_window > 0) || model" class="context-strip" @keydown.esc="open = false">
-        <div v-if="context?.context_window" class="context-bar" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
+    <div class="context-strip" @keydown.esc="open = false">
+        <div v-if="context?.context_window && context.context_window > 0" class="context-bar" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
             <div class="context-track"><div class="context-fill" :style="{width: `${Math.min(100, percent ?? 0)}%`}" /></div>
             <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
         </div>
+        <div v-else class="context-bar" aria-label="Context usage unknown"><div class="context-track" /><span>—</span></div>
         <span v-if="model" class="runner-label"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span>
         <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText }}</span> <span v-if="cacheText">{{ cacheText }}</span></div>
     </div>

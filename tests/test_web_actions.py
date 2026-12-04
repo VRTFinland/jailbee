@@ -237,7 +237,7 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
     egress = next(item for item in flat_items(repository) if item["label"] == "Egress…")
     assert egress["target"] == "repo:alpha" and egress["hotkey"] == "e"
     global_items = flat_items(root[-1]["items"])
-    assert sum(item["view"] == "notifications" for item in global_items if "view" in item) == 1
+    assert not any(item.get("view") == "notifications" for item in global_items)
     assert {item["label"] for item in global_items} >= {
         "Stop all…",
         "Accounts",
@@ -750,7 +750,11 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         menus = receive(ws, "action_menus")
         assert menus["disabled"] is True
         assert set(menus["repositories"]) == {"alpha"}
-        assert {i["view"] for i in menus["global_actions"]} == {"settings", "lock", "shortcuts"}
+        assert {i["view"] for i in enabled_items(menus["global_actions"])} == {
+            "settings",
+            "lock",
+            "shortcuts",
+        }
         items = [i for i in menus["containers"]["alpha-one"] if "view" in i]
         credential = next(
             i
@@ -1316,11 +1320,15 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         assert ("Disk usage" in labels) is not excluded
         assert not {"Config", "Shell", "Global config"} & labels
         global_views = {item.get("view") for item in menus["global_actions"]}
-        assert {"notifications", "help"} <= global_views
-        assert not any(
-            item["label"] in {"Quit", "Global config", "Resume…"}
-            for item in menus["global_actions"]
-        )
+        assert "help" in global_views
+        assert "notifications" not in global_views
+        assert not any(item["label"] in {"Quit", "Resume…"} for item in menus["global_actions"])
+        config = next(item for item in menus["global_actions"] if item["label"] == "Global config")
+        assert config["disabled"] is True
+        assert config["reason"] == "Open global config from a local terminal"
+        send(ws, "run_menu_item", request_id="global-config", item_id=config["id"])
+        assert receive(ws, "action_rejected")["reason"]
+        assert not factory.only.runs
 
 
 def test_repository_remove_menu_runs_scoped_command_when_unlocked():
@@ -1381,11 +1389,10 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         ]
         assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
         assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
-            "Stop all…",
-            "Notifications",
             "Settings",
             "Lock now",
             "Keyboard shortcuts",
+            "Stop all…",
             "Help",
         ]
         assert "Egress…" in {i["label"] for i in flat_items(menus["repositories"]["alpha"])}
@@ -1404,7 +1411,8 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
         resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
-        for item in (enabled_items(menus["global_actions"])[0], resume):
+        stop_all = next(item for item in menus["global_actions"] if item["label"] == "Stop all…")
+        for item in (stop_all, resume):
             send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
             receive(ws, "action_started")
             request = factory.only.runs[-1]

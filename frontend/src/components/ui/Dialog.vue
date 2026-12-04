@@ -294,7 +294,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     .ui-dialog[data-placement="drawer"] {
         inset: 0 0 var(--dock-bottom, 0) auto;
         width: min(var(--md-layout-drawer-width), 90vw);
-        max-height: 100dvh;
+        max-height: none;
         border-left: 1px solid var(--md-outline-variant);
         border-radius: var(--md-shape-medium) 0 0 var(--md-shape-medium);
         box-shadow: var(--md-elevation-level-2);

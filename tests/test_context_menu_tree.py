@@ -35,6 +35,24 @@ def test_global_menu_exposes_sections_and_hotkeys() -> None:
     ]
 
 
+def test_web_global_menu_orders_settings_before_actions_and_omits_notifications() -> None:
+    tree = context_menu_tree(
+        "global", include_ancestors=False, frontend="web", resumable_repos=("alpha",)
+    )
+    assert [(node.label, node.section) for node in tree] == [
+        ("Settings", "Settings"),
+        ("Accounts", "Settings"),
+        ("Global config", "Settings"),
+        ("Keyboard shortcuts", "Settings"),
+        ("Stop all…", "Actions"),
+        ("Resume…", "Actions"),
+        ("Help", "Help"),
+    ]
+    config = next(node for node in tree if node.label == "Global config")
+    assert config.reason == "Open global config from a local terminal"
+    assert config.view is None
+
+
 def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")], sent_count=3)
     tree = context_menu_tree(
@@ -115,10 +133,13 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
         ("Close session…", "K"),
     ]
     global_nodes = tree[-1].children
-    assert [(n.label, n.key) for n in global_nodes[-4:]] == [
+    assert [(n.label, n.key) for n in global_nodes] == [
         ("Settings", "F2"),
+        ("Accounts", "A"),
+        ("Global config", "E"),
         ("Lock now", None),
         ("Keyboard shortcuts", "?"),
+        ("Stop all…", "s"),
         ("Help", "h"),
     ]
     history = next(n for n in tree[-2].children if n.label == "Session history")
@@ -320,8 +341,8 @@ def test_supplied_eligible_leaves_are_not_widened_and_keep_scope_metadata():
         ("view:session-history", "v", "repository"),
     ]
     assert [n.verb for n in tree[-1].children] == [
-        "global-queue",
         "view:settings",
+        "global-config-edit-global",
         "view:shortcuts",
     ]
     assert all(n.context == "global" for n in tree[-1].children)

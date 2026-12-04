@@ -220,7 +220,10 @@ const MENU_SAMPLE: MenuEntry[] = [
     {kind: "group", quick: true, items: [
         {value: "files", label: "Files", icon: "folder-open", hotkey: "F"},
         {value: "sessions", label: "Sessions", icon: "chat"},
+        {value: "tmux", label: "Tmux", icon: "job", hotkey: "t"},
+        {value: "shell", label: "Shell", icon: "job", hotkey: "s"},
         {value: "outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
+        {value: "mounts", label: "Mounts", icon: "folder-open", hotkey: "m"},
     ]},
     {kind: "group", heading: "Git", items: [
         {value: "pull", label: "Send commits to host", icon: "download"},
@@ -428,6 +431,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Actions</h3>
                         <MenuRowList :rows="menuRows(MENU_SAMPLE.slice(0, 1))" />
+                        <MenuRowList :rows="menuRows([{value: 'unavailable-sample', label: 'Unavailable action', disabled: true, hint: 'Not available remotely'}])" />
                         <SelectionBar :count="2" :actions="[{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'git pull', label: 'Send commits to host'}, {verb: 'destroy', label: 'Destroy…', danger: true}]" />
                         <SelectionBar :count="0" :actions="[]" />
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
@@ -504,7 +508,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                         <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" prefix="sample" compact /></ul>
+                        <ul class="rows"><ContainerCard :row="CARD_SAMPLES[0]!" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
 
                     <div class="group" data-group="file-path-headers">
@@ -537,6 +541,7 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
+                            <ContextBar :context="null" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
@@ -632,6 +637,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Toasts</h3>
+                        <Toast label="Unavailable action" kind="info" detail="Open global config from a local terminal" />
                         <Toast label="Refresh from PR head" kind="running" />
                         <Toast label="Refresh from PR head" kind="done" />
                         <Toast label="Publish" kind="question" />

@@ -200,15 +200,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 <h2>Children ({{ children.length }})</h2>
                 <p v-if="!children.length" class="muted">No children.</p>
                 <ul v-else>
-                    <ListRow v-for="child in children" :key="child.name" wrap
-                        :to="{name: 'container', params: {name: child.name}}"
-                        :link-label="[child.cells[0] || child.name, child.child?.state ? `State: ${child.child.state}` : null,
-                            child.child?.runner ? `Runner: ${child.child.runner}` : null].filter(Boolean).join(' ')">
-                        <template #title>{{ child.cells[0] || child.name }}</template>
-                        <template #secondary>
-                            State: {{ child.child?.state }}<template v-if="child.child?.runner"> · Runner: {{ child.child.runner }}</template>
-                        </template>
-                    </ListRow>
+                    <ContainerCard v-for="child in children" :key="child.name" :row="child" :runner="child.child?.runner" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact />
                 </ul>
             </section>
             <h2>Sessions</h2>

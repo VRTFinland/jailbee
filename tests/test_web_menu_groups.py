@@ -208,7 +208,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     ]
     assert [i["section"] for i in lifecycle["items"][:5]] == ["", "", "", "", "Housekeeping"]
     assert [i["label"] for i in groups["Git & PR"]["items"]] == [
-        "Merge into…",
+        "Merge this container into…",
         "Update from base (git push)",
         "Update and merge from base (git push --merge)",
         "Send commits to host (git pull)",

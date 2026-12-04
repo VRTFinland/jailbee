@@ -74,8 +74,16 @@ before editing `## Unreleased`.
   two lines; notification toasts share the bounded action stack, announce politely,
   and retain attention/failures until dismissed or acted on. Successful action
   notifications do not raise attention toasts.
-  The logo lists repositories by recent activity. Container pages
-  show their card and details inline. Ctrl+K (Cmd+K on macOS), case-sensitive
+  The logo lists repositories by recent activity, with Dashboard navigation,
+  Settings and Actions headings, and no duplicate Notifications entry. Reader
+  menus place icon-only quick chips before settings, the compact card and
+  notifications; unavailable actions use tooltip/touch explanations and an
+  optional per-browser hide setting. Both dashboards clarify merge direction as
+  **Merge this container into…**
+  ([#223](https://github.com/VRTFinland/jailbee/issues/223)). Container pages
+  show their card and details inline, with compact child cards and their menus.
+  Side panels fill the viewport at every interface scale, and the reader reserves
+  the context strip before usage arrives so the runner label stays fixed. Ctrl+K (Cmd+K on macOS), case-sensitive
   menu keycaps, arrow/j/k card focus and shortcut help make the web keyboard
   navigable ([#205](https://github.com/VRTFinland/jailbee/issues/205)). The
   reader's state indicator opens its session actions with the state duration.
