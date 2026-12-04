@@ -63,16 +63,36 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         windows=(QuotaWindow("seven_day", 61, now + timedelta(days=2)),),
     )
     summary = AgentSummary(
-        "claude", "waiting", START, None, 1,
+        "claude",
+        "waiting",
+        START,
+        None,
+        1,
         session_ids=(SESSION_ID,),
         sessions=(SessionMark("waiting", START, SESSION_ID, SESSION_TITLE, profile="claude"),),
     )
-    reader_server.push(replace(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))), quota=[row]))
+    reader_server.push(
+        replace(
+            snapshot_of(
+                repo_group("work", container("work-main", "work", agent_status=(summary,)))
+            ),
+            quota=[row],
+        )
+    )
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
-    reader_server.snapshots.only.view_rows["quota"] = [{
-        **asdict(row), "observed_at": now.isoformat(),
-        "windows": [{"name": "seven_day", "used_percentage": 73, "resets_at": (now + timedelta(days=2)).isoformat()}],
-    }]
+    reader_server.snapshots.only.view_rows["quota"] = [
+        {
+            **asdict(row),
+            "observed_at": now.isoformat(),
+            "windows": [
+                {
+                    "name": "seven_day",
+                    "used_percentage": 73,
+                    "resets_at": (now + timedelta(days=2)).isoformat(),
+                }
+            ],
+        }
+    ]
     page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
     expect(runner).to_be_visible()
