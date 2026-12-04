@@ -93,6 +93,13 @@ that will be merged to `main` — so any bump lands in the release it is
 reviewed for and gets its own CHANGELOG entry and, where needed, an
 `UPGRADE_NOTES` entry.
 
+`make install` uses the runtime versions in `uv.lock` (including the SSH extra,
+excluding dependency groups). Update and review the lock before using that
+checkout on the host. Published wheels and Git URL installs do not consume
+`uv.lock`: runtime compatibility bounds must also live in `pyproject.toml`.
+The ordinary suite's WebSocket compatibility test exercises FastAPI's native
+telemetry stack, including the OpenTelemetry logging API.
+
 ### Dependabot pull requests
 
 Dependabot opens weekly PRs against `uv.lock` (and GitHub Actions). List the

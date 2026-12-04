@@ -46,6 +46,8 @@ dependencies = [
     "ruamel-yaml>=0.19.1",
     "textual>=8.2,<9",
     "fastapi>=0.115",
+    # FastAPI <=0.165.1 passes positional get_logger arguments; OTel 1.46 makes them keyword-only.
+    "opentelemetry-api<1.46",
     "uvicorn>=0.30",
     "websockets>=13",
     "pyotp>=2.9",
