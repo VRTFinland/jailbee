@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
+from typing import Literal
 
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -84,9 +87,11 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         context.close()
 
 
+@pytest.mark.parametrize("commands", ["full", "disabled"])
 def test_status_long_press_shows_label_without_opening_card(
-    server: E2EServer, browser: Browser
+    make_server: Callable[..., E2EServer], browser: Browser, commands: Literal["full", "disabled"]
 ) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode=commands)))
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         page = context.new_page()
@@ -94,7 +99,13 @@ def test_status_long_press_shows_label_without_opening_card(
         server.push(
             snapshot_of(repo_group("work", container("work-main", "work", state="Stopped")))
         )
-        trigger = _card(page).locator('.status-chip[data-status="stopped"]')
+        card = _card(page)
+        # Snapshot cards precede their asynchronously loaded action menus. Wait
+        # for the final trigger before starting a gesture across that render.
+        if commands == "full":
+            trigger = card.get_by_role("button", name="stopped, lifecycle of main", exact=True)
+        else:
+            trigger = card.get_by_role("img", name="stopped", exact=True)
         expect(trigger).to_be_visible()
         box = trigger.bounding_box()
         assert box
@@ -109,6 +120,8 @@ def test_status_long_press_shows_label_without_opening_card(
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_timeout(200)
         assert page.url == url
+        expect(page.get_by_role("menu")).to_have_count(0)
+        expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
     finally:
         context.close()
 

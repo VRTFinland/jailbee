@@ -36,8 +36,13 @@ _MAX_TRANSITION_MS = """
                 /-spin(-|$)/.test(style.animationName) &&
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-profile="eink"]')
+            const loadingShimmer =
+                el.matches('.skeleton') &&
+                style.animationName.startsWith('skeleton-shimmer') &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                !el.closest('[data-theme="eink"], [data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
-                workingPulse || runningSpin ? 0 : ms(style.animationDuration))
+                workingPulse || runningSpin || loadingShimmer ? 0 : ms(style.animationDuration))
         }
     }
     return max
