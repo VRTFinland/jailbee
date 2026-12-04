@@ -1,5 +1,6 @@
 import {mount} from "@vue/test-utils"
-import {expect, it} from "vitest"
+import {expect, it, vi} from "vitest"
+import {menuFeedback} from "../menuFeedback"
 import MenuRowList from "./MenuRowList.vue"
 
 it("reserves matching key and chevron slots for items and submenus", () => {
@@ -18,6 +19,24 @@ it("reserves matching key and chevron slots for items and submenus", () => {
     expect(rows[1]!.find(".ui-menu-chevron svg").exists()).toBe(true)
 })
 
+
+it('explains unavailable rows and chips on touch without selecting them', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('matchMedia', () => ({matches: true}))
+    const wrapper = mount(MenuRowList, {props: {rows: [
+        {kind: 'quick', label: 'Quick actions', divider: false, items: [{value: 'files', label: 'Files', disabled: true, hint: 'Files unavailable'}]},
+        {kind: 'item', label: 'Stop', divider: false, entry: {value: 'stop', label: 'Stop', disabled: true, hint: 'Stop unavailable'}},
+    ]}})
+    try {
+        for (const reason of ['Files unavailable', 'Stop unavailable']) {
+            await wrapper.get(`button[title="${reason}"]`).trigger('click')
+            expect(menuFeedback.value).toBe(reason)
+            expect(wrapper.emitted('select')).toBeUndefined()
+        }
+        vi.runAllTimers()
+        expect(menuFeedback.value).toBe('')
+    } finally { wrapper.unmount(); vi.useRealTimers(); vi.unstubAllGlobals() }
+})
 
 it("renders quick actions together and emits their opaque id", async () => {
     const wrapper = mount(MenuRowList, {props: {rows: [

@@ -355,6 +355,27 @@ describe("ContainerView", () => {
         }
     })
 
+    it("runs each child's own action from its compact card", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = orchestrationView()
+        dashboard.state.actionMenus = Object.fromEntries(['alpha-task-a', 'alpha-task-b'].map(name => [name, [{id: `restart-${name}`, label: 'Restart', section: '', danger: false}]]))
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch')
+        try {
+            for (const name of ['alpha-task-a', 'alpha-task-b']) {
+                await wrapper.get(`.children [data-container="${name}"] button[aria-label^="Actions for"]`).trigger('click')
+                await flushPromises()
+                const action = document.querySelector<HTMLElement>('[role="menuitem"]')!
+                expect(action.textContent).toContain('Restart')
+                action.click()
+                await flushPromises()
+                expect(run).toHaveBeenLastCalledWith(`restart-${name}`)
+                expect(document.querySelector('[role="menu"]')).toBeNull()
+            }
+            expect(run).toHaveBeenCalledTimes(2)
+        } finally { wrapper.unmount() }
+    })
+
     it("links an orchestrator's children and updates the list live", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
@@ -365,6 +386,7 @@ describe("ContainerView", () => {
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
         expect(cards[0]!.find('button[aria-label="Actions for task-a"]').exists()).toBe(true)
+        expect(cards[0]!.text()).toContain('Runner: codex/opus')
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)

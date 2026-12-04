@@ -66,20 +66,17 @@
     flex: 1;
     min-width: 0;
 }
+.ui-popup:has(.ui-menu-quick-actions) { box-sizing: border-box; width: min(22rem, calc(100vw - var(--md-space-16))); max-width: calc(100vw - var(--md-space-16)); }
 .ui-menu-quick-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--md-target-min), 1fr)); gap: var(--md-space-8); padding: var(--md-space-8); }
 .ui-menu-quick-actions[data-divider] { border-top: 1px solid var(--md-outline-variant); }
+@media (width < 24rem) {
+    .ui-popup .ui-menu-quick-actions { gap: var(--md-space-4); padding-inline: 0; }
+}
 .ui-menu-quick-chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--md-space-4); min-height: var(--md-target-min); padding: var(--md-space-8) var(--md-space-4); border: 0; border-radius: var(--md-shape-small); background: var(--md-surface-container-highest); color: var(--md-on-surface); cursor: pointer; }
 .ui-menu-quick-chip:disabled, .ui-menu-quick-chip[data-disabled] { opacity: var(--md-disabled-content-opacity); }
 .ui-menu-quick-badge { position: absolute; top: var(--md-space-4); right: var(--md-space-4); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); }
 .ui-menu-key { flex: none; display: flex; justify-content: flex-end; }
 .ui-menu-chevron { flex: none; width: var(--md-icon-small); display: flex; align-items: center; }
-/* The reason a disabled row is disabled, under its label. */
-.ui-menu-hint {
-    display: block;
-    color: var(--md-on-surface-variant);
-    font-size: var(--md-type-label-small-size);
-    font-weight: var(--md-type-label-small-weight);
-}
 .ui-menu-heading {
     padding: var(--md-space-8) var(--md-space-12) var(--md-space-4);
     color: var(--md-on-surface-variant);

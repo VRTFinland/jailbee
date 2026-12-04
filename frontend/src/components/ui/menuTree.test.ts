@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
 import {actionMenuEntries, flatMenuItems, lifecycleEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
-import type {ActionMenuItem} from "../../protocol"
+import type {ActionMenuEntry, ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
     ({id, label: id, section, danger, ...(icon ? {icon} : {})})
@@ -174,6 +174,15 @@ describe("lifecycleEntries", () => {
     it("lists the contextual Start first, then the Lifecycle group's leaves", () => {
         const entries = lifecycleEntries([leaf("sessions"), leaf("start", "start"), {label: "Network", items: [leaf("strict", "network")]}, {label: "Lifecycle", icon: "lifecycle", items: [leaf("restart-with", "restart"), leaf("destroy", "destroy")]}])
         expect(entries.map(entry => entry.value)).toEqual(["start", "restart-with", "destroy"])
+    })
+
+    it("applies the hide preference to top-level and grouped lifecycle leaves", () => {
+        const items: ActionMenuEntry[] = [
+            {...leaf('start', 'start'), disabled: true},
+            {label: 'Lifecycle', items: [{...leaf('restart', 'restart'), disabled: true}, leaf('destroy', 'destroy')]},
+        ]
+        expect(lifecycleEntries(items, false).map(entry => entry.value)).toEqual(['start', 'restart', 'destroy'])
+        expect(lifecycleEntries(items, true).map(entry => entry.value)).toEqual(['destroy'])
     })
 
     it("offers a lone ungrouped lifecycle leaf and ignores other leaves", () => {

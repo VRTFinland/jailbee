@@ -90,6 +90,41 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     return server
 
 
+@pytest.mark.parametrize("view,hotkey", [("files", "F"), ("sessions", "e")])
+def test_container_breadcrumb_hotkey_opens_its_view(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: pytest.MonkeyPatch,
+    view: str, hotkey: str,
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+    from tests_e2e.flows import log_in_with_pin
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00/home/dev/repo\x00directory\x005\x001\x00"
+            return b"ok\x001\x00directory\x00docs\x000\x001\x00\x001\x00"
+
+    server = make_server(incus_factory=FileIncus)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", repo_dir="/home/dev/repo"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/work-main")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role("button", name="main", exact=True).click()
+    popup = page.get_by_role("dialog", name="main", exact=True)
+    expect(popup.get_by_role("button", name=f"{'Files' if view == 'files' else 'Sessions'} · {hotkey}", exact=True)).to_be_visible()
+    page.keyboard.press(hotkey)
+    expect(popup).not_to_be_visible()
+    if view == "files":
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main/files/home/dev/repo")
+        expect(page.get_by_role("button", name="Open docs", exact=True)).to_be_visible()
+    else:
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
+    assert not server.snapshots.only.runs
+
+
 def assert_own_context(popup: Locator, *, absent: tuple[str, ...]) -> None:
     for label in absent:
         expect(popup.get_by_role("button", name=label, exact=True)).to_have_count(0)

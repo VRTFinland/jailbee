@@ -7,7 +7,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView
-from tests.web_fakes import START, container, repo_group, snapshot_of
+from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
 from tests_e2e.server import E2EServer
 
 
@@ -24,7 +24,7 @@ def test_container_page_children_are_live_compact_cards_with_menus(
                 container(
                     "work-child",
                     "work",
-                    child=ChildView("work-parent", "working", (), False, ()),
+                    child=ChildView("work-parent", "working", (), False, (), runner="codex/opus"),
                     agent_status=(agent,),
                 ),
                 container(
@@ -43,13 +43,24 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     stopped = children.locator('[data-container="work-child-b"]')
     expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()
     expect(stopped.get_by_text("stopped", exact=True)).to_be_visible()
-    for card, name in ((live, "child"), (stopped, "child-b")):
+    expect(live.get_by_text("Runner: codex/opus", exact=True)).to_be_visible()
+    for card, name, action, argv in (
+        (live, "child", "Stop", ["stop", "work-child"]),
+        (stopped, "child-b", "Start", ["start", "work-child-b"]),
+    ):
         card.get_by_role("button", name=f"Actions for {name}").click()
         menu = logged_in.get_by_role("menu")
         expect(menu).to_be_visible()
-        expect(menu.get_by_role("menuitem").first).to_be_visible()
-        logged_in.keyboard.press("Escape")
+        if not menu.get_by_role("menuitem", name=action, exact=True).count():
+            menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+        menu.get_by_role("menuitem", name=action, exact=True).click()
+        def completed(expected: list[str] = argv) -> bool:
+            return bool(server.snapshots.only.runs) and server.snapshots.only.runs[-1].argv == expected
+
+        wait_until(completed)
+        assert server.snapshots.only.runs[-1].target == f"work-{name}"
         expect(menu).to_have_count(0)
+    assert len(server.snapshots.only.runs) == 2
 
 
 @pytest.mark.parametrize("width", [390, 1440])

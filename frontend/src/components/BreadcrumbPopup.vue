@@ -42,6 +42,10 @@ const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
 watch(open, value => { if (!value) { path.value = []; moreRepos.value = false } })
 function navigate(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    const hotkey = Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-hotkey]:not(:disabled):not([aria-disabled="true"])') ?? [])
+        .find(row => row.dataset.hotkey === event.key && !row.closest('[hidden]'))
+    if (hotkey) { event.preventDefault(); event.stopPropagation(); hotkey.click(); return }
     if (event.key === 'Escape' && moreRepos.value) { event.preventDefault(); event.stopPropagation(); moreRepos.value = false; return }
     if (event.key === 'Escape' && path.value.length) {
         event.preventDefault(); event.stopPropagation(); void back(); return
