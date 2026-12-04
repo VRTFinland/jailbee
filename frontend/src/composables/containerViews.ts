@@ -17,6 +17,7 @@ export function useContainerViews() {
         if (item.view !== "files") return false
         const root = dashboard?.state.fileRoots?.find(entry => entry.name === name)
         if (!item.disabled && root?.path) void router.push({name: "container-files", params: {name, path: root.path.split("/").filter(Boolean)}})
+        else if (dashboard) dashboard.state.actionNotice = item.reason || 'Files are unavailable; refresh and try again.'
         return true
     }
     return {openView}

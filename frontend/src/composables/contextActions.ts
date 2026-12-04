@@ -30,7 +30,10 @@ export function useContextActions() {
     function select(item: ActionMenuItem, container = '') {
         if (item.disabled) { if (dashboard) dashboard.state.actionNotice = item.reason || 'This action is unavailable.'; return }
         const target = item.target || container
-        if (item.view === 'restart-session') { restartTarget.value = target; void restart({menuId: item.id}) }
+        if (item.view === 'restart-session') {
+            if (!target) { if (dashboard) dashboard.state.actionNotice = 'The container is unavailable; refresh and try again.'; return }
+            restartTarget.value = target; void restart({menuId: item.id})
+        }
         else if (item.view === 'egress') egress.value = target
         else if (item.view === 'orchestration') orchestration.value = target
         // The Outbox dialog takes a container name or a bare repository prefix.

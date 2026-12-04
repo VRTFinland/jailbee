@@ -95,6 +95,24 @@ it('reports stale and disabled context selections through shared feedback', asyn
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
+it('reports when a selected command becomes disabled', async () => {
+    const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+        dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]
+    })
+    const run = vi.spyOn(dashboard, 'runMenuItem')
+    dashboard.state.actionsDisabled = true
+    wrapper.vm.selectContext('command')
+    expect(dashboard.state.actionNotice).toBe('Actions are unavailable.')
+    expect(run).not.toHaveBeenCalled()
+})
+
+it('reports a restart whose live session is missing', async () => {
+    const {wrapper, dashboard} = await globalMenu('session')
+    dashboard.state.sessionMenus.box = [{id: 'restart-missing', label: 'Restart', section: '', danger: false, context: 'session', view: 'restart-session'}]
+    wrapper.vm.selectContext('restart-missing')
+    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
+})
+
 describe("Global menu", () => {
     it('places session quick actions before display controls and other actions', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
