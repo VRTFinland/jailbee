@@ -417,7 +417,7 @@ async def _receive(
 
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
-    pending: asyncio.Task[None] | None = None
+    details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
 
     lanes = _Lanes()
@@ -688,13 +688,17 @@ async def _receive(
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):
-                    # Only one details panel per connection; a newer query supersedes
-                    # the old one without delaying transcript subscribe/unsubscribe.
-                    if pending is not None:
-                        pending.cancel()
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await pending
-                    pending = asyncio.create_task(_details(ctx, message, outbox))
+                    task = asyncio.create_task(_details(ctx, message, outbox))
+                    tasks = details_tasks.setdefault(message.request_id, set())
+                    tasks.add(task)
+                    def forget(done: asyncio.Task[None], request_id: str = message.request_id) -> None:
+                        group = details_tasks.get(request_id)
+                        if group is not None:
+                            group.discard(done)
+                            if not group:
+                                details_tasks.pop(request_id, None)
+
+                    task.add_done_callback(forget)
                 elif isinstance(message, DraftUpdate):
                     await drafts.update(message)
                 elif not isinstance(message, ClientAuth):
@@ -709,10 +713,12 @@ async def _receive(
         await lanes.aclose()
         for task in view_tasks:
             task.cancel()
-        if pending is not None:
-            pending.cancel()
+        tasks = [task for group in details_tasks.values() for task in group]
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
-                await pending
+                await task
 
 
 @router.websocket("/api/ws")
