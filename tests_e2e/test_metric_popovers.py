@@ -161,9 +161,11 @@ def test_status_long_press_survives_action_menus_arriving(
         assert box
         cdp = context.new_cdp_session(page)
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        assert chip.evaluate("(el, p) => el.contains(document.elementFromPoint(p.x, p.y))", point)
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
         for route, message in held:
             route.send(message)
+        expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
         tooltip = page.get_by_role("tooltip", include_hidden=True)
         expect(tooltip).to_have_text("stopped")
         expect(tooltip).to_be_visible()
@@ -173,6 +175,24 @@ def test_status_long_press_survives_action_menus_arriving(
         assert "details=" not in page.url
     finally:
         context.close()
+
+
+def test_plain_status_keeps_card_click_and_mouse_context_menu(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"]))
+    )
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", state="Stopped"))))
+    page.add_init_script("localStorage.setItem('jailbee.hideUnavailableMenuItems', '1')")
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
+    chip = _card(page).locator('[data-status-gesture]')
+    chip.click(button="right")
+    expect(page.get_by_role("menu", name="Actions for main", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    chip.click()
+    expect(page.locator("[data-container-panel]")).to_be_visible()
 
 
 @pytest.mark.parametrize("width", [1280, 390])

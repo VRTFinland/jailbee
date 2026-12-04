@@ -83,6 +83,19 @@ describe("StatusMenu", () => {
         }
     })
 
+    it("preserves plain-chip navigation and mouse context menus", async () => {
+        const {wrapper} = mountChip([], {status: {status: "stopped", label: "stopped"}, iconOnly: true})
+        const chip = wrapper.get('[role="img"]')
+        await chip.trigger("click")
+        expect(wrapper.emitted('navigate')).toHaveLength(1)
+        const context = new MouseEvent('contextmenu', {bubbles: true, cancelable: true})
+        chip.element.dispatchEvent(context)
+        expect(context.defaultPrevented).toBe(false)
+        await chip.trigger("pointerdown", {pointerType: "touch"})
+        await chip.trigger("pointerup", {pointerType: "touch"})
+        expect(wrapper.emitted('navigate')).toHaveLength(2)
+    })
+
     it("draws nothing for an optional status with no lifecycle leaf", () => {
         const {wrapper} = mountChip([], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
         expect(wrapper.find("[data-status-menu]").exists()).toBe(false)
