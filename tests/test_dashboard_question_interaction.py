@@ -4,11 +4,10 @@ import asyncio
 from threading import Event
 
 import pytest
+from textual.widgets import Input
 
 from jailbee.dashboard import runner as drunner
 from jailbee.dashboard.model import RepoGroup
-from textual.widgets import Input
-
 from jailbee.dashboard.tui import prompt_modals as pm
 from jailbee.prompt_channel import Prompt
 from tests.dashboard_fixtures import ci
