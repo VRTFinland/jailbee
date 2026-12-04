@@ -3055,3 +3055,60 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
     finally:
         release.set()
         client.close()
+
+
+def test_batch_dismiss_persists_and_broadcasts_notifications_once(runtime_dir, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from jailbee.db import _ensure_schema, actions as action_db, notifications as notification_db
+    from jailbee.state_service import paths
+    from jailbee.state_service.action_notifications import action_key
+
+    class Child:
+        stdout = None
+        def __init__(self, sock):
+            sock.close()
+        def wait(self):
+            return 0
+        def kill(self):
+            pass
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", engine=engine,
+                         action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True)
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        for entry_id in (501, 502):
+            client.run_action(RunAction(entry_id, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo"))
+        _until(lambda: all(client.action_entries().get(i) and client.action_entries()[i].finished for i in (501, 502)))
+        _until(lambda: all(action_key(i) in _unresolved(client) for i in (501, 502)))
+        _until(lambda: len(action_db.load(engine)) == 2)
+        saves = []
+        deletes = []
+        original_save = notification_db.save
+        original_delete = action_db.delete_many
+        def save(*args, **kwargs):
+            saves.append(1)
+            return original_save(*args, **kwargs)
+        def delete(*args, **kwargs):
+            deletes.append(list(args[1]))
+            return original_delete(*args, **kwargs)
+        monkeypatch.setattr(notification_db, "save", save)
+        monkeypatch.setattr(action_db, "delete_many", delete)
+        _until(lambda: server._persist_task is None or server._persist_task.done())
+        reply = client.dismiss_batch([501, 502], [action_key(501), action_key(502)])
+        assert not reply.entry_rejections and not reply.notice_rejections
+        _until(lambda: len(deletes) == 1)
+        _until(lambda: not action_db.load(engine))
+        assert set(deletes[0]) == {501, 502}
+        assert len(saves) == 1
+        assert not _unresolved(client)
+    finally:
+        client.close()

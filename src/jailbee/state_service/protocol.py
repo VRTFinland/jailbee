@@ -107,7 +107,8 @@ from jailbee.update_check import UpdateNotice
 # 71 (#219) adds the shared repository activity ordering.
 # 72 merges both 71s: quota snapshots and repository activity ordering.
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
-PROTOCOL = 74
+# 75 adds batch dismissal requests and replies.
+PROTOCOL = 75
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -428,6 +429,20 @@ class DismissAction:
 
 
 @dataclass(frozen=True)
+class DismissBatch:
+    request_id: str
+    entry_ids: list[int]
+    notice_keys: list[str]
+
+
+@dataclass(frozen=True)
+class DismissBatchReply:
+    request_id: str
+    entry_rejections: dict[int, str]
+    notice_rejections: dict[str, str]
+
+
+@dataclass(frozen=True)
 class CancelAction:
     """Stop a running entry's command: the way out of a run that never ends."""
 
@@ -486,6 +501,8 @@ Message = (
     | ActionFinish
     | ActionRejected
     | DismissAction
+    | DismissBatch
+    | DismissBatchReply
     | CancelAction
     | ActionDismissed
 )
@@ -503,6 +520,8 @@ _NAMES: dict[type[Any], str] = {
     ActionFinish: "action_finish",
     ActionRejected: "action_rejected",
     DismissAction: "dismiss_action",
+    DismissBatch: "dismiss_batch",
+    DismissBatchReply: "dismiss_batch_reply",
     CancelAction: "cancel_action",
     ActionDismissed: "action_dismissed",
     Hello: "hello",
