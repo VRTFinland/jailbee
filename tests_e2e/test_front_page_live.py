@@ -240,6 +240,8 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     )
     panel.get_by_role("button", name="Open container view").click()
     expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
+    expect(page.get_by_text("Ubuntu test image").first).to_be_visible()
+    expect(page.get_by_text("Details request timed out")).to_have_count(0)
     page.go_back()
     expect(panel).to_be_visible()
 

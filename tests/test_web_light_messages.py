@@ -204,3 +204,23 @@ def test_an_accepted_run_that_fails_unexpectedly_is_still_answered(mocker):
         refusal = promptly(ws, "action_rejected")
         assert refusal["request_id"] == "run"
         assert "Action failed" in refusal["reason"]
+
+
+def test_concurrent_details_keep_both_request_ids(mocker):
+    from tests.web_fakes import FakeSnapshotSource
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        until(ws, "front_page")
+        held = Hold(mocker, FakeSnapshotSource, "container_details")
+        send(ws, "container_details", request_id="first", name="alpha-one")
+        assert held.entered.wait(3)
+        send(ws, "container_details", request_id="second", name="alpha-two")
+        held.released.set()
+        replies = [until(ws, "container_details"), until(ws, "container_details")]
+        assert {reply["request_id"]: reply["details"]["name"] for reply in replies} == {
+            "first": "alpha-one",
+            "second": "alpha-two",
+        }

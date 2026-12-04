@@ -47,8 +47,6 @@ function request() {
 function release() { cancel?.(); cancel = undefined; loaded.value = null; error.value = null }
 watch(open, value => { if (value) { error.value = null; request() } else release() }, {immediate: true})
 watch(() => props.name, () => { if (open.value) { release(); request() } })
-watch(() => dashboard?.state.view, () => { if (open.value) request() })
-watch(() => dashboard?.state.connected, () => { if (open.value) request() })
 
 // A docked desktop panel moves the page content out from under itself.
 let undock: (() => void) | null = null
