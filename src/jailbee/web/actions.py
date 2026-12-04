@@ -87,7 +87,9 @@ def host_environment() -> dict[str, str]:
     return dict(os.environ)
 
 
-def _on_loop(fn: Callable[..., None], *args: Any, token: Any = None) -> None:
+def _on_loop(
+    fn: Callable[..., None], *args: Any, token: anyio.lowlevel.EventLoopToken | None = None
+) -> None:
     """Run ``fn`` on the event loop: directly there, or from a threadpool worker."""
     try:
         asyncio.get_running_loop()
@@ -118,6 +120,7 @@ class BrowserActions:
         self.ctx = ctx
         self.device = device
         # Dedicated view workers are not AnyIO workers; retain their loop token.
+        self._loop_token: anyio.lowlevel.EventLoopToken | None
         try:
             self._loop_token = anyio.lowlevel.current_token()
         except RuntimeError:
