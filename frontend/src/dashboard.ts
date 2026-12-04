@@ -56,8 +56,6 @@ export interface SocketLike {
 /** The answer to a run request whose page shows the refusal itself: the started run, or why it was refused. */
 export type RunReply = {entryId: number} | {reason: string}
 
-/** How long a dismissed row stays hidden without any answer before it comes back. */
-
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
