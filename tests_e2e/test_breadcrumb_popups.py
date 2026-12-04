@@ -55,7 +55,10 @@ def test_gallery_breadcrumb_popups_keep_their_panel_theme(
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "transcripts" / "claude"
 OTHER_ID = "22222222-2222-4222-8222-222222222222"
-LONG_TITLE = "Review the session list presentation and preserve every detail of this deliberately very long task title " * 4
+LONG_TITLE = (
+    "Review the session list presentation and preserve every detail "
+    "of this deliberately very long task title "
+) * 4
 
 
 @pytest.fixture
@@ -337,21 +340,37 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
     summary = AgentSummary(
-        "claude", "busy", START, None, 1, session_ids=(SESSION_ID,),
-        sessions=(SessionMark("busy", START, SESSION_ID, LONG_TITLE), SessionMark("idle", START, OTHER_ID, LONG_TITLE)),
+        "claude",
+        "busy",
+        START,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
+        sessions=(
+            SessionMark("busy", START, SESSION_ID, LONG_TITLE),
+            SessionMark("idle", START, OTHER_ID, LONG_TITLE),
+        ),
     )
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     page.reload()
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
     if surface == "breadcrumb":
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role("button", name=SESSION_TITLE, exact=True).click()
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name=SESSION_TITLE, exact=True
+        ).click()
     else:
         page.get_by_role("button", name="● working · 0s", exact=True).click()
         if surface == "more":
-            page.get_by_role("dialog", name="Quick settings").get_by_role("button", name="More sessions", exact=True).click()
-    title = page.get_by_role("dialog").locator(".ui-session-title").filter(has_text=LONG_TITLE).first
+            page.get_by_role("dialog", name="Quick settings").get_by_role(
+                "button", name="More sessions", exact=True
+            ).click()
+    title = (
+        page.get_by_role("dialog").locator(".ui-session-title").filter(has_text=LONG_TITLE).first
+    )
     expect(title).to_have_attribute("title", LONG_TITLE)
     dimensions = title.evaluate("""el => {
         const style = getComputedStyle(el);
@@ -372,23 +391,33 @@ def test_close_session_from_each_session_surface(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
     if surface == "breadcrumb":
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role("button", name=SESSION_TITLE, exact=True).click()
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name=SESSION_TITLE, exact=True
+        ).click()
     else:
         page.get_by_role("button", name="● working · 2m", exact=True).click()
     menu = page.get_by_role("dialog")
     labels = ["Restart session", "Close session…", "Jump to…", "Jump to end", "More sessions"]
     actions = menu.get_by_role("button").filter(has_text="session")
     expect(actions).to_have_count(3)
-    assert menu.get_by_role("button").evaluate_all("""(buttons, labels) => buttons.map(el => {
-        const copy = el.cloneNode(true); copy.querySelectorAll('kbd, [aria-hidden=true]').forEach(n => n.remove());
+    assert (
+        menu.get_by_role("button").evaluate_all(
+            """(buttons, labels) => buttons.map(el => {
+        const copy = el.cloneNode(true);
+        copy.querySelectorAll('kbd, [aria-hidden=true]').forEach(n => n.remove());
         return copy.textContent.trim();
-    }).filter(label => labels.includes(label))""", labels) == labels
+    }).filter(label => labels.includes(label))""",
+            labels,
+        )
+        == labels
+    )
     menu.get_by_role("button", name="Close session…", exact=True).click()
     confirm = page.get_by_role("dialog", name="Quick settings")
     expect(confirm).to_contain_text("Close this session?")
     assert not server.snapshots.only.runs
     confirm.get_by_role("button", name="Close session", exact=True).click()
     from tests.web_fakes import wait_until
+
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[-1].argv == ["agent", "close", "work-main", SESSION_ID]
 
