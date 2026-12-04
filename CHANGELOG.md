@@ -970,7 +970,9 @@ before editing `## Unreleased`.
   SSH extra and excluding development and docs groups, instead of silently
   resolving newer versions on each reinstall. Package metadata also excludes
   OpenTelemetry API 1.46+, whose keyword-only logging API is incompatible with
-  FastAPI 0.165.1 and crashes web dashboard WebSocket connections.
+  FastAPI 0.165.1. The dashboard and FIDO2 setup explicitly disable FastAPI's
+  unused native telemetry, so an available or unrecognised OpenTelemetry provider
+  cannot activate it and crash WebSocket connections.
 - `jailbee inbox ls` lists only messages and failed/refused statuses by
   default, matching the dashboard INBOX count; `--all` adds the
   queued/started/done success acks, and a `status:<state>` filter still lists

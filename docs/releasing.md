@@ -97,8 +97,9 @@ reviewed for and gets its own CHANGELOG entry and, where needed, an
 excluding dependency groups). Update and review the lock before using that
 checkout on the host. Published wheels and Git URL installs do not consume
 `uv.lock`: runtime compatibility bounds must also live in `pyproject.toml`.
-The ordinary suite's WebSocket compatibility test exercises FastAPI's native
-telemetry stack, including the OpenTelemetry logging API.
+The ordinary suite's WebSocket compatibility tests exercise the real FastAPI
+ASGI stack and verify that both dashboard and setup opt out of native telemetry,
+even when an OpenTelemetry logging provider is available.
 
 ### Dependabot pull requests
 

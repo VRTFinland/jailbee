@@ -9,7 +9,8 @@ from opentelemetry import _logs
 from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.protocol import PROTOCOL_VERSION
+from jailbee.web.protocol import CLOSE_SETUP_MODE, PROTOCOL_VERSION
+from jailbee.web.setup_app import SetupDeps, create_setup_app
 from tests.web_fakes import FakeSourceFactory, commands_disabled_web_config, snapshot
 
 
@@ -24,12 +25,16 @@ class LocalLoggerProvider(_logs.LoggerProvider):
         return _logs.NoOpLoggerProvider().get_logger(name)
 
 
-def test_websocket_connects_through_native_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def logger_provider(monkeypatch: pytest.MonkeyPatch) -> LocalLoggerProvider:
     provider = LocalLoggerProvider()
     monkeypatch.setattr(_logs, "get_logger_provider", lambda: provider)
-    # The public re-export and get_logger's defining module must see the same
-    # provider; patching only the re-export leaves get_logger on the global proxy.
+    # Patch both the public re-export and get_logger's defining module.
     monkeypatch.setattr(f"{_logs.get_logger.__module__}.get_logger_provider", lambda: provider)
+    return provider
+
+
+def test_dashboard_websocket_does_not_enable_telemetry(logger_provider: LocalLoggerProvider) -> None:
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one", seq=7)),
         engine=get_engine(),
@@ -38,8 +43,8 @@ def test_websocket_connects_through_native_telemetry(monkeypatch: pytest.MonkeyP
         allow_unauthenticated_remote=True,
         action_policy=commands_disabled_web_config(),
     )
-    # Keep FastAPI's production telemetry defaults: bypassing its ASGI wrapper
-    # hides incompatible get_logger signatures in unlocked dependency installs.
+    # Exercise the real ASGI stack with an available provider: JailBee must
+    # opt out rather than depend on FastAPI recognising an unconfigured provider.
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
         hello = ws.receive_json()
@@ -49,4 +54,17 @@ def test_websocket_connects_through_native_telemetry(monkeypatch: pytest.MonkeyP
         assert page["type"] == "front_page"
         assert page["view"]["seq"] == 7
         assert page["view"]["repos"][0]["containers"][0]["name"] == "alpha-one"
-    assert "fastapi" in provider.names, "the WebSocket must exercise native telemetry logging"
+    assert logger_provider.names == [], "JailBee does not use native telemetry logging"
+
+
+def test_setup_websocket_does_not_enable_telemetry(logger_provider: LocalLoggerProvider) -> None:
+    deps = SetupDeps(engine=get_engine(), pin=PinHolder())
+    with TestClient(create_setup_app(deps)) as client:
+        assert client.get("/api/mode").json() == {"mode": "setup"}
+        with client.websocket_connect("/api/ws") as ws:
+            assert ws.receive() == {
+                "type": "websocket.close",
+                "code": CLOSE_SETUP_MODE,
+                "reason": "Setup mode",
+            }
+    assert logger_provider.names == [], "setup does not use native telemetry logging"
