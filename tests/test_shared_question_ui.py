@@ -100,6 +100,10 @@ def test_origin_receives_service_question_and_answers_child(mocker, tmp_path, ve
                     while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
                 assert client.action_questions()
+                await pilot.pause()  # settle the modal's mount before sending answer keys
+                from textual.widgets import Input
+
+                assert isinstance(app.focused, Input)
                 await pilot.press("y", "enter")
                 assert await asyncio.to_thread(finished.wait, 5)
                 assert answers == ["y"]

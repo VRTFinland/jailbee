@@ -59,6 +59,10 @@ def test_background_question_waits_in_queue_until_selected(mocker, tmp_path, ans
             await pilot.pause()
             await _apply(pilot, app, Pick(0))
             assert isinstance(app.screen, pm.TextModal)
+            await pilot.pause()  # push_screen is current before its Input has mounted
+            from textual.widgets import Input
+
+            assert isinstance(app.focused, Input)
             await pilot.press(*answer_keys)
             if answer_keys == ["escape"]:
                 assert answers == []
