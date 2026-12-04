@@ -562,12 +562,14 @@ async def _receive(
         except Exception:
             log.exception("batch dismissal request failed")
             reason = "Dismissal unavailable; retry"
-            await outbox.send(ClearFinishedResult(
-                request_id=message.request_id,
-                entry_rejections=dict.fromkeys(message.entry_ids, reason),
-                notice_rejections=dict.fromkeys(message.notice_keys, reason),
-                job_rejections=dict.fromkeys(message.job_targets, reason),
-            ))
+            await outbox.send(
+                ClearFinishedResult(
+                    request_id=message.request_id,
+                    entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                    notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                    job_rejections=dict.fromkeys(message.job_targets, reason),
+                )
+            )
 
     async def dismiss_actions_impl(message: DismissActions) -> None:
         entries = ctx.hub.source.action_entries()
@@ -625,8 +627,14 @@ async def _receive(
             await dismiss_actions_impl(message)
         except Exception:
             log.exception("dismissal request failed")
-            refused = {message.entry_id: "Dismissal unavailable; retry"} if message.entry_id is not None else {}
-            await outbox.send(DismissResult(request_id=message.request_id, removed=[], refused=refused))
+            refused = (
+                {message.entry_id: "Dismissal unavailable; retry"}
+                if message.entry_id is not None
+                else {}
+            )
+            await outbox.send(
+                DismissResult(request_id=message.request_id, removed=[], refused=refused)
+            )
 
     async def resolve_notice_impl(message: ResolveUserNotification) -> None:
         entry = ctx.hub.source.notifications().get(message.key)
@@ -655,7 +663,13 @@ async def _receive(
             await resolve_notice_impl(message)
         except Exception:
             log.exception("notification resolution request failed")
-            await outbox.send(ResolveResult(request_id=message.request_id, removed=[], refused={message.key: "Notification resolution unavailable; retry"}))
+            await outbox.send(
+                ResolveResult(
+                    request_id=message.request_id,
+                    removed=[],
+                    refused={message.key: "Notification resolution unavailable; retry"},
+                )
+            )
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
