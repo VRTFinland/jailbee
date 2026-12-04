@@ -116,6 +116,18 @@ a menu or select are `--md-target-row` high. Portalled overlays carry the
 nearest `data-theme`/`data-profile` with them (`overlayScope.ts`), so a dialog
 opened from a gallery panel keeps that panel's look.
 
+### Action feedback
+
+Confirmed merges reuse `BusyPill` on each source card and the existing action
+menu's running ring. Their label names the merge target and lasts through
+connection interruptions until the action finishes, fails or disappears from an
+authoritative replay. Resolve CLI short names within the action's repository,
+not across repositories. Refused dispatches use `Dashboard.reportActionNotice`,
+which retains the notification and shows the shared reason toast on every click,
+including another click with the same reason after dismissal. Views do not watch
+notice strings or render a second local refusal. Session restart uses the
+acknowledgement-driven Preparing path without a six-second settle timer.
+
 ### Message composer
 
 The composer card shows one explicit mode at a time: the answer sheet or the message
