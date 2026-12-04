@@ -47,6 +47,8 @@ import MenuButton from "../components/ui/MenuButton.vue"
 import QuotaRow from "../components/ui/QuotaRow.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
+import BusyPill from "../components/ui/BusyPill.vue"
+import PreparingAction from "../components/ui/PreparingAction.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import Toast from "../components/ui/Toast.vue"
@@ -404,15 +406,15 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group" data-group="pending-actions">
                         <h3 class="group-title">Pending actions</h3>
-                        <div class="pending-sample"><Spinner label="Preparing" /><span>Preparing Merge into…</span><Button>Cancel</Button></div>
-                        <div class="pending-sample"><MenuButton label="Actions, working" running /><StatusChip status="busy" plain>Restarting…</StatusChip></div>
+                        <PreparingAction label="Merge into…" />
+                        <div class="pending-sample"><MenuButton label="Actions, working" running /><BusyPill label="Restarting…" /></div>
                     </div>
                     <div class="group" data-group="actions">
                         <h3 class="group-title">Queue entries</h3>
-                        <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted']" :key="state"
+                        <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted', 'cancelled']" :key="state"
                             :entry="{entry_id: index, argv: ['jailbee', 'restart', 'sample'], target: 'sample', origin: 'Terminal dashboard', state, finished: index > 1, output: index === 2 ? '' : 'Preparing workspace\nStarting container\nWaiting for service\nService ready\n', error: state === 'failed' ? 'Service failed to start' : null}"
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
-                        <QueueEntry :entry="{entry_id: 6, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
+                        <QueueEntry :entry="{entry_id: 7, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
                     </div>
                     <div class="group" data-group="mermaid-diagrams">
                         <h3 class="group-title">Mermaid diagrams</h3>

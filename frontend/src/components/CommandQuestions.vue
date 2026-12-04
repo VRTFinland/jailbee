@@ -5,8 +5,7 @@ import Dialog from './ui/Dialog.vue'
 import ActionQueue from './ActionQueue.vue'
 import ActionAnnouncer from './ActionAnnouncer.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
-import Spinner from './ui/Spinner.vue'
-import Button from './ui/Button.vue'
+import PreparingAction from './ui/PreparingAction.vue'
 const dashboard = useDashboard()
 let observer: MutationObserver | undefined
 let lastAttention = ''
@@ -49,7 +48,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
         <ActionAnnouncer />
         <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
             @update:open="open => { if (!open) { if (dashboard?.state.preparingAction) dashboard.cancelPreparing(); else dashboard?.answerQuestion('later') } }">
-            <div v-if="dashboard.state.preparingAction" class="preparing" role="status"><Spinner /><span>Preparing {{ dashboard.state.preparingAction.label }}…</span><Button @click="dashboard.cancelPreparing()">Cancel</Button></div>
+            <PreparingAction v-if="dashboard.state.preparingAction" :label="dashboard.state.preparingAction.label" @cancel="dashboard.cancelPreparing()" />
             <CommandQuestion v-else-if="dashboard.state.activeQuestion" :key="`${dashboard.state.activeQuestion.entry_id}/${dashboard.state.activeQuestion.question_id}`"
                 :prompt="dashboard.state.activeQuestion.prompt" :can-answer="dashboard.state.activeQuestion.can_answer" :reason="dashboard.state.activeQuestion.reason"
                 :pending="dashboard.state.questionSending" @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.answerQuestion('later')" />
@@ -57,6 +56,3 @@ watch(() => dashboard?.state.activeQuestion, () => {
     </template>
 </template>
 
-<style scoped>
-.preparing { display: flex; flex-direction: column; align-items: center; gap: var(--md-space-16); padding: var(--md-space-32); color: var(--md-on-surface-variant); }
-</style>
