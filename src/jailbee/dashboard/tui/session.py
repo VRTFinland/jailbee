@@ -1191,7 +1191,9 @@ class DashboardSession:
         if (
             any(entry.finished for entry in self.queue)
             or any(job.failed for job in self.queue.jobs)
-            or any(not n.resolved and n.type not in ("waiting", "questions") for n in notices.values())
+            or any(
+                not n.resolved and n.type not in ("waiting", "questions") for n in notices.values()
+            )
         ):
             entries.append(PickerEntry("Dismiss finished", QUEUE_DISMISS_FINISHED, "D"))
         detail: tuple[str, ...] = ()
@@ -1293,7 +1295,11 @@ class DashboardSession:
                 finished = [queued.id for queued in self.queue if queued.finished]
                 shared = [entry_id for entry_id in finished if entry_id in entries]
                 notices = getattr(self.client, "notifications", lambda: {})()
-                notice_keys = [key for key, notice in notices.items() if not notice.resolved and notice.type not in ("waiting", "questions")]
+                notice_keys = [
+                    key
+                    for key, notice in notices.items()
+                    if not notice.resolved and notice.type not in ("waiting", "questions")
+                ]
                 job_targets = [job.target for job in self.queue.jobs if job.failed]
                 batch = getattr(self.client, "dismiss_batch", None)
                 if batch is not None and (shared or notice_keys or job_targets):
@@ -1303,10 +1309,20 @@ class DashboardSession:
                         self.set_notice(str(exc), FAILURE_NOTICE_SECONDS)
                         return self.queue_picker()
                     rejected = result.entry_rejections
-                    failures = [*rejected.values(), *result.notice_rejections.values(), *result.job_rejections.values()]
+                    failures = [
+                        *rejected.values(),
+                        *result.notice_rejections.values(),
+                        *result.job_rejections.values(),
+                    ]
                     if failures:
                         self.set_notice(failures[0], FAILURE_NOTICE_SECONDS)
-                    self.queue.set_jobs(tuple(job for job in self.queue.jobs if job.target not in job_targets or job.target in result.job_rejections))
+                    self.queue.set_jobs(
+                        tuple(
+                            job
+                            for job in self.queue.jobs
+                            if job.target not in job_targets or job.target in result.job_rejections
+                        )
+                    )
                 else:
                     rejected = {}
                 for entry_id in finished:

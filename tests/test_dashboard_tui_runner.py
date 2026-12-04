@@ -639,7 +639,9 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
     assert session.client.dismissed == [ids[0]]
     from jailbee.dashboard.notifications import JobRow
 
-    session.queue.set_jobs((JobRow("failed-box", "failed", True), JobRow("live-box", "creating", False)))
+    session.queue.set_jobs(
+        (JobRow("failed-box", "failed", True), JobRow("live-box", "creating", False))
+    )
     session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
     assert sorted(session.client.dismissed) == sorted(ids)
     assert len(session.queue) == 0
