@@ -35,14 +35,14 @@ PromptModal > .dialog, ReadOnlyQuestion > .dialog {
     border: round ansi_blue; background: ansi_default; padding: 0 1;
 }
 PromptModal.destructive > .dialog { border: heavy ansi_red; }
-PromptModal .title { text-style: bold; width: 100%; }
-PromptModal.destructive .title { color: ansi_red; }
+PromptModal .title, ReadOnlyQuestion .title { text-style: bold; width: 100%; }
+PromptModal.destructive .title, ReadOnlyQuestion.destructive .title { color: ansi_red; }
 PromptModal .context { color: ansi_bright_black; }
 PromptModal .hint { color: ansi_bright_black; }
 PromptModal .error { color: ansi_red; }
 PromptModal > .dialog > .title, PromptModal > .dialog > .context,
-ReadOnlyQuestion > .dialog > Static { height: 1; text-overflow: ellipsis; }
-PromptModal > .dialog > .error { height: 1; text-overflow: ellipsis; }
+ReadOnlyQuestion > .dialog > Static { height: 1; text-wrap: nowrap; text-overflow: ellipsis; }
+PromptModal > .dialog > .error { height: 1; text-wrap: nowrap; text-overflow: ellipsis; }
 PromptModal .full-header, ReadOnlyQuestion .full-header { display: none; }
 PromptModal .detail, ReadOnlyQuestion .detail { margin: 1 0; }
 PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: auto; overflow-y: auto; }
@@ -142,16 +142,14 @@ class PromptModal(ModalScreen[Any]):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
             with VerticalScroll(classes="question-scroll", can_focus=True):
-                header = []
                 if self.entry is not None:
-                    header.append(f"{self.entry.command}  |  {self.entry.target}")
-                header.append(self.heading())
-                if context is not None and (context.repo or context.container):
-                    header.append(
-                        " / ".join(part for part in (context.repo, context.container) if part)
+                    yield Static(
+                        Text(f"{self.entry.command}  |  {self.entry.target}"),
+                        classes="full-header context",
                     )
-                for text in header:
-                    yield Static(Text(text), classes="full-header", markup=False)
+                yield Static(Text(self.heading()), classes="full-header title", markup=False)
+                if context is not None and (context.repo or context.container):
+                    yield Static(Text(where), classes="full-header context", markup=False)
                 if self.entry is not None and self.entry.output:
                     yield Static(
                         Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])),
@@ -191,24 +189,28 @@ class ReadOnlyQuestion(ModalScreen[None]):
     def __init__(self, prompt: Prompt, entry: QueueEntry, reason: str) -> None:
         super().__init__()
         self.prompt, self.entry, self.reason = prompt, entry, reason
+        if prompt.destructive:
+            self.add_class("destructive")
+
+    def heading(self) -> str:
+        return ("DESTRUCTIVE: " if self.prompt.destructive else "") + self.prompt.question
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield Static(Text(f"{self.entry.command}  |  {self.entry.target}"))
-            yield Static(Text(self.prompt.question), classes="title")
+            yield Static(Text(self.heading()), classes="title")
             context = self.prompt.context
             if context is not None and (context.repo or context.container):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
             with VerticalScroll(classes="question-scroll", can_focus=True):
-                header = [f"{self.entry.command}  |  {self.entry.target}", self.prompt.question]
+                yield Static(
+                    Text(f"{self.entry.command}  |  {self.entry.target}"), classes="full-header"
+                )
+                yield Static(Text(self.heading()), classes="full-header title", markup=False)
                 if context is not None and (context.repo or context.container):
-                    header.append(
-                        " / ".join(part for part in (context.repo, context.container) if part)
-                    )
-                header.append(self.reason)
-                for text in header:
-                    yield Static(Text(text), classes="full-header", markup=False)
+                    yield Static(Text(where), classes="full-header context", markup=False)
+                yield Static(Text(self.reason), classes="full-header", markup=False)
                 if self.entry.output:
                     yield Static(Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])))
                 if self.prompt.detail:

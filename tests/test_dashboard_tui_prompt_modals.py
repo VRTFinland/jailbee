@@ -12,7 +12,7 @@ from textual.widgets import Button, Input, OptionList, SelectionList
 
 from jailbee.dashboard.tui import prompt_modals as pm
 from jailbee.prompt_channel import Prompt, WireContext, WireOption
-from tests.dashboard_pilot import burst
+from tests.dashboard_pilot import burst, screen_text
 
 
 class Host(App[None]):
@@ -613,6 +613,38 @@ def test_long_option_list_scrolls_and_selects_last_option(kind):
                 await pilot.press("space")
             await pilot.press("enter")
             assert host.answers == (["19"] if kind == "choose_one" else [["19"]])
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("readonly", [False, True])
+def test_wrapped_title_has_an_ellipsis_and_a_styled_full_copy(readonly):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+    question = "Publish this proposal as a pull request against the upstream default branch now?"
+
+    async def script():
+        async with host.run_test(size=(80, 24)) as pilot:
+            prompt = Prompt(1, "confirm", question, destructive=True)
+            entry = QueueEntry(1, "command", "target")
+            screen = (
+                pm.ReadOnlyQuestion(prompt, entry, "Read only")
+                if readonly
+                else pm.modal_for(prompt, entry=entry)
+            )
+            host.push_screen(screen)
+            await pilot.pause()
+            title = screen.query_one(".dialog > .title")
+            lines = screen_text(host).splitlines()
+            rendered_title = lines[title.region.y][title.region.x:title.region.right].rstrip()
+            assert rendered_title.endswith("…")
+            assert lines[title.region.y] != lines[title.region.y + 1]
+            full_title = screen.query_one(".question-scroll .title")
+            assert full_title.display
+            assert "DESTRUCTIVE: " + question == str(full_title.render())
+            assert full_title.styles.color.ansi == 1
+            assert full_title.styles.text_style.bold
 
     asyncio.run(script())
 
