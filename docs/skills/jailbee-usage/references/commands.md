@@ -784,7 +784,16 @@ web names omit terminal tree glyphs. Each child shows its state/runner, and abse
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
-following those links. The hierarchy follows live snapshots; nesting uses
+following those links. Their Children section uses compact cards with live state
+and each child's own action menu. Reader menus start with icon-only quick chips,
+quick settings, the compact card, notifications and remaining actions. Unavailable
+menu leaves put reasons in tooltips (touch: toast); the browser-local **Hide
+unavailable menu items** setting hides them and empty headings, default off.
+The logo offers Dashboard, Settings, Actions, Help and Repositories; Notifications
+is in the three-dot summary, and Global config directs users to a local terminal.
+The context strip is reserved before usage arrives, with a dash instead of zero.
+Side panels fill the window except above an open reader composer/answer panel.
+The shared container merge label is **Merge this container into…**. The hierarchy follows live snapshots; nesting uses
 indentation and a `Child of` label, not the e-ink job-phase edge style.
 
 | Command | What it does |

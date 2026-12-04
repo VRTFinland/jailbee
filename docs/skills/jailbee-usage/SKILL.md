@@ -1174,8 +1174,18 @@ context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Context is on by
 default on both surfaces; timeline and tokens default to Panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
-The conversation title bar shows a live context-usage bar for the open session.
-The conversation menu includes policy-filtered container actions when enabled.
+The reader's bottom panel always reserves its context strip: unknown usage shows
+an empty muted track and a dash, never zero percent, without moving the runner label.
+Its menu puts icon-only quick chips (label and shortcut in tooltips) before quick
+settings, the compact container card, notifications summary and remaining actions.
+Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
+unavailable menu items** in Settings hides them and empty groups per browser
+(default off). The logo menu starts with **Dashboard**, then Settings (including
+Accounts and the unavailable terminal-only Global config), Actions, Help and
+Repositories. Notifications remains in the three-dot menu. Side panels reach the
+window bottom except above an open reader composer or answer panel. The container
+page's Children section also uses compact cards with their own action menus.
+Both dashboards call the container merge action **Merge this container into…**.
 
 ## Port forwarding — `jailbee port`
 

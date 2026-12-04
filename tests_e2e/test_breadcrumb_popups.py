@@ -208,7 +208,10 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     assert all(box is not None for box in boxes)
     assert len({round(box["y"]) for box in boxes if box is not None}) == 1
     for chip in chips.all():
-        assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        if chip.get_attribute("aria-disabled") == "true":
+            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
+        else:
+            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
         assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
     page.keyboard.press("Escape")
     trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
@@ -228,7 +231,10 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     assert len({round(box["y"]) for box in boxes if box is not None}) == 1
     for chip in chips.all():
         assert chip.get_attribute("aria-label")
-        assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        if chip.get_attribute("aria-disabled") == "true":
+            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
+        else:
+            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
         assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
