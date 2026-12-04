@@ -431,6 +431,8 @@ class StateClient:
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
         event = threading.Event()
         replies: list[DismissBatchReply] = []
@@ -441,7 +443,9 @@ class StateClient:
             request_id = f"dismiss-{self._details_serial}"
             self._dismissals[request_id] = (event, replies)
         try:
-            self._send(DismissBatch(request_id, entry_ids, notice_keys, job_targets or []))
+            self._send(
+                DismissBatch(request_id, entry_ids, notice_keys, job_targets or [], job_identities)
+            )
             if not event.wait(timeout):
                 raise StateServiceUnavailable("dismiss batch timed out")
             return replies[0]

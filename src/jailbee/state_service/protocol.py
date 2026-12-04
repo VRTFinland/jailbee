@@ -111,7 +111,8 @@ from jailbee.update_check import UpdateNotice
 # 77 publishes batch dismissal changes atomically with notification state.
 # 78 adds action start times and propagates completion times on live finishes.
 # 79 acknowledges notification resolution, including failed resolutions.
-PROTOCOL = 79
+# 80 carries expected job identities in batch dismissals.
+PROTOCOL = 80
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -448,6 +449,7 @@ class DismissBatch:
     entry_ids: list[int]
     notice_keys: list[str]
     job_targets: list[str] = field(default_factory=list)
+    job_identities: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

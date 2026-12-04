@@ -140,6 +140,52 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
         restarted.close()
 
 
+def test_job_dismissal_rejects_stale_identity(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.state_service import paths
+    from jailbee.state_service.dismissed_jobs import fingerprint, load
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+    info = initial.groups[0].containers[0]
+    info.uuid = "new-incarnation"
+    info.job_kind = "create"
+    info.job_phase = "failed"
+    info.job_started_at = datetime.now(UTC)
+    info.job_pid = 25
+    old_identity = fingerprint(replace(info, uuid="old-incarnation"))
+    new_identity = fingerprint(info)
+    assert old_identity and new_identity and old_identity != new_identity
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        stale = client.dismiss_batch([], [], ["alpha-one"], job_identities={"alpha-one": old_identity})
+        assert stale.job_rejections == {"alpha-one": "Job changed; review the new job"}
+        assert new_identity not in load(engine)
+        current = client.dismiss_batch([], [], ["alpha-one"], job_identities={"alpha-one": new_identity})
+        assert not current.job_rejections
+        assert new_identity in load(engine)
+    finally:
+        client.close()
+
+
 def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path, monkeypatch):
     from datetime import UTC, datetime
 

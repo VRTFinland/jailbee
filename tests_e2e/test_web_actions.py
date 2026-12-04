@@ -811,9 +811,11 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
         release.wait(timeout=10)
-        return handle(entry_ids, notice_keys, job_targets, timeout)
+        return handle(entry_ids, notice_keys, job_targets, timeout, job_identities=job_identities)
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
@@ -871,9 +873,11 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5.0,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
         assert release.wait(timeout=10), "batch was not released"
-        return handle(entry_ids, notice_keys, job_targets, timeout)
+        return handle(entry_ids, notice_keys, job_targets, timeout, job_identities=job_identities)
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:

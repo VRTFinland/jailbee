@@ -501,7 +501,11 @@ async def _receive(
                 allowed_jobs.append(target)
         try:
             batch_result = await asyncio.to_thread(
-                ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
+                ctx.hub.source.dismiss_batch,
+                allowed_ids,
+                allowed_notices,
+                allowed_jobs,
+                job_identities=message.job_identities,
             )
             entry_errors = {
                 actions.wire_id(entry_id): "Entry unavailable or outside scope"

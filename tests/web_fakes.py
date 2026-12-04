@@ -144,6 +144,8 @@ class FakeSnapshotSource:
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5.0,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
         self.dismissed_job_targets.extend(job_targets or [])
         errors = {}

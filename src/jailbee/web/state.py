@@ -69,6 +69,8 @@ class SnapshotSource(Protocol):
         notice_keys: list[str],
         job_targets: list[str] | None = None,
         timeout: float = 5.0,
+        *,
+        job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply: ...
 
     def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None: ...
