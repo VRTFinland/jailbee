@@ -158,7 +158,7 @@ class PromptModal(ModalScreen[Any]):
                 if self.prompt.detail:
                     yield Static(Text(self.prompt.detail), classes="detail", markup=False)
                 if self.prompt.error:
-                    yield Static(Text(self.prompt.error), classes="error", markup=False)
+                    yield Static(Text(self.prompt.error), classes="full-header error", markup=False)
             yield from self.body()
             if self.prompt.error:
                 yield Static(Text(self.prompt.error), classes="error", markup=False)

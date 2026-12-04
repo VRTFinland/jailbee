@@ -537,6 +537,24 @@ def test_long_question_keeps_controls_visible_at_small_terminal(kind):
     asyncio.run(script())
 
 
+@pytest.mark.parametrize("error", ["Bad", "not a valid name"])
+def test_short_validation_error_is_displayed_only_once(error):
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            host.ask(Prompt(1, "text", "Name?", error=error))
+            await pilot.pause()
+            displayed = [
+                widget for widget in host.screen.query("Static")
+                if widget.display and str(widget.render()) == error
+            ]
+            assert len(displayed) == 1
+            assert screen_text(host).count(error) == 1
+
+    asyncio.run(script())
+
+
 def test_question_detail_scrolls_by_keyboard_and_mouse():
     from textual import events
     from textual.containers import VerticalScroll
