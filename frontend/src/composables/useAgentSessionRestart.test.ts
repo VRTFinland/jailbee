@@ -65,6 +65,133 @@ it('reports a repeated restart and a refusal through shared feedback', async () 
     wrapper.unmount()
 })
 
+it('Cancel before action_started releases the restart helper without refusal feedback', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() { return true }}))
+    dashboard.start(); dashboard.state.connected = true
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{starting}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.text()).toContain('true')
+    dashboard.cancelPreparing()
+    await flushPromises()
+    expect(wrapper.text()).toContain('false')
+    expect(dashboard.state.actionNotice).toBeNull()
+    wrapper.unmount(); dashboard.stop()
+})
+
+it('reopens the existing restart question from another surface without dispatching twice', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const restart = vi.spyOn(dashboard, 'restartAgentSession').mockImplementation(() => new Promise(() => {}))
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button>'})
+    const options = {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}}
+    const first = mount(component, options), second = mount(component, options)
+    await first.get('button').trigger('click')
+    dashboard.state.actionEntries = [{entry_id: 7, argv: ['agent', 'restart', 'alpha-1', 'old'], target: 'alpha-1', origin: '', state: 'awaiting', finished: false}]
+    const question = {entry_id: 7, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm' as const, question: 'Restart session?', options: []}}
+    dashboard.state.commandQuestions = [question]
+    await second.get('button').trigger('click')
+    expect(restart).toHaveBeenCalledTimes(1)
+    expect(dashboard.state.activeQuestion).toMatchObject({entry_id: 7})
+    expect(dashboard.state.actionNotice).toBeNull()
+    first.unmount(); second.unmount()
+})
+
+it('tracks distinct sessions in one container and reopens only the matching restart', async () => {
+    const sent: import('../protocol').ClientMessage[] = []
+    let handlers!: import('../socket').SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m); return true }} })
+    dashboard.start(); handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'hello', v: 55, device_name: 'browser', view_timeout_seconds: 70})
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({props: {sessionId: String}, setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId})">Restart</button>'})
+    const global = {plugins: [router], provide: {[DASHBOARD]: dashboard}}
+    const first = mount(component, {props: {sessionId: 'old-a'}, global})
+    const second = mount(component, {props: {sessionId: 'old-b'}, global})
+    await first.get('button').trigger('click')
+    await second.get('button').trigger('click')
+    const requests = sent.filter(m => m.type === 'restart_agent_session')
+    expect(requests.map(m => m.session_id)).toEqual(['old-a', 'old-b'])
+    handlers.onMessage({type: 'action_started', v: 55, request_id: requests[0]!.request_id, entry_id: 7})
+    handlers.onMessage({type: 'action_started', v: 55, request_id: requests[1]!.request_id, entry_id: 8})
+    handlers.onMessage({type: 'action_state', v: 55, entries: requests.map((m, i) => ({entry_id: 7 + i, argv: ['agent', 'restart', 'alpha-1', m.session_id], target: 'alpha-1', origin: 'browser', state: 'awaiting', finished: false}))})
+    const questions = [7, 8].map(entry_id => ({entry_id, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm' as const, question: 'Restart session?', options: []}}))
+    handlers.onMessage({type: 'action_questions', v: 55, questions})
+    dashboard.state.activeQuestion = null
+    await first.get('button').trigger('click')
+    expect(dashboard.state.activeQuestion).toMatchObject({entry_id: 7})
+    dashboard.state.activeQuestion = null
+    await second.get('button').trigger('click')
+    expect(dashboard.state.activeQuestion).toMatchObject({entry_id: 8})
+    expect(sent.filter(m => m.type === 'restart_agent_session')).toHaveLength(2)
+    expect(dashboard.state.actionNotice).toBeNull()
+    first.unmount(); second.unmount(); dashboard.stop()
+})
+
+it.each(['session', 'container'])('reveals the pending %s restart when an unresolved container restart overlaps it', async firstKind => {
+    const sent: import('../protocol').ClientMessage[] = []
+    let handlers!: import('../socket').SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m); return true }} })
+    dashboard.start(); handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'hello', v: 55, device_name: 'browser', view_timeout_seconds: 70})
+    dashboard.state.actionMenus = {'alpha-1': [{id: 'restart-menu', label: 'Restart session', section: 'Agent', danger: false, target: 'alpha-1', view: 'restart-session', context: 'container'}]}
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({props: {kind: String}, setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart(kind === \'session\' ? {sessionId: \'old\'} : {menuId: \'restart-menu\'})">Restart</button>'})
+    const global = {plugins: [router], provide: {[DASHBOARD]: dashboard}}
+    const first = mount(component, {props: {kind: firstKind}, global})
+    const second = mount(component, {props: {kind: firstKind === 'session' ? 'container' : 'session'}, global})
+    await first.get('button').trigger('click')
+    const request = sent.find(m => m.type === 'restart_agent_session' || m.type === 'run_menu_item')!
+    if (request.type !== 'restart_agent_session' && request.type !== 'run_menu_item') throw new Error('missing restart')
+    dashboard.state.preparingAction = null
+    await second.get('button').trigger('click')
+    expect(sent.filter(m => m.type === 'restart_agent_session' || m.type === 'run_menu_item')).toHaveLength(1)
+    expect(dashboard.state.preparingAction).toMatchObject({requestId: request.request_id})
+    expect(dashboard.state.actionNotice).toBeNull()
+    dashboard.cancelPreparing()
+    handlers.onMessage({type: 'action_rejected', v: 55, request_id: request.request_id, reason: 'Cancelled'})
+    await flushPromises()
+    first.unmount(); second.unmount(); dashboard.stop()
+})
+
+it.each(['awaiting', 'registration'])('keeps following the first restart when the same surface targets another container during %s', async phase => {
+    vi.useFakeTimers()
+    const sent: import('../protocol').ClientMessage[] = []
+    let handlers!: import('../socket').SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m); return true }} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'hello', v: 55, device_name: 'browser', view_timeout_seconds: 70})
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    let target = 'alpha-1'
+    const component = defineComponent({setup() { return useAgentSessionStart(() => target) }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    const request = sent.find(m => m.type === 'restart_agent_session')!
+    if (request.type !== 'restart_agent_session') throw new Error('missing restart')
+    const completed = {entry_id: 7, argv: ['agent', 'restart', 'alpha-1', 'old'], target: 'alpha-1', origin: 'browser', state: 'done', finished: true, status: 0, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})}
+    if (phase === 'registration') {
+        handlers.onMessage({type: 'action_started', v: 55, request_id: request.request_id, entry_id: 7})
+        handlers.onMessage({type: 'action_state', v: 55, entries: [completed]})
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: []}), {status: 200})))
+        await vi.advanceTimersByTimeAsync(1500)
+    }
+    target = 'beta-1'
+    await wrapper.get('button').trigger('click')
+    expect(sent.filter(m => m.type === 'restart_agent_session')).toHaveLength(1)
+    expect(dashboard.state.actionNotice).toMatch(/already/i)
+    if (request.type !== 'restart_agent_session') throw new Error('missing restart')
+    handlers.onMessage({type: 'action_started', v: 55, request_id: request.request_id, entry_id: 7})
+    handlers.onMessage({type: 'action_state', v: 55, entries: [{entry_id: 7, argv: ['agent', 'restart', 'alpha-1', 'old'], target: 'alpha-1', origin: 'browser', state: 'done', finished: true, status: 0, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})}]})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.params.sessionId).toBe(sessionId)
+    wrapper.unmount(); dashboard.stop()
+})
+
 it('waits for successful restart and opens only the exact reported id, not another new session', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -110,11 +237,63 @@ it.each(['disappeared', 'disconnected'])('stops following when the action %s', a
     expect(wrapper.text()).toContain('true')
     if (cause === 'disappeared') dashboard.state.actionEntries = []
     else dashboard.state.connected = false
-    await vi.advanceTimersByTimeAsync(15_000)
+    await vi.advanceTimersByTimeAsync(cause === 'disconnected' ? 65_000 : 15_000)
     expect(wrapper.text()).toContain('false')
     expect(wrapper.text()).toMatch(/check|connection/i)
     expect(router.currentRoute.value.params.sessionId).toBe('old')
     wrapper.unmount()
+})
+
+it('keeps following an already started restart through a brief disconnect', async () => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 7})
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{starting}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    dashboard.state.connected = false
+    await vi.advanceTimersByTimeAsync(4500)
+    expect(wrapper.text()).toContain('true')
+    dashboard.state.connected = true
+    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'alpha-1', origin: '', state: 'done', finished: true, status: 0, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})}]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.params.sessionId).toBe(sessionId)
+    wrapper.unmount()
+})
+
+it('survives accepted-then-dropped restart and follows the exact replayed result', async () => {
+    vi.useFakeTimers()
+    const sent: import('../protocol').ClientMessage[] = []
+    let handlers!: import('../socket').SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m); return true }} })
+    dashboard.start()
+    const hello = () => { handlers.onConnectionChange?.(true); handlers.onMessage({type: 'hello', v: 55, device_name: 'browser', view_timeout_seconds: 70}) }
+    hello()
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{starting}}</p>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await wrapper.get('button').trigger('click')
+    const request = sent.find(m => m.type === 'restart_agent_session')!
+    if (request.type !== 'restart_agent_session') throw new Error('missing restart')
+    handlers.onMessage({type: 'action_accepted', v: 55, request_id: request.request_id})
+    handlers.onConnectionChange?.(false)
+    await vi.advanceTimersByTimeAsync(4500)
+    expect(wrapper.text()).toContain('true')
+    hello()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
+    const competing = {entry_id: 16, request_id: 'other-tab-request', argv: ['agent', 'restart', 'alpha-1', 'old'], target: 'alpha-1', origin: 'browser', state: 'done', finished: true, status: 0, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: '22222222-2222-4222-8222-222222222222'}})}
+    handlers.onMessage({type: 'action_state', v: 55, entries: [competing, {...competing, entry_id: 17, request_id: request.request_id, output: JSON.stringify({jailbee_agent_restart: {container: 'alpha-1', session_id: sessionId}})}]})
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.params.sessionId).toBe(sessionId)
+    expect(dashboard.state.actionNotice).toBeNull()
+    wrapper.unmount(); dashboard.stop()
 })
 
 it.each(['confirmation', 'registration'])('does not navigate after leaving the source view during %s, even if it is revisited', async (phase) => {
@@ -143,6 +322,7 @@ it.each(['confirmation', 'registration'])('does not navigate after leaving the s
     await flushPromises()
     expect(router.currentRoute.value.path).toBe(source)
     expect(wrapper.text()).toContain('Session restarted')
+    expect(dashboard.state.actionNotice).toBeNull()
     expect(wrapper.vm.starting).toBe(false)
     wrapper.unmount()
 })
