@@ -119,6 +119,7 @@ class MenuPublisher:
         if latest is self._seen:
             return
         self._seen = latest
+        self._retried.clear()  # a new snapshot's builds get their own retry
         self._request(self._contexts())
 
     def item(self, item_id: str) -> tuple[tuple[str, str, str], MenuContext] | None:

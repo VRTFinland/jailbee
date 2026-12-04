@@ -433,4 +433,4 @@ def test_a_failed_menu_build_is_retried_for_a_waiting_tab(mocker):
         client.websocket_connect("/api/ws") as ws,
     ):
         assert set(connect(ws)["containers"]) == {"alpha-one"}
-        assert len(calls) == 2
+        assert len(calls) >= 2  # the failure, then its retry (a refresh may add one)

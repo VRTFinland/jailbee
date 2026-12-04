@@ -57,7 +57,9 @@ const shownDetails = computed(() => {
     if (!fetched || !card) return fetched
     const last = fetched.history.at(-1)?.at
     const newer = (card.history ?? []).filter(sample => !last || sample.at > last)
-    return {...fetched, card, history: [...fetched.history, ...newer]}
+    // Same window as fetched: newer samples push the oldest out.
+    const history = [...fetched.history, ...newer].slice(-Math.max(fetched.history.length, card.history?.length ?? 0))
+    return {...fetched, card, history}
 })
 const detailsBody = ref<{$el: HTMLElement} | null>(null)
 let scrolledSection: string | null = null

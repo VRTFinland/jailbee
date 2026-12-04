@@ -360,7 +360,7 @@ export class Dashboard {
                 if (!connected) {
                     // A run sent or accepted but not yet started may or may not run: the
                     // server's queue says which (a run that started has an entry of its own).
-                    const unstarted = this.state.pendingActions.filter(pending => pending.entryId === undefined && this.actionRequests.has(pending.requestId))
+                    const unstarted = this.state.pendingActions.filter(pending => pending.entryId === undefined && this.actionRequests.has(pending.requestId) && !this.runReplies.has(pending.requestId))
                     if (unstarted.length) {
                         const labels = unstarted.map(pending => `“${pending.label}”`).join(', ')
                         this.state.actionNotice = `The connection dropped before ${labels} started; check the queue before trying again.`
