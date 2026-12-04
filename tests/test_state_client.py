@@ -934,3 +934,52 @@ def test_spawn_server_logs_to_the_state_dir_and_detaches(tmp_path, monkeypatch):
     assert files[0].mode == "ab"
     assert all(f.closed for f in files)  # the parent keeps no handle
     assert log.exists()
+
+
+@pytest.mark.parametrize("call", ["resolve", "dismiss", "details", "view"])
+def test_a_service_disconnect_fails_a_pending_request_at_once(runtime_dir, call):
+    """Finding 226/08-14: a waiter is woken on disconnect, not left to time out."""
+    import socket as socket_module
+
+    from jailbee.state_service import StateServiceUnavailable
+
+    paths.ensure_runtime_dir()
+    listener = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+    listener.bind(str(paths.socket_path()))
+    listener.listen(1)
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(30.0,))
+    client.start()
+    try:
+        server, _ = listener.accept()
+        reader = server.makefile("rb")
+        server.sendall(reader.readline())  # the client's own hello answers it
+        _until(lambda: client._sock is not None)  # the reader owns the connection
+        outcome: list[object] = []
+        requests = {
+            "resolve": lambda: client.resolve_notification("n1", timeout=10),
+            "dismiss": lambda: client.dismiss_batch([1], [], timeout=10),
+            "details": lambda: client.container_details("alpha-one", timeout=10),
+            "view": lambda: client.action_view("outbox", "alpha", timeout=10),
+        }
+
+        def run():
+            started = time.monotonic()
+            try:
+                requests[call]()
+            except StateServiceUnavailable:
+                outcome.append(time.monotonic() - started)
+            except Exception as exc:  # anything else is a wrong answer
+                outcome.append(exc)
+
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        while b'"request_id"' not in reader.readline():  # the request is in
+            pass
+        server.shutdown(socket_module.SHUT_RDWR)
+        server.close()
+        worker.join(5)
+        assert len(outcome) == 1 and isinstance(outcome[0], float), outcome
+        assert outcome[0] < 2.0
+    finally:
+        client.close()
+        listener.close()
