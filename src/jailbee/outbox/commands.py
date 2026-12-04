@@ -479,7 +479,12 @@ def clear_selected(
 
 
 def _attach_create_scopes(
-    cfg: Config, incus: Incus, containers: Sequence[ContainerView], payload: dict[str, object]
+    cfg: Config,
+    incus: Incus,
+    containers: Sequence[ContainerView],
+    payload: dict[str, object],
+    *,
+    resolve: Callable[[str], tuple[Config, str]] | None = None,
 ) -> None:
     from jailbee.pr_flow import PR_LABEL_PREFIX, STACKED_LABEL_PREFIX, candidate_scopes
     from jailbee.pr_outbox import ManifestError, parse_manifest, scope_slug
@@ -506,7 +511,9 @@ def _attach_create_scopes(
         if not any(isinstance(p, dict) and p.get("state") == "awaiting-pr" for p in proposals):
             continue
         try:
-            target_cfg, full_name = resolve_target(cfg, incus, container.name)
+            target_cfg, full_name = (
+                resolve(container.name) if resolve else resolve_target(cfg, incus, container.name)
+            )
             scopes = candidate_scopes(target_cfg, extra_paths=recorded_paths(incus, full_name))
             slugs = [(scope, scope_slug(scope)) for scope in scopes]
         except (OutboxError, OSError, RuntimeError, ValueError):

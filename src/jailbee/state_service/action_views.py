@@ -116,7 +116,7 @@ def outbox_rows(
     reader = incus if incus is not None else Incus()
     containers = [load_container(cfg, reader, info.name) for info in selected_containers]
     listing = overview_json(containers)
-    _attach_create_scopes(cfg, reader, containers, listing)
+    _attach_create_scopes(cfg, reader, containers, listing, resolve=lambda name: (cfg, name))
     live = {c.name: c.uuid for c in group.containers}
     selected = next((c for c in group.containers if c.name == container), None)
     sent = read_sent(
