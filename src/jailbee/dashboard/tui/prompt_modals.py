@@ -138,7 +138,9 @@ class PromptModal(ModalScreen[Any]):
                     header.append(f"{self.entry.command}  |  {self.entry.target}")
                 header.append(self.heading())
                 if context is not None and (context.repo or context.container):
-                    header.append(" / ".join(part for part in (context.repo, context.container) if part))
+                    header.append(
+                        " / ".join(part for part in (context.repo, context.container) if part)
+                    )
                 for text in header:
                     yield Static(Text(text), classes="full-header", markup=False)
                 if self.entry is not None and self.entry.output:
@@ -192,7 +194,9 @@ class ReadOnlyQuestion(ModalScreen[None]):
             with VerticalScroll(classes="question-scroll", can_focus=True):
                 header = [f"{self.entry.command}  |  {self.entry.target}", self.prompt.question]
                 if context is not None and (context.repo or context.container):
-                    header.append(" / ".join(part for part in (context.repo, context.container) if part))
+                    header.append(
+                        " / ".join(part for part in (context.repo, context.container) if part)
+                    )
                 header.append(self.reason)
                 for text in header:
                     yield Static(Text(text), classes="full-header", markup=False)

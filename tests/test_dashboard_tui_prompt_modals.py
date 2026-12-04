@@ -586,11 +586,17 @@ def test_long_header_text_remains_in_scroll_region(readonly):
         async with host.run_test(size=(80, 20)) as pilot:
             prompt = Prompt(1, "confirm", title, context=WireContext(repo=context))
             entry = QueueEntry(1, "command", "target")
-            screen = pm.ReadOnlyQuestion(prompt, entry, reason) if readonly else pm.modal_for(prompt, entry=entry)
+            screen = (
+                pm.ReadOnlyQuestion(prompt, entry, reason)
+                if readonly
+                else pm.modal_for(prompt, entry=entry)
+            )
             host.push_screen(screen)
             await pilot.pause()
             scroll = screen.query_one(".question-scroll")
-            visible = [str(widget.render()) for widget in scroll.query(".full-header") if widget.display]
+            visible = [
+                str(widget.render()) for widget in scroll.query(".full-header") if widget.display
+            ]
             assert title in visible
             assert context in visible
             if readonly:
