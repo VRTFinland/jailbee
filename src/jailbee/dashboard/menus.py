@@ -663,10 +663,12 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
         if ctx.context_container and ctx.context_container != ctx.container_name:
             source = ctx.context_label or ctx.context_container
             target = ctx.container_label or ctx.container_name
-            actions.extend([
-                (f"Merge {source} into {target}", f"merge-from:{ctx.context_container}"),
-                (f"Merge {target} into {source}", f"merge-into:{ctx.context_container}"),
-            ])
+            actions.extend(
+                [
+                    (f"Merge {source} into {target}", f"merge-from:{ctx.context_container}"),
+                    (f"Merge {target} into {source}", f"merge-into:{ctx.context_container}"),
+                ]
+            )
         if _has_commits_for_host(ctx.git_status):
             actions.append(("Send commits to host (git pull)", "git pull"))
         actions.append(("Update from base (git push)", "git push"))
@@ -930,7 +932,9 @@ def container_actions_and_refusals(
             context_container=context_container,
             container_name=name,
             container_label=name.removeprefix(group.prefix + "-"),
-            context_label=context_container.removeprefix(group.prefix + "-") if context_container else None,
+            context_label=context_container.removeprefix(group.prefix + "-")
+            if context_container
+            else None,
         )
     )
     commands: dict[str, tuple[str, list[str]]] = {}

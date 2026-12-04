@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -39,6 +38,8 @@ def outbox_rows(
     name: str | None,
     argv: list[str],
     check: Callable[[list[str]], Any],
+    *,
+    incus: Incus | None = None,
 ) -> list[dict[str, Any]]:
     """Quiet, scoped Outbox reads/drops. Long publications use RunAction instead."""
     from jailbee.dashboard.accounts import run_cli_quiet
@@ -100,19 +101,21 @@ def outbox_rows(
         result = run_cli_quiet(argv, cwd=Path(group.repo_root))
         return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
     # Bound each read before starting a child: no unscoped inventory query.
-    listing: dict[str, Any] = {"schema": 1, "containers": []}
-    for info in group.containers:
-        if container is not None and info.name != container:
-            continue
-        command = ["outbox", "ls", info.name, "-o", "json"]
-        check(command)
-        result = run_cli_quiet(command, cwd=Path(group.repo_root))
-        if not result.stdout:
-            raise ValueError(result.message)
-        payload = json.loads(result.stdout)
-        listing["containers"].extend(
-            c for c in payload.get("containers", []) if c.get("name") == info.name
-        )
+    from jailbee.config.loader import load_repo_config
+    from jailbee.incus import Incus
+    from jailbee.outbox.inspect import overview_json
+    from jailbee.outbox.service import load_container
+
+    selected_containers = [
+        info for info in group.containers if container is None or info.name == container
+    ]
+    for info in selected_containers:
+        check(["outbox", "ls", info.name, "-o", "json"])
+    cfg = load_repo_config(Path(group.repo_root))
+    reader = incus if incus is not None else Incus()
+    listing = overview_json(
+        [load_container(cfg, reader, info.name) for info in selected_containers]
+    )
     live = {c.name: c.uuid for c in group.containers}
     selected = next((c for c in group.containers if c.name == container), None)
     sent = read_sent(
