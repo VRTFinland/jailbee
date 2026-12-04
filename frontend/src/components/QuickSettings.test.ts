@@ -6,6 +6,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {getByRole} from "@testing-library/dom"
 import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
+import ActionToasts from './ActionToasts.vue'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
@@ -96,13 +97,17 @@ it('reports stale and disabled context selections through shared feedback', asyn
 })
 
 it('reports when a selected command becomes disabled', async () => {
-    const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+    const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
         dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]
     })
+    const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(toasts)
     const run = vi.spyOn(dashboard, 'runMenuItem')
     dashboard.state.actionsDisabled = true
     wrapper.vm.selectContext('command')
-    expect(dashboard.state.actionNotice).toBe('Actions are unavailable.')
+    await flushPromises()
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
+    await toasts.get('[aria-label="Close notification"]').trigger('click')
     expect(run).not.toHaveBeenCalled()
 })
 

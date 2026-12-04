@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import {watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Toast from './ui/Toast.vue'
-import {menuFeedback} from '../menuFeedback'
+import {menuFeedback, showUnavailable} from '../menuFeedback'
 import {useRouter} from 'vue-router'
 import {notificationTarget} from '../browserNotifications'
 const dashboard = useDashboard()
 const router = useRouter()
+watch(() => dashboard?.state.actionNotice, notice => { if (notice) showUnavailable(notice) })
 function open(entryId: number) {
     const notice = dashboard?.state.toasts.find(toast => toast.entryId === entryId)?.notice
     if (!notice) return dashboard?.openToast(entryId)
