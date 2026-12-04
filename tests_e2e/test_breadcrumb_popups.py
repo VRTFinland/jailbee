@@ -61,8 +61,9 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     home = tmp_path / "claude"
     shutil.copytree(FIXTURES, home)
     server = make_server(
-        agent_homes={"work": [("claude", home)]}.get, clock=lambda: START,
-        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode='full')),
+        agent_homes={"work": [("claude", home)]}.get,
+        clock=lambda: START,
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
     )
     summary = AgentSummary(
         "claude",
@@ -292,9 +293,9 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()
     expect(page.get_by_role("menu")).to_be_visible()
-    page.get_by_role('menuitem', name='Git & PR', exact=True).click()
-    expect(page.get_by_role('menuitem', name='Merge main into two', exact=True)).to_be_visible()
-    expect(page.get_by_role('menuitem', name='Merge two into main', exact=True)).to_be_visible()
+    page.get_by_role("menuitem", name="Git & PR", exact=True).click()
+    expect(page.get_by_role("menuitem", name="Merge main into two", exact=True)).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Merge two into main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()

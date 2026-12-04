@@ -125,6 +125,36 @@ describe("Global menu", () => {
         expect(event.defaultPrevented).toBe(false)
     })
 
+    it('includes unavailable rows and quick chips in keyboard navigation and explains them', async () => {
+        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.actionMenus = {box: [
+                {id: 'files', label: 'Files', section: 'Quick', danger: false, disabled: true, reason: 'Files unavailable', hotkey: 'F'},
+                {id: 'no', label: 'Refused', section: '', danger: false, disabled: true, reason: 'Not permitted', hotkey: 'x'},
+            ]}
+        })
+        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const dialog = wrapper.get('[role="dialog"]')
+        await dialog.trigger('keydown', {key: 'Home'})
+        const chip = wrapper.get('[aria-label="Files · F"]')
+        expect(document.activeElement).toBe(chip.element)
+        expect(chip.attributes('tabindex')).not.toBe('-1')
+        expect(document.getElementById(chip.attributes('aria-describedby')!)?.textContent).toBe('Files unavailable')
+        const {menuFeedback} = await import('../menuFeedback')
+        menuFeedback.value = ''
+        await chip.trigger('keydown', {key: 'Enter'})
+        expect(menuFeedback.value).toBe('Files unavailable')
+        const refused = wrapper.get<HTMLButtonElement>('button[title="Not permitted"]')
+        refused.element.focus()
+        await dialog.trigger('keydown', {key: 'ArrowUp'})
+        await dialog.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(refused.element)
+        await refused.trigger('keydown', {key: ' '})
+        expect(menuFeedback.value).toBe('Not permitted')
+        expect(run).not.toHaveBeenCalled()
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    })
+
     it('does not consume disabled row hotkeys', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.actionMenus = {box: [{id: 'no', label: 'Refused', section: '', danger: false, disabled: true, hotkey: 'x'}]}
@@ -312,14 +342,15 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
-    it("opens the whole list from the activity row and counts unread notifications on the Notifications row", async () => {
+    it("opens the whole list from the activity summary without a Notifications item", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.globalActions = dashboard.state.globalActions.filter(item => !('view' in item) || item.view !== 'notifications')
             dashboard.state.actionEntries = [runningEntry, failedEntry]
             dashboard.state.commandQuestions = [mergeQuestion]
             dashboard.state.notificationFilter = 'failed'
         })
-        // A failure and a question are unread; running work is the ring, not a count.
-        expect(wrapper.findAll('.menu-row').filter(row => row.text().startsWith('Notifications')).map(row => menuLabel(row.element))[0]).toBe('Notifications2')
+        expect(wrapper.findAll('.menu-row').some(row => row.text().startsWith('Notifications'))).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('failed')
         await wrapper.get('.summary-row').trigger('click')
         expect(dashboard.state.questionQueueOpen).toBe(true)
         expect(dashboard.state.notificationFilter).toBe('all')
@@ -347,11 +378,11 @@ describe("Notification state on the menu button", () => {
             dashboard.state.seenNotifications = ['entry:2:failed:failed', 'entry:3:done:done', 'question:9:1:question:']
         })
         expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('attention')
-        expect(wrapper.findAll('.menu-row').filter(row => row.text().startsWith('Notifications')).map(row => menuLabel(row.element))[0]).toBe('Notifications1')
+        expect(wrapper.get('[data-summary="questions"]').text()).toContain('1 question waiting')
         dashboard.state.commandQuestions = []
         await flushPromises()
         expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
-        expect(wrapper.findAll('.menu-row').filter(row => row.text().startsWith('Notifications')).map(row => menuLabel(row.element))[0]).toBe('Notifications')
+        expect(wrapper.find('[data-summary="questions"]').exists()).toBe(false)
         // The summary still counts what the list holds.
         expect(wrapper.get('.summary-row').text()).toContain('1 failed · 1 finished')
     })

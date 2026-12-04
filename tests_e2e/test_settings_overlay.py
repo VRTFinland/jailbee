@@ -86,6 +86,25 @@ def test_hide_unavailable_filters_all_menu_kinds(
             0 if enabled else 1
         )
         expect(popup.get_by_text("Hidden group", exact=True)).to_have_count(0 if enabled else 1)
+        if not enabled:
+            unavailable = popup.get_by_role(
+                "menuitem" if kind in ("Container", "Repository") else "button",
+                name=f"{kind} unavailable",
+                exact=True,
+            )
+            available = popup.get_by_role(
+                "menuitem" if kind in ("Container", "Repository") else "button",
+                name=f"{kind} available",
+                exact=True,
+            )
+            available.focus()
+            page.keyboard.press("ArrowUp")
+            expect(unavailable).to_be_focused()
+            expect(unavailable).to_have_accessible_description("Unavailable here")
+            page.keyboard.press("Enter")
+            expect(page.locator('.toast[data-kind="info"]')).to_contain_text("Unavailable here")
+            expect(page.locator('.toast[data-kind="info"]')).to_be_visible()
+            expect(popup).to_be_visible()
         page.keyboard.press("Escape")
 
     for enabled in (False, True):

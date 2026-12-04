@@ -386,7 +386,8 @@ describe("ContainerView", () => {
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
         expect(cards[0]!.find('button[aria-label="Actions for task-a"]').exists()).toBe(true)
-        expect(cards[0]!.text()).toContain('Runner: codex/opus')
+        expect(cards[0]!.text()).toContain('State: working · Runner: codex/opus')
+        expect(cards[1]!.text()).toContain('State: done')
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)

@@ -897,7 +897,7 @@ and keeps drawing while it runs; the status line names the running command.
 
 ### Terminal dashboard container menu
 
-The shared per-container action menu also offers **Merge into…** when the git
+The shared per-container action menu also offers **Merge this container into…** when the git
 bridge is available, with the highlighted container as the source.
 The terminal dashboard picks the targets in the table itself, with every column
 in view: the source rows show `◆`, rows that cannot be a target (another repo,
@@ -907,8 +907,8 @@ or the previous one if none follows. `Space` toggles a target's mark without
 moving the cursor, Enter runs `jailbee merge <sources> --into <target>…`
 over the marked targets — or the highlighted row when none is marked — and Esc
 cancels. A line under the table names the sources and targets throughout. Bulk
-**Merge into…** enters the same mode with the marked containers as sources
-(they must be in one repo); Esc gives the marks back, and a successful merge
+**Merge into…** deliberately keeps the shorter label for multiple sources and
+enters the same mode with the marked containers as sources (they must be in one repo); Esc gives the marks back, and a successful merge
 unmarks its sources. A source that disappears in a refresh ends the mode. The
 equivalent `!merge` command follows the selected-container default described
 above. **Fork…** and **Rename…** ask for the new container's name and the

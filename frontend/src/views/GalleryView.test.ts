@@ -117,6 +117,14 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows compact child orchestration state and runner in every panel", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            const group = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Container cards')!
+            expect(group.get('li.compact').text()).toContain('State: working · Runner: codex/opus')
+        }
+    })
+
     it("shows pending, validation-error and refused action samples in every panel", () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {

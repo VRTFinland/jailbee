@@ -51,7 +51,7 @@ function navigate(event: KeyboardEvent) {
         event.preventDefault(); event.stopPropagation(); void back(); return
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
-    const links = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("a[href], button:not(:disabled):not([aria-disabled='true'])"))
+    const links = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"))
     if (!links.length) return
     const index = links.indexOf(document.activeElement as HTMLElement)
     const next = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1

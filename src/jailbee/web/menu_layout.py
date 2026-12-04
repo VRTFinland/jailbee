@@ -92,7 +92,6 @@ def global_section(verb: str) -> str:
 _GLOBAL_ORDER: tuple[str, ...] = (
     "global-resume",
     "global-stop-all",
-    "global-queue",
     "global-accounts",
     "global-config-edit-global",
     "global-settings",

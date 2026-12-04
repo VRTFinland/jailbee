@@ -33,6 +33,15 @@ function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape' && path.value.length) {
         event.preventDefault(); event.stopPropagation(); void back(); return
     }
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+        if (rows.length) {
+            const index = rows.indexOf(document.activeElement as HTMLElement)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+            event.preventDefault(); event.stopPropagation(); rows[next]?.focus()
+        }
+        return
+    }
     const row = Array.from(panel()?.querySelectorAll<HTMLElement>('[data-hotkey]:not([data-disabled])') ?? [])
         .find(row => row.dataset.hotkey === event.key)
     if (row) { event.preventDefault(); event.stopPropagation(); row.click() }

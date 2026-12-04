@@ -162,7 +162,7 @@ describe("Field", () => {
 })
 
 describe("Menu", () => {
-    it("navigates enabled items by arrow key, activates with Enter and restores focus", async () => {
+    it("navigates all items by arrow key, activates enabled items with Enter and restores focus", async () => {
         const user = userEvent.setup()
         const wrapper = render(defineComponent({components: {Menu, Button}, data: () => ({chosen: ""}), template: `
             <Menu label="Container actions" :items="[
@@ -177,6 +177,11 @@ describe("Menu", () => {
         await settle()
         const menu = getByRole(document.body, "menu", {name: "Container actions"})
         expect(document.activeElement).toBe(getByRole(menu, "menuitem", {name: "Shell"}))
+        await user.keyboard("{ArrowDown}")
+        expect(document.activeElement).toBe(getByRole(menu, "menuitem", {name: "Logs"}))
+        await user.keyboard("{Enter}")
+        expect(wrapper.get("output").text()).toBe("")
+        expect(menu.isConnected).toBe(true)
         await user.keyboard("{ArrowDown}")
         expect(document.activeElement).toBe(getByRole(menu, "menuitem", {name: "Stop"}))
         await user.keyboard("{Enter}")
