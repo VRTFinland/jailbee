@@ -175,14 +175,16 @@ class BrowserActions:
         return self.container_leaves()[0]
 
     def container_leaves(
-        self, context: str | Literal[False] | None = False
+        self, context: str | Literal[False] | None = False, *, only: str | None = None
     ) -> tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str, str]]]]:
         """Each container's runnable leaves, and the policy-refused ones with their reason.
 
         The refused leaves are for display only (a disabled menu row): they
         are never part of the allowlist `run` and `bulk_plans` check against.
         ``context`` is the menu context to resolve merge rows for; by default
-        this tab's own `context_container`.
+        this tab's own `context_container`. ``only`` limits the work to one
+        container, so checking one click costs one container's menu, not the
+        whole dashboard's.
         """
         context_container = self.context_container if context is False else context
         snapshot = self.ctx.hub.latest()
@@ -197,6 +199,8 @@ class BrowserActions:
             ):
                 continue
             for container in group.containers:
+                if only is not None and container.name != only:
+                    continue
                 leaves, refusals = container_actions_and_refusals(
                     snapshot.groups,
                     container.name,
@@ -759,7 +763,7 @@ class BrowserActions:
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
                 info = next(c for c in group.containers if c.name == message.name)
-                allowed, refused = self.container_leaves()
+                allowed, refused = self.container_leaves(only=message.name)
                 rows = [
                     self.mount_row(message.name, info, group, row, allowed, refused)
                     for row in rows
@@ -970,7 +974,7 @@ class BrowserActions:
                 raise ValueError("Unknown or stale menu item")
             (kind, name, verb), context = choice
             if kind == "container":
-                permitted, refusals = self.container_leaves(context)
+                permitted, refusals = self.container_leaves(context, only=name)
                 leaves = permitted.get(name, [])
                 refused = refusals.get(name, [])
             elif kind == "repository":

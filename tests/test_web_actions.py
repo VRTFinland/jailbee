@@ -2019,3 +2019,43 @@ def test_clear_finished_scopes_each_kind_and_audits_results():
         events = recent_events(deps.engine)
         assert sum(e.event == "action_dismiss" for e in events) == 3
         assert sum(e.event == "action_refused" for e in events) == 4
+
+
+def test_run_checks_only_the_target_containers_leaves(mocker):
+    """One click resolves one container's menu, however many are visible.
+
+    Finding 226/08-7: `run` built every visible container's leaves to check
+    one item, so run→started grew linearly with the dashboard.
+    """
+    import jailbee.web.actions as web_actions
+
+    names = [f"alpha-{i:02d}" for i in range(12)]
+    factory = FakeSourceFactory(initial=snapshot(*names))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        restart = next(
+            i for i in flat_items(menus["containers"]["alpha-07"]) if i["label"] == "Restart"
+        )
+        resolved: list[str] = []
+        real = web_actions.container_actions_and_refusals
+
+        def counting(groups, name, **kwargs):
+            resolved.append(name)
+            return real(groups, name, **kwargs)
+
+        mocker.patch.object(web_actions, "container_actions_and_refusals", counting)
+        send(ws, "run_menu_item", request_id="r", item_id=restart["id"])
+        receive(ws, "action_started")
+        assert resolved == ["alpha-07"]
+        assert factory.only.runs[-1].argv == ["restart", "alpha-07"]
