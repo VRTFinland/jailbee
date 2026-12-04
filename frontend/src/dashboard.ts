@@ -307,6 +307,16 @@ export class Dashboard {
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
     private readonly dismissedJobs = new Map<string, string | null>()
+    /**
+     * Rows whose dismissal the server accepted, kept hidden only until a list
+     * shows them gone: an entry absent from `action_state`, a notice resolved
+     * (or absent) in `notifications`. Notice keys are reused (a session's next
+     * wait raises the same key unresolved), so a row kept hidden for good
+     * would hide that next occurrence.
+     */
+    private readonly settledRows = new Set<string>()
+    /** Whether `state.notifications` is a list the server sent on this connection. */
+    private noticesListed = false
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
@@ -761,13 +771,39 @@ export class Dashboard {
     }
 
     private restoreRow(row: string): void {
+        this.settledRows.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
+    }
+
+    /** The server accepted this row's dismissal: unhide it once the lists agree. */
+    private settleRow(row: string): void {
+        if (!this.state.pendingDismiss.includes(row)) return
+        this.settledRows.add(row)
+        this.pruneSettled()
+    }
+
+    /** Unhide settled rows the latest lists no longer show; a stale list keeps them hidden. */
+    private pruneSettled(): void {
+        for (const row of [...this.settledRows]) {
+            if (row.startsWith('entry:')) {
+                const id = Number(row.slice('entry:'.length))
+                if (!this.state.actionEntries.some(entry => entry.entry_id === id)) this.restoreRow(row)
+            } else if (row.startsWith('notice:') && this.noticesListed) {
+                const key = row.slice('notice:'.length)
+                const notice = this.state.notifications.find(candidate => candidate.key === key)
+                if (notice?.resolved) this.restoreRow(row)
+                // An entry's own notice may be listed only after its dismissal: absent
+                // counts as gone once the entry itself has left the action list.
+                else if (!notice && !this.state.actionEntries.some(entry => actionNoticeKey(entry.entry_id) === key)) this.restoreRow(row)
+            } else this.settledRows.delete(row)
+        }
     }
 
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
         this.dismissedJobs.clear()
+        this.settledRows.clear()
         this.state.pendingDismiss = []
     }
 
@@ -1108,6 +1144,7 @@ export class Dashboard {
     private resync(): void {
         if (this.held) return
         this.state.notifications = []
+        this.noticesListed = false
         // A dropped socket may have lost the request or its reply. Replay it with the
         // same correlation id; the server treats an already-removed row as settled.
         for (const [request_id, row] of this.dismissRows) {
@@ -1136,6 +1173,8 @@ export class Dashboard {
             case 'notifications':
                 this.state.notifications = message.entries
                 this.state.notificationsSynced = true
+                this.noticesListed = true
+                this.pruneSettled()
                 break
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
@@ -1251,6 +1290,9 @@ export class Dashboard {
                     this.restoreEntryRows(Number(id))
                     this.state.actionNotice = message.refused[id]!
                     this.state.dismissReasons[row] = message.refused[id]!
+                } else {
+                    this.settleRow(row)
+                    this.settleRow(`notice:${actionNoticeKey(Number(id))}`)
                 }
                 this.dismissRows.delete(message.request_id)
                 break
@@ -1263,7 +1305,7 @@ export class Dashboard {
                     this.restoreRow(row)
                     this.state.dismissReasons[row] = message.refused[key]!
                     this.state.actionNotice = message.refused[key]!
-                }
+                } else this.settleRow(row)
                 this.dismissRows.delete(message.request_id)
                 break
             }
@@ -1275,6 +1317,7 @@ export class Dashboard {
                 for (const [target, reason] of Object.entries(message.job_rejections)) rejected[`job:${target}`] = reason
                 Object.assign(this.state.dismissReasons, rejected)
                 this.state.pendingDismiss = this.state.pendingDismiss.filter(row => !(row in rejected))
+                for (const row of this.clearBatch.rows) if (!(row in rejected) && !row.startsWith('job:')) this.settleRow(row)
                 this.clearBatch = null
                 this.state.clearingFinished = false
                 break
@@ -1312,6 +1355,7 @@ export class Dashboard {
                     }
                 }
                 this.state.actionEntries = message.entries
+                this.pruneSettled()
                 for (const entry of message.entries) {
                     if (entry.finished) {
                         delete this.state.confirmedMerges[entry.entry_id]

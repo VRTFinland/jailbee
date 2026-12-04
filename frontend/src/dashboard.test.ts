@@ -80,7 +80,8 @@ describe('Clear finished', () => {
         socket.deliver({type: 'clear_finished_result', v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id,
             entry_rejections: {'13': 'Outside scope'}, notice_rejections: {}, job_rejections: {'box': 'Job still running'}})
         expect(dashboard.state.clearingFinished).toBe(false)
-        expect(dashboard.state.pendingDismiss).toEqual(['entry:12', 'notice:notice'])
+        // entry:12 is in no action list any more; the notice waits for a list.
+        expect(dashboard.state.pendingDismiss).toEqual(['notice:notice'])
         expect(dashboard.state.dismissReasons).toEqual({'entry:13': 'Outside scope', 'job:box': 'Job still running'})
         dashboard.stop()
     })
@@ -440,6 +441,56 @@ describe("Dashboard optimistic dismissal", () => {
         dashboard.dismissActions(3)
         expect(keys(dashboard)).toContain("entry:3")
         expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
+    it("shows a notice again when the service raises its key anew after an accepted resolution", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification("n1")
+        const request = socket.sent.find(message => message.type === "resolve_notification") as {request_id: string}
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [], refused: {}})
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+        // The session waits again: the same key, unresolved.
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        expect(keys(dashboard)).toContain("notice:n1")
+    })
+
+    it("keeps an accepted resolution hidden, without a notice, through a stale unresolved list", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification("n1")
+        const request = socket.sent.find(message => message.type === "resolve_notification") as {request_id: string}
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [], refused: {}})
+        expect(keys(dashboard)).not.toContain("notice:n1")
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        expect(keys(dashboard)).not.toContain("notice:n1")
+        expect(dashboard.state.actionNotice).toBeNull()
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        expect(keys(dashboard)).toContain("notice:n1")
+    })
+
+    it("keeps an accepted dismissal hidden, without a notice, then forgets it once the entry is gone", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        const request = socket.sent.find(message => message.type === "dismiss_actions") as {request_id: string}
+        socket.deliver({type: "dismiss_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [3], refused: {}})
+        expect(keys(dashboard)).not.toContain("entry:3")
+        expect(dashboard.state.actionNotice).toBeNull()
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).not.toContain("entry:3")
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("forgets the rows of an accepted clear-finished batch once the lists drop them", () => {
+        const {dashboard, socket} = ready()
+        dashboard.clearFinished([3], ["n1"], [])
+        const request = socket.sent.find(message => message.type === "clear_finished") as {request_id: string}
+        socket.deliver({type: "clear_finished_result", v: PROTOCOL_VERSION, request_id: request.request_id, entry_rejections: {}, notice_rejections: {}, job_rejections: {}})
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
     it("restores a notice only when its matching resolution is refused", () => {
@@ -1322,5 +1373,21 @@ it("reports disconnect to existing details subscribers", () => {
     const receive = vi.fn(); dashboard.containerDetails("alpha", receive)
     socket.drop()
     expect(receive).toHaveBeenLastCalledWith(null, "Details unavailable while disconnected")
+    dashboard.stop()
+})
+
+it("fetches open details again after a reconnect", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start(); const socket = sockets[0]!; socket.hello()
+    const receive = vi.fn()
+    dashboard.containerDetails("alpha", receive)
+    const requests = () => socket.sent.filter(m => m.type === "container_details")
+    const details = {name: 'alpha', card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: null, base_image: null, mode: 'clone'}
+    socket.deliver({type: "container_details", v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, details})
+    socket.drop()
+    socket.hello()
+    expect(requests()).toHaveLength(2)
+    socket.deliver({type: "container_details", v: PROTOCOL_VERSION, request_id: requests()[1]!.request_id, details})
+    expect(receive).toHaveBeenLastCalledWith(details, undefined)
     dashboard.stop()
 })

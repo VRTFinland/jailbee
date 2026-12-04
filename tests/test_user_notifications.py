@@ -553,3 +553,27 @@ def test_cache_cooling_episodes_do_not_evict_resolved_history():
     # An idle session: no waiting notice of its own enters the history.
     agents = [e for e in producer.entries.values() if e.type == "agent"]
     assert len(agents) == MAX_RESOLVED
+
+
+def _waiting(producer):
+    return {key: e for key, e in producer.entries.items() if e.type == "waiting"}
+
+
+def test_a_waiting_notice_resolved_by_the_user_stays_resolved_until_the_next_wait():
+    """Finding 226/08-8b: a dismissal holds for the episode, not one gather."""
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("waiting")
+    producer.observe(gathered.take())
+    [key] = _waiting(producer)
+    assert producer.resolve(key)
+    gathered.push("waiting", latest_task="still waiting")
+    assert producer.observe(gathered.take()) is False
+    assert _waiting(producer)[key].resolved
+    # The session works, then waits again: a new episode raises it anew.
+    gathered.push("busy")
+    producer.observe(gathered.take())
+    gathered.push("waiting")
+    producer.observe(gathered.take())
+    assert not _waiting(producer)[key].resolved
