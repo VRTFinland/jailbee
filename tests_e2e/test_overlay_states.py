@@ -26,10 +26,12 @@ def test_menu_popup_quick_chips_fit_one_row(logged_in: Page, width: int) -> None
     page.set_viewport_size({"width": width, "height": 844})
     page.add_init_script("try { localStorage.setItem('jailbee.interfaceScale', '100') } catch {}")
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     panel.get_by_role("button", name="Container actions", exact=True).click()
     menu = page.get_by_role("menu")
-    chips = menu.locator('.ui-menu-quick-chip')
+    chips = menu.locator(".ui-menu-quick-chip")
     expect(chips).to_have_count(6)
     boxes = [chip.bounding_box() for chip in chips.all()]
     assert all(box is not None for box in boxes)
@@ -67,11 +69,17 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
 def test_disabled_menu_tap_shows_reason_without_selecting(
     page: Page, make_server: Callable[..., E2EServer]
 ) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["start"])))
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["start"])
+        )
+    )
     server.push(snapshot_of(repo_group("work", container("work-main", "work", state="Stopped"))))
     log_in_with_pin(page, server.url, server.pin.current)
     sent: list[dict[str, Any]] = []
-    page.on("websocket", lambda ws: ws.on("framesent", lambda message: sent.append(json.loads(message))))
+    page.on(
+        "websocket", lambda ws: ws.on("framesent", lambda message: sent.append(json.loads(message)))
+    )
     page.reload()
     page.get_by_role("button", name="Actions for main", exact=True).click()
     menu = page.get_by_role("menu")

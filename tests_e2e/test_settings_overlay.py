@@ -45,7 +45,13 @@ def test_hide_unavailable_filters_all_menu_kinds(
                             "section": "Visible",
                             "danger": False,
                         },
-                        {"id": f"{kind}-settings", "label": "Settings", "view": "settings", "section": "Visible", "danger": False},
+                        {
+                            "id": f"{kind}-settings",
+                            "label": "Settings",
+                            "view": "settings",
+                            "section": "Visible",
+                            "danger": False,
+                        },
                     ]
 
                 data.update(

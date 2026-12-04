@@ -54,8 +54,11 @@ def test_container_page_children_are_live_compact_cards_with_menus(
         if not menu.get_by_role("menuitem", name=action, exact=True).count():
             menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
         menu.get_by_role("menuitem", name=action, exact=True).click()
+
         def completed(expected: list[str] = argv) -> bool:
-            return bool(server.snapshots.only.runs) and server.snapshots.only.runs[-1].argv == expected
+            return (
+                bool(server.snapshots.only.runs) and server.snapshots.only.runs[-1].argv == expected
+            )
 
         wait_until(completed)
         assert server.snapshots.only.runs[-1].target == f"work-{name}"

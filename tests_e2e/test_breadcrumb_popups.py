@@ -92,8 +92,11 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
 
 @pytest.mark.parametrize("view,hotkey", [("files", "F"), ("sessions", "e")])
 def test_container_breadcrumb_hotkey_opens_its_view(
-    page: Page, make_server: Callable[..., E2EServer], monkeypatch: pytest.MonkeyPatch,
-    view: str, hotkey: str,
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    monkeypatch: pytest.MonkeyPatch,
+    view: str,
+    hotkey: str,
 ) -> None:
     from jailbee.config import Config
     from jailbee.web import files
@@ -108,12 +111,20 @@ def test_container_breadcrumb_hotkey_opens_its_view(
             return b"ok\x001\x00directory\x00docs\x000\x001\x00\x001\x00"
 
     server = make_server(incus_factory=FileIncus)
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", repo_dir="/home/dev/repo"))))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", repo_dir="/home/dev/repo")))
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/work-main")
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role("button", name="main", exact=True).click()
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="main", exact=True
+    ).click()
     popup = page.get_by_role("dialog", name="main", exact=True)
-    expect(popup.get_by_role("button", name=f"{'Files' if view == 'files' else 'Sessions'} · {hotkey}", exact=True)).to_be_visible()
+    expect(
+        popup.get_by_role(
+            "button", name=f"{'Files' if view == 'files' else 'Sessions'} · {hotkey}", exact=True
+        )
+    ).to_be_visible()
     page.keyboard.press(hotkey)
     expect(popup).not_to_be_visible()
     if view == "files":
@@ -143,9 +154,9 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     # The scoped server activity order differs from repository registration order.
     expect(logo.get_by_role("link")).to_have_text(["Dashboard", "other", "work"])
     expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
-    expect(logo.locator(".ui-menu-row-heading")).to_have_text([
-        "Settings", "Actions", "Repositories"
-    ])
+    expect(logo.locator(".ui-menu-row-heading")).to_have_text(
+        ["Settings", "Actions", "Repositories"]
+    )
     expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
     expect(logo.get_by_role("link", name="work", exact=True)).to_have_attribute(
         "aria-current", "true"
@@ -194,9 +205,11 @@ def test_logo_dashboard_link_navigates_home_and_marks_current(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="JailBee", exact=True
     ).click()
-    expect(page.get_by_role("dialog", name="JailBee", exact=True).get_by_role(
-        "link", name="Dashboard", exact=True
-    )).to_have_attribute("aria-current", "true")
+    expect(
+        page.get_by_role("dialog", name="JailBee", exact=True).get_by_role(
+            "link", name="Dashboard", exact=True
+        )
+    ).to_have_attribute("aria-current", "true")
 
 
 def test_short_container_name_preserves_identity_and_full_tooltip(
