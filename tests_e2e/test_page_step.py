@@ -123,7 +123,6 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
     server.push(snapshot_of(repo_group("work", parent, *children)))
     page.evaluate("""() => {
         localStorage.setItem('jailbee.displayProfile', 'eink');
-        localStorage.setItem('jailbee.showTitleBar', '1');
         localStorage.setItem('jailbee.pageStep', '100');
     }""")
     path = {"front": "/", "repo": "/repos/work", "container": "/containers/work-orch"}[view]
