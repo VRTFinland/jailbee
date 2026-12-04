@@ -46,6 +46,21 @@ watch(name, (selected, previous) => {
     })
 }, {immediate: true})
 onBeforeUnmount(() => cancelDetails?.())
+/**
+ * The fetched details with the live parts from the front page's row: the card
+ * and resource samples change on every gather, and the details are fetched
+ * again only when the container's lifecycle changes (`Dashboard.detailsKey`).
+ */
+const shownDetails = computed(() => {
+    const fetched = details.value
+    const card = info.value?.card
+    if (!fetched || !card) return fetched
+    const last = fetched.history.at(-1)?.at
+    const newer = (card.history ?? []).filter(sample => !last || sample.at > last)
+    // Same window as fetched: newer samples push the oldest out.
+    const history = [...fetched.history, ...newer].slice(-Math.max(fetched.history.length, card.history?.length ?? 0))
+    return {...fetched, card, history}
+})
 const detailsBody = ref<{$el: HTMLElement} | null>(null)
 let scrolledSection: string | null = null
 async function scrollSection(repeat = false) {
@@ -211,7 +226,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
         <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
-            <ContainerDetails v-if="details" ref="detailsBody" :details="details" :fields="fields" />
+            <ContainerDetails v-if="shownDetails" ref="detailsBody" :details="shownDetails" :fields="fields" />
             <p v-else-if="dashboard" role="status">{{ detailsError ?? 'Loading details…' }}</p>
             <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">

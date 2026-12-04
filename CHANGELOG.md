@@ -41,11 +41,12 @@ before editing `## Unreleased`.
   details never wait behind a menu rebuild
   ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Dismissals receive
   explicit removed/refused results, and only a refusal restores an optimistically
-  dismissed row; browser-local notices stay dismissed. Container views share a
-  details cache and in-flight request, refreshing on container changes rather than
-  card-age ticks. Chat availability survives resubscriptions and reconnects while
-  probes update it, and automatic Outbox refreshes keep loaded content without
-  spinning Refresh. Both dashboards batch-clear finished
+  dismissed row; browser-local notices stay dismissed, and a session that waits
+  again raises its notice anew. Container views share a details cache and
+  in-flight request, refreshing on container lifecycle changes rather than live
+  resource samples or card-age ticks. Chat availability survives resubscriptions
+  and reconnects while probes update it, and automatic Outbox refreshes keep
+  loaded content without spinning Refresh; a Refresh click during one joins it. Both dashboards batch-clear finished
   actions, notices and job records without changing the underlying jobs. Outbox
   loads show skeletons and Refresh progress with a server-negotiated timeout,
   and read host stores directly instead of starting one CLI per container.

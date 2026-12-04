@@ -34,8 +34,12 @@ import {
     type ServerMessage,
     type UploadSettings,
     type UserNotification,
+    type ContainerRow,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
+
+/** Containers whose details are kept while no view shows them. */
+const IDLE_DETAILS = 8
 
 interface DetailsEntry {
     value: ContainerDetailsView | null
@@ -332,6 +336,16 @@ export class Dashboard {
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
     private readonly dismissedJobs = new Map<string, string | null>()
+    /**
+     * Rows whose dismissal the server accepted, kept hidden only until a list
+     * shows them gone: an entry absent from `action_state`, a notice resolved
+     * (or absent) in `notifications`. Notice keys are reused (a session's next
+     * wait raises the same key unresolved), so a row kept hidden for good
+     * would hide that next occurrence.
+     */
+    private readonly settledRows = new Set<string>()
+    /** Whether `state.notifications` is a list the server sent on this connection. */
+    private noticesListed = false
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
@@ -369,10 +383,21 @@ export class Dashboard {
                     }
                 }
                 if (!connected) for (const restart of this.restartRequests.values()) restart.cancelSent = false
-                if (!connected) for (const pending of [...this.state.pendingActions]) {
-                    const restart = this.restartRequests.get(pending.requestId)
-                    if (!restart?.accepted && !pending.cancelRequested) this.finishPending(pending.requestId)
-                    else if (pending.cancelRequested) pending.cancelSent = false
+                if (!connected) {
+                    // An accepted restart recovers after reconnect and a requested cancel is resent (#228);
+                    // any other run sent or accepted but not yet started may or may not run: the
+                    // server's queue says which (a run that started has an entry of its own) (#226).
+                    const survives = (pending: {requestId: string; cancelRequested?: boolean}) => !!this.restartRequests.get(pending.requestId)?.accepted || !!pending.cancelRequested
+                    const unstarted = this.state.pendingActions.filter(pending => !survives(pending) && pending.entryId === undefined && this.actionRequests.has(pending.requestId) && !this.runReplies.has(pending.requestId))
+                    if (unstarted.length) {
+                        const labels = unstarted.map(pending => `“${pending.label}”`).join(', ')
+                        this.state.actionNotice = `The connection dropped before ${labels} started; check the queue before trying again.`
+                    }
+                    for (const pending of [...this.state.pendingActions]) {
+                        const restart = this.restartRequests.get(pending.requestId)
+                        if (!restart?.accepted && !pending.cancelRequested) this.finishPending(pending.requestId)
+                        else if (pending.cancelRequested) pending.cancelSent = false
+                    }
                 }
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
@@ -861,13 +886,39 @@ export class Dashboard {
     }
 
     private restoreRow(row: string): void {
+        this.settledRows.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
+    }
+
+    /** The server accepted this row's dismissal: unhide it once the lists agree. */
+    private settleRow(row: string): void {
+        if (!this.state.pendingDismiss.includes(row)) return
+        this.settledRows.add(row)
+        this.pruneSettled()
+    }
+
+    /** Unhide settled rows the latest lists no longer show; a stale list keeps them hidden. */
+    private pruneSettled(): void {
+        for (const row of [...this.settledRows]) {
+            if (row.startsWith('entry:')) {
+                const id = Number(row.slice('entry:'.length))
+                if (!this.state.actionEntries.some(entry => entry.entry_id === id)) this.restoreRow(row)
+            } else if (row.startsWith('notice:') && this.noticesListed) {
+                const key = row.slice('notice:'.length)
+                const notice = this.state.notifications.find(candidate => candidate.key === key)
+                if (notice?.resolved) this.restoreRow(row)
+                // An entry's own notice may be listed only after its dismissal: absent
+                // counts as gone once the entry itself has left the action list.
+                else if (!notice && !this.state.actionEntries.some(entry => actionNoticeKey(entry.entry_id) === key)) this.restoreRow(row)
+            } else this.settledRows.delete(row)
+        }
     }
 
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
         this.dismissedJobs.clear()
+        this.settledRows.clear()
         this.state.pendingDismiss = []
     }
 
@@ -988,10 +1039,29 @@ export class Dashboard {
         }
     }
 
-    private detailsKey(name: string): string {
-        const row = this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
-        return JSON.stringify(row ?? null, (key, value) =>
-            ["cells", "agent_recent_idle", "activity_age_seconds", "state_age_seconds", "cache_age_seconds", "seconds_left", "loose_seconds_left"].includes(key) ? undefined : value)
+    /**
+     * What invalidates the fetched part of a container's details (uptime, base
+     * image, mode): its lifecycle, job and relations, never its live card or
+     * resource samples, which change on every gather and are shown from the
+     * front page's row instead (`ContainerView`).
+     */
+    private detailsKey(name: string, rows?: Map<string, ContainerRow>): string {
+        const row = rows ? rows.get(name) : this.state.view?.repos.flatMap(repo => repo.containers).find(item => item.name === name)
+        if (!row) return "null"
+        return JSON.stringify([row.name, row.state, row.phase, row.agent, row.job?.identity ?? row.job?.label ?? null,
+            row.orchestrator, row.child_count, row.child?.orchestrator ?? null, row.child?.state ?? null])
+    }
+
+    /**
+     * Keep at most `IDLE_DETAILS` containers' details nobody shows (a view opened
+     * from a card's popup finds them at once); drop the least recently opened.
+     */
+    private forgetDetails(): void {
+        const idle = [...this.details].filter(([, entry]) => !entry.listeners.size && !entry.requestId)
+        for (const [name, entry] of idle.slice(0, Math.max(0, idle.length - IDLE_DETAILS))) {
+            if (entry.timer) clearTimeout(entry.timer)
+            this.details.delete(name)
+        }
     }
 
     private refreshDetails(name: string): void {
@@ -1010,11 +1080,12 @@ export class Dashboard {
             if (entry.timer) clearTimeout(entry.timer)
             entry.timer = null
             entry.requestId = null
-            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); return }
+            if (entry.key !== entry.requestedKey && !value) { this.refreshDetails(name); this.forgetDetails(); return }
             entry.value = value
             entry.error = error
             for (const receive of entry.listeners) receive(value, error)
             if (entry.key !== entry.requestedKey) this.refreshDetails(name)
+            this.forgetDetails()
             return
         }
     }
@@ -1022,7 +1093,10 @@ export class Dashboard {
     /** Subscribe to shared details; closing one consumer never cancels another. */
     containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
         let entry = this.details.get(name)
-        if (!entry) {
+        if (entry) {
+            this.details.delete(name)  // most recently opened last
+            this.details.set(name, entry)
+        } else {
             entry = {value: null, key: this.detailsKey(name), requestedKey: null, requestId: null, timer: null, listeners: new Set()}
             this.details.set(name, entry)
         }
@@ -1030,7 +1104,10 @@ export class Dashboard {
         if (!this.socket || !this.state.connected) receive(null, "Details unavailable while disconnected")
         else if (entry.value || entry.error) receive(entry.value, entry.error)
         if (entry.requestedKey !== entry.key || !entry.value) this.refreshDetails(name)
-        return () => { entry.listeners.delete(receive) }
+        return () => {
+            entry.listeners.delete(receive)
+            this.forgetDetails()
+        }
     }
 
     /** Saves the card settings; a null sync variant restores the default. */
@@ -1189,6 +1266,7 @@ export class Dashboard {
     private resync(): void {
         if (this.held) return
         this.state.notifications = []
+        this.noticesListed = false
         // A dropped socket may have lost the request or its reply. Replay it with the
         // same correlation id; the server treats an already-removed row as settled.
         for (const [request_id, row] of this.dismissRows) {
@@ -1217,6 +1295,8 @@ export class Dashboard {
             case 'notifications':
                 this.state.notifications = message.entries
                 this.state.notificationsSynced = true
+                this.noticesListed = true
+                this.pruneSettled()
                 break
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
@@ -1334,6 +1414,9 @@ export class Dashboard {
                     this.restoreEntryRows(Number(id))
                     this.state.actionNotice = message.refused[id]!
                     this.state.dismissReasons[row] = message.refused[id]!
+                } else {
+                    this.settleRow(row)
+                    this.settleRow(`notice:${actionNoticeKey(Number(id))}`)
                 }
                 this.dismissRows.delete(message.request_id)
                 break
@@ -1346,7 +1429,7 @@ export class Dashboard {
                     this.restoreRow(row)
                     this.state.dismissReasons[row] = message.refused[key]!
                     this.state.actionNotice = message.refused[key]!
-                }
+                } else this.settleRow(row)
                 this.dismissRows.delete(message.request_id)
                 break
             }
@@ -1358,6 +1441,7 @@ export class Dashboard {
                 for (const [target, reason] of Object.entries(message.job_rejections)) rejected[`job:${target}`] = reason
                 Object.assign(this.state.dismissReasons, rejected)
                 this.state.pendingDismiss = this.state.pendingDismiss.filter(row => !(row in rejected))
+                for (const row of this.clearBatch.rows) if (!(row in rejected) && !row.startsWith('job:')) this.settleRow(row)
                 this.clearBatch = null
                 this.state.clearingFinished = false
                 break
@@ -1392,6 +1476,7 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
+                this.pruneSettled()
                 for (const [id, restart] of [...this.restartRequests]) {
                     if (!restart.accepted && !restart.cancelled) continue
                     const entry = restart.entryId !== undefined
@@ -1474,9 +1559,16 @@ export class Dashboard {
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
+                const rows = new Map(this.state.view.repos.flatMap(repo => repo.containers).map(row => [row.name, row]))
                 for (const [name, entry] of this.details) {
-                    const key = this.detailsKey(name)
+                    const key = this.detailsKey(name, rows)
                     if (entry.key !== key) {
+                        // A cold open asks before the first page names the row: that
+                        // request already fetches this container, so it is no change.
+                        if (entry.key === "null" && !entry.value && entry.requestId && entry.requestedKey === "null") {
+                            entry.key = entry.requestedKey = key
+                            continue
+                        }
                         entry.key = key
                         if (key === "null") {
                             if (entry.timer) clearTimeout(entry.timer)

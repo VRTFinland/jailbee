@@ -66,8 +66,15 @@ def deps(factory, **fields):
 def connect(ws, context=None):
     send(ws, "auth", token="")
     until(ws, "hello")
+    return switch(ws, context)
+
+
+def switch(ws, context):
+    """Ask for ``context``'s menus; bounded, so a lost reply fails by assertion."""
     send(ws, "get_action_menus", context_container=context)
-    return until(ws, "action_menus")
+    pushed = menus_in(collect(ws, "action_menus", wait=5.0))
+    assert pushed, "no action_menus"
+    return pushed[0]
 
 
 def test_a_real_menu_change_is_pushed_once_without_a_request():
@@ -218,3 +225,212 @@ def test_several_tabs_share_one_build_per_menu_context(mocker):
         # One build per context for three tabs: none (dashboard) and alpha-two.
         assert builds.count == before + 2
         assert set(builds.contexts[before:]) == {"alpha-two", None}
+
+
+def merge_item(menus):
+    from tests.web_fakes import flat_items
+
+    return next(
+        i
+        for i in flat_items(menus["containers"]["alpha-two"])
+        if i["label"] == "Merge one into two"
+    )
+
+
+def test_an_old_context_item_still_runs_right_after_a_context_switch(mocker):
+    """The browser shows the old menus until the new ones arrive (finding 226/08-1).
+
+    The merge row exists only in alpha-one's context: the run is checked
+    against the item's own context, not the tab's new one (finding 6b).
+    """
+    builds = Builds(mocker)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        forward = merge_item(connect(ws, context="alpha-one"))
+        builds.hold()  # the replacement menus are still being built
+        send(ws, "get_action_menus", context_container=None)
+        assert builds.started.wait(5)
+        send(ws, "run_menu_item", request_id="merge", item_id=forward["id"])
+        replies = collect(ws, "action_started", wait=5.0)
+        builds.release.set()
+        assert [m["type"] for m in replies if m.get("request_id") == "merge"] == [
+            "action_accepted",
+            "action_started",
+        ]
+        assert factory.only.runs[-1].argv[:2] == ["git", "merge"]
+
+
+def test_an_unwatched_contexts_items_expire_after_the_grace(mocker):
+    """Old ids stay valid for a grace only, then are stale (finding 6c)."""
+    from tests.web_fakes import FakeClock
+
+    clock = FakeClock()
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    app = create_app(deps(factory, clock=clock, monotonic=clock.monotonic))
+    with TestClient(app) as client, client.websocket_connect("/api/ws") as ws:
+        forward = merge_item(connect(ws, context="alpha-one"))
+        switch(ws, None)
+        clock.advance(timedelta(minutes=5))
+        send(ws, "run_menu_item", request_id="late", item_id=forward["id"])
+        replies = [m for m in collect(ws, "action_rejected") if m.get("request_id") == "late"]
+        assert [m["type"] for m in replies] == ["action_rejected"]
+        assert "stale" in replies[0]["reason"]
+        assert factory.only.runs == []
+
+
+def test_a_returning_context_keeps_its_item_ids():
+    """Switching back within the grace reuses the retired builder: same ids."""
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        first = merge_item(connect(ws, context="alpha-one"))
+        switch(ws, None)
+        assert merge_item(switch(ws, "alpha-one"))["id"] == first["id"]
+
+
+def test_old_menus_never_overtake_a_listener_that_moved_context(mocker):
+    """A delivery queued for the old context is dropped once the tab moved (6a).
+
+    Deliveries run in listener order, so the first listener's send moves the
+    second one to another context before the second one's delivery runs.
+    """
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.actions import BrowserActions
+    from jailbee.web.menu_push import MenuPublisher
+    from jailbee.web.protocol import ActionMenus
+
+    mocker.patch.object(
+        BrowserActions,
+        "menus",
+        lambda actions: ActionMenus(
+            disabled=False, sections=[{"c": str(actions.context_container)}]
+        ),
+    )
+    latest = object()
+    ctx = SimpleNamespace(
+        hub=SimpleNamespace(latest=lambda: latest), deps=SimpleNamespace(monotonic=time.monotonic)
+    )
+    got: list[tuple[str, object]] = []
+
+    async def scenario():
+        publisher = MenuPublisher(ctx)  # type: ignore[arg-type]  # a stub context suffices
+        first, second = object(), object()
+
+        async def send_first(menus):
+            got.append(("first", menus.sections))
+            publisher.watch(second, "elsewhere", send_second)
+
+        async def send_second(menus):
+            got.append(("second", menus.sections))
+
+        publisher.watch(first, None, send_first)
+        publisher.watch(second, None, send_second)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if any(who == "second" for who, _ in got):
+                break
+        await publisher.aclose()
+
+    asyncio.run(scenario())
+    assert ("first", [{"c": "None"}]) in got
+    assert [sections for who, sections in got if who == "second"] == [[{"c": "elsewhere"}]]
+
+
+def test_a_request_during_an_unchanged_rebuild_is_still_answered(mocker):
+    """A waiting listener gets the next build even when its digest is unchanged (6d)."""
+    builds = Builds(mocker)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as one,
+        client.websocket_connect("/api/ws") as two,
+    ):
+        connect(one)
+        send(two, "auth", token="")
+        until(two, "hello")
+        builds.hold()
+        factory.push(snapshot("alpha-one", seq=2))  # same menus, new snapshot
+        assert builds.started.wait(5)
+        send(two, "get_action_menus", context_container=None)
+        collect(two, "never", wait=0.2)  # the request is in before the build ends
+        builds.release.set()
+        pushed = menus_in(collect(two, "action_menus", wait=5.0))
+        assert pushed, "the waiting request was never answered"
+        assert set(pushed[0]["containers"]) == {"alpha-one"}
+
+
+def test_a_locked_session_gets_no_menu_push(mocker):
+    """A push is gate-checked like every other send (finding 226/08-2).
+
+    The lock poll is slow here, so only the push's own gate check can see the
+    lock before the menus go out.
+    """
+    builds = Builds(mocker)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            pin=PinHolder(),
+            action_policy=RemoteWebConfig(commands={"mode": "full"}),
+            front_page_refresh_seconds=None,
+            lock_poll_seconds=3600,
+        )
+    )
+    ctx = app.state.web
+    token, desk = ctx.sessions.create("phone"), ctx.sessions.create("desk")
+    ctx.session_lock.configure(token, "2468")
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/ws") as ws,
+        client.websocket_connect("/api/ws") as other,
+    ):
+        send(ws, "auth", token=token)
+        until(ws, "hello")
+        switch(ws, None)
+        # Another device's session stays open: its pushes drive the rebuild.
+        send(other, "auth", token=desk)
+        until(other, "hello")
+        switch(other, None)
+        builds.hold()
+        factory.push(snapshot("alpha-one", "alpha-two", seq=2))
+        assert builds.started.wait(5)
+        # Locked after every push loop saw the new snapshot, before the build ends.
+        collect(ws, "never", wait=0.2)
+        ctx.session_lock.lock_now(token)
+        builds.release.set()
+        time.sleep(0.3)  # time for a (wrong) delivery to go out
+        assert ctx.session_lock.unlock(token, "2468").ok
+        seen = collect(ws, "never", wait=0.2)
+        assert "action_menus" not in [m["type"] for m in seen]
+        assert "action_menus" in [m["type"] for m in collect(other, "action_menus")]
+
+
+def test_a_failed_menu_build_is_retried_for_a_waiting_tab(mocker):
+    """Finding 226/08-3: a waiting listener is not left without menus."""
+    from jailbee.web.actions import BrowserActions
+
+    original = BrowserActions.menus
+    calls = []
+
+    def flaky(actions):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("state service hiccup")
+        return original(actions)
+
+    mocker.patch.object(BrowserActions, "menus", flaky)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        assert set(connect(ws)["containers"]) == {"alpha-one"}
+        assert len(calls) >= 2  # the failure, then its retry (a refresh may add one)

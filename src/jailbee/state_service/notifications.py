@@ -58,6 +58,12 @@ class NotificationProducer:
         # an ended episode leaves no record (it would only fill the resolved
         # history), so this keeps it from being published again.
         self._cooled: dict[tuple[str, ...], str] = {}
+        # Waiting keys the last gather listed as waiting: one episode each. A
+        # waiting notice the user resolved stays resolved while its episode
+        # lasts; the session's next wait is a new episode and raises it anew.
+        # Not persisted: after a restart a dismissed, still-waiting session is
+        # raised once more rather than risk hiding a new wait.
+        self._waiting: set[str] = set()
 
     def ingest(self, entry: UserNotification) -> bool:
         """Consume a host-validated spool entry without duplicating waiting notices."""
@@ -200,7 +206,14 @@ class NotificationProducer:
                             repo_root=str(group.repo_root) if group.repo_root else None,
                             agent=summary.agent,
                         )
-                        if session.state == "waiting":
+                        held = self.entries.get(waiting_key)
+                        if (
+                            session.state == "waiting"
+                            and waiting_key in self._waiting
+                            and (held is None or held.resolved)
+                        ):
+                            active.add(waiting_key)  # dismissed in this episode
+                        elif session.state == "waiting":
                             key = waiting_key
                             pending = self._pending_hooks.pop(key, None)
                             if pending is not None:
@@ -269,6 +282,8 @@ class NotificationProducer:
                                             source=session.question_source,
                                         )
                                     )
+        # (A dismissed notice the resolved-history bound dropped stays dismissed.)
+        self._waiting = active
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)

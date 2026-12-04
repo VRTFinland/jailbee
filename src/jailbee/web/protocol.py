@@ -110,6 +110,9 @@ CLOSE_SETUP_MODE = 4003
 """The server runs FIDO2 setup mode, not the dashboard: the browser opens the setup view."""
 CLOSE_BAD_MESSAGE = 4400
 """A message that is not valid JSON or not a known message type."""
+CLOSE_INTERNAL_ERROR = 1011
+"""A request failed unexpectedly and could not be answered: the browser
+reconnects as after any drop and resyncs (the standard WebSocket code)."""
 
 
 class ProtocolError(ValueError):

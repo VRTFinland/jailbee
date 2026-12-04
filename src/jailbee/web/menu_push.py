@@ -19,8 +19,12 @@ connection in that context, and:
   a context change) from the cached result.
 
 Menu item ids are opaque handles drawn by a context's builder; `item` resolves
-one for any connection. Every run is still checked against the live policy
-and scope (`BrowserActions.run`), so a shared handle grants nothing.
+one for any connection. A context nobody watches any more is retired, not
+forgotten at once: a tab that switched context keeps showing the old menus
+until the new ones arrive, so their ids stay valid for `RETIRED_GRACE`
+seconds, and a context watched again within it gets its builder (and ids)
+back. Every run is still checked against the live policy and scope
+(`BrowserActions.run`), so a shared handle grants nothing.
 """
 
 from __future__ import annotations
@@ -45,6 +49,15 @@ MenuContext = str | None
 """The container a connection's menus are built around (merge-from/merge-into
 rows name it), or None on pages that name none."""
 
+RETIRED_GRACE = 60.0
+"""Seconds an unwatched context's item ids stay valid (well past a menu build)."""
+
+RETRY_DELAY = 1.0
+"""Seconds before a failed build is tried again, once, for its waiting tabs."""
+
+RETIRED_LIMIT = 16
+"""Retired builders kept at most; the oldest goes first."""
+
 MenuSend = Callable[["ActionMenus"], Coroutine[Any, Any, None]]
 """Delivers one connection's menus; a socket already gone is not an error."""
 
@@ -61,6 +74,7 @@ class MenuPublisher:
         self._ctx = ctx
         self._listeners: dict[object, tuple[MenuContext, MenuSend]] = {}
         self._builders: dict[MenuContext, BrowserActions] = {}
+        self._retired: dict[MenuContext, tuple[BrowserActions, float]] = {}
         self._menus: dict[MenuContext, ActionMenus] = {}
         self._digests: dict[MenuContext, str] = {}
         self._built_from: dict[MenuContext, object] = {}
@@ -68,6 +82,8 @@ class MenuPublisher:
         self._dirty: set[MenuContext] = set()
         self._seen: object = None
         self._worker: asyncio.Task[None] | None = None
+        self._retried: set[MenuContext] = set()
+        self._retries: dict[MenuContext, asyncio.TimerHandle] = {}
         self._sends: set[asyncio.Task[None]] = set()
 
     def watch(self, listener: object, context: MenuContext, send: MenuSend) -> ActionMenus | None:
@@ -103,6 +119,7 @@ class MenuPublisher:
         if latest is self._seen:
             return
         self._seen = latest
+        self._retried.clear()  # a new snapshot's builds get their own retry
         self._request(self._contexts())
 
     def item(self, item_id: str) -> tuple[tuple[str, str, str], MenuContext] | None:
@@ -111,13 +128,22 @@ class MenuPublisher:
         Called from run workers too: reads a copy of the builders, never the
         dict the event loop changes.
         """
-        for context, builder in list(self._builders.items()):
+        now = self._ctx.deps.monotonic()
+        retired = [
+            (context, builder)
+            for context, (builder, until) in list(self._retired.items())
+            if until > now
+        ]
+        for context, builder in [*list(self._builders.items()), *retired]:
             key = builder.items.get(item_id)
             if key is not None:
                 return key, context
         return None
 
     async def aclose(self) -> None:
+        for handle in self._retries.values():
+            handle.cancel()
+        self._retries.clear()
         for task in (self._worker, *self._sends):
             if task is not None:
                 task.cancel()
@@ -138,12 +164,23 @@ class MenuPublisher:
 
     def _drop_unwatched(self) -> None:
         live = self._contexts()
+        now = self._ctx.deps.monotonic()
         for context in [c for c in self._builders if c not in live]:
-            del self._builders[context]
+            self._retired.pop(context, None)
+            self._retired[context] = (self._builders.pop(context), now + RETIRED_GRACE)
             self._menus.pop(context, None)
             self._digests.pop(context, None)
             self._built_from.pop(context, None)
+        for context, (_, until) in list(self._retired.items()):
+            if until <= now or len(self._retired) > RETIRED_LIMIT:
+                del self._retired[context]
         self._dirty &= live
+        self._retried &= live
+
+    def _retry(self, context: MenuContext) -> None:
+        self._retries.pop(context, None)
+        if context in self._contexts():
+            self._request({context})
 
     def _request(self, contexts: set[MenuContext]) -> None:
         self._dirty |= contexts
@@ -155,6 +192,14 @@ class MenuPublisher:
             while self._dirty:
                 context = self._dirty.pop()
                 builder = self._builders.get(context)
+                if (
+                    builder is None
+                    and context in self._retired
+                    and self._retired[context][1] > self._ctx.deps.monotonic()
+                ):
+                    # Watched again within the grace: the same ids come back.
+                    builder = self._retired.pop(context)[0]
+                    self._builders[context] = builder
                 if builder is None:
                     from jailbee.web.actions import BrowserActions
 
@@ -168,7 +213,15 @@ class MenuPublisher:
                     menus = await run_in_threadpool(builder.menus)
                 except Exception:
                     log.exception("action menu build failed")
+                    # One retry, so a tab waiting for its first menus is not left
+                    # without until the next snapshot (which may be minutes away).
+                    if context not in self._retried:
+                        self._retried.add(context)
+                        self._retries[context] = asyncio.get_running_loop().call_later(
+                            RETRY_DELAY, self._retry, context
+                        )
                     continue
+                self._retried.discard(context)
                 if self._builders.get(context) is not builder:
                     continue  # nobody watches this context any more
                 self._built_from[context] = source

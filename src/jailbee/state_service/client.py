@@ -260,6 +260,8 @@ class StateClient:
             self._send(ResolveNotification(key, request_id))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("notification resolution timed out")
+            if not replies:
+                raise StateServiceUnavailable("state service disconnected")
             return replies[0].resolved
         finally:
             with self._lock:
@@ -325,6 +327,8 @@ class StateClient:
         try:
             if not event.wait(timeout):
                 raise StateServiceUnavailable("container details timed out")
+            if not replies:
+                raise StateServiceUnavailable("state service disconnected")
             return replies[0]
         finally:
             with self._lock:
@@ -350,6 +354,8 @@ class StateClient:
             self._send(ActionViewQuery(request_id, view, name, excluded_prefixes or [], argv or []))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("view query timed out")
+            if not replies:
+                raise StateServiceUnavailable("state service disconnected")
             return replies[0]
         finally:
             with self._lock:
@@ -448,6 +454,8 @@ class StateClient:
             )
             if not event.wait(timeout):
                 raise StateServiceUnavailable("dismiss batch timed out")
+            if not replies:
+                raise StateServiceUnavailable("state service disconnected")
             return replies[0]
         finally:
             with self._lock:
@@ -550,6 +558,16 @@ class StateClient:
                 with self._lock:
                     self._sock = None
                     self._action_synced = False
+                    # The replies these wait for went with the connection: wake
+                    # them now (no reply = disconnected) instead of at timeout.
+                    for pending in (
+                        self._resolutions,
+                        self._dismissals,
+                        self._details,
+                        self._views,
+                    ):
+                        for event, _ in pending.values():
+                            event.set()
                 reader.close()
                 sock.close()
             if self._closed.is_set():

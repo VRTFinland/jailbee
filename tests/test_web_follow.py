@@ -737,3 +737,70 @@ def test_user_raw_text_matches_in_rest_and_live_follow(started, transcript, watc
         assert message["entries"][0]["text"] == text
     response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION}")
     assert response.json()["entries"][-1]["text"] == text
+
+
+def test_the_availability_cache_keeps_the_512_most_recent_sessions():
+    """Finding 226/08-9c: bounded, oldest first; a re-insert refreshes recency."""
+    from jailbee.web.protocol import ChatAvailability
+    from jailbee.web.ws_follow import CHAT_CACHE_LIMIT, SessionRef, cached_chat, remember_chat
+
+    status = ChatAvailability(available=True, code="available", message="Available")
+    cache: dict = {}
+    sessions = [SessionRef("alpha", "claude", f"s-{i}") for i in range(CHAT_CACHE_LIMIT + 1)]
+    for session in sessions[:CHAT_CACHE_LIMIT]:
+        remember_chat(cache, session, status, now=0.0)
+    remember_chat(cache, sessions[0], status, now=0.0)  # the oldest, seen again
+    remember_chat(cache, sessions[-1], status, now=0.0)
+    assert CHAT_CACHE_LIMIT == 512
+    assert len(cache) == CHAT_CACHE_LIMIT
+    assert cached_chat(cache, sessions[0], now=0.0, max_age=10.0) == status
+    assert cached_chat(cache, sessions[1], now=0.0, max_age=10.0) is None
+    assert cached_chat(cache, sessions[-1], now=0.0, max_age=10.0) == status
+
+
+def test_an_old_availability_observation_is_not_reported_as_current():
+    """Finding 226/08-16: past the bound, the cache answers nothing ("checking")."""
+    from jailbee.web.protocol import ChatAvailability
+    from jailbee.web.ws_follow import SessionRef, cached_chat, remember_chat
+
+    status = ChatAvailability(available=True, code="available", message="Available")
+    cache: dict = {}
+    session = SessionRef("alpha", "claude", "s-1")
+    remember_chat(cache, session, status, now=100.0)
+    assert cached_chat(cache, session, now=109.0, max_age=10.0) == status
+    assert cached_chat(cache, session, now=111.0, max_age=10.0) is None
+
+
+@pytest.mark.timeout(10)
+def test_a_stale_cached_availability_resubscribes_as_checking(started, monkeypatch):
+    import threading
+    from datetime import timedelta
+
+    from jailbee.web.protocol import ChatAvailability
+
+    client, token = started
+    deps = client.app.state.web.deps
+    object.__setattr__(deps, "agent_chat", True)
+    object.__setattr__(deps, "chat_poll_seconds", None)
+    release = threading.Event()
+    release.set()
+
+    def availability(*args):
+        assert release.wait(5), "availability probe was not released"
+        return ChatAvailability(available=True, code="available", message="Available")
+
+    offset = rest_offset(client)
+    monkeypatch.setattr("jailbee.web.chat.availability", availability)
+    try:
+        with connect(client, token) as ws:
+            subscribe(ws, offset)
+            while (ws.receive_json().get("chat") or {}).get("code") != "available":
+                pass
+            release.clear()
+            unsubscribe(ws)
+            deps.clock.advance(timedelta(hours=2))
+            subscribe(ws, offset)
+            assert ws.receive_json()["chat"]["code"] == "checking"
+            release.set()
+    finally:
+        release.set()

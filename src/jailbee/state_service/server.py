@@ -1229,6 +1229,8 @@ class StateServer:
             key = fingerprint(info) if info and allowed else None
             if row is None or not row.failed or key is None:
                 job_rejections[target] = "Job unavailable, running or missing identity"
+            elif (batch.job_identities or {}).get(target) == "":
+                job_rejections[target] = "Job unavailable or missing identity"
             elif (batch.job_identities or {}).get(target, key) != key:
                 job_rejections[target] = "Job changed; review the new job"
             else:

@@ -52,6 +52,59 @@ it('keeps background refresh silent and shows progress for manual Refresh', asyn
     expect(refresh.getAttribute('aria-busy')).toBe('false')
 })
 
+it('joins a manual Refresh to a background read already in flight', async () => {
+    vi.useFakeTimers()
+    const {views} = await openOutbox()
+    let reply: (() => void) | undefined
+    const respond = views.getMockImplementation()!
+    views.mockImplementation((...args) => { reply = () => { respond(...args) }; return () => {} })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    await vi.advanceTimersByTimeAsync(30_000)
+    const calls = views.mock.calls.length
+    refresh.click()
+    await nextTick()
+    // The click shows the read in progress; it starts no second one.
+    expect(refresh.getAttribute('aria-busy')).toBe('true')
+    expect(views.mock.calls).toHaveLength(calls)
+    reply!()
+    await nextTick()
+    expect(refresh.getAttribute('aria-busy')).toBe('false')
+})
+
+it('keeps a user-initiated error when a background read succeeds, and clears its own', async () => {
+    vi.useFakeTimers()
+    const {views} = await openOutbox()
+    const respond = views.getMockImplementation()!
+    let fail = true
+    views.mockImplementation((view, name, receive, options) => {
+        if (fail) { receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: 'Mark failed', editor: null as never}); return () => {} }
+        return respond(view, name, receive, options)
+    })
+    document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[0]!.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}))
+    await nextTick()
+    const alert = () => document.body.querySelector('[role="alert"]')?.textContent ?? null
+    await nextTick()
+    expect(alert()).toBe('Mark failed')
+    fail = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(views.mock.calls.at(-1)?.[3]?.intent).toBe('refresh')
+    expect(alert()).toBe('Mark failed')
+    // A background read's own error is cleared by the next background success.
+    views.mockImplementation((view, name, receive, options) => {
+        if (fail) { receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: 'Outbox unreadable', editor: null as never}); return () => {} }
+        return respond(view, name, receive, options)
+    })
+    document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!.click()
+    await nextTick()
+    expect(alert()).toBeNull()
+    fail = true
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(alert()).toBe('Outbox unreadable')
+    fail = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(alert()).toBeNull()
+})
+
 it.each([[' ', 'mark'], ['Enter', 'preview']])('uses the focused row for %s rather than a different cursor row', async (key, intent) => {
     const {views, keys} = await openOutbox()
     const button = document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!

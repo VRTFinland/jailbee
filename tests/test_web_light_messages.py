@@ -314,3 +314,176 @@ def test_concurrent_details_keep_both_request_ids(mocker):
             "first": "alpha-one",
             "second": "alpha-two",
         }
+
+
+@pytest.mark.parametrize("error", [RuntimeError("state service gone"), ValueError("bug")])
+def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error):
+    """No request is left unanswered (finding 226/08-4): the browser reconnects
+    and resyncs, as before the lanes."""
+    from starlette.websockets import WebSocketDisconnect
+
+    from jailbee.web.app import WebDeps, create_app
+
+    mocker.patch("jailbee.web.routes.ws_routes.open_agent_session", side_effect=error)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        assert ws.receive_json()["type"] == "hello"
+        send(ws, "open_agent_session", request_id="open", container="alpha-one")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            for _ in range(200):
+                time.sleep(0.01)
+                send(ws, "get_card_settings")
+                while ws.receive_json()["type"] != "card_settings":
+                    pass
+        assert closed.value.code == 1011
+
+
+def _plain_deps(factory):
+    return WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+
+
+def test_a_notice_another_device_resolved_first_is_removed_not_refused(mocker):
+    """Finding 226/08-12: the service says False for "already resolved" too."""
+    from dataclasses import replace
+
+    from jailbee.state_service.protocol import UserNotification
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    notice = UserNotification(
+        "waiting:s", "waiting", "alpha-one", "s", "Waits", None, START, prefix="alpha"
+    )
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.user_notifications["waiting:s"] = notice
+
+        def first_elsewhere(key):
+            # The other device's resolution lands first: this one finds it done.
+            source.user_notifications[key] = replace(notice, resolved=True)
+            return False
+
+        mocker.patch.object(source, "resolve_notification", side_effect=first_elsewhere)
+        send(ws, "resolve_notification", request_id="r", key="waiting:s")
+        result = until(ws, "resolve_result")
+        assert result["removed"] == ["waiting:s"]
+        assert result["refused"] == {}
+
+
+def test_an_entry_removed_by_a_racing_dismissal_is_removed_not_refused(mocker):
+    from jailbee.state_service.protocol import ActionEntry, DismissBatchReply
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.entries[7] = ActionEntry(
+            7,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+
+        def raced(entry_ids, notice_keys, job_targets=None, **kwargs):
+            source.entries.pop(7)  # the replayed original won
+            return DismissBatchReply(
+                request_id="",
+                entry_rejections={7: "action not found or not finished"},
+                notice_rejections={},
+                job_rejections={},
+            )
+
+        mocker.patch.object(source, "dismiss_batch", side_effect=raced)
+        send(ws, "dismiss_actions", request_id="d", entry_id=7)
+        result = until(ws, "dismiss_result")
+        assert result["removed"] == [7]
+        assert result["refused"] == {}
+
+
+def test_a_notice_still_unresolved_after_a_failed_resolution_is_refused(mocker):
+    """The removed-on-race rule never hides a notice the service did not resolve."""
+    from jailbee.state_service.protocol import UserNotification
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    notice = UserNotification(
+        "waiting:s", "waiting", "alpha-one", "s", "Waits", None, START, prefix="alpha"
+    )
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.user_notifications["waiting:s"] = notice
+        mocker.patch.object(source, "resolve_notification", return_value=False)
+        send(ws, "resolve_notification", request_id="r", key="waiting:s")
+        result = until(ws, "resolve_result")
+        assert result["removed"] == []
+        assert result["refused"] == {"waiting:s": "Notice already resolved or unavailable"}
+
+
+def test_an_entry_the_service_refused_and_still_holds_is_refused(mocker):
+    from jailbee.state_service.protocol import ActionEntry, DismissBatchReply
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.entries[7] = ActionEntry(
+            7,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        mocker.patch.object(
+            source,
+            "dismiss_batch",
+            return_value=DismissBatchReply(
+                request_id="",
+                entry_rejections={7: "action is outside the dashboard scope"},
+                notice_rejections={},
+            ),
+        )
+        send(ws, "dismiss_actions", request_id="d", entry_id=7)
+        result = until(ws, "dismiss_result")
+        assert result["removed"] == []
+        assert result["refused"] == {"7": "action is outside the dashboard scope"}
