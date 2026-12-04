@@ -82,6 +82,16 @@ async function globalMenu(context: "containers" | "container" | "session", setup
 }
 
 describe("Global menu", () => {
+    it('places session quick actions before display controls and other actions', async () => {
+        const {wrapper} = await globalMenu('session', dashboard => {
+            dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
+            dashboard.state.actionMenus.box = [{id: 'files', label: 'Files', section: 'Quick', danger: false, hotkey: 'f'}]
+        })
+        const dialog = wrapper.get('[role="dialog"]').element
+        const quick = dialog.querySelector('[aria-label="Quick actions"]')!
+        const display = dialog.querySelector('[aria-label="Display shortcuts"]')!
+        expect(quick.compareDocumentPosition(display) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
     it('navigates and activates quick chips with the keyboard', async () => {
         const {wrapper} = await globalMenu('session', dashboard => {
             dashboard.state.menuSections = [...CONTEXT_MENU_SECTIONS, {path: 'Quick', label: 'Quick', icon: 'files', kind: 'group'}]
@@ -407,7 +417,7 @@ describe("Quick settings", () => {
         }
         const button = (label: string) => wrapper.findAll('button').find(b => menuLabel(b.element) === label)!
         await open()
-        expect(button('Files').attributes('disabled')).toBeDefined()
+        expect(button('Files').attributes('aria-disabled')).toBe('true')
         dashboard.state.actionMenus = {box: items(false)}
         dashboard.state.sessionMenus = {box: sessionMenuItems('box', 'alpha', items(false))}
         await flushPromises()

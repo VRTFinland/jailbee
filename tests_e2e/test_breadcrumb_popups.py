@@ -194,6 +194,23 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Quick settings").click()
+    menu = page.get_by_role("dialog", name="Quick settings")
+    quick = menu.get_by_role("group", name="Quick actions")
+    display = menu.get_by_role("group", name="Display shortcuts")
+    assert quick.evaluate(
+        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        display.element_handle(),
+    )
+    chips = quick.locator(".ui-menu-quick-chip")
+    assert chips.count() > 0
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
+    for chip in chips.all():
+        assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
+    page.keyboard.press("Escape")
     trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="main", exact=True
     )
@@ -203,7 +220,16 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.locator('[data-container="work-main"]')).to_have_count(0)
     expect(popup.locator('[data-container="work-two"]')).to_be_visible()
     expect(popup.locator('[data-container="work-stopped"]')).to_be_visible()
-    expect(popup.get_by_role("button", name="Sessions", exact=True)).to_be_visible()
+    quick = popup.get_by_role("group", name="Quick actions")
+    chips = quick.locator(".ui-menu-quick-chip")
+    assert chips.count() > 0
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
+    for chip in chips.all():
+        assert chip.get_attribute("aria-label")
+        assert chip.get_attribute("title") == chip.get_attribute("aria-label")
+        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()

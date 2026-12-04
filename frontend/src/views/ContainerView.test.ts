@@ -358,15 +358,13 @@ describe("ContainerView", () => {
     it("links an orchestrator's children and updates the list live", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
+        dashboard.state.actionMenus = {'alpha-task-a': [{id: 'files', label: 'Files', section: '', danger: false}]}
         const {wrapper} = await mountContainer(serve(), dashboard, "alpha-orch")
-        expect(wrapper.findAll(".children a").map(a => a.attributes("href"))).toEqual([
-            "/containers/alpha-task-a", "/containers/alpha-task-b",
-        ])
-        expect(wrapper.get(".children").text()).toContain("working · Runner: codex/opus")
-        const childLink = wrapper.get(".children a")
-        expect(childLink.attributes("aria-label")).toBe("task-a State: working Runner: codex/opus")
-        expect(childLink.text()).toBe("task-a")
-        expect(wrapper.get(".children li.list-row .list-row-secondary").text()).toContain("working · Runner: codex/opus")
+        expect(wrapper.get(".children h2").text()).toBe("Children (2)")
+        const cards = wrapper.findAll('.children [data-container]')
+        expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
+        expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
+        expect(cards[0]!.find('button[aria-label="Actions for task-a"]').exists()).toBe(true)
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)
