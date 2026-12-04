@@ -189,8 +189,11 @@ const agentStateAge = computed(() => {
     // another session's age, or an age from before this state changed.
     return session?.state === transcript.value?.agent_state ? session?.state_age_seconds ?? null : null
 })
+const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available)
+const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
+const chatChecking = computed(() => dashboard?.state.connected !== false && transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
-    () => !!transcript.value?.chat?.available && agentId.value === null,
+    () => chatAvailable.value && agentId.value === null,
     async text => {
         if (attachments.value.length) {
             const form = new FormData()
@@ -1122,8 +1125,8 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
-                    :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
-                    :reason="transcript.chat?.message || 'Messaging is unavailable.'"
+                    :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
+                    :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
                     <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" /></template>
                 </AgentComposer>
