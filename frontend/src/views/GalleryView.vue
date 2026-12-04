@@ -428,6 +428,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Actions</h3>
                         <MenuRowList :rows="menuRows(MENU_SAMPLE.slice(0, 1))" />
+                        <MenuRowList :rows="menuRows([{value: 'unavailable-sample', label: 'Unavailable action', disabled: true, hint: 'Not available remotely'}])" />
                         <SelectionBar :count="2" :actions="[{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'git pull', label: 'Send commits to host'}, {verb: 'destroy', label: 'Destroy…', danger: true}]" />
                         <SelectionBar :count="0" :actions="[]" />
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"

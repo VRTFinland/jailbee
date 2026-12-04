@@ -4,16 +4,110 @@ History (Back, Forward, one step to close) and focus return after the title
 bar is toggled are App.test.ts cases.
 """
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, WebSocketRoute, expect
 
+from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings_overlay
 from tests_e2e.server import E2EServer
 from tests_e2e.test_reading_position import assert_at_transcript_end
-from tests_e2e.test_session_reading import open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import SESSION, open_transcript, record, wait_for_scroll_settled
+
+
+def test_hide_unavailable_filters_all_menu_kinds(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    def intercept(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+        route.on_message(upstream.send)
+
+        def forward(message: str | bytes) -> None:
+            data = json.loads(message)
+            if data.get("type") == "action_menus":
+
+                def entries(kind: str) -> list[dict[str, object]]:
+                    return [
+                        {
+                            "id": f"{kind}-hidden",
+                            "label": f"{kind} unavailable",
+                            "section": "Hidden",
+                            "danger": False,
+                            "disabled": True,
+                            "reason": "Unavailable here",
+                        },
+                        {
+                            "id": f"{kind}-visible",
+                            "label": f"{kind} available",
+                            "section": "Visible",
+                            "danger": False,
+                        },
+                    ]
+
+                data.update(
+                    containers={"work-main": entries("Container")},
+                    card_containers={"work-main": entries("Container")},
+                    repositories={"work": entries("Repository")},
+                    global_actions=entries("Global"),
+                    sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},
+                    sections=[
+                        {"path": "Hidden", "label": "Hidden group", "kind": "group"},
+                        {"path": "Visible", "label": "Visible group", "kind": "group"},
+                    ],
+                )
+                message = json.dumps(data)
+            route.send(message)
+
+        upstream.on_message(forward)
+        upstream.on_close(lambda code, reason: route.close(code=code, reason=reason))
+
+    page.route_web_socket("**/api/ws", intercept)
+    server, _ = open_transcript(page, make_server, tmp_path)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+
+    def check(kind: str, enabled: bool) -> None:
+        popup = (
+            page.get_by_role("menu")
+            if kind in ("Container", "Repository")
+            else page.get_by_role("dialog", name="Quick settings")
+        )
+        expect(popup.get_by_text(f"{kind} available", exact=True)).to_be_visible()
+        expect(popup.get_by_text(f"{kind} unavailable", exact=True)).to_have_count(
+            0 if enabled else 1
+        )
+        expect(popup.get_by_text("Hidden group", exact=True)).to_have_count(0 if enabled else 1)
+        page.keyboard.press("Escape")
+
+    for enabled in (False, True):
+        page.goto(f"{server.url}/#/")
+        page.get_by_role("button", name="Quick settings", exact=True).click()
+        check("Global", enabled)
+        page.get_by_role("button", name="Actions for repository work", exact=True).click()
+        check("Repository", enabled)
+        page.get_by_role("button", name="Actions for main", exact=True).click()
+        check("Container", enabled)
+        page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
+        page.get_by_role("button", name="Quick settings", exact=True).click()
+        check("Reader", enabled)
+        if not enabled:
+            open_settings_overlay(page)
+            page.get_by_role("switch", name="Hide unavailable menu items").click()
+            page.get_by_role("button", name="Close settings").click()
+
+
+def test_hide_unavailable_setting_persists(logged_in: Page) -> None:
+    page = logged_in
+    open_settings_overlay(page)
+    toggle = page.get_by_role("switch", name="Hide unavailable menu items")
+    expect(toggle).not_to_be_checked()
+    toggle.click()
+    expect(toggle).to_be_checked()
+    page.reload()
+    open_settings_overlay(page)
+    expect(page.get_by_role("switch", name="Hide unavailable menu items")).to_be_checked()
 
 
 def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
