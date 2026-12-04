@@ -26,6 +26,14 @@ describe("Pending action primitives", () => {
         expect(wrapper.get('[role="status"]').text()).toContain("Preparing Merge into…")
         await wrapper.get("button").trigger("click")
         expect(wrapper.emitted("cancel")).toHaveLength(1)
+        expect(wrapper.text()).not.toContain("Still waiting")
+    })
+
+    it("adds a neutral still-waiting line and keeps Cancel while waiting", async () => {
+        const wrapper = mount(PreparingAction, {props: {label: "Merge into…", waiting: true}})
+        expect(wrapper.get('[role="status"]').text()).toContain("Still waiting for the server…")
+        await wrapper.get("button").trigger("click")
+        expect(wrapper.emitted("cancel")).toHaveLength(1)
     })
 })
 

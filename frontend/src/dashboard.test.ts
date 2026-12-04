@@ -596,7 +596,7 @@ describe("Dashboard", () => {
 })
 
 describe('pending actions', () => {
-    it('replaces preparing with its question and clears on rejection or timeout', () => {
+    it('replaces preparing with its question and clears on rejection, never on a timer', () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -619,9 +619,56 @@ describe('pending actions', () => {
         socket.deliver({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: second.request_id, reason: 'Denied'})
         expect(dashboard.state.pendingActions).toHaveLength(0)
         dashboard.runMenuItem('merge')
+        vi.advanceTimersByTime(60000)
+        expect(dashboard.state.pendingActions).toHaveLength(1)
+        expect(dashboard.state.actionNotice).toBe('Denied')
+        vi.useRealTimers()
+    })
+
+    it('waits for an unacknowledged run without an error: "still waiting" at 30 s, Cancel throughout', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
         vi.advanceTimersByTime(6000)
-        expect(dashboard.state.pendingActions).toHaveLength(0)
-        expect(dashboard.state.actionNotice).toMatch(/timed out/)
+        expect(dashboard.state.preparingAction?.label).toBe('Merge into…')
+        expect(dashboard.state.preparingAction?.waiting).toBeFalsy()
+        expect(dashboard.state.actionNotice).toBeNull()
+        vi.advanceTimersByTime(23999)
+        expect(dashboard.state.preparingAction?.waiting).toBeFalsy()
+        vi.advanceTimersByTime(1)
+        expect(dashboard.state.preparingAction?.waiting).toBe(true)
+        expect(dashboard.state.actionNotice).toBeNull()
+        dashboard.cancelPreparing()
+        expect(dashboard.state.preparingAction).toBeNull()
+        vi.advanceTimersByTime(60000)
+        expect(dashboard.state.actionNotice).toBeNull()
+        vi.useRealTimers()
+    })
+
+    it('an accepted run keeps Preparing, without "still waiting", until its first question', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const sent = socket.sent.at(-1)!
+        if (sent.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: sent.request_id})
+        expect(dashboard.state.preparingAction?.accepted).toBe(true)
+        vi.advanceTimersByTime(45000)
+        expect(dashboard.state.preparingAction?.waiting).toBeFalsy()
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: sent.request_id, entry_id: 9})
+        expect(dashboard.state.preparingAction).not.toBeNull()
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge?', options: []}}]})
+        expect(dashboard.state.preparingAction).toBeNull()
+        expect(dashboard.state.activeQuestion?.entry_id).toBe(9)
+        expect(dashboard.state.actionNotice).toBeNull()
         vi.useRealTimers()
     })
 
@@ -876,6 +923,19 @@ describe('Context container menus', () => {
         expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: 'alpha-one'})
         dashboard.setMenuContext(null)
         expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_menus', context_container: null})
+    })
+
+    it('never asks for menus on a front page: the server pushes them when they change', () => {
+        vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})))
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        sockets[0].sent.length = 0
+        for (const seq of [1, 2, 3]) {
+            sockets[0].deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [], updated_at: null, seq} as never})
+        }
+        expect(sockets[0].sent.map(m => m.type)).not.toContain('get_action_menus')
+        dashboard.stop()
     })
 })
 

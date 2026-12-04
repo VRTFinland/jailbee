@@ -8,7 +8,7 @@ import secrets
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio.from_thread
 
@@ -175,13 +175,16 @@ class BrowserActions:
         return self.container_leaves()[0]
 
     def container_leaves(
-        self,
+        self, context: str | Literal[False] | None = False
     ) -> tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str, str]]]]:
         """Each container's runnable leaves, and the policy-refused ones with their reason.
 
         The refused leaves are for display only (a disabled menu row): they
         are never part of the allowlist `run` and `bulk_plans` check against.
+        ``context`` is the menu context to resolve merge rows for; by default
+        this tab's own `context_container`.
         """
+        context_container = self.context_container if context is False else context
         snapshot = self.ctx.hub.latest()
         result: dict[str, list[tuple[str, str]]] = {}
         refused: dict[str, list[tuple[str, str, str]]] = {}
@@ -200,7 +203,7 @@ class BrowserActions:
                     remote=True,
                     ssh_policy=self.ctx.deps.action_policy.policy,
                     transport="web",
-                    context_container=self.context_container,
+                    context_container=context_container,
                 )
                 result[container.name] = []
                 refused[container.name] = []
@@ -947,16 +950,36 @@ class BrowserActions:
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             return self.refused(message.request_id, exc)
 
+    def menu_item(self, item_id: str) -> tuple[tuple[str, str, str], str | None] | None:
+        """What a menu item id stands for, and the menu context it was drawn in.
+
+        This tab's own dialog rows (mounts) first, then the shared menus
+        (`MenuPublisher`) every connection is pushed.
+        """
+        own = self.items.get(item_id)
+        if own is not None:
+            return own, self.context_container
+        return self.ctx.menus.item(item_id)
+
+    def accept(self, message: RunMenuItem) -> ActionRejected | None:
+        """The immediate answer to a run request, on the event loop: None (accepted:
+        `run` resolves it next, off the loop) or the audited refusal of an item
+        this server never drew. Cheap by design; every check that reads the
+        policy or the snapshot stays in `run`."""
+        if message.item_id in self.egress_choices or self.menu_item(message.item_id) is not None:
+            return None
+        return self.refused(message.request_id, ValueError("Unknown or stale menu item"))
+
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         if message.item_id in self.egress_choices:
             return self.run_egress(message)
         try:
-            choice = self.items.get(message.item_id)
+            choice = self.menu_item(message.item_id)
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
-            kind, name, verb = choice
+            (kind, name, verb), context = choice
             if kind == "container":
-                permitted, refusals = self.container_leaves()
+                permitted, refusals = self.container_leaves(context)
                 leaves = permitted.get(name, [])
                 refused = refusals.get(name, [])
             elif kind == "repository":

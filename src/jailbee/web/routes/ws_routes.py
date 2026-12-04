@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
+from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -32,6 +35,7 @@ from jailbee.web.protocol import (
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
+    ActionAccepted,
     AnswerQuestion,
     CardSettings,
     CardSettingsError,
@@ -83,6 +87,7 @@ if TYPE_CHECKING:
     from jailbee.web.protocol import _Message
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 AUTH_TIMEOUT_SECONDS = 10.0
 
@@ -130,10 +135,14 @@ class _Outbox:
                 return
             await self._ws.send_text(message.model_dump_json(exclude_none=exclude_none))
 
-    async def send_quietly(self, message: _Message) -> None:
+    async def send_quietly(self, message: _Message, *, exclude_none: bool = False) -> None:
         """For background senders: a socket already gone is not an error."""
         with contextlib.suppress(WebSocketDisconnect, RuntimeError):
-            await self.send(message)
+            await self.send(message, exclude_none=exclude_none)
+
+    async def send_menus(self, menus: _Message) -> None:
+        """A menu push: disabled means no action data, not a list of dead controls."""
+        await self.send_quietly(menus, exclude_none=True)
 
     async def set_locked(self, locked: bool) -> None:
         """Switch between data and quiet, telling the browser. Under the send
@@ -146,6 +155,49 @@ class _Outbox:
                 self.unlocked_since_push = True
             notice: _Message = Locked() if locked else Unlocked()
             await self._ws.send_text(notice.model_dump_json())
+
+
+class _Lanes:
+    """One connection's work that must not hold up its receive loop (#226).
+
+    The receive loop reads every message at once and handles a light one
+    (a run's acknowledgement, a dismissal, an answer) there and then. Work
+    that waits on a worker thread or the state service goes to a lane: work
+    in one lane runs in arrival order, lanes run side by side, so a slow bulk
+    menu never delays a run's resolution and two runs still resolve in the
+    order they were chosen.
+    """
+
+    def __init__(self) -> None:
+        self._queues: dict[str, asyncio.Queue[Callable[[], Awaitable[object]]]] = {}
+        self._workers: list[asyncio.Task[None]] = []
+
+    def submit(self, lane: str, job: Callable[[], Awaitable[object]]) -> None:
+        queue = self._queues.get(lane)
+        if queue is None:
+            queue = self._queues[lane] = asyncio.Queue()
+            self._workers.append(asyncio.create_task(self._drain(queue)))
+        queue.put_nowait(job)
+
+    @staticmethod
+    async def _drain(queue: asyncio.Queue[Callable[[], Awaitable[object]]]) -> None:
+        while True:
+            job = await queue.get()
+            try:
+                await job()
+            except (WebSocketDisconnect, RuntimeError):
+                # The socket or the state service is gone; the lane stays open
+                # for what follows (a send to a closed socket fails quietly too).
+                log.debug("web socket request ended early", exc_info=True)
+            except Exception:
+                log.exception("web socket request failed")
+
+    async def aclose(self) -> None:
+        for worker in self._workers:
+            worker.cancel()
+        for worker in self._workers:
+            with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
+                await worker
 
 
 SessionState = Literal["active", "locked", "gone"]
@@ -239,6 +291,7 @@ async def _push(
             actions.last_state = None
             actions.last_questions = None
         await follows.refresh_states()
+        ctx.menus.snapshot_changed()
         status = ctx.hub.status()
         if status != last_status:
             last_status = status
@@ -367,8 +420,157 @@ async def _receive(
     pending: asyncio.Task[None] | None = None
     view_tasks: set[asyncio.Task[None]] = set()
 
+    lanes = _Lanes()
+
     async def send_view(message: GetActionView) -> None:
         await outbox.send(await actions.read_view(message))
+
+    async def reply(resolve: Callable[..., _Message], *args: object) -> None:
+        """Resolve in a worker thread (policy checks, the state service) and send the answer."""
+        await outbox.send(await run_in_threadpool(resolve, *args))
+
+    async def clear_finished(message: ClearFinished) -> None:
+        if ctx.deps.action_policy.commands.mode == "disabled":
+            reason = "Commands disabled"
+            for kind, values in (
+                ("entry", message.entry_ids),
+                ("notice", message.notice_keys),
+                ("job", message.job_targets),
+            ):
+                for value in values:
+                    actions.audit("action_refused", f"dismiss {kind} {value}: {reason}")
+            await outbox.send(
+                ClearFinishedResult(
+                    request_id=message.request_id,
+                    entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                    notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                    job_rejections=dict.fromkeys(message.job_targets, reason),
+                )
+            )
+            return
+        entries = ctx.hub.source.action_entries()
+        notices = ctx.hub.source.notifications()
+        ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
+        allowed_ids = [
+            entry_id
+            for entry_id in ids
+            if entry_id in entries and ctx.scope.allows(entries[entry_id].prefix)
+        ]
+        allowed_notices = [
+            key
+            for key in message.notice_keys
+            if key in notices and ctx.scope.allows(notices[key].prefix)
+        ]
+        snapshot = ctx.hub.latest()
+        allowed_jobs = [
+            target
+            for target in message.job_targets
+            if snapshot
+            and any(
+                ctx.scope.allows(group.prefix) and any(c.name == target for c in group.containers)
+                for group in snapshot.groups
+            )
+        ]
+        try:
+            batch_result = await asyncio.to_thread(
+                ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
+            )
+            entry_errors = {
+                actions.wire_id(entry_id): "Entry unavailable or outside scope"
+                for entry_id in ids
+                if entry_id not in allowed_ids
+            }
+            entry_errors.update(
+                {
+                    actions.wire_id(entry_id): reason
+                    for entry_id, reason in batch_result.entry_rejections.items()
+                }
+            )
+            notice_errors = {
+                key: "Notice unavailable or outside scope"
+                for key in message.notice_keys
+                if key not in allowed_notices
+            }
+            notice_errors.update(batch_result.notice_rejections)
+            reply = ClearFinishedResult(
+                request_id=message.request_id,
+                entry_rejections=entry_errors,
+                notice_rejections=notice_errors,
+                job_rejections={
+                    **{
+                        target: "Job outside scope"
+                        for target in message.job_targets
+                        if target not in allowed_jobs
+                    },
+                    **batch_result.job_rejections,
+                },
+            )
+        except (RuntimeError, OSError, TimeoutError) as exc:
+            reply = ClearFinishedResult(
+                request_id=message.request_id,
+                entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
+                notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
+                job_rejections=dict.fromkeys(message.job_targets, str(exc)),
+            )
+        outcomes = [
+            *(
+                ("entry", str(value), reply.entry_rejections.get(value))
+                for value in message.entry_ids
+            ),
+            *(
+                ("notice", value, reply.notice_rejections.get(value))
+                for value in message.notice_keys
+            ),
+            *(("job", value, reply.job_rejections.get(value)) for value in message.job_targets),
+        ]
+        for kind, value, rejection in outcomes:
+            if rejection is None:
+                actions.audit("action_dismiss", f"{kind} {value}")
+            else:
+                actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
+        await outbox.send(reply)
+
+    async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
+        async with ctx.card_settings_lock:
+            try:
+                if isinstance(message, SetCardSettings):
+                    card = card_settings.normalize(message.card)
+                    popup = card_settings.normalize(message.popup)
+                    await run_in_threadpool(
+                        card_settings.save,
+                        ctx.deps.engine,
+                        card,
+                        popup,
+                        message.sync,
+                    )
+                card, popup = await run_in_threadpool(card_settings.load, ctx.deps.engine)
+                sync = await run_in_threadpool(card_settings.load_sync, ctx.deps.engine)
+                result = CardSettings(
+                    request_id=message.request_id if isinstance(message, SetCardSettings) else None,
+                    fields=[
+                        {
+                            "name": n,
+                            "label": label,
+                            "card_default": card_default,
+                            "popup_default": popup_default,
+                            "card_available": n != "metadata",
+                        }
+                        for n, label, card_default, popup_default in (card_settings.FIELDS)
+                    ],
+                    card=card,
+                    popup=popup,
+                    sync=sync,
+                )
+                if isinstance(message, SetCardSettings):
+                    for listener, check in tuple(ctx.card_listeners.items()):
+                        if await check():
+                            await listener.send_quietly(result)
+                else:
+                    await outbox.send(result)
+            except ValueError as exc:
+                await outbox.send(CardSettingsError(message=str(exc)))
+            except Exception:
+                await outbox.send(CardSettingsError(message="Card settings unavailable"))
 
     try:
         with contextlib.suppress(WebSocketDisconnect):
@@ -399,7 +601,12 @@ async def _receive(
                 elif isinstance(message, ResolveUserNotification):
                     entry = ctx.hub.source.notifications().get(message.key)
                     if entry is not None and ctx.scope.allows(entry.prefix):
-                        await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
+                        lanes.submit(
+                            "notifications",
+                            partial(
+                                asyncio.to_thread, ctx.hub.source.resolve_notification, entry.key
+                            ),
+                        )
                 elif isinstance(message, GetActionView):
                     task = asyncio.create_task(send_view(message))
                     view_tasks.add(task)
@@ -410,109 +617,7 @@ async def _receive(
                         for update in actions.updates():
                             await outbox.send(update)
                 elif isinstance(message, ClearFinished):
-                    if ctx.deps.action_policy.commands.mode == "disabled":
-                        reason = "Commands disabled"
-                        for kind, values in (
-                            ("entry", message.entry_ids),
-                            ("notice", message.notice_keys),
-                            ("job", message.job_targets),
-                        ):
-                            for value in values:
-                                actions.audit("action_refused", f"dismiss {kind} {value}: {reason}")
-                        await outbox.send(
-                            ClearFinishedResult(
-                                request_id=message.request_id,
-                                entry_rejections=dict.fromkeys(message.entry_ids, reason),
-                                notice_rejections=dict.fromkeys(message.notice_keys, reason),
-                                job_rejections=dict.fromkeys(message.job_targets, reason),
-                            )
-                        )
-                        continue
-                    entries = ctx.hub.source.action_entries()
-                    notices = ctx.hub.source.notifications()
-                    ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
-                    allowed_ids = [
-                        entry_id
-                        for entry_id in ids
-                        if entry_id in entries and ctx.scope.allows(entries[entry_id].prefix)
-                    ]
-                    allowed_notices = [
-                        key
-                        for key in message.notice_keys
-                        if key in notices and ctx.scope.allows(notices[key].prefix)
-                    ]
-                    snapshot = ctx.hub.latest()
-                    allowed_jobs = [
-                        target
-                        for target in message.job_targets
-                        if snapshot
-                        and any(
-                            ctx.scope.allows(group.prefix)
-                            and any(c.name == target for c in group.containers)
-                            for group in snapshot.groups
-                        )
-                    ]
-                    try:
-                        batch_result = await asyncio.to_thread(
-                            ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
-                        )
-                        entry_errors = {
-                            actions.wire_id(entry_id): "Entry unavailable or outside scope"
-                            for entry_id in ids
-                            if entry_id not in allowed_ids
-                        }
-                        entry_errors.update(
-                            {
-                                actions.wire_id(entry_id): reason
-                                for entry_id, reason in batch_result.entry_rejections.items()
-                            }
-                        )
-                        notice_errors = {
-                            key: "Notice unavailable or outside scope"
-                            for key in message.notice_keys
-                            if key not in allowed_notices
-                        }
-                        notice_errors.update(batch_result.notice_rejections)
-                        reply = ClearFinishedResult(
-                            request_id=message.request_id,
-                            entry_rejections=entry_errors,
-                            notice_rejections=notice_errors,
-                            job_rejections={
-                                **{
-                                    target: "Job outside scope"
-                                    for target in message.job_targets
-                                    if target not in allowed_jobs
-                                },
-                                **batch_result.job_rejections,
-                            },
-                        )
-                    except (RuntimeError, OSError, TimeoutError) as exc:
-                        reply = ClearFinishedResult(
-                            request_id=message.request_id,
-                            entry_rejections=dict.fromkeys(message.entry_ids, str(exc)),
-                            notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
-                            job_rejections=dict.fromkeys(message.job_targets, str(exc)),
-                        )
-                    outcomes = [
-                        *(
-                            ("entry", str(value), reply.entry_rejections.get(value))
-                            for value in message.entry_ids
-                        ),
-                        *(
-                            ("notice", value, reply.notice_rejections.get(value))
-                            for value in message.notice_keys
-                        ),
-                        *(
-                            ("job", value, reply.job_rejections.get(value))
-                            for value in message.job_targets
-                        ),
-                    ]
-                    for kind, value, rejection in outcomes:
-                        if rejection is None:
-                            actions.audit("action_dismiss", f"{kind} {value}")
-                        else:
-                            actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
-                    await outbox.send(reply)
+                    lanes.submit("dismissals", partial(clear_finished, message))
                 elif isinstance(message, DismissActions):
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:
@@ -527,82 +632,52 @@ async def _receive(
                     # must not stall the event loop (every request and socket).
                     if isinstance(message, RunBulkAction):
                         actions.choosing()
-                        await outbox.send(await run_in_threadpool(actions.run_bulk, message))
+                        lanes.submit("bulk", partial(reply, actions.run_bulk, message))
                     else:
-                        await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
+                        lanes.submit("bulk", partial(reply, actions.bulk_menu, message))
                 elif isinstance(message, OpenAgentSession):
                     actions.choosing()
-                    await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
+                    lanes.submit(
+                        "sessions",
+                        partial(reply, open_agent_session, actions, message),
+                    )
                 elif isinstance(message, RestartAgentSession):
                     actions.choosing()
-                    await outbox.send(
-                        await run_in_threadpool(restart_agent_session, actions, message)
+                    lanes.submit(
+                        "sessions",
+                        partial(reply, restart_agent_session, actions, message),
                     )
                 elif isinstance(message, CloseAgentSession):
                     actions.choosing()
-                    await outbox.send(
-                        await run_in_threadpool(close_agent_session, actions, message)
+                    lanes.submit(
+                        "sessions",
+                        partial(reply, close_agent_session, actions, message),
                     )
                 elif isinstance(message, EditOrchestration):
-                    await outbox.send(await run_in_threadpool(edit_orchestration, actions, message))
-                elif isinstance(message, (GetActionMenus, RunMenuItem)):
-                    if isinstance(message, GetActionMenus):
-                        actions.context_container = message.context_container
-                        menu_result = await run_in_threadpool(actions.menus)
-                        # Disabled means no action data, not a list of dead controls.
-                        await outbox.send(menu_result, exclude_none=True)
+                    lanes.submit(
+                        "orchestration",
+                        partial(reply, edit_orchestration, actions, message),
+                    )
+                elif isinstance(message, GetActionMenus):
+                    # An explicit load (first, resync, a context change) is
+                    # served from the shared cache; later changes are pushed.
+                    actions.context_container = message.context_container
+                    cached = ctx.menus.watch(outbox, message.context_container, outbox.send_menus)
+                    if cached is not None:
+                        await outbox.send_menus(cached)
+                elif isinstance(message, RunMenuItem):
+                    # Acknowledged at once, before any heavy work: accepted (the
+                    # item is known; its resolution follows in the runs lane) or
+                    # refused. `action_started`/`action_rejected` comes next.
+                    actions.choosing()
+                    run_refusal = actions.accept(message)
+                    if run_refusal is not None:
+                        await outbox.send(run_refusal)
                     else:
-                        actions.choosing()
-                        await outbox.send(await run_in_threadpool(actions.run, message))
+                        await outbox.send(ActionAccepted(request_id=message.request_id))
+                        lanes.submit("runs", partial(reply, actions.run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
-                    async with ctx.card_settings_lock:
-                        try:
-                            if isinstance(message, SetCardSettings):
-                                card = card_settings.normalize(message.card)
-                                popup = card_settings.normalize(message.popup)
-                                await run_in_threadpool(
-                                    card_settings.save,
-                                    ctx.deps.engine,
-                                    card,
-                                    popup,
-                                    message.sync,
-                                )
-                            card, popup = await run_in_threadpool(
-                                card_settings.load, ctx.deps.engine
-                            )
-                            sync = await run_in_threadpool(card_settings.load_sync, ctx.deps.engine)
-                            result = CardSettings(
-                                request_id=message.request_id
-                                if isinstance(message, SetCardSettings)
-                                else None,
-                                fields=[
-                                    {
-                                        "name": n,
-                                        "label": label,
-                                        "card_default": card_default,
-                                        "popup_default": popup_default,
-                                        "card_available": n != "metadata",
-                                    }
-                                    for n, label, card_default, popup_default in (
-                                        card_settings.FIELDS
-                                    )
-                                ],
-                                card=card,
-                                popup=popup,
-                                sync=sync,
-                            )
-                            if isinstance(message, SetCardSettings):
-                                for listener, check in tuple(ctx.card_listeners.items()):
-                                    if await check():
-                                        await listener.send_quietly(result)
-                            else:
-                                await outbox.send(result)
-                        except ValueError as exc:
-                            await outbox.send(CardSettingsError(message=str(exc)))
-                        except Exception:
-                            await outbox.send(
-                                CardSettingsError(message="Card settings unavailable")
-                            )
+                    lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):
                     # Only one details panel per connection; a newer query supersedes
                     # the old one without delaying transcript subscribe/unsubscribe.
@@ -622,6 +697,7 @@ async def _receive(
                         await drafts.unfollowable(SessionRef.of(message.key))
                     drafts.wake()
     finally:
+        await lanes.aclose()
         for task in view_tasks:
             task.cancel()
         if pending is not None:
@@ -688,6 +764,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             with contextlib.suppress(WebSocketDisconnect, RuntimeError):
                 task.result()  # a send to a closed socket ends the push loop
     finally:
+        ctx.menus.unwatch(outbox)
         ctx.card_listeners.pop(outbox, None)
         ctx.push_delivery.disconnect(outbox)
         follows.close()

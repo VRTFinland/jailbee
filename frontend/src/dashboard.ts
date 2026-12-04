@@ -60,7 +60,16 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
 
-export interface PendingAction {requestId: string; label: string; target: string; asks: boolean; entryId?: number; cancelRequested: boolean; cancelSent?: boolean}
+/**
+ * A run request the browser sent: `sent` until the server's first reply (`action_accepted`, or
+ * `action_started` from a request kind that sends no acceptance), then `accepted`. It closes on
+ * the run's first question, its finish or a refusal, never on a timer (#226). With no reply after
+ * `STILL_WAITING_MS`, `waiting` shows a neutral line in the Preparing dialog; Cancel works throughout.
+ */
+export interface PendingAction {requestId: string; label: string; target: string; asks: boolean; entryId?: number; cancelRequested: boolean; cancelSent?: boolean; accepted?: boolean; waiting?: boolean}
+
+/** How long a run request may go unacknowledged before the Preparing dialog says it is still waiting. */
+export const STILL_WAITING_MS = 30_000
 
 export interface DashboardState {
     notifications: UserNotification[]
@@ -573,10 +582,23 @@ export class Dashboard {
         const pending: PendingAction = {requestId, label, target, asks, cancelRequested: false}
         this.state.pendingActions.push(pending)
         if (asks) this.state.preparingAction = pending
+        // Not an error: the server answers every run request; this only says it has not yet.
         this.pendingTimers.set(requestId, setTimeout(() => {
-            this.finishPending(requestId)
-            this.state.actionNotice = 'The action request timed out; check the queue before retrying.'
-        }, 6000))
+            this.pendingTimers.delete(requestId)
+            const current = this.state.pendingActions.find(p => p.requestId === requestId)
+            if (current && !current.accepted) current.waiting = true
+        }, STILL_WAITING_MS))
+    }
+
+    /** The server's first reply to a run request: it is accepted, no longer waiting. */
+    private acceptPending(requestId: string): void {
+        const pending = this.state.pendingActions.find(p => p.requestId === requestId)
+        if (!pending) return
+        pending.accepted = true
+        pending.waiting = false
+        const timer = this.pendingTimers.get(requestId)
+        if (timer) clearTimeout(timer)
+        this.pendingTimers.delete(requestId)
     }
 
     private finishPending(requestId: string): void {
@@ -1075,7 +1097,11 @@ export class Dashboard {
                 this.state.ownSessionMenus = message.own_sessions ?? {}
                 this.state.menuSections = message.sections ?? []
                 break
+            case "action_accepted":
+                this.acceptPending(message.request_id)
+                break
             case "action_started": {
+                this.acceptPending(message.request_id)
                 const pending = this.state.pendingActions.find(p => p.requestId === message.request_id)
                 if (pending) {
                     pending.entryId = message.entry_id
@@ -1089,11 +1115,6 @@ export class Dashboard {
                         else if (this.state.actionEntries.some(e => e.entry_id === message.entry_id && e.finished)) this.finishPending(message.request_id)
                     }
                     if (!pending.asks && this.state.actionEntries.some(e => e.entry_id === message.entry_id)) this.finishPending(message.request_id)
-                    else {
-                        const timer = this.pendingTimers.get(message.request_id)
-                        if (timer) clearTimeout(timer)
-                        this.pendingTimers.delete(message.request_id)
-                    }
                 }
                 if (message.request_id.startsWith('outbox-')) {
                     this.actionRuns.add(message.entry_id)
@@ -1233,7 +1254,7 @@ export class Dashboard {
                     }
                     void this.loadFileRoots()
                 }
-                this.requestMenus()
+                // Menus are pushed by the server when they change (#226), never asked for per page.
                 break
             }
             case "status":

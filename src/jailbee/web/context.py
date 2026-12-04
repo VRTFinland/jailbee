@@ -21,6 +21,7 @@ from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
 from jailbee.web.grant_guard import GrantEditGuard
+from jailbee.web.menu_push import MenuPublisher
 from jailbee.web.notification_settings import NotificationSettingsStore
 from jailbee.web.push_delivery import PushDelivery
 from jailbee.web.push_keys import VapidKeys, default_key_path
@@ -131,6 +132,8 @@ class WebContext:
     totp: TotpVerifier = field(init=False)
     fido2: Fido2Auth = field(init=False)
     hub: StateHub = field(init=False)
+    menus: MenuPublisher = field(init=False)
+    """The action menus, built once per menu context and pushed on change (#226)."""
     grant_edits: GrantEditGuard = field(init=False)
     """The web orchestration editor's grant changes in flight, shared by every tab."""
     repo_sessions: RepoSessions = field(init=False)
@@ -226,6 +229,7 @@ class WebContext:
                 state_client_source, excluded_prefixes=tuple(sorted(self.scope.excluded))
             )
         self.hub = StateHub(factory, grace_seconds=self.deps.grace_seconds)
+        self.menus = MenuPublisher(self)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
         # Homes and repository paths rarely change: both resolve from the last
