@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from typing import Literal
 
 import pytest
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
@@ -122,6 +123,54 @@ def test_status_long_press_shows_label_without_opening_card(
         assert page.url == url
         expect(page.get_by_role("menu")).to_have_count(0)
         expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_status_long_press_survives_action_menus_arriving(
+    server: E2EServer, browser: Browser
+) -> None:
+    context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
+    held: list[tuple[WebSocketRoute, str | bytes]] = []
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def backward(message: str | bytes) -> None:
+            if json.loads(message).get("type") == "action_menus":
+                held.append((route, message))
+            else:
+                route.send(message)
+
+        route.on_message(upstream.send)
+        upstream.on_message(backward)
+
+    try:
+        page = context.new_page()
+        page.route_web_socket("**/api/ws", connect)
+        server.push(snapshot_of(repo_group("work", container("work-main", "work", state="Stopped"))))
+        log_in_with_pin(page, server.url, server.pin.current)
+        chip = _card(page).get_by_role("img", name="stopped", exact=True)
+        expect(chip).to_be_visible()
+        for _ in range(250):
+            if held:
+                break
+            page.wait_for_timeout(20)
+        assert held, "the action menus never arrived"
+        box = chip.bounding_box()
+        assert box
+        cdp = context.new_cdp_session(page)
+        point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        for route, message in held:
+            route.send(message)
+        tooltip = page.get_by_role("tooltip", include_hidden=True)
+        expect(tooltip).to_have_text("stopped")
+        expect(tooltip).to_be_visible()
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        expect(page.get_by_role("menu")).to_have_count(0)
+        expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
+        assert "details=" not in page.url
     finally:
         context.close()
 

@@ -80,7 +80,7 @@ function beginPress(event: PointerEvent) {
     suppressClick = false
     if (!props.selectionEnabled || event.button !== 0) return
     const target = event.target as HTMLElement
-    if (target.closest('button, input, a, [data-metric-trigger]') && !target.closest('.list-row-link')) return
+    if (target.closest('button, input, a, [data-metric-trigger], [data-status-gesture]') && !target.closest('.list-row-link')) return
     cancelPress()
     pressStart = {x: event.clientX, y: event.clientY}
     pressTimer = setTimeout(() => {
