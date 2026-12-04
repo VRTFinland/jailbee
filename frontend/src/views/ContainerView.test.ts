@@ -597,6 +597,29 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     wrapper.unmount()
 })
 
+it("opens a requested section when the shared details are already cached", async () => {
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
+    const release = dashboard.containerDetails('alpha-orch', () => {})
+    const request = sent.find(m => m.type === 'container_details')!
+    handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
+        details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}}, history: [], uptime_seconds: 90, base_image: 'Cached image', mode: 'clone'}})
+    release()
+    const scroll = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+        const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch?section=metadata')
+        expect(wrapper.text()).toContain('Cached image')
+        expect(sent.filter(m => m.type === 'container_details')).toHaveLength(1)
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="metadata"]').element)
+        wrapper.unmount()
+    } finally { Element.prototype.scrollIntoView = original; dashboard.stop() }
+})
+
 it("scrolls to a requested details section once after loading and again after navigation", async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []

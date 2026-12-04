@@ -61,7 +61,7 @@ async function scrollSection(repeat = false) {
         target.scrollIntoView({block: 'start'})
     }
 }
-watch([name, () => route.query.section, details, fields], () => scrollSection(), {flush: 'post'})
+watch([name, () => route.query.section, details, fields], () => scrollSection(), {flush: 'post', immediate: true})
 // Vue Router reports a duplicate navigation when the same section link is
 // activated again. Only that explicit activation repeats the jump.
 const removeAfterEach = router.afterEach((to, _from, failure) => {
