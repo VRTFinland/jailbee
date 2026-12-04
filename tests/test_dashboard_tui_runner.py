@@ -616,18 +616,30 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
         def dismiss_action(self, entry_id):
             self.dismissed.append(entry_id)
 
-        def dismiss_batch(self, entry_ids, notice_keys):
+        def notifications(self):
             from types import SimpleNamespace
 
-            assert notice_keys == []
+            return {
+                "finished": SimpleNamespace(resolved=False, type="agent"),
+                "waiting": SimpleNamespace(resolved=False, type="waiting"),
+            }
+
+        def dismiss_batch(self, entry_ids, notice_keys, job_targets):
+            from types import SimpleNamespace
+
+            assert notice_keys == ["finished"]
+            assert job_targets == ["failed-box"]
             self.dismissed.extend(entry_ids)
-            return SimpleNamespace(entry_rejections={})
+            return SimpleNamespace(entry_rejections={}, notice_rejections={}, job_rejections={})
 
     session.client = Client()
     session._queue_chosen(
         session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d")
     )
     assert session.client.dismissed == [ids[0]]
+    from jailbee.dashboard.notifications import JobRow
+
+    session.queue.set_jobs((JobRow("failed-box", "failed", True), JobRow("live-box", "creating", False)))
     session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
     assert sorted(session.client.dismissed) == sorted(ids)
     assert len(session.queue) == 0
