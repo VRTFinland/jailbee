@@ -42,7 +42,7 @@ it("shows the shared busy pill for a pending container action", async () => {
     dashboard.state.actionMenus = {alpha: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
     await flushPromises()
     expect(card.get('[role="status"]').text()).toBe("Restarting…")
-    expect(card.get('[aria-label="Actions for alpha, working"]').exists()).toBe(true)
+    expect(card.find('[aria-label="Actions for alpha, working"]').exists()).toBe(true)
     dashboard.state.pendingActions = []
     await flushPromises()
     expect(card.find('[role="status"]').exists()).toBe(false)
