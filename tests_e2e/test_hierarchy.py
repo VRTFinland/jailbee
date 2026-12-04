@@ -43,7 +43,6 @@ def test_hierarchy_links_counts_and_live_renesting(
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
     rows.nth(1).locator(".name").click()
-    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
     expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
     expect(page.locator('[data-section="sessions"]')).to_be_visible()
@@ -156,7 +155,6 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     server.push(snapshot_of(repo_group("work", parent, *children, *grandchildren)))
     page.reload()
     page.locator('[data-container="work-orch"] .name').click()
-    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     wait_for_scroll_settled(page)
