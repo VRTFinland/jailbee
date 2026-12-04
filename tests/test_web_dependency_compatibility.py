@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from opentelemetry import _logs
+from opentelemetry import _logs, metrics, trace
 
 from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
@@ -27,6 +27,11 @@ class LocalLoggerProvider(_logs.LoggerProvider):
 
 @pytest.fixture
 def logger_provider(monkeypatch: pytest.MonkeyPatch) -> LocalLoggerProvider:
+    def unexpected_provider() -> None:
+        raise AssertionError("JailBee must not consult native tracing or metrics providers")
+
+    monkeypatch.setattr(trace, "get_tracer_provider", unexpected_provider)
+    monkeypatch.setattr(metrics, "get_meter_provider", unexpected_provider)
     provider = LocalLoggerProvider()
     monkeypatch.setattr(_logs, "get_logger_provider", lambda: provider)
     # Patch both the public re-export and get_logger's defining module.
