@@ -751,7 +751,9 @@ def test_disabled_policy_sends_disabled_flag_with_only_view_items():
         assert menus["disabled"] is True
         assert set(menus["repositories"]) == {"alpha"}
         assert {i["view"] for i in enabled_items(menus["global_actions"])} == {
-            "settings", "lock", "shortcuts"
+            "settings",
+            "lock",
+            "shortcuts",
         }
         items = [i for i in menus["containers"]["alpha-one"] if "view" in i]
         credential = next(
@@ -1320,9 +1322,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         global_views = {item.get("view") for item in menus["global_actions"]}
         assert "help" in global_views
         assert "notifications" not in global_views
-        assert not any(
-            item["label"] in {"Quit", "Resume…"} for item in menus["global_actions"]
-        )
+        assert not any(item["label"] in {"Quit", "Resume…"} for item in menus["global_actions"])
         config = next(item for item in menus["global_actions"] if item["label"] == "Global config")
         assert config["disabled"] is True
         assert config["reason"] == "Open global config from a local terminal"

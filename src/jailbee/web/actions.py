@@ -491,7 +491,9 @@ class BrowserActions:
             sections=[
                 {
                     "path": label,
-                    "label": "" if label in {"Quick", "Housekeeping", "Ancestors", "Help"} else label,
+                    "label": ""
+                    if label in {"Quick", "Housekeeping", "Ancestors", "Help"}
+                    else label,
                     "icon": {
                         "Quick": "list",
                         "Git": "list",

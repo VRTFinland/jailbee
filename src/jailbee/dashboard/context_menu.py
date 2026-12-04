@@ -459,7 +459,7 @@ def context_menu_tree(
             )
             for node in sorted(
                 [*(node for node in global_nodes if node.verb != "global-queue"), *local, config],
-                key=lambda node: web_order[node.verb]
+                key=lambda node: web_order[node.verb],
             )
             if node.verb != "global-queue"
         )
