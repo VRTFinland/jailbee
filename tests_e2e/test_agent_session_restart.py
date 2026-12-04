@@ -102,7 +102,12 @@ def test_restart_replaces_the_session_and_reader_follows(
     wait_until(lambda: bool(server.snapshots.only.runs), timeout=12)
     source = server.snapshots.only
     [run] = source.runs
-    assert run.argv == ["agent", "restart", "work-main", *([] if surface == "container" else [SESSION_ID])]
+    assert run.argv == [
+        "agent",
+        "restart",
+        "work-main",
+        *([] if surface == "container" else [SESSION_ID]),
+    ]
     entry = ActionEntry(
         run.entry_id,
         run.argv,
