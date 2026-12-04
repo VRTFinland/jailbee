@@ -86,8 +86,11 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
         assert reply.job_rejections == {"missing": "Job unavailable, running or missing identity"}
         _until(lambda: fingerprint(info) in client.latest().dismissed_jobs)
         from jailbee.state_service.dismissed_jobs import load
+
         assert fingerprint(info) in load(engine)
-        assert fingerprint(replace(info, job_started_at=started + timedelta(seconds=1))) not in load(engine)
+        assert fingerprint(
+            replace(info, job_started_at=started + timedelta(seconds=1))
+        ) not in load(engine)
         assert fingerprint(replace(info, uuid="incarnation-2")) not in load(engine)
     finally:
         client.close()

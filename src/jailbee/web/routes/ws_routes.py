@@ -424,7 +424,16 @@ async def _receive(
                         if key in notices and ctx.scope.allows(notices[key].prefix)
                     ]
                     snapshot = ctx.hub.latest()
-                    allowed_jobs = [target for target in message.job_targets if snapshot and any(ctx.scope.allows(group.prefix) and any(c.name == target for c in group.containers) for group in snapshot.groups)]
+                    allowed_jobs = [
+                        target
+                        for target in message.job_targets
+                        if snapshot
+                        and any(
+                            ctx.scope.allows(group.prefix)
+                            and any(c.name == target for c in group.containers)
+                            for group in snapshot.groups
+                        )
+                    ]
                     try:
                         batch_result = await asyncio.to_thread(
                             ctx.hub.source.dismiss_batch, allowed_ids, allowed_notices, allowed_jobs
@@ -450,7 +459,14 @@ async def _receive(
                             request_id=message.request_id,
                             entry_rejections=entry_errors,
                             notice_rejections=notice_errors,
-                            job_rejections={**{target: "Job outside scope" for target in message.job_targets if target not in allowed_jobs}, **batch_result.job_rejections},
+                            job_rejections={
+                                **{
+                                    target: "Job outside scope"
+                                    for target in message.job_targets
+                                    if target not in allowed_jobs
+                                },
+                                **batch_result.job_rejections,
+                            },
                         )
                     except (RuntimeError, OSError, TimeoutError) as exc:
                         reply = ClearFinishedResult(

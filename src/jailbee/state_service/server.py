@@ -285,7 +285,11 @@ class StateServer:
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
-                    result = replace(result, resource_history=history, dismissed_jobs=sorted(self._dismissed_jobs))
+                    result = replace(
+                        result,
+                        resource_history=history,
+                        dismissed_jobs=sorted(self._dismissed_jobs),
+                    )
                     self._latest = result
                 await self._broadcast(result)
             if self._notifications_dirty:
@@ -1122,11 +1126,28 @@ class StateServer:
         job_rejections: dict[str, str] = {}
         new_jobs: set[str] = set()
         from jailbee.dashboard.notifications import job_row
-        from jailbee.state_service.dismissed_jobs import fingerprint, save as save_jobs
+        from jailbee.state_service.dismissed_jobs import fingerprint
+        from jailbee.state_service.dismissed_jobs import save as save_jobs
 
         groups = self._latest.groups if self._latest else []
         for target in dict.fromkeys(batch.job_targets):
-            info = next((c for g in groups if g.prefix not in client.excluded_prefixes and (client.cwd_root is None or g.repo_root is not None and Path(g.repo_root).is_relative_to(client.cwd_root)) for c in g.containers if c.name == target), None)
+            info = next(
+                (
+                    c
+                    for g in groups
+                    if g.prefix not in client.excluded_prefixes
+                    and (
+                        client.cwd_root is None
+                        or (
+                            g.repo_root is not None
+                            and Path(g.repo_root).is_relative_to(client.cwd_root)
+                        )
+                    )
+                    for c in g.containers
+                    if c.name == target
+                ),
+                None,
+            )
             row = job_row(info) if info else None
             key = fingerprint(info) if info else None
             if row is None or not row.failed or key is None:
@@ -1138,7 +1159,9 @@ class StateServer:
                 await self._write(save_jobs, self._engine, new_jobs)
             except Exception:
                 log.exception("Could not persist job dismissals")
-                job_rejections.update(dict.fromkeys(batch.job_targets, "Could not save job dismissal"))
+                job_rejections.update(
+                    dict.fromkeys(batch.job_targets, "Could not save job dismissal")
+                )
                 new_jobs.clear()
         self._dismissed_jobs.update(new_jobs)
         visible_notices = {entry.key for entry in self._notification_state(client).entries}
@@ -1177,7 +1200,10 @@ class StateServer:
             self._latest = replace(self._latest, dismissed_jobs=sorted(self._dismissed_jobs))
             await self._broadcast(self._latest)
         self._send_action(
-            client, DismissBatchReply(batch.request_id, entry_rejections, notice_rejections, job_rejections)
+            client,
+            DismissBatchReply(
+                batch.request_id, entry_rejections, notice_rejections, job_rejections
+            ),
         )
 
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:

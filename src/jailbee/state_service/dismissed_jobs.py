@@ -15,8 +15,17 @@ if TYPE_CHECKING:
 def fingerprint(info: "ContainerInfo") -> str | None:
     if info.job_started_at is None or info.job_phase is None:
         return None
-    return json.dumps([info.repo, info.name, info.uuid, info.job_kind, info.job_pid,
-                       info.job_started_at.isoformat()], separators=(",", ":"))
+    return json.dumps(
+        [
+            info.repo,
+            info.name,
+            info.uuid,
+            info.job_kind,
+            info.job_pid,
+            info.job_started_at.isoformat(),
+        ],
+        separators=(",", ":"),
+    )
 
 
 def load(engine: Engine) -> set[str]:

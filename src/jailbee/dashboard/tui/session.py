@@ -714,7 +714,12 @@ class DashboardSession:
         # dispatchable (`dispatchable` looks the target up in `self.groups`).
         from jailbee.state_service.dismissed_jobs import fingerprint
 
-        hidden_jobs = {c.name for g in self.groups for c in g.containers if fingerprint(c) in snapshot.dismissed_jobs}
+        hidden_jobs = {
+            c.name
+            for g in self.groups
+            for c in g.containers
+            if fingerprint(c) in snapshot.dismissed_jobs
+        }
         jobs = tuple(job for job in job_rows(self.groups) if job.target not in hidden_jobs)
         if jobs != self.queue.jobs:
             self.queue.set_jobs(jobs)

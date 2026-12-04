@@ -147,8 +147,17 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     source = server.snapshots.only
-    entry = ActionEntry(77, ["restart", "alpha-one"], "/repos/alpha", "alpha-one",
-                        "web", "web", "/repos/alpha", "alpha", state="awaiting")
+    entry = ActionEntry(
+        77,
+        ["restart", "alpha-one"],
+        "/repos/alpha",
+        "alpha-one",
+        "web",
+        "web",
+        "/repos/alpha",
+        "alpha",
+        state="awaiting",
+    )
     source.entries[77] = entry
     source.questions[77] = ActionQuestion(77, 1, Prompt(1, "confirm", "Proceed?"), True)
     server.push(snapshot("alpha-one"))
@@ -725,7 +734,10 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     handle = source.dismiss_batch
 
     def held_dismiss(
-        entry_ids: list[int], notice_keys: list[str], job_targets: list[str] | None = None, timeout: float = 5.0
+        entry_ids: list[int],
+        notice_keys: list[str],
+        job_targets: list[str] | None = None,
+        timeout: float = 5.0,
     ) -> DismissBatchReply:
         assert release.wait(timeout=10), "batch was not released"
         return handle(entry_ids, notice_keys, job_targets, timeout)
