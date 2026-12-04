@@ -194,7 +194,10 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     # The panel slides in and its plots size themselves after it settles: poll the
     # layout rather than measuring a frame of the opening animation under load.
     def side_by_side() -> bool:
-        cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+        # Captions can wrap independently at the drawer width. Compare the
+        # plot figures' grid cells, not SVGs below differently tall captions.
+        cpu_box = cpu_graph.locator("xpath=..").bounding_box()
+        mem_box = mem_graph.locator("xpath=..").bounding_box()
         return bool(
             cpu_box
             and mem_box
