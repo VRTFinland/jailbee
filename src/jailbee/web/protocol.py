@@ -99,7 +99,8 @@ from jailbee.state_service.protocol import UserNotification
 # 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
 #    removed entry/notice/job lists to the batch dismissal result.
 # 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
-PROTOCOL_VERSION = 54
+# 55 removes the unused ActionMenus.sessions field.
+PROTOCOL_VERSION = 55
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -354,7 +355,6 @@ class ActionMenus(_Message):
     card_containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
-    sessions: dict[str, list[dict[str, Any]]] | None = None
     own_repositories: dict[str, list[dict[str, Any]]] | None = None
     own_sessions: dict[str, list[dict[str, Any]]] | None = None
     sections: list[dict[str, str]] | None = None

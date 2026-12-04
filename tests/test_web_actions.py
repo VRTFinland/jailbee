@@ -245,7 +245,7 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
         "Settings",
         "Keyboard shortcuts",
     }
-    assert not menus.get("sessions")
+    assert "sessions" not in menus
     # The session breadcrumb and status menu still consume the session-only tree.
     session = menus["own_sessions"]["alpha-one"]
     assert [item["label"] for item in session] == [

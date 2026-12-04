@@ -10,15 +10,19 @@ from jailbee.dashboard.model import RepoGroup
 from tests.dashboard_fixtures import ci
 
 
-def test_historical_reader_keeps_session_and_repository_navigation_without_container() -> None:
+def test_session_ancestors_are_unsupported() -> None:
+    group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
+    with pytest.raises(ValueError, match="session.*ancestors"):
+        context_menu_tree("session", include_ancestors=True, group=group, container="alpha-one")
+
+
+def test_historical_reader_keeps_session_actions_without_container() -> None:
     group = RepoGroup("alpha", "/repo", None, [])
     tree = context_menu_tree(
-        "session", include_ancestors=True, group=group, frontend="web", container=None
+        "session", include_ancestors=False, group=group, frontend="web", container=None
     )
-    assert [node.label for node in tree] == ["Session ▸", "Repository ▸", "Global ▸"]
-    session = tree[0].children
-    assert {node.view for node in session} >= {"jump", "jump-end", "more-sessions"}
-    assert next(node for node in session if node.view == "close-session").reason
+    assert {node.view for node in tree} >= {"jump", "jump-end", "more-sessions"}
+    assert next(node for node in tree if node.view == "close-session").reason
 
 
 def test_global_menu_exposes_sections_and_hotkeys() -> None:
@@ -95,10 +99,9 @@ def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
     )
 
 
-@pytest.mark.parametrize("kind", ["container", "session"])
-def test_container_ancestors_and_existing_groups(kind) -> None:
+def test_container_ancestors_and_existing_groups() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
-    tree = context_menu_tree(kind, include_ancestors=True, group=group, container="alpha-one")
+    tree = context_menu_tree("container", include_ancestors=True, group=group, container="alpha-one")
     assert [(n.label, n.key) for n in tree] == [
         ("Attach tmux", "t"),
         ("Open shell", "s"),
@@ -107,7 +110,6 @@ def test_container_ancestors_and_existing_groups(kind) -> None:
         ("Git & PR →", "g"),
         ("Network →", "w"),
         ("Lifecycle →", "l"),
-        *([("Session ▸", None)] if kind == "session" else []),
         ("Repository ▸", ","),
         ("Global ▸", "."),
     ]
@@ -122,7 +124,7 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
     row = replace(ci("alpha-one", "alpha", state="Stopped"), repo_dir="/repo")
     group = RepoGroup("alpha", "/repo", None, [row])
     tree = context_menu_tree(
-        "session",
+        "container",
         include_ancestors=True,
         group=group,
         container=row.name,
@@ -141,14 +143,6 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
     assert tree[0].reason == "View unavailable"
     assert tree[0].web_only and tree[0].view == "files"
     assert tree[2].children[0].verb == "start"
-    session = next(n for n in tree if n.label == "Session ▸")
-    assert [(n.label, n.key) for n in session.children] == [
-        ("Close session…", "K"),
-        ("Jump to…", "j"),
-        ("Jump to end", None),
-        ("More sessions", None),
-        ("Yesterday", None),
-    ]
     global_nodes = tree[-1].children
     assert [(n.label, n.key) for n in global_nodes] == [
         ("Settings", "F2"),
@@ -163,7 +157,7 @@ def test_session_and_browser_view_items_have_fixed_keys_and_flags() -> None:
     assert history.key == "v" and history.web_only and history.view == "session-history"
 
 
-@pytest.mark.parametrize("kind", ["global", "repository", "container", "session"])
+@pytest.mark.parametrize("kind", ["global", "repository", "container"])
 def test_refused_actions_remain_visible_with_a_reason(kind) -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     tree = context_menu_tree(
@@ -256,7 +250,7 @@ def test_terminal_refused_hotkey_cannot_dispatch(mocker, tmp_path) -> None:
         ("Running", "clone", 42, 3),
     ],
 )
-@pytest.mark.parametrize("kind", ["session", "container", "repository", "global"])
+@pytest.mark.parametrize("kind", ["container", "repository", "global"])
 def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, pr, pending, kind):
     frontend = "terminal"
     row = replace(
@@ -394,8 +388,8 @@ def test_repository_outbox_takes_its_reserved_configure_slot():
     assert verbs.index("outbox browse") > verbs.index("agent")
 
 
-@pytest.mark.parametrize("kind", ["container", "session"])
-def test_ancestor_flag_controls_context_parents(kind):
+def test_ancestor_flag_controls_context_parents():
+    kind = "container"
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     without = context_menu_tree(kind, group=group, container="alpha-one", include_ancestors=False)
     with_parents = context_menu_tree(
@@ -403,8 +397,7 @@ def test_ancestor_flag_controls_context_parents(kind):
     )
     assert not any(node.verb.startswith("context:") for node in without)
     assert [node.verb for node in with_parents if node.verb.startswith("context:")] == (
-        (["context:session"] if kind == "session" else [])
-        + ["context:repository", "context:global"]
+        ["context:repository", "context:global"]
     )
 
 
@@ -415,12 +408,6 @@ def test_session_without_ancestors_contains_session_actions_only():
     )
     assert {node.view for node in tree} >= {"jump", "jump-end", "more-sessions"}
     assert all(node.context == "session" for node in tree)
-
-
-def test_destroyed_session_ancestors_are_separated():
-    group = RepoGroup("alpha", "/repo", None, [])
-    tree = context_menu_tree("session", include_ancestors=True, group=group, frontend="web")
-    assert all(node.section == "Ancestors" for node in tree)
 
 
 def test_container_menu_groups_related_actions():
@@ -493,15 +480,6 @@ def test_restart_has_x_only_for_live_sessions(frontend):
         ("Restart session", "X")
     ]
     if frontend == "web":
-        nested = context_menu_tree(
-            "session",
-            include_ancestors=True,
-            group=group,
-            container=row.name,
-            frontend=frontend,
-            transport="web",
-        )
-        assert next(n for n in nested if n.verb == "context:session").children == session
         assert [n.label for n in session] == [
             "Restart session",
             "Close session…",
