@@ -149,7 +149,7 @@ six visible rows maximum, no manual resize or insert-newline button. Enter sends
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. The composer and
 answer panel sit in a full-width footer with content aligned to the transcript
 column; there is no composer status line. A failed send styles the stable-size Send
-control as a retry action; hover/focus or touch long-press exposes the reason.
+control as a retry action; hover/focus exposes the reason, and a touch tap opens its Retry/Close dialog. Unavailability uses the same error tone with Send disabled and a tap-to-show reason tooltip, never a field error; checks under one second leave the control unchanged.
 Below 600px, the footer content uses compact side padding and control gaps. Answer-panel headers and bodies use the same compact side
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
