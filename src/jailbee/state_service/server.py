@@ -169,6 +169,7 @@ class StateServer:
 
             self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
+        self._dismiss_tasks: set[asyncio.Task[None]] = set()
         self._action_cancellations: dict[int, ActionCancellation] = {}
         self._cancelled_actions: set[int] = set()
         self._persist_pending: dict[int, ActionEntry | None] = {}
@@ -220,6 +221,8 @@ class StateServer:
             for writer in list(self._writers):
                 _abort(writer)
             await server.wait_closed()
+            if self._dismiss_tasks:
+                await asyncio.gather(*self._dismiss_tasks)
             # Action callbacks may arrive while the current write is in flight.
             # Drain them before closing persistence; later callbacks belong to a
             # stopped service and must not create orphan tasks.
@@ -593,7 +596,9 @@ class StateServer:
                 elif isinstance(message, RunAction):
                     self._start_action(client, message)
                 elif isinstance(message, DismissBatch):
-                    await self._dismiss_batch(client, message)
+                    task = asyncio.create_task(self._dismiss_batch(client, message))
+                    self._dismiss_tasks.add(task)
+                    task.add_done_callback(self._dismiss_tasks.discard)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
                 elif isinstance(message, CancelAction):
@@ -1150,7 +1155,9 @@ class StateServer:
             if allowed and client.transport != "none":
                 try:
                     assert group is not None and group.repo_root is not None
-                    root, prefix = self._remote_repo(client, group.repo_root, group.repo_root)
+                    root, prefix = await asyncio.to_thread(
+                        self._remote_repo, client, group.repo_root, group.repo_root
+                    )
                     allowed = prefix == group.prefix and root == str(
                         Path(group.repo_root).resolve()
                     )
@@ -1162,7 +1169,10 @@ class StateServer:
                 job_rejections[target] = "Job unavailable, running or missing identity"
             else:
                 jobs[target] = key
-        visible_notices = {entry.key for entry in self._notification_state(client).entries}
+        visible_notices = {
+            entry.key
+            for entry in (await asyncio.to_thread(self._notification_state, client)).entries
+        }
         for key in dict.fromkeys(batch.notice_keys):
             notice = self.notifications.entries.get(key)
             if key not in visible_notices or notice is None:
@@ -1175,8 +1185,10 @@ class StateServer:
             entry = self._actions.get(entry_id)
             if entry is None or not entry.finished:
                 entry_rejections[entry_id] = "action not found or not finished"
-            elif not self._in_scope(entry, client) or not self._resolve_action_scope(entry, client):
+            elif not await asyncio.to_thread(self._resolve_action_scope, entry, client):
                 entry_rejections[entry_id] = "action is outside the dashboard scope"
+            elif self._actions.get(entry_id) is not entry:
+                entry_rejections[entry_id] = "action not found or no longer finished"
             else:
                 actions[entry_id] = entry
                 notices.add(action_key(entry_id))
@@ -1187,9 +1199,9 @@ class StateServer:
         ]
         if jobs or actions or changed:
             try:
-                # Drain earlier queued action writes so they cannot resurrect deleted rows.
-                if self._persist_task is not None:
-                    await self._persist_task
+                # Only wait for an in-flight write, not unrelated streaming actions.
+                for entry_id in actions:
+                    self._persist_pending.pop(entry_id, None)
                 if self._engine is not None:
                     await self._write(
                         save_batch, self._engine, set(jobs.values()), list(actions), changed
@@ -1212,20 +1224,19 @@ class StateServer:
                 for key in notices:
                     self.notifications.resolve(key)
                 for entry_id in actions:
-                    del self._actions[entry_id]
+                    self._actions.pop(entry_id, None)
                 if self._latest is not None and jobs:
                     self._latest = replace(
                         self._latest, dismissed_jobs=sorted(self._dismissed_jobs)
                     )
                 for recipient in list(self._clients):
-                    visible = [
-                        entry_id
-                        for entry_id, entry in actions.items()
-                        if self._in_scope(entry, recipient)
-                    ]
+                    visible = []
+                    for entry_id, entry in actions.items():
+                        if await asyncio.to_thread(self._resolve_action_scope, entry, recipient):
+                            visible.append(entry_id)
                     for entry_id in actions:
                         recipient.action_scope.pop(entry_id, None)
-                    state = self._notification_state(recipient)
+                    state = await asyncio.to_thread(self._notification_state, recipient)
                     self._send_action(
                         recipient,
                         replace(
@@ -1387,7 +1398,10 @@ class StateServer:
             for entry_id, entry in pending.items():
                 try:
                     if entry is not None:
-                        await self._write(save, self._engine, entry)
+                        async with self._db_write_lock:
+                            # A queued snapshot must not resurrect a dismissed row.
+                            if self._actions.get(entry_id) is entry:
+                                await asyncio.to_thread(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
 
