@@ -1921,7 +1921,7 @@ target on whatever it has checked out, so conflicts are resolved there, in
 | `--into <name>` | Container to merge INTO. Never inferred, but asked for when omitted on a TTY. |
 | `-b` / `--branch <b>` | Read this branch from the source container. Only valid with exactly one SOURCE. **Not submodule-safe** — the transport enumerates the source's *checked-out* state, so a submodule that exists only on `<b>` never travels and the target's `submodule update` fails after the merge commit is written. Check the branch out in the container and merge without `-b` instead. |
 | `--plain` | Transport the refs only; run no merge. The report says "transported", not "merged" — `--plain` is not a kind of merge. |
-| `--confirm` | Ask once on a TTY before merging with several sources or several targets (`Merge c1, c2 into c3?`, default No). The dashboards pass it after picking the targets; without it nothing is asked. |
+| `--confirm` | Ask once before merging, including one source into one target (`Merge c1 into c3?`, default No). Dashboards pass it for selected endpoints; without it no initial confirmation is asked. |
 | `--ff` / `--no-ff` | How the merge runs; exit 2 with `--plain`. `--no-ff` always writes a merge commit; `--ff` demands a fast-forward and fails on divergence. Default is neither: a fast-forward when the target is on the branch read from the source, a merge commit otherwise — and when that fast-forward is impossible (both containers have commits of their own), JailBee prints both commit counts and asks whether to make a merge commit instead. Without a TTY it errors and names `--no-ff`. |
 
 Several sources are merged **one at a time, in the order given**. The run
