@@ -66,6 +66,39 @@ def _row_text(option: WireOption) -> Text:
 LATER = object()
 
 
+class PreparingModal(ModalScreen[bool]):
+    """An action that has started but has not asked its first question."""
+
+    DEFAULT_CSS = """
+    PreparingModal { align: center middle; background: ansi_default 40%; }
+    PreparingModal > .dialog { width: 72; max-width: 95%; height: auto; border: round ansi_blue; background: ansi_default; padding: 1 2; }
+    PreparingModal .title { text-style: bold; }
+    PreparingModal Button { min-width: 0; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "cancel", "Cancel", priority=True),
+        Binding("ctrl+c", "cancel", "Cancel", priority=True),
+    ]
+
+    def __init__(self, label: str) -> None:
+        super().__init__()
+        self.label = label
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static(Text(f"Preparing {self.label}…"), classes="title", markup=False)
+            yield Static("Working…")
+            yield Button("Cancel", id="cancel-preparing", compact=True)
+
+    def action_cancel(self) -> None:
+        self.dismiss(True)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel-preparing":
+            event.stop()
+            self.action_cancel()
+
+
 class PromptModal(ModalScreen[Any]):
     """Base: title, optional repo/container context, cancel on Esc / Ctrl-C."""
 

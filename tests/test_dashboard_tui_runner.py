@@ -199,6 +199,82 @@ def _prompt(**kw: Any) -> Prompt:
     return Prompt(id=0, **{"kind": "confirm", "question": "Go?", **kw})
 
 
+def test_preparing_shows_before_action_question(mocker, tmp_path):
+    import threading
+
+    from tests.dashboard_pilot import screen_text
+
+    release = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+
+    def run(*args, on_prompt, **kwargs):
+        release.wait(5)
+        on_prompt(_prompt())
+        return drunner.RunResult(status=0)
+
+    app.session.client.action_runner = run
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
+            await pilot.pause()
+            assert "Preparing" in screen_text(app)
+            release.set()
+            await _confirm_modal(pilot, app)
+            assert "Preparing" not in screen_text(app)
+            await pilot.press("ctrl+c")
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        release.set()
+        app.session.client.release_test_questions()
+
+
+def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
+    import threading
+    from dataclasses import replace
+
+    from tests.dashboard_pilot import screen_text
+
+    stopped = threading.Event()
+    app = make_app(mocker, [_group(tmp_path)])
+    app.threaded_actions = True
+    client = app.session.client
+
+    def run(*args, **kwargs):
+        stopped.wait(5)
+        return drunner.RunResult(status=1, cancelled=True)
+
+    def cancel(entry_id, *, cancelled=False):
+        assert cancelled
+        entry = client._action_entries[entry_id]
+        client._action_entries[entry_id] = replace(entry, finished=True, state="cancelled", cancelled=True, status=1)
+        stopped.set()
+
+    client.action_runner = run
+    client.cancel_action = cancel
+
+    async def main():
+        async with app.run_test() as pilot:
+            app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
+            await _until(pilot, lambda: isinstance(app.screen, pm.PreparingModal), "preparing")
+            await _until(pilot, lambda: bool(client.action_entries()), "shared action")
+            await pilot.press("escape")
+            await _until(pilot, stopped.is_set, "cancel request")
+            await _until(pilot, lambda: any(e.state == "cancelled" for e in app.session.queue), "cancelled queue entry")
+            await pilot.press("Q")
+            await pilot.pause()
+            assert "cancelled" in screen_text(app)
+            assert app.session.queue.counts().failed == 0
+
+    try:
+        asyncio.run(asyncio.wait_for(main(), 15))
+    finally:
+        stopped.set()
+
+
 def test_prompt_during_action_is_a_modal_and_the_answer_reaches_the_child(mocker, tmp_path):
     spawn = Spawns([_prompt(default=True)])
 
