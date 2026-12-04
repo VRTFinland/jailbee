@@ -19,7 +19,10 @@ connection in that context, and:
   a context change) from the cached result.
 
 Menu item ids are opaque handles drawn by a context's builder; `item` resolves
-one for any connection. Every run is still checked against the live policy
+one for any connection. A context nobody watches any more is retired, not
+forgotten at once: a tab that switched context keeps showing the old menus
+until the new ones arrive, so their ids stay valid for `RETIRED_GRACE`
+seconds, and a context watched again within it gets its builder (and ids) back. Every run is still checked against the live policy
 and scope (`BrowserActions.run`), so a shared handle grants nothing.
 """
 
@@ -45,6 +48,12 @@ MenuContext = str | None
 """The container a connection's menus are built around (merge-from/merge-into
 rows name it), or None on pages that name none."""
 
+RETIRED_GRACE = 60.0
+"""Seconds an unwatched context's item ids stay valid (well past a menu build)."""
+
+RETIRED_LIMIT = 16
+"""Retired builders kept at most; the oldest goes first."""
+
 MenuSend = Callable[["ActionMenus"], Coroutine[Any, Any, None]]
 """Delivers one connection's menus; a socket already gone is not an error."""
 
@@ -61,6 +70,7 @@ class MenuPublisher:
         self._ctx = ctx
         self._listeners: dict[object, tuple[MenuContext, MenuSend]] = {}
         self._builders: dict[MenuContext, BrowserActions] = {}
+        self._retired: dict[MenuContext, tuple[BrowserActions, float]] = {}
         self._menus: dict[MenuContext, ActionMenus] = {}
         self._digests: dict[MenuContext, str] = {}
         self._built_from: dict[MenuContext, object] = {}
@@ -111,7 +121,13 @@ class MenuPublisher:
         Called from run workers too: reads a copy of the builders, never the
         dict the event loop changes.
         """
-        for context, builder in list(self._builders.items()):
+        now = self._ctx.deps.monotonic()
+        retired = [
+            (context, builder)
+            for context, (builder, until) in list(self._retired.items())
+            if until > now
+        ]
+        for context, builder in [*list(self._builders.items()), *retired]:
             key = builder.items.get(item_id)
             if key is not None:
                 return key, context
@@ -138,11 +154,16 @@ class MenuPublisher:
 
     def _drop_unwatched(self) -> None:
         live = self._contexts()
+        now = self._ctx.deps.monotonic()
         for context in [c for c in self._builders if c not in live]:
-            del self._builders[context]
+            self._retired.pop(context, None)
+            self._retired[context] = (self._builders.pop(context), now + RETIRED_GRACE)
             self._menus.pop(context, None)
             self._digests.pop(context, None)
             self._built_from.pop(context, None)
+        for context, (_, until) in list(self._retired.items()):
+            if until <= now or len(self._retired) > RETIRED_LIMIT:
+                del self._retired[context]
         self._dirty &= live
 
     def _request(self, contexts: set[MenuContext]) -> None:
@@ -155,6 +176,14 @@ class MenuPublisher:
             while self._dirty:
                 context = self._dirty.pop()
                 builder = self._builders.get(context)
+                if (
+                    builder is None
+                    and context in self._retired
+                    and self._retired[context][1] > self._ctx.deps.monotonic()
+                ):
+                    # Watched again within the grace: the same ids come back.
+                    builder = self._retired.pop(context)[0]
+                    self._builders[context] = builder
                 if builder is None:
                     from jailbee.web.actions import BrowserActions
 
