@@ -2,6 +2,7 @@
 
 import os
 import threading
+import time
 
 import pytest
 
@@ -291,6 +292,318 @@ def test_batch_dismiss_returns_rejections_and_ignores_command_policy(
     finally:
         local.close()
         remote.close()
+
+
+def test_batch_dismiss_does_not_wait_for_streaming_action(runtime_dir, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import load, save
+    from jailbee.state_service.protocol import ActionEntry
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    save(
+        engine,
+        ActionEntry(
+            1,
+            ["ls"],
+            str(tmp_path),
+            "t",
+            "local",
+            "none",
+            str(tmp_path),
+            "repo",
+            finished=True,
+            state="done",
+        ),
+    )
+    children = []
+    from jailbee.db import actions as action_db
+
+    def slow_save(*args):
+        time.sleep(0.06)  # Output arrives while a real database write is in flight.
+        return save(*args)
+
+    monkeypatch.setattr(action_db, "save", slow_save)
+
+    class Child:
+        def __init__(self, sock):
+            sock.close()
+            read_fd, write_fd = os.pipe()
+            self.stdout = os.fdopen(read_fd, "rb")
+            self.release = threading.Event()
+
+            def stream():
+                try:
+                    while not self.release.wait(0.03):
+                        os.write(write_fd, b"working\n")
+                finally:
+                    os.close(write_fd)
+
+            self.thread = threading.Thread(target=stream, daemon=True)
+            self.thread.start()
+            children.append(self)
+
+        def wait(self):
+            self.release.wait(10)
+            self.release.set()
+            self.thread.join(2)
+            return 0
+
+        def kill(self):
+            self.release.set()
+
+    paths.ensure_runtime_dir()
+    Running(
+        FakeGatherer(),
+        paths.socket_path(),
+        engine=engine,
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(2, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
+        )
+        _until(lambda: 2 in client.action_entries() and bool(client.action_entries()[2].output))
+        reply = client.dismiss_batch([1], [], timeout=1)
+        assert not reply.entry_rejections
+        assert not children[0].release.is_set(), "dismissal must finish before the stream"
+        assert 1 not in client.action_entries()
+        children[0].kill()
+        _until(lambda: client.action_entries()[2].finished)
+        time.sleep(0.3)
+        assert 1 not in {entry.entry_id for entry in load(engine)}
+    finally:
+        for child in children:
+            child.kill()
+        client.close()
+
+
+def test_concurrent_batch_dismissals_reply_and_keep_connection_responsive(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import save
+    from jailbee.state_service import dismissed_jobs
+    from jailbee.state_service.protocol import ActionEntry, ActionViewReply
+    from jailbee.state_service.server import StateServer
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    save(
+        engine,
+        ActionEntry(
+            1,
+            ["ls"],
+            str(tmp_path),
+            "t",
+            "local",
+            "none",
+            str(tmp_path),
+            "repo",
+            finished=True,
+            state="done",
+            finished_at=datetime.now(UTC),
+        ),
+    )
+    entered, release, second_checked = (threading.Event() for _ in range(3))
+    original_save = dismissed_jobs.save_batch
+
+    def held_save(*args):
+        entered.set()
+        assert release.wait(5)
+        return original_save(*args)
+
+    original_scope = StateServer._resolve_action_scope
+
+    def scope(self, entry, client):
+        if client.dashboard_id == "second":
+            second_checked.set()
+        return original_scope(self, entry, client)
+
+    monkeypatch.setattr(dismissed_jobs, "save_batch", held_save)
+    monkeypatch.setattr(StateServer, "_resolve_action_scope", scope)
+    monkeypatch.setattr(
+        StateServer,
+        "_read_action_view",
+        lambda self, client, query: ActionViewReply(query.request_id, []),
+    )
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    first = StateClient(None, dashboard_id="first", version="v1", spawn=lambda: None)
+    second = StateClient(None, dashboard_id="second", version="v1", spawn=lambda: None)
+    first.start()
+    second.start()
+    pool = ThreadPoolExecutor(2)
+    try:
+        first.wait_first_snapshot(3)
+        second.wait_first_snapshot(3)
+        second_checked.clear()
+        one = pool.submit(first.dismiss_batch, [1], [])
+        assert entered.wait(2)
+        # A held dismissal cannot block another message on the shared web client.
+        assert first.action_view("accounts", timeout=0.5).error is None
+        two = pool.submit(second.dismiss_batch, [1], [])
+        assert second_checked.wait(2)
+        release.set()
+        assert not one.result(3).entry_rejections
+        assert not two.result(3).entry_rejections
+        assert first.action_view("accounts", timeout=0.5).error is None
+        assert second.action_view("accounts", timeout=0.5).error is None
+        _until(lambda: 1 not in first.action_entries() and 1 not in second.action_entries())
+    finally:
+        release.set()
+        pool.shutdown()
+        first.close()
+        second.close()
+
+
+def test_batch_scope_checks_do_not_block_other_requests(runtime_dir, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from jailbee.state_service.protocol import ActionEntry, ActionViewReply
+    from jailbee.state_service.server import StateServer
+
+    entered, release = threading.Event(), threading.Event()
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path())
+    running.server._actions[1] = ActionEntry(
+        1,
+        ["ls"],
+        str(tmp_path),
+        "t",
+        "local",
+        "none",
+        str(tmp_path),
+        "repo",
+        finished=True,
+        state="done",
+    )
+    client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
+    client.start()
+    pool = ThreadPoolExecutor(1)
+    original = StateServer._resolve_action_scope
+
+    def held_scope(self, entry, recipient):
+        entered.set()
+        assert release.wait(5)
+        return original(self, entry, recipient)
+
+    monkeypatch.setattr(
+        StateServer,
+        "_read_action_view",
+        lambda self, recipient, query: ActionViewReply(query.request_id, []),
+    )
+    try:
+        client.wait_first_snapshot(3)
+        monkeypatch.setattr(StateServer, "_resolve_action_scope", held_scope)
+        dismissal = pool.submit(client.dismiss_batch, [1], [])
+        assert entered.wait(2)
+        assert client.action_view("accounts", timeout=0.5).error is None
+        release.set()
+        assert not dismissal.result(3).entry_rejections
+    finally:
+        release.set()
+        pool.shutdown()
+        client.close()
+
+
+def test_batch_notice_scope_uses_snapshot_during_concurrent_publication(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.state_service.server import StateServer
+
+    entered, release = threading.Event(), threading.Event()
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path())
+    notice = UserNotification(
+        "one", "agent", "t", None, "Done", None, datetime.now(UTC), prefix="repo"
+    )
+    running.server.notifications.publish(notice)
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    pool = ThreadPoolExecutor(1)
+    original = StateServer._repo_free_notice_visible
+
+    def held(self, entry, recipient, **kwargs):
+        entered.set()
+        assert release.wait(5)
+        return original(self, entry, recipient, **kwargs)
+
+    try:
+        client.wait_first_snapshot(3)
+        monkeypatch.setattr(StateServer, "_repo_free_notice_visible", held)
+        result = pool.submit(client.dismiss_batch, [], ["one"], timeout=1)
+        assert entered.wait(2)
+        from dataclasses import replace
+
+        running.server.notifications.publish(replace(notice, key="two"))
+        release.set()
+        assert not result.result(2).notice_rejections
+        assert running.server.notifications.entries["one"].resolved
+        assert not running.server.notifications.entries["two"].resolved
+    finally:
+        release.set()
+        pool.shutdown()
+        client.close()
+
+
+def test_failed_batch_dismiss_keeps_pending_finished_snapshot(runtime_dir, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import load
+    from jailbee.state_service import dismissed_jobs
+    from jailbee.state_service.protocol import RunActionBatch
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+
+    def no_spawn(*args, **kwargs):
+        raise OSError("cannot start")
+
+    def no_save(*args):
+        raise OSError("dismissal write failed")
+
+    monkeypatch.setattr(dismissed_jobs, "save_batch", no_save)
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path(), engine=engine, action_spawn=no_spawn)
+    client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action_batch(
+            RunActionBatch(
+                [
+                    RunAction(i, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
+                    for i in (1, 2)
+                ]
+            )
+        )
+        _until(lambda: 2 in client.action_entries() and client.action_entries()[2].finished)
+        result = client.dismiss_batch([2], [])
+        assert 2 in result.entry_rejections
+        running.server._stopping = True
+        running.thread.join(5)
+        assert not running.thread.is_alive()
+        persisted = {entry.entry_id: entry for entry in load(engine)}
+        assert 2 in persisted, "a refused dismissal must not discard the pending snapshot"
+        assert persisted[2].finished and persisted[2].state == "interrupted"
+    finally:
+        client.close()
 
 
 def test_batch_dismiss_enforces_scope(runtime_dir, tmp_path):

@@ -103,6 +103,7 @@ def outbox_rows(
     # Bound each read before starting a child: no unscoped inventory query.
     from jailbee.config.loader import load_repo_config
     from jailbee.incus import Incus
+    from jailbee.outbox.commands import _attach_create_scopes
     from jailbee.outbox.inspect import overview_json
     from jailbee.outbox.service import load_container
 
@@ -113,9 +114,9 @@ def outbox_rows(
         check(["outbox", "ls", info.name, "-o", "json"])
     cfg = load_repo_config(Path(group.repo_root))
     reader = incus if incus is not None else Incus()
-    listing = overview_json(
-        [load_container(cfg, reader, info.name) for info in selected_containers]
-    )
+    containers = [load_container(cfg, reader, info.name) for info in selected_containers]
+    listing = overview_json(containers)
+    _attach_create_scopes(cfg, reader, containers, listing, resolve=lambda name: (cfg, name))
     live = {c.name: c.uuid for c in group.containers}
     selected = next((c for c in group.containers if c.name == container), None)
     sent = read_sent(

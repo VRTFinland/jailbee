@@ -1,0 +1,61 @@
+"""View admission is bounded even after a requester disconnects."""
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+from jailbee.state_service import paths
+from jailbee.state_service.client import StateClient
+from jailbee.state_service.protocol import ActionViewReply
+from jailbee.state_service.server import StateServer
+from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
+
+
+def test_view_workers_are_bounded_per_connection_and_globally(runtime_dir, monkeypatch):
+    release = threading.Event()
+    started = [threading.Event() for _ in range(4)]
+    calls = []
+    lock = threading.Lock()
+
+    def read(self, client, query):
+        with lock:
+            index = len(calls)
+            calls.append(query.name)
+        if index < 4:
+            started[index].set()
+        assert release.wait(5)
+        return ActionViewReply(query.request_id, [])
+
+    monkeypatch.setattr(StateServer, "_read_action_view", read)
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path())
+    clients = [StateClient(None, version="v1", spawn=lambda: None) for _ in range(3)]
+    pool = ThreadPoolExecutor(4)
+    futures = []
+    try:
+        for client in clients:
+            client.start()
+            client.wait_first_snapshot(3)
+        for index in range(2):
+            futures.append(pool.submit(clients[0].action_view, "accounts", str(index)))
+            assert started[index].wait(2)
+        reply = clients[0].action_view("accounts", "over-connection-limit", timeout=0.5)
+        assert reply.error and "busy" in reply.error.lower()
+        assert len(calls) == 2
+        for index in range(2, 4):
+            futures.append(pool.submit(clients[1].action_view, "accounts", str(index)))
+            assert started[index].wait(2)
+        clients[0].close()
+        # Disconnect cancels the waiter, not the underlying blocking reads.
+        reply = clients[2].action_view("accounts", "over-global-limit", timeout=0.5)
+        assert reply.error and "busy" in reply.error.lower()
+        assert len(calls) == 4
+    finally:
+        release.set()
+        for future in futures:
+            try:
+                future.result(5)
+            except RuntimeError:
+                pass  # The disconnected client has no reply.
+        pool.shutdown()
+        for client in clients:
+            client.close()

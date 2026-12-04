@@ -73,3 +73,18 @@ def test_unmergeable_context_is_not_offered(context_mode, context_state):
             i["label"].startswith(("Merge one into", "Merge two into"))
             for i in flat_items(menus["containers"]["alpha-two"])
         )
+
+
+@pytest.mark.parametrize("include_other", [True, False])
+def test_other_group_context_never_offers_cross_container_merges(include_other):
+    from jailbee.dashboard.menus import container_actions_and_refusals
+    from tests.web_fakes import container, repo_group
+
+    alpha = repo_group("alpha", container("alpha-one"))
+    other = repo_group("beta", container("beta-one", repo="beta"))
+    groups = [alpha, other] if include_other else [alpha]
+    actions, refused = container_actions_and_refusals(
+        groups, "alpha-one", context_container="beta-one"
+    )
+    assert not any(verb.startswith(("merge-from:", "merge-into:")) for _, verb in actions)
+    assert not any(verb.startswith(("merge-from:", "merge-into:")) for _, verb, _ in refused)

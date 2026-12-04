@@ -605,3 +605,53 @@ def test_pr_creation_is_none_for_a_manifest_publish(env):
 
     cfg, incus, _, _, _, _journals = env
     assert pr_creation(cfg, incus, "feature", ProposalId("issue", "001.json")) is None
+
+
+@pytest.mark.parametrize("recorded", [None, "42"])
+def test_direct_outbox_matches_overview_for_awaiting_pr(env, mocker, capsys, recorded):
+    from jailbee.outbox.commands import show_overview
+    from jailbee.pr_flow import PrScope
+    from jailbee.state_service.action_views import outbox_rows
+    from tests.web_fakes import container, repo_group
+
+    cfg, incus, _, reader, _, _ = env
+    raw = json.dumps(
+        {
+            "version": 1,
+            "repo": "acme/main",
+            "pr": None,
+            "head_sha": None,
+            "actions": [
+                {"type": "description", "title": "Probe", "body_file": "body.md", "branch": "topic"}
+            ],
+        }
+    )
+    reader.side_effect = lambda i, c, k, **kw: store(
+        k, {"002.json": raw, "body.md": "Body"} if k == "pr" else {}
+    )
+    mocker.patch("jailbee.config.loader.load_repo_config", return_value=cfg)
+    mocker.patch("jailbee.pr_flow.candidate_scopes", return_value=[PrScope.for_repo(cfg)])
+    mocker.patch("jailbee.pr_outbox.scope_slug", return_value="acme/main")
+    mocker.patch("jailbee.submodule_pr.recorded_paths", return_value=[])
+    mocker.patch("jailbee.dashboard.outbox.read_sent", return_value=())
+    incus.config_get.return_value = recorded
+    assert show_overview(cfg, incus, IDENTITY.full_name, all_repos=False, output="json") == 0
+    expected = json.loads(capsys.readouterr().out)
+    group = repo_group("acme", container(IDENTITY.full_name, repo="acme"))
+    group.repo_root = str(cfg.repo_root)
+    inventory = mocker.patch(
+        "jailbee.outbox.commands._inventory", side_effect=AssertionError("unscoped inventory")
+    )
+    actual = outbox_rows(
+        [group],
+        IDENTITY.full_name,
+        ["outbox", "ls", IDENTITY.full_name, "-o", "json"],
+        lambda _: None,
+        incus=incus,
+    )[0]["listing"]
+    inventory.assert_not_called()
+    proposal = expected["containers"][0]["proposals"][0]
+    assert proposal["state"] == ("pending" if recorded else "awaiting-pr")
+    if not recorded:
+        assert proposal["create_scope"] == {"kind": "repo"}
+    assert actual == expected

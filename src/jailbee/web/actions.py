@@ -87,12 +87,14 @@ def host_environment() -> dict[str, str]:
     return dict(os.environ)
 
 
-def _on_loop(fn: Callable[..., None], *args: Any) -> None:
+def _on_loop(
+    fn: Callable[..., None], *args: Any, token: anyio.lowlevel.EventLoopToken | None = None
+) -> None:
     """Run ``fn`` on the event loop: directly there, or from a threadpool worker."""
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        anyio.from_thread.run_sync(fn, *args)
+        anyio.from_thread.run_sync(fn, *args, token=token)
     else:
         fn(*args)
 
@@ -117,6 +119,12 @@ class BrowserActions:
     def __init__(self, ctx: WebContext, device: str) -> None:
         self.ctx = ctx
         self.device = device
+        # Dedicated view workers are not AnyIO workers; retain their loop token.
+        self._loop_token: anyio.lowlevel.EventLoopToken | None
+        try:
+            self._loop_token = anyio.lowlevel.current_token()
+        except RuntimeError:
+            self._loop_token = None
         self.context_container: str | None = None
         self.egress_choices: dict[str, tuple[str, str | None]] = {}
         self.items: dict[str, tuple[str, str, str]] = {}
@@ -698,27 +706,27 @@ class BrowserActions:
         return [g for g in snapshot.groups if g.prefix not in excluded] if snapshot else []
 
     async def read_view(self, message: Any) -> Any:
-        import asyncio
-
         from jailbee.state_service.action_views import check_view_policy
         from jailbee.web.protocol import ActionView
 
         try:
             if message.view == "outbox":
-                from starlette.concurrency import run_in_threadpool
-
                 from jailbee.web.outbox import outbox_view
 
                 return ActionView(
                     request_id=message.request_id,
-                    editor=await run_in_threadpool(outbox_view, self, message),
+                    editor=await self.ctx.view_workers.run(
+                        self, lambda: outbox_view(self, message)
+                    ),
                 )
             if message.view == "orchestration":
                 from jailbee.web.orchestration import orchestration_view
 
                 return ActionView(
                     request_id=message.request_id,
-                    editor=await asyncio.to_thread(orchestration_view, self, message.name),
+                    editor=await self.ctx.view_workers.run(
+                        self, lambda: orchestration_view(self, message.name)
+                    ),
                 )
             check_view_policy(self.ctx.deps.action_policy.policy, message.view)
             groups = self.view_groups()
@@ -739,8 +747,9 @@ class BrowserActions:
             excluded = sorted(
                 self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
             )
-            reply = await asyncio.to_thread(
-                self.ctx.hub.source.action_view, message.view, message.name, excluded
+            source = self.ctx.hub.source
+            reply = await self.ctx.view_workers.run(
+                self, lambda: source.action_view(message.view, message.name, excluded)
             )
             if reply.error:
                 raise ValueError(reply.error)
@@ -896,11 +905,11 @@ class BrowserActions:
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
         """
-        _on_loop(self._track, ids, request_id, originating_surface)
+        _on_loop(self._track, ids, request_id, originating_surface, token=self._loop_token)
         try:
             send()
         except BaseException:
-            _on_loop(self._untrack, ids)
+            _on_loop(self._untrack, ids, token=self._loop_token)
             raise
 
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:

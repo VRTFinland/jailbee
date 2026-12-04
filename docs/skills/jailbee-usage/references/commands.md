@@ -1711,9 +1711,15 @@ notifications and failed job records in one request. Job dismissal is view-only
 and never changes the underlying job. The web sidebar hides rows immediately,
 shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
 finished entries can also be dismissed from the web within repository scope.
+Web Clear finished is unavailable with commands disabled and audits each accepted
+or refused row. Preparing's close button and Escape both cancel; once a question
+arrives, Later leaves it pending instead.
 
 Web Outbox reads show skeleton rows and a Refresh spinner, use the timeout
 advertised by the server, and do not serialize retries behind a closed dialog.
+View reads are bounded (four globally, two per connection in each server); a busy
+error means retry after another view finishes, including a read whose dialog or
+connection has closed. Reads do not consume database or answer-policy workers.
 With a container/transcript open, another same-repository container's Git menu
 offers both concrete merge directions; normal running/clone and remote command
 checks still apply, and the explicit merge asks only confirmation.

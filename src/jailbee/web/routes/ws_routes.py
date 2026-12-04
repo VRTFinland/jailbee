@@ -410,6 +410,24 @@ async def _receive(
                         for update in actions.updates():
                             await outbox.send(update)
                 elif isinstance(message, ClearFinished):
+                    if ctx.deps.action_policy.commands.mode == "disabled":
+                        reason = "Commands disabled"
+                        for kind, values in (
+                            ("entry", message.entry_ids),
+                            ("notice", message.notice_keys),
+                            ("job", message.job_targets),
+                        ):
+                            for value in values:
+                                actions.audit("action_refused", f"dismiss {kind} {value}: {reason}")
+                        await outbox.send(
+                            ClearFinishedResult(
+                                request_id=message.request_id,
+                                entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                                notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                                job_rejections=dict.fromkeys(message.job_targets, reason),
+                            )
+                        )
+                        continue
                     entries = ctx.hub.source.action_entries()
                     notices = ctx.hub.source.notifications()
                     ids = [actions.source_id(entry_id) for entry_id in message.entry_ids]
@@ -475,6 +493,25 @@ async def _receive(
                             notice_rejections=dict.fromkeys(message.notice_keys, str(exc)),
                             job_rejections=dict.fromkeys(message.job_targets, str(exc)),
                         )
+                    outcomes = [
+                        *(
+                            ("entry", str(value), reply.entry_rejections.get(value))
+                            for value in message.entry_ids
+                        ),
+                        *(
+                            ("notice", value, reply.notice_rejections.get(value))
+                            for value in message.notice_keys
+                        ),
+                        *(
+                            ("job", value, reply.job_rejections.get(value))
+                            for value in message.job_targets
+                        ),
+                    ]
+                    for kind, value, rejection in outcomes:
+                        if rejection is None:
+                            actions.audit("action_dismiss", f"{kind} {value}")
+                        else:
+                            actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
                     await outbox.send(reply)
                 elif isinstance(message, DismissActions):
                     dismiss_refusal = actions.dismiss(message)

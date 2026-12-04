@@ -16,6 +16,7 @@ from jailbee.config.models_remote import (
     RemoteWebFilesConfig,
     RemoteWebUploadsConfig,
 )
+from jailbee.state_service.view_workers import ViewWorkers
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
@@ -38,6 +39,7 @@ from jailbee.web.state import (
     DEFAULT_SNAPSHOT_WAIT_SECONDS,
     SnapshotSourceFactory,
     StateHub,
+    state_client_source,
 )
 from jailbee.web.transcript_follow import TranscriptFollows
 from jailbee.web.transcript_render import RenderCache, render_entries
@@ -118,6 +120,7 @@ class WebContext:
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    view_workers: ViewWorkers = field(default_factory=ViewWorkers)
     sessions: SessionStore = field(init=False)
     session_lock: SessionLock = field(init=False)
     notification_settings: NotificationSettingsStore = field(init=False)
@@ -215,7 +218,14 @@ class WebContext:
         self.fido2 = self.deps.fido2 or Fido2Auth(
             self.deps.engine, clock=self.deps.clock, monotonic=self.deps.monotonic
         )
-        self.hub = StateHub(self.deps.snapshot_source, grace_seconds=self.deps.grace_seconds)
+        factory = self.deps.snapshot_source
+        if factory is state_client_source:
+            from functools import partial
+
+            factory = partial(
+                state_client_source, excluded_prefixes=tuple(sorted(self.scope.excluded))
+            )
+        self.hub = StateHub(factory, grace_seconds=self.deps.grace_seconds)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
         # Homes and repository paths rarely change: both resolve from the last

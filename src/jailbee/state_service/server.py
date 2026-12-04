@@ -155,6 +155,9 @@ class StateServer:
         from jailbee.state_service.drafts import DraftStore
 
         self.drafts = DraftStore(load_drafts(engine) if engine else ())
+        from jailbee.state_service.view_workers import ViewWorkers
+
+        self._view_workers = ViewWorkers()
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -169,6 +172,7 @@ class StateServer:
 
             self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
+        self._dismiss_tasks: set[asyncio.Task[None]] = set()
         self._action_cancellations: dict[int, ActionCancellation] = {}
         self._cancelled_actions: set[int] = set()
         self._persist_pending: dict[int, ActionEntry | None] = {}
@@ -220,6 +224,8 @@ class StateServer:
             for writer in list(self._writers):
                 _abort(writer)
             await server.wait_closed()
+            if self._dismiss_tasks:
+                await asyncio.gather(*self._dismiss_tasks)
             # Action callbacks may arrive while the current write is in flight.
             # Drain them before closing persistence; later callbacks belong to a
             # stopped service and must not create orphan tasks.
@@ -237,6 +243,7 @@ class StateServer:
                 async with self._notification_lock:
                     pass
             self._persistence_closed = True
+            self._view_workers.close()
 
     async def _schedule(self) -> None:
         next_prune = self._clock() + ACTION_PRUNE_INTERVAL_SECONDS
@@ -342,11 +349,26 @@ class StateServer:
             for recipient in list(self._clients):
                 self._send_action(recipient, self._notification_state(recipient))
 
-    def _notification_state(self, client: _Client) -> Notifications:
+    async def _scoped_notifications(self, client: _Client) -> Notifications:
+        return await asyncio.to_thread(
+            self._notification_state,
+            client,
+            list(self.notifications.entries.values()),
+            dict(self._actions),
+        )
+
+    def _notification_state(
+        self,
+        client: _Client,
+        entries: list[UserNotification] | None = None,
+        actions: dict[int, ActionEntry] | None = None,
+    ) -> Notifications:
         return Notifications(
             [
                 entry
-                for entry in self.notifications.entries.values()
+                for entry in (
+                    entries if entries is not None else self.notifications.entries.values()
+                )
                 if entry.prefix not in client.excluded_prefixes
                 and (
                     client.cwd_root is None
@@ -355,11 +377,17 @@ class StateServer:
                         and Path(entry.repo_root).is_relative_to(client.cwd_root)
                     )
                 )
-                and self._repo_free_notice_visible(entry, client)
+                and self._repo_free_notice_visible(entry, client, actions=actions)
             ]
         )
 
-    def _repo_free_notice_visible(self, entry: UserNotification, client: _Client) -> bool:
+    def _repo_free_notice_visible(
+        self,
+        entry: UserNotification,
+        client: _Client,
+        *,
+        actions: dict[int, ActionEntry] | None = None,
+    ) -> bool:
         """A repo-free action (`stop --all`, `orphan ...`) may touch every
         repository, so its notice is shown exactly where the action is. Once
         the action is gone, only an unscoped local client still sees it."""
@@ -368,10 +396,15 @@ class StateServer:
         from jailbee.state_service.action_notifications import action_key
 
         action = next(
-            (a for a in self._actions.values() if action_key(a.entry_id) == entry.key), None
+            (
+                a
+                for a in (actions if actions is not None else self._actions).values()
+                if action_key(a.entry_id) == entry.key
+            ),
+            None,
         )
         if action is not None:
-            return self._in_scope(action, client)
+            return self._resolve_action_scope(action, client)
         return client.transport == "none" and not client.excluded_prefixes
 
     def _draft_visible(self, client: _Client, prefix: str) -> bool:
@@ -593,7 +626,9 @@ class StateServer:
                 elif isinstance(message, RunAction):
                     self._start_action(client, message)
                 elif isinstance(message, DismissBatch):
-                    await self._dismiss_batch(client, message)
+                    task = asyncio.create_task(self._dismiss_batch(client, message))
+                    self._dismiss_tasks.add(task)
+                    task.add_done_callback(self._dismiss_tasks.discard)
                 elif isinstance(message, DismissAction):
                     self._dismiss_action(client, message.entry_id)
                 elif isinstance(message, CancelAction):
@@ -621,7 +656,12 @@ class StateServer:
                 writer.close()
 
     async def _send_view(self, client: _Client, query: ActionViewQuery) -> None:
-        reply = await asyncio.to_thread(self._read_action_view, client, query)
+        try:
+            reply = await self._view_workers.run(
+                client, lambda: self._read_action_view(client, query)
+            )
+        except ValueError as exc:
+            reply = ActionViewReply(query.request_id, error=str(exc))
         if client.writer.is_closing():
             return
         try:
@@ -1150,7 +1190,9 @@ class StateServer:
             if allowed and client.transport != "none":
                 try:
                     assert group is not None and group.repo_root is not None
-                    root, prefix = self._remote_repo(client, group.repo_root, group.repo_root)
+                    root, prefix = await asyncio.to_thread(
+                        self._remote_repo, client, group.repo_root, group.repo_root
+                    )
                     allowed = prefix == group.prefix and root == str(
                         Path(group.repo_root).resolve()
                     )
@@ -1162,7 +1204,9 @@ class StateServer:
                 job_rejections[target] = "Job unavailable, running or missing identity"
             else:
                 jobs[target] = key
-        visible_notices = {entry.key for entry in self._notification_state(client).entries}
+        visible_notices = {
+            entry.key for entry in (await self._scoped_notifications(client)).entries
+        }
         for key in dict.fromkeys(batch.notice_keys):
             notice = self.notifications.entries.get(key)
             if key not in visible_notices or notice is None:
@@ -1175,8 +1219,10 @@ class StateServer:
             entry = self._actions.get(entry_id)
             if entry is None or not entry.finished:
                 entry_rejections[entry_id] = "action not found or not finished"
-            elif not self._in_scope(entry, client) or not self._resolve_action_scope(entry, client):
+            elif not await asyncio.to_thread(self._resolve_action_scope, entry, client):
                 entry_rejections[entry_id] = "action is outside the dashboard scope"
+            elif self._actions.get(entry_id) is not entry:
+                entry_rejections[entry_id] = "action not found or no longer finished"
             else:
                 actions[entry_id] = entry
                 notices.add(action_key(entry_id))
@@ -1187,15 +1233,18 @@ class StateServer:
         ]
         if jobs or actions or changed:
             try:
-                # Drain earlier queued action writes so they cannot resurrect deleted rows.
-                if self._persist_task is not None:
-                    await self._persist_task
+                # Only wait for an in-flight write, not unrelated streaming actions.
+                for entry_id in actions:
+                    self._persist_pending.pop(entry_id, None)
                 if self._engine is not None:
                     await self._write(
                         save_batch, self._engine, set(jobs.values()), list(actions), changed
                     )
             except Exception:
                 log.exception("Could not persist batch dismissal")
+                for entry_id, entry in actions.items():
+                    if self._actions.get(entry_id) is entry:
+                        self._action_changed(entry)
                 entry_rejections.update(dict.fromkeys(actions, "Could not save action dismissal"))
                 notice_rejections.update(
                     dict.fromkeys(
@@ -1212,20 +1261,19 @@ class StateServer:
                 for key in notices:
                     self.notifications.resolve(key)
                 for entry_id in actions:
-                    del self._actions[entry_id]
+                    self._actions.pop(entry_id, None)
                 if self._latest is not None and jobs:
                     self._latest = replace(
                         self._latest, dismissed_jobs=sorted(self._dismissed_jobs)
                     )
                 for recipient in list(self._clients):
-                    visible = [
-                        entry_id
-                        for entry_id, entry in actions.items()
-                        if self._in_scope(entry, recipient)
-                    ]
+                    visible = []
+                    for entry_id, entry in actions.items():
+                        if await asyncio.to_thread(self._resolve_action_scope, entry, recipient):
+                            visible.append(entry_id)
                     for entry_id in actions:
                         recipient.action_scope.pop(entry_id, None)
-                    state = self._notification_state(recipient)
+                    state = await self._scoped_notifications(recipient)
                     self._send_action(
                         recipient,
                         replace(
@@ -1387,7 +1435,10 @@ class StateServer:
             for entry_id, entry in pending.items():
                 try:
                     if entry is not None:
-                        await self._write(save, self._engine, entry)
+                        async with self._db_write_lock:
+                            # A queued snapshot must not resurrect a dismissed row.
+                            if self._actions.get(entry_id) is entry:
+                                await asyncio.to_thread(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
 

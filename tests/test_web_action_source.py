@@ -54,3 +54,29 @@ def test_web_source_identifies_its_transport_and_dashboard(monkeypatch):
     state_client_source(lambda: None)
     assert seen["transport"] == "web"
     assert seen["dashboard_id"]
+
+
+def test_web_state_client_receives_excluded_repositories():
+    from jailbee.web.state import state_client_source
+
+    source = state_client_source(lambda: None, excluded_prefixes=("hidden",))
+    assert source.excluded_prefixes == ("hidden",)
+
+
+def test_web_context_scopes_real_state_client():
+    from jailbee.db import get_engine
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.web.auth import PinHolder
+    from jailbee.web.context import WebContext, WebDeps
+    from jailbee.web.state import state_client_source
+
+    ctx = WebContext(
+        WebDeps(
+            snapshot_source=state_client_source,
+            engine=get_engine(),
+            pin=PinHolder(),
+            repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        )
+    )
+    source = ctx.hub._factory(lambda: None)
+    assert source.excluded_prefixes == ("hidden",)

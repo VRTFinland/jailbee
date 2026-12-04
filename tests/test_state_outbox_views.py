@@ -11,8 +11,12 @@ from tests.web_fakes import container, repo_group
 
 def test_repository_outbox_reads_each_authorized_container_before_filtering(mocker):
     group = repo_group("alpha", container("alpha-one"), container("alpha-two"))
+    from importlib import import_module
+
     from jailbee.outbox.models import ContainerView
 
+    # Avoid caching a patched load_container in commands on its first import.
+    import_module("jailbee.outbox.commands")
     run = mocker.patch(
         "jailbee.dashboard.accounts.run_cli_quiet",
         return_value=CliResult(True, "", '{"schema":1,"containers":[]}'),
