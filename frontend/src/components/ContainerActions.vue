@@ -24,6 +24,6 @@ function select(id: string) {
 </script>
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
-        :label="`Actions for ${containerName(dashboard?.state.view, name)}`" :items="items" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select" />
+        :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, busyContainer(dashboard.state, name)].filter(Boolean).join(', ')" :items="items" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select" />
     <ContextActionViews v-if="actions === ownActions" :actions="ownActions" />
 </template>

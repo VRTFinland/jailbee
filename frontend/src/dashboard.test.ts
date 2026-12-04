@@ -672,6 +672,26 @@ describe('pending actions', () => {
         vi.useRealTimers()
     })
 
+    it.each(['done', 'failed'])('shows a confirmed merge until it finishes (%s)', state => {
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const request = socket.sent.at(-1)!
+        if (request.type !== 'run_menu_item') throw new Error('wrong request')
+        socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 9})
+        const entry = {entry_id: 9, argv: ['git', 'merge', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Merge box into target?', options: []}}]})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+        dashboard.answerQuestion('answer', true)
+        expect(busyContainer(dashboard.state, 'box')).toBe('Merging into target…')
+        socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 9, question_id: 1, answered_by: 'web'})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state, finished: true}]})
+        expect(busyContainer(dashboard.state, 'box')).toBeNull()
+    })
+
     it('shows busy only while a non-question action is pending or running', () => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()

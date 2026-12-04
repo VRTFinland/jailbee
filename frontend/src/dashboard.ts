@@ -91,6 +91,7 @@ export interface DashboardState {
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     pendingActions: PendingAction[]
+    confirmedMerges: Record<number, {sources: string[]; label: string}>
     preparingAction: PendingAction | null
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
@@ -193,6 +194,7 @@ function emptyState(): DashboardState {
         menuSections: [],
         actionEntries: [],
         pendingActions: [],
+        confirmedMerges: {},
         preparingAction: null,
         toasts: [],
         commandQuestions: [],
@@ -222,6 +224,8 @@ function emptyState(): DashboardState {
 
 export function busyContainer(state: DashboardState, target: string): string | null {
     if (!target) return null
+    const merge = Object.values(state.confirmedMerges ?? {}).find(action => action.sources.includes(target))
+    if (merge) return merge.label
     const pending = state.pendingActions?.find(action => action.target === target && !action.asks && !action.cancelRequested)
     if (pending) return pending.label
     const entry = state.actionEntries?.find(action => action.target === target && !action.finished && action.state === 'running')
@@ -326,6 +330,7 @@ export class Dashboard {
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
                 if (!connected) {
+                    this.state.confirmedMerges = {}
                     this.failClear('Disconnected; retry clearing finished')
                     this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 }
@@ -833,7 +838,14 @@ export class Dashboard {
             this.cancellingQuestions.add(`${question.entry_id}:${question.question_id}`)
             this.sendUserRequest(message)
             this.state.activeQuestion = null
-        } else if (this.sendUserRequest(message)) this.state.questionSending = true
+        } else if (this.sendUserRequest(message)) {
+            this.state.questionSending = true
+            const entry = this.state.actionEntries.find(e => e.entry_id === question.entry_id)
+            const match = question.prompt.question.match(/^Merge (.+) into (.+)\?$/)
+            if (value === true && question.prompt.kind === 'confirm' && (entry?.argv[0] === 'merge' || entry?.argv[0] === 'git' && entry.argv[1] === 'merge') && match) {
+                this.state.confirmedMerges[question.entry_id] = {sources: match[1]!.split(', '), label: `Merging into ${match[2]}…`}
+            }
+        }
     }
 
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
@@ -1072,6 +1084,7 @@ export class Dashboard {
                 this.updateToasts()
                 break
             case 'question_refused':
+                delete this.state.confirmedMerges[message.entry_id]
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
                     this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
@@ -1173,6 +1186,7 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
+                for (const entry of message.entries) if (entry.finished) delete this.state.confirmedMerges[entry.entry_id]
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
                     if (entry?.finished || (entry && !pending.asks)) this.finishPending(pending.requestId)
