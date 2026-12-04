@@ -38,6 +38,7 @@ from jailbee.web.state import (
     DEFAULT_SNAPSHOT_WAIT_SECONDS,
     SnapshotSourceFactory,
     StateHub,
+    state_client_source,
 )
 from jailbee.web.transcript_follow import TranscriptFollows
 from jailbee.web.transcript_render import RenderCache, render_entries
@@ -215,7 +216,12 @@ class WebContext:
         self.fido2 = self.deps.fido2 or Fido2Auth(
             self.deps.engine, clock=self.deps.clock, monotonic=self.deps.monotonic
         )
-        self.hub = StateHub(self.deps.snapshot_source, grace_seconds=self.deps.grace_seconds)
+        factory = self.deps.snapshot_source
+        if factory is state_client_source:
+            from functools import partial
+
+            factory = partial(state_client_source, excluded_prefixes=tuple(sorted(self.scope.excluded)))
+        self.hub = StateHub(factory, grace_seconds=self.deps.grace_seconds)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
         # Homes and repository paths rarely change: both resolve from the last

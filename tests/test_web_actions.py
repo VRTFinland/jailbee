@@ -1877,3 +1877,59 @@ def test_a_policy_refused_leaf_is_not_runnable_and_gets_no_bulk_plan():
         assert "git retarget" not in available and "restart" in available
         plans = {plan.verb for plan in actions.bulk_plans(["alpha-one"])}
         assert "restart" in plans and plans <= available
+
+
+def test_clear_finished_disabled_refuses_every_item_and_audits():
+    from datetime import datetime, timezone
+
+    from jailbee.state_service.protocol import ActionEntry, UserNotification
+    from jailbee.web.auth_admin import recent_events
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "disabled"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.entries[1] = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
+        factory.only.user_notifications["n"] = UserNotification("n", "agent", "alpha-one", None, "Hi", None, datetime.now(timezone.utc), prefix="alpha")
+        send(ws, "clear_finished", request_id="disabled", entry_ids=[1], notice_keys=["n"], job_targets=["alpha-one"])
+        result = receive(ws, "clear_finished_result")
+        assert set(result["entry_rejections"]) == {"1"}
+        assert set(result["notice_rejections"]) == {"n"}
+        assert set(result["job_rejections"]) == {"alpha-one"}
+        assert 1 in factory.only.entries
+        assert not factory.only.user_notifications["n"].resolved
+        assert factory.only.dismissed_job_targets == []
+        assert sum(e.event == "action_refused" for e in recent_events(deps.engine)) == 3
+
+
+def test_clear_finished_scopes_each_kind_and_audits_results():
+    from datetime import datetime, timezone
+
+    from jailbee.state_service.protocol import ActionEntry, UserNotification
+    from jailbee.web.auth_admin import recent_events
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    factory = FakeSourceFactory(initial=snapshot_of(repo_group("alpha", container("alpha-one")), repo_group("hidden", container("hidden-one", repo="hidden"))))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True, repo_scope=RemoteRepoScope(frozenset({"hidden"})), action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        entry = ActionEntry(1, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Desktop", "web", "/repos/alpha", "alpha", finished=True, state="done")
+        factory.only.entries.update({1: entry, 2: replace(entry, entry_id=2, prefix="hidden")})
+        notice = UserNotification("ok", "agent", "alpha-one", None, "Hi", None, datetime.now(timezone.utc), prefix="alpha")
+        factory.only.user_notifications.update({"ok": notice, "hidden": replace(notice, key="hidden", prefix="hidden")})
+        send(ws, "clear_finished", request_id="scoped", entry_ids=[1, 2], notice_keys=["ok", "hidden"], job_targets=["alpha-one", "hidden-one"])
+        result = receive(ws, "clear_finished_result")
+        assert set(result["entry_rejections"]) == {"2"}
+        assert set(result["notice_rejections"]) == {"hidden"}
+        assert set(result["job_rejections"]) == {"hidden-one"}
+        assert 1 not in factory.only.entries and 2 in factory.only.entries
+        assert factory.only.user_notifications["ok"].resolved
+        assert not factory.only.user_notifications["hidden"].resolved
+        assert factory.only.dismissed_job_targets == ["alpha-one"]
+        events = recent_events(deps.engine)
+        assert sum(e.event == "action_dismiss" for e in events) == 3
+        assert sum(e.event == "action_refused" for e in events) == 3

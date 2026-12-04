@@ -136,6 +136,8 @@ class FakeSnapshotSource:
     def notifications(self) -> dict[str, Any]:
         return dict(self.user_notifications)
 
+    dismissed_job_targets: list[str] = field(default_factory=list)
+
     def dismiss_batch(
         self,
         entry_ids: list[int],
@@ -143,6 +145,7 @@ class FakeSnapshotSource:
         job_targets: list[str] | None = None,
         timeout: float = 5.0,
     ) -> DismissBatchReply:
+        self.dismissed_job_targets.extend(job_targets or [])
         errors = {}
         for entry_id in entry_ids:
             entry = self.entries.get(entry_id)
