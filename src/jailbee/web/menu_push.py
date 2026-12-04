@@ -83,6 +83,7 @@ class MenuPublisher:
         self._seen: object = None
         self._worker: asyncio.Task[None] | None = None
         self._retried: set[MenuContext] = set()
+        self._retries: dict[MenuContext, asyncio.TimerHandle] = {}
         self._sends: set[asyncio.Task[None]] = set()
 
     def watch(self, listener: object, context: MenuContext, send: MenuSend) -> ActionMenus | None:
@@ -139,6 +140,9 @@ class MenuPublisher:
         return None
 
     async def aclose(self) -> None:
+        for handle in self._retries.values():
+            handle.cancel()
+        self._retries.clear()
         for task in (self._worker, *self._sends):
             if task is not None:
                 task.cancel()
@@ -170,8 +174,10 @@ class MenuPublisher:
             if until <= now or len(self._retired) > RETIRED_LIMIT:
                 del self._retired[context]
         self._dirty &= live
+        self._retried &= live
 
     def _retry(self, context: MenuContext) -> None:
+        self._retries.pop(context, None)
         if context in self._contexts():
             self._request({context})
 
@@ -210,7 +216,9 @@ class MenuPublisher:
                     # without until the next snapshot (which may be minutes away).
                     if context not in self._retried:
                         self._retried.add(context)
-                        asyncio.get_running_loop().call_later(RETRY_DELAY, self._retry, context)
+                        self._retries[context] = asyncio.get_running_loop().call_later(
+                            RETRY_DELAY, self._retry, context
+                        )
                     continue
                 self._retried.discard(context)
                 if self._builders.get(context) is not builder:

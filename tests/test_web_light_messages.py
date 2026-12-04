@@ -426,3 +426,64 @@ def test_an_entry_removed_by_a_racing_dismissal_is_removed_not_refused(mocker):
         result = until(ws, "dismiss_result")
         assert result["removed"] == [7]
         assert result["refused"] == {}
+
+
+def test_a_notice_still_unresolved_after_a_failed_resolution_is_refused(mocker):
+    """The removed-on-race rule never hides a notice the service did not resolve."""
+    from jailbee.state_service.protocol import UserNotification
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    notice = UserNotification(
+        "waiting:s", "waiting", "alpha-one", "s", "Waits", None, START, prefix="alpha"
+    )
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.user_notifications["waiting:s"] = notice
+        mocker.patch.object(source, "resolve_notification", return_value=False)
+        send(ws, "resolve_notification", request_id="r", key="waiting:s")
+        result = until(ws, "resolve_result")
+        assert result["removed"] == []
+        assert result["refused"] == {"waiting:s": "Notice already resolved or unavailable"}
+
+
+def test_an_entry_the_service_refused_and_still_holds_is_refused(mocker):
+    from jailbee.state_service.protocol import ActionEntry, DismissBatchReply
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_plain_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        source = factory.only
+        source.entries[7] = ActionEntry(
+            7,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        mocker.patch.object(
+            source,
+            "dismiss_batch",
+            return_value=DismissBatchReply(
+                request_id="",
+                entry_rejections={7: "action is outside the dashboard scope"},
+                notice_rejections={},
+            ),
+        )
+        send(ws, "dismiss_actions", request_id="d", entry_id=7)
+        result = until(ws, "dismiss_result")
+        assert result["removed"] == []
+        assert result["refused"] == {"7": "action is outside the dashboard scope"}
