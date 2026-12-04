@@ -63,6 +63,9 @@ const countLabel = computed(() => `${props.followCount} new ${props.followCount 
 // The shared action queue supplies the trigger's dot/ring and summary rows.
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const newestNotifications = computed(() => [...notifications.value].sort((a, b) => {
+    // Preserve the queue's urgency order for ongoing work and unanswered prompts.
+    const ongoing = (row: typeof a) => ['question', 'waiting', 'running'].includes(row.kind) || row.key === 'refusal'
+    if (ongoing(a) || ongoing(b)) return Number(ongoing(b)) - Number(ongoing(a))
     const time = (row: typeof a) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
     return time(b) - time(a)
 }).slice(0, 3))

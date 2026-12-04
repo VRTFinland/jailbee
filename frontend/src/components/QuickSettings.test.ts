@@ -246,6 +246,16 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
+    it('keeps unanswered questions ahead of newer completed notifications', async () => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.actionEntries = [1, 2, 3].map(entry_id => ({...doneEntry, entry_id, timestamp: `2026-12-04T10:0${entry_id}:00Z`}))
+        })
+        expect(wrapper.findAll('.summary-row').map(row => row.get('.summary-text > span').text())).toEqual([
+            'Merge child-3?', 'git pull child-1', 'git pull child-1',
+        ])
+    })
+
     it("shows the three newest notifications after display controls and opens the full list", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [
@@ -256,10 +266,10 @@ describe("Notification state on the menu button", () => {
             ]
         })
         const summaries = wrapper.findAll('.summary-row')
-        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['fork review-2', 'git pull child-1', 'old-command'])
+        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['destroy feat-x', 'fork review-2', 'git pull child-1'])
         expect(summaries.every(row => row.find('time').exists())).toBe(true)
         const detail = summaries[0]!.get('small')
-        expect(detail.attributes('title')).toBe('failed · review-2')
+        expect(detail.attributes('title')).toBe('running · feat-x')
         expect(detail.classes()).toContain('ui-clamp-secondary')
         const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
         expect(panelRows.indexOf(summaries[0]!.element)).toBeGreaterThan(panelRows.indexOf(wrapper.get('.content-width').element))
