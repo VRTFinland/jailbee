@@ -10,6 +10,7 @@ from jailbee.db.models import DismissedJobRow
 
 if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
+    from jailbee.state_service.protocol import UserNotification
 
 
 def fingerprint(info: "ContainerInfo") -> str | None:
@@ -31,6 +32,30 @@ def fingerprint(info: "ContainerInfo") -> str | None:
 def load(engine: Engine) -> set[str]:
     with Session(engine) as session:
         return set(session.exec(select(DismissedJobRow.fingerprint)).all())
+
+
+def save_batch(
+    engine: Engine, fingerprints: set[str], entry_ids: list[int], entries: list["UserNotification"]
+) -> None:
+    """Commit all changes of a dismissal together."""
+    from pydantic import TypeAdapter
+
+    from jailbee.db.models import ActionEntryRow, UserNotificationRow
+    from jailbee.state_service.protocol import UserNotification
+
+    adapter = TypeAdapter(UserNotification)
+    with Session(engine) as session:
+        for value in fingerprints:
+            session.merge(DismissedJobRow(fingerprint=value))
+        for entry_id in entry_ids:
+            row = session.get(ActionEntryRow, entry_id)
+            if row is not None:
+                session.delete(row)
+        for entry in entries:
+            session.merge(
+                UserNotificationRow(key=entry.key, payload=adapter.dump_json(entry).decode())
+            )
+        session.commit()
 
 
 def save(engine: Engine, fingerprints: set[str]) -> None:

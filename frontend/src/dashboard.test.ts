@@ -644,6 +644,29 @@ describe('pending actions', () => {
         expect(busyContainer(dashboard.state, 'box')).toBeNull()
     })
 
+    it.each(['start-first', 'question-first'])('does not reopen cancelled preparation (%s)', order => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        dashboard.start(); const socket = sockets[0]!; socket.hello()
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.runMenuItem('merge')
+        const sent = socket.sent.at(-1)!
+        if (sent.type !== 'run_menu_item') throw new Error('wrong request')
+        dashboard.cancelPreparing()
+        vi.advanceTimersByTime(7000)
+        const started = {type: 'action_started', v: PROTOCOL_VERSION, request_id: sent.request_id, entry_id: 7} as const
+        const questions = {type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 7, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}}]} as const
+        if (order === 'question-first') {
+            socket.deliver(questions as any)
+            expect(dashboard.state.activeQuestion).toBeNull()
+        }
+        socket.deliver(started)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['merge'], target: 'box', origin: 'web', state: 'running', finished: false}]})
+        socket.deliver(questions as any)
+        expect(dashboard.state.activeQuestion).toBeNull()
+        vi.useRealTimers()
+    })
+
     it('opens preparing on click and cancels after the server starts', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

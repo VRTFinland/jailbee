@@ -551,6 +551,10 @@ class StateClient:
             with self._lock:
                 self._notifications = {entry.key: entry for entry in message.entries}
                 self._notifications_synced = True
+                for entry_id in message.dismissed_actions:
+                    self._action_entries.pop(entry_id, None)
+                if message.dismissed_jobs is not None and self._latest is not None:
+                    self._latest = replace(self._latest, dismissed_jobs=message.dismissed_jobs)
             self._notify()
             return False
         if isinstance(message, Drafts):

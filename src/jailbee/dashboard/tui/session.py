@@ -619,6 +619,8 @@ class DashboardSession:
         self.overlay: Overlay | None = None
         # Every action started through the action runner, until dismissed.
         self.queue = NotificationQueue()
+        self._clearing_entries: set[int] = set()
+        self._clearing_jobs: set[str] = set()
         self.questions = QuestionRouter(self.queue)
         self._queue_frame = 0
         self._following: int | None = None  # the entry whose output screen follows it live
@@ -738,7 +740,11 @@ class DashboardSession:
             for c in g.containers
             if fingerprint(c) in snapshot.dismissed_jobs
         }
-        jobs = tuple(job for job in job_rows(self.groups) if job.target not in hidden_jobs)
+        jobs = tuple(
+            job
+            for job in job_rows(self.groups)
+            if job.target not in hidden_jobs and job.target not in self._clearing_jobs
+        )
         if jobs != self.queue.jobs:
             self.queue.set_jobs(jobs)
             self.queue_changed()
@@ -776,6 +782,8 @@ class DashboardSession:
             return
         entries = []
         for item in action_entries().values():
+            if item.entry_id in self._clearing_entries:
+                continue
             if self.scope is not None and not self.scope.allows(item.prefix):
                 continue
             entries.append(
@@ -1330,7 +1338,7 @@ class DashboardSession:
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
-                entries = self.client.action_entries()
+                entries: dict[int, Any] = getattr(self.client, "action_entries", lambda: {})()
                 finished = [queued.id for queued in self.queue if queued.finished]
                 shared = [entry_id for entry_id in finished if entry_id in entries]
                 notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
@@ -1342,31 +1350,38 @@ class DashboardSession:
                 job_targets = [job.target for job in self.queue.jobs if job.failed]
                 batch = getattr(self.client, "dismiss_batch", None)
                 if batch is not None and (shared or notice_keys or job_targets):
-                    try:
-                        result = batch(shared, notice_keys, job_targets)
-                    except (RuntimeError, OSError, TimeoutError) as exc:
-                        self.set_notice(str(exc), FAILURE_NOTICE_SECONDS)
+                    if self.jobs.busy("clear-finished"):
                         return self.queue_picker()
-                    rejected = result.entry_rejections
-                    failures = [
-                        *rejected.values(),
-                        *result.notice_rejections.values(),
-                        *result.job_rejections.values(),
-                    ]
-                    if failures:
-                        self.set_notice(failures[0], FAILURE_NOTICE_SECONDS)
+                    self._clearing_entries.update(shared)
+                    self._clearing_jobs.update(job_targets)
                     self.queue.set_jobs(
-                        tuple(
-                            job
-                            for job in self.queue.jobs
-                            if job.target not in job_targets or job.target in result.job_rejections
-                        )
+                        tuple(job for job in self.queue.jobs if job.target not in job_targets)
                     )
-                else:
-                    rejected = {}
+
+                    def run_batch() -> Any:
+                        try:
+                            return batch(shared, notice_keys, job_targets)
+                        except (RuntimeError, OSError, TimeoutError) as exc:
+                            return exc
+
+                    def finished_batch(result: Any) -> None:
+                        self._clearing_entries.difference_update(shared)
+                        self._clearing_jobs.difference_update(job_targets)
+                        if isinstance(result, Exception):
+                            self.set_notice(str(result), FAILURE_NOTICE_SECONDS)
+                        else:
+                            failures = [
+                                *result.entry_rejections.values(),
+                                *result.notice_rejections.values(),
+                                *result.job_rejections.values(),
+                            ]
+                            if failures:
+                                self.set_notice(failures[0], FAILURE_NOTICE_SECONDS)
+                        self.queue_changed()
+
+                    self.jobs.call("clear-finished", "Clearing finished", run_batch, finished_batch)
                 for entry_id in finished:
-                    if entry_id not in rejected:
-                        self.queue.dismiss(entry_id)
+                    self.queue.dismiss(entry_id)
                 return self.queue_picker()
             if entry.value == "close" or not entry.value.isdigit():
                 return None

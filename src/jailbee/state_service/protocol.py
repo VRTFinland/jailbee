@@ -108,7 +108,8 @@ from jailbee.update_check import UpdateNotice
 # 72 merges both 71s: quota snapshots and repository activity ordering.
 # 73 (#221 review) adds the on-demand quota action view (merged after 72).
 # 75 adds batch dismissal requests and replies.
-PROTOCOL = 76
+# 77 publishes batch dismissal changes atomically with notification state.
+PROTOCOL = 77
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -266,6 +267,8 @@ class Notifications:
     """Authoritative in-scope notification state, including resolved entries."""
 
     entries: list[UserNotification]
+    dismissed_actions: list[int] = field(default_factory=list)
+    dismissed_jobs: list[str] | None = None
 
 
 @dataclass(frozen=True)

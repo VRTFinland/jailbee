@@ -60,7 +60,7 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
 
-export interface PendingAction {requestId: string; label: string; target: string; asks: boolean; entryId?: number; cancelRequested: boolean}
+export interface PendingAction {requestId: string; label: string; target: string; asks: boolean; entryId?: number; cancelRequested: boolean; cancelSent?: boolean}
 
 export interface DashboardState {
     notifications: UserNotification[]
@@ -591,10 +591,13 @@ export class Dashboard {
         const pending = this.state.preparingAction
         if (!pending) return
         pending.cancelRequested = true
+        const timer = this.pendingTimers.get(pending.requestId)
+        if (timer) clearTimeout(timer)
+        this.pendingTimers.delete(pending.requestId)
         this.state.preparingAction = null
         if (pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
             this.cancelPendingEntry(pending.entryId)
-            this.finishPending(pending.requestId)
+            pending.cancelSent = true
         }
     }
 
@@ -1032,7 +1035,7 @@ export class Dashboard {
                     this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
                     if (!this.state.activeQuestion) this.state.questionSending = false
                 }
-                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`) && !this.state.pendingActions.some(p => p.entryId === q.entry_id && p.cancelRequested))
+                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`) && !this.state.pendingActions.some(p => p.cancelRequested && (p.entryId === q.entry_id || p.entryId === undefined)))
                 if (question && !this.state.activeQuestion) this.openQuestion(question)
                 this.updateToasts()
                 break
@@ -1078,9 +1081,9 @@ export class Dashboard {
                     pending.entryId = message.entry_id
                     if (pending.cancelRequested && this.state.actionEntries.some(e => e.entry_id === message.entry_id && !e.finished)) {
                         this.cancelPendingEntry(message.entry_id)
-                        this.finishPending(message.request_id)
+                        pending.cancelSent = true
                     }
-                    else if (pending.asks) {
+                    else if (pending.asks && !pending.cancelRequested) {
                         const question = this.state.commandQuestions.find(q => q.entry_id === message.entry_id)
                         if (question) { this.state.activeQuestion = question; this.finishPending(message.request_id) }
                         else if (this.state.actionEntries.some(e => e.entry_id === message.entry_id && e.finished)) this.finishPending(message.request_id)
@@ -1152,9 +1155,9 @@ export class Dashboard {
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
                     if (entry?.finished || (entry && !pending.asks)) this.finishPending(pending.requestId)
-                    else if (entry && pending.cancelRequested) {
+                    else if (entry && pending.cancelRequested && !pending.cancelSent) {
                         this.cancelPendingEntry(entry.entry_id)
-                        this.finishPending(pending.requestId)
+                        pending.cancelSent = true
                     }
                 }
                 this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
