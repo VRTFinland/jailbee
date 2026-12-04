@@ -883,7 +883,7 @@ def container_extras(
         and any(a.session_ids for a in container.agent_status)
         and allowed(agent_restart_argv(name))
     ):
-        before.append(("Restart session", AGENT_RESTART))
+        before.append(("Restart session…", AGENT_RESTART))
     if container.state == "Running" and allowed(agent_close_argv(name)):
         before.append(("Close an agent session…", AGENT_CLOSE))
     return ContainerExtras(tuple(after_job), tuple(before))

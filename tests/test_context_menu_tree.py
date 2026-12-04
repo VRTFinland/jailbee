@@ -468,7 +468,7 @@ def test_restart_has_x_only_for_live_sessions(frontend):
     )
     agent = next(n for n in tree if n.label == "Agent →")
     assert [(n.label, n.key) for n in agent.children if "Restart session" in n.label] == [
-        ("Restart session", "X")
+        ("Restart session" if frontend == "web" else "Restart session…", "X")
     ]
     session = context_menu_tree(
         "session",

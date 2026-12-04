@@ -504,7 +504,7 @@ def test_restart_label_matches_session_action():
     )
     group = RepoGroup("alpha", "/repo", None, [row])
     extras = dact.container_extras(row, (), None, transport="none")
-    assert ("Restart session", dact.AGENT_RESTART) in extras.before_network
+    assert ("Restart session…", dact.AGENT_RESTART) in extras.before_network
     commands = dact.container_prompt_commands(row, group, None, transport="none")
     assert commands[dact.PROMPT_COMMAND_PREFIX + dact.AGENT_RESTART][0] == "Restart session"
 
