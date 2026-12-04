@@ -209,9 +209,9 @@ function emptyState(): DashboardState {
 
 export function busyContainer(state: DashboardState, target: string): string | null {
     if (!target) return null
-    const pending = state.pendingActions.find(action => action.target === target && !action.asks && !action.cancelRequested)
+    const pending = state.pendingActions?.find(action => action.target === target && !action.asks && !action.cancelRequested)
     if (pending) return pending.label
-    const entry = state.actionEntries.find(action => action.target === target && !action.finished && action.state === 'running')
+    const entry = state.actionEntries?.find(action => action.target === target && !action.finished && action.state === 'running')
     return entry ? entry.argv.join(' ') : null
 }
 
