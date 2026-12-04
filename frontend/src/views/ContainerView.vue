@@ -74,7 +74,7 @@ watch(search, (value, _previous, onCleanup) => {
     onCleanup(() => window.clearTimeout(timer))
 })
 const historyFailed = ref(false)
-const {start: startSession, starting, notice: startNotice} = useAgentSessionStart(() => name.value)
+const {start: startSession, starting} = useAgentSessionStart(() => name.value)
 const newSession = computed(() => live.value?.new_session ?? null)
 const newSessionLabel = computed(() => newSession.value?.effective ? `New session (${newSession.value.effective})` : "New session")
 const otherAgents = computed(() => (newSession.value?.agents ?? []).map(agent => ({value: agent, label: `New session with ${agent}`})))
@@ -211,7 +211,6 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 </Menu>
                 <span v-if="starting" class="muted" role="status">Starting the agent…</span>
             </div>
-            <p v-if="startNotice" class="notice ui-notice" role="status">{{ startNotice }}</p>
             <label class="session-filter">
                 <Switch v-model="liveOnly" label="Live only" />
                 <span>Live only</span>
