@@ -475,8 +475,9 @@ def test_long_question_keeps_controls_visible_at_small_terminal(kind):
                 1,
                 kind,
                 "Question?",
-                options=opts("First option", "Second option"),
+                options=opts(*(f"Option {i} " + "long description " * 8 for i in range(12))),
                 detail="\n".join(f"Detail line {i}" for i in range(40)),
+                error="\n".join(f"Error line {i}" for i in range(20)),
             )
             host.push_screen(
                 pm.modal_for(
@@ -494,9 +495,18 @@ def test_long_question_keeps_controls_visible_at_small_terminal(kind):
                 screen.query_one("#abort-command"),
                 screen.query_one(".hint"),
             ):
+                assert widget.region.width > 0 and widget.region.height > 0
+                assert widget.region.x >= dialog.content_region.x
+                assert widget.region.right <= dialog.content_region.right
                 assert widget.region.y >= dialog.content_region.y
                 assert widget.region.bottom <= dialog.content_region.bottom
-            assert body.region.height > 0
+            scroll = screen.query_one(".question-scroll")
+            error = scroll.query_one(".error")
+            scroll.scroll_end(animate=False)
+            await pilot.pause()
+            assert scroll.scroll_y > 0
+            assert error.region.bottom <= scroll.content_region.bottom
+            assert "Error line 19" in str(error.render())
 
     asyncio.run(script())
 
@@ -534,7 +544,8 @@ def test_question_detail_scrolls_by_keyboard_and_mouse():
     asyncio.run(script())
 
 
-def test_long_option_list_scrolls_and_selects_last_option():
+@pytest.mark.parametrize("kind", ["choose_one", "choose_many"])
+def test_long_option_list_scrolls_and_selects_last_option(kind):
     host = Host()
 
     async def script():
@@ -542,7 +553,7 @@ def test_long_option_list_scrolls_and_selects_last_option():
             host.ask(
                 Prompt(
                     1,
-                    "choose_one",
+                    kind,
                     "Question?",
                     options=opts(*(f"Option {i} " + "long " * 20 for i in range(20))),
                     detail="\n".join("detail" for _ in range(40)),
@@ -554,13 +565,44 @@ def test_long_option_list_scrolls_and_selects_last_option():
             for _ in range(19):
                 await pilot.press("down")
             assert choices.scroll_y > 0
+            if kind == "choose_many":
+                await pilot.press("space")
             await pilot.press("enter")
-            assert host.answers == ["19"]
+            assert host.answers == (["19"] if kind == "choose_one" else [["19"]])
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("readonly", [False, True])
+def test_long_header_text_remains_in_scroll_region(readonly):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+    title = "A long question " * 12
+    context = "repository " * 12
+    reason = "Read only because " * 12
+
+    async def script():
+        async with host.run_test(size=(80, 20)) as pilot:
+            prompt = Prompt(1, "confirm", title, context=WireContext(repo=context))
+            entry = QueueEntry(1, "command", "target")
+            screen = pm.ReadOnlyQuestion(prompt, entry, reason) if readonly else pm.modal_for(prompt, entry=entry)
+            host.push_screen(screen)
+            await pilot.pause()
+            scroll = screen.query_one(".question-scroll")
+            visible = [str(widget.render()) for widget in scroll.query(".full-header") if widget.display]
+            assert title in visible
+            assert context in visible
+            if readonly:
+                assert reason in visible
+            assert "command  |  target" not in visible
 
     asyncio.run(script())
 
 
 def test_read_only_long_question_keeps_close_visible():
+    from textual import events
+
     from jailbee.dashboard.notifications import QueueEntry
 
     host = Host()
@@ -579,6 +621,20 @@ def test_read_only_long_question_keeps_close_visible():
             await pilot.pause()
             close = host.screen.query_one("#close", Button)
             assert host.focused is close
-            assert close.region.bottom <= host.screen.query_one(".dialog").content_region.bottom
+            bounds = host.screen.query_one(".dialog").content_region
+            assert close.region.width > 0 and close.region.height > 0
+            assert close.region.x >= bounds.x and close.region.right <= bounds.right
+            assert close.region.y >= bounds.y and close.region.bottom <= bounds.bottom
+            scroll = host.screen.query_one(".question-scroll")
+            await pilot.press("shift+tab")
+            assert host.focused is scroll
+            await pilot.press("pagedown")
+            await pilot.pause()
+            assert scroll.scroll_y > 0
+            scroll.scroll_home(animate=False)
+            await pilot.pause()
+            scroll.post_message(events.MouseScrollDown(scroll, 1, 1, 1, 1, 0, False, False, False))
+            await pilot.pause()
+            assert scroll.scroll_y > 0
 
     asyncio.run(script())

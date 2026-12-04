@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
@@ -39,6 +40,10 @@ PromptModal.destructive .title { color: ansi_red; }
 PromptModal .context { color: ansi_bright_black; }
 PromptModal .hint { color: ansi_bright_black; }
 PromptModal .error { color: ansi_red; }
+PromptModal > .dialog > .title, PromptModal > .dialog > .context,
+ReadOnlyQuestion > .dialog > Static { height: 1; text-overflow: ellipsis; }
+PromptModal > .dialog > .error { height: 1; text-overflow: ellipsis; }
+PromptModal .full-header, ReadOnlyQuestion .full-header { display: none; }
 PromptModal .detail, ReadOnlyQuestion .detail { margin: 1 0; }
 PromptModal .question-scroll, ReadOnlyQuestion .question-scroll { height: 1fr; overflow-y: auto; }
 PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 6; }
@@ -62,6 +67,13 @@ def _row_text(option: WireOption) -> Text:
     in errors, and stands in when a peer sent no title."""
     row = option.title or option.label
     return Text(row + (f"  {option.description}" if option.description else ""))
+
+
+def _update_full_headers(screen: ModalScreen[Any]) -> None:
+    width = screen.query_one(".dialog").content_size.width
+    for widget in screen.query(".full-header").results(Static):
+        text = str(widget.render())
+        widget.display = "\n" in text or cell_len(text) > width
 
 
 LATER = object()
@@ -121,6 +133,14 @@ class PromptModal(ModalScreen[Any]):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
             with VerticalScroll(classes="question-scroll", can_focus=True):
+                header = []
+                if self.entry is not None:
+                    header.append(f"{self.entry.command}  |  {self.entry.target}")
+                header.append(self.heading())
+                if context is not None and (context.repo or context.container):
+                    header.append(" / ".join(part for part in (context.repo, context.container) if part))
+                for text in header:
+                    yield Static(Text(text), classes="full-header", markup=False)
                 if self.entry is not None and self.entry.output:
                     yield Static(
                         Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])),
@@ -128,6 +148,8 @@ class PromptModal(ModalScreen[Any]):
                     )
                 if self.prompt.detail:
                     yield Static(Text(self.prompt.detail), classes="detail", markup=False)
+                if self.prompt.error:
+                    yield Static(Text(self.prompt.error), classes="error", markup=False)
             yield from self.body()
             if self.prompt.error:
                 yield Static(Text(self.prompt.error), classes="error", markup=False)
@@ -138,6 +160,9 @@ class PromptModal(ModalScreen[Any]):
                 yield Static("Esc: Later, Ctrl-C: Abort command", classes="hint")
             else:
                 yield Static(self.hint, classes="hint", markup=False)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(_update_full_headers, self)
 
     def heading(self) -> str:
         return self.prompt.question
@@ -165,6 +190,12 @@ class ReadOnlyQuestion(ModalScreen[None]):
                 where = " / ".join(part for part in (context.repo, context.container) if part)
                 yield Static(Text(where), classes="context", markup=False)
             with VerticalScroll(classes="question-scroll", can_focus=True):
+                header = [f"{self.entry.command}  |  {self.entry.target}", self.prompt.question]
+                if context is not None and (context.repo or context.container):
+                    header.append(" / ".join(part for part in (context.repo, context.container) if part))
+                header.append(self.reason)
+                for text in header:
+                    yield Static(Text(text), classes="full-header", markup=False)
                 if self.entry.output:
                     yield Static(Text.from_ansi("\n".join(self.entry.output.splitlines()[-3:])))
                 if self.prompt.detail:
@@ -174,6 +205,9 @@ class ReadOnlyQuestion(ModalScreen[None]):
 
     def on_mount(self) -> None:
         self.query_one("#close", Button).focus()
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(_update_full_headers, self)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
