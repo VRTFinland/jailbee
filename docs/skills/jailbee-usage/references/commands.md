@@ -2923,10 +2923,15 @@ and Settings controls (Settings opens the existing overlay; tooltip Settings · 
 content width and the current compact container card outside the dashboard.
 Container and session actions stay in breadcrumb/card and session-status menus,
 not inline in Quick settings. The three newest notifications precede an All
-notifications link. Quota rows show 5-hour
-and weekly percentages, reset tooltips and age; click one for the full Accounts
-view. A current-context window at least 90% marks the trigger. Opening the menu
-or Accounts requests quota on demand. Periodic state-service gathers never probe
+notifications link. The final compact quota block shows only reported, unexpired
+5-hour/7-day percentages, reset tooltips and `updated <relative time>`; click an
+account for the unchanged full Accounts view. A current-context window at least
+90% marks the trigger. In the reader, hover, focus or tap the underlined runner
+label to see session-container/native-or-proxy-agent account quota immediately,
+with an updating spinner until refresh succeeds or fails. The model names the
+runner, not a separate quota allocation. Escape or an outside tap closes it;
+cached values survive a refresh error. Opening the menu, runner tooltip or
+Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.

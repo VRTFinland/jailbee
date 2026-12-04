@@ -33,8 +33,8 @@ import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark from "./ui/NotificationMark.vue"
 import NotificationTime from "./ui/NotificationTime.vue"
-import QuotaRow from './ui/QuotaRow.vue'
-import {quotaForContext, quotaWarning} from '../quota'
+import CompactQuota from './ui/CompactQuota.vue'
+import {quotaForContext, quotaWarning, sessionQuotaAgent} from '../quota'
 
 // One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
 const nextTheme = computed<Theme>(() => effectiveTheme(settings.theme) === "dark" ? "light" : "dark")
@@ -91,7 +91,7 @@ const containerItems = computed(() => props.container ? dashboard?.state.actionM
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
 const quotaAgent = computed(() => {
-    if (props.context === 'session') return props.session?.profile ? 'codex' : props.session?.agent ?? null
+    if (props.context === 'session') return props.session ? sessionQuotaAgent(props.session.agent, props.session.profile) : null
     // Account membership is resolved on the host; runner descriptions are display text.
     return null
 })
@@ -436,9 +436,11 @@ function returnFocus(event: Event) {
     if (restoreOnClose) requestAnimationFrame(() => { origin?.focus({preventScroll: true}) })
     openingOrigin = null
 }
+let cancelQuotaRefresh: (() => void) | undefined
 watch(open, async value => {
+    cancelQuotaRefresh?.(); cancelQuotaRefresh = undefined
     if (!value) { view.value = "main"; statusHeader.value = ''; submenu.value.path = []; return }
-    dashboard?.refreshQuota()
+    cancelQuotaRefresh = dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
     await nextTick()
@@ -492,6 +494,7 @@ onMounted(() => {
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
+    cancelQuotaRefresh?.()
     clearTimeout(quotaTimer)
     jumpContext?.register(null)
     statusMenu?.register(null)
@@ -531,8 +534,9 @@ onBeforeUnmount(() => {
                 </MenuRow>
                 <MenuRow action class="menu-row" @click="openNotifications('all')">All notifications ({{ notifications.length }}) →</MenuRow>
             </div>
-            <div v-if="quotaRows.length" role="group" aria-label="Quota">
-                <QuotaRow v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
+            <div v-if="quotaRows.length" role="group" aria-label="Quota" class="session-divider">
+                <MenuRow heading class="menu-row">Quota</MenuRow>
+                <CompactQuota v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
             </div>
             </template>
             <template v-else-if="view === 'jump'">

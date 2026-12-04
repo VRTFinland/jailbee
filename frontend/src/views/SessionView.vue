@@ -17,6 +17,7 @@ import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
+import {quotaForContext, sessionQuotaAgent} from '../quota'
 import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
@@ -214,6 +215,12 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
+const sessionQuota = computed(() => sessionContainer.value ? quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)) : [])
+function refreshSessionQuota(complete: (error: string | null) => void) {
+    if (dashboard) return dashboard.refreshQuota(complete)
+    complete('Quota unavailable')
+    return () => {}
+}
 const fileContainer = ref<string | null>(null)
 function openContainerFile(event: MouseEvent) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
@@ -1125,9 +1132,9 @@ watch(
                     :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" /></template>
+                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" /></div>
+                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

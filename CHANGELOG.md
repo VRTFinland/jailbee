@@ -64,10 +64,13 @@ before editing `## Unreleased`.
   ([#213](https://github.com/VRTFinland/jailbee/issues/213),
   [#218](https://github.com/VRTFinland/jailbee/issues/218)): container actions
   start with quick-access controls, then Agent, Git & PR, Network and Lifecycle
-  submenus, with aligned key hints. Repository and Global ancestors remain in
-  title-bar and compact-card menus, but not ordinary card or terminal context
-  menus; the transcript reader adds Session actions and a compact container
-  card with working inner links and its own nested menu. Repository Egress opens its
+  submenus, with aligned key hints. Compact-card menus retain Repository and
+  Global ancestors; ordinary card and terminal context menus omit them.
+  Web three-dot menus share one structure on every page: theme, scale and a
+  Settings shortcut, content width, the current compact card where applicable,
+  three timestamped notifications, All notifications and compact quota last.
+  Container actions live in breadcrumb/card menus, and session actions in
+  session breadcrumb/status menus. Repository Egress opens its
   rules panel and Credential group uses the command's policy-checked picker,
   requiring the new `remote.ssh.credential_groups` / `remote.web.credential_groups`
   unlock (off by default); `--force` is always refused remotely. Refused actions
@@ -93,8 +96,8 @@ before editing `## Unreleased`.
   notifications do not raise attention toasts.
   The logo lists repositories by recent activity, with Dashboard navigation,
   Settings and Actions headings, and no duplicate Notifications entry. Reader
-  menus place icon-only quick chips before settings, the compact card and
-  notifications; unavailable actions use tooltip/touch explanations and an
+  menus keep settings and notifications separate from container actions;
+  unavailable actions use tooltip/touch explanations and an
   optional per-browser hide setting. Both dashboards clarify merge direction as
   **Merge this container into…**
   ([#223](https://github.com/VRTFinland/jailbee/issues/223)). Container pages
@@ -466,9 +469,12 @@ before editing `## Unreleased`.
   piggyback on the managed statusline, preserving the age of unchanged readings
   and known windows when a session has none; ChatGPT checks probe eligible routes
   with 1-token requests. The web three-dot menu shows the current account, or
-  up to three accounts in use, with 5-hour/weekly percentages, reset tooltips,
-  observation age and a warning at 90%; Accounts shows every visible row.
-  ChatGPT probes run only on demand (CLI, or web menu/Accounts opening), with
+  up to three accounts in use, in a compact final block with reported, unexpired
+  5-hour/7-day percentages, reset tooltips, update age and a warning at 90%.
+  Hovering, focusing or tapping the reader's runner label shows cached
+  session-account quota immediately with a spinner until its refresh completes;
+  Accounts retains its detailed rows. ChatGPT probes run only on demand
+  (CLI, or web menu/runner tooltip/Accounts opening), with
   a 15-minute per-account cache; periodic gathers never probe. Host CLI and web
   share a cache; containers cache locally. Readings respect repository scope.
   `jailbee litellm quota [-P PROFILE] [--json]` remains available inside a

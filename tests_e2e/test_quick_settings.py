@@ -23,7 +23,7 @@ from tests_e2e.flows import (
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
-from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
+from tests_e2e.sessions import SESSION_ID, SESSION_TITLE, append_entry, session_path
 
 
 @pytest.fixture
@@ -44,6 +44,54 @@ def reader_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
         snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
     )
     return server
+
+
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
+    reader_server: E2EServer, page: Page, tmp_path: Path, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 700})
+    append_entry(reader_server, session_path(tmp_path / "claude"), "Latest opus reply")
+    now = datetime.now(UTC)
+    row = AccountQuota(
+        agent="claude",
+        account="reader-work",
+        group=None,
+        repos=("work",),
+        containers=("work-main",),
+        observed_at=now,
+        windows=(QuotaWindow("seven_day", 61, now + timedelta(days=2)),),
+    )
+    summary = AgentSummary(
+        "claude", "waiting", START, None, 1,
+        session_ids=(SESSION_ID,),
+        sessions=(SessionMark("waiting", START, SESSION_ID, SESSION_TITLE, profile="claude"),),
+    )
+    reader_server.push(replace(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))), quota=[row]))
+    log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    reader_server.snapshots.only.view_rows["quota"] = [{
+        **asdict(row), "observed_at": now.isoformat(),
+        "windows": [{"name": "seven_day", "used_percentage": 73, "resets_at": (now + timedelta(days=2)).isoformat()}],
+    }]
+    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
+    expect(runner).to_be_visible()
+    page.evaluate("document.documentElement.style.zoom = '1.5'")
+    assert not any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
+    runner.hover()
+    tooltip = page.locator("[data-quota-tooltip]")
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_contain_text("7d 73%")
+    expect(tooltip.get_by_role("img", name="Updating quota")).to_have_count(0)
+    assert any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
+    box = tooltip.bounding_box()
+    assert box is not None and box["x"] >= 0 and box["y"] >= 0
+    assert box["x"] + box["width"] <= width
+    assert box["y"] + box["height"] <= 700
+    tooltip.hover()
+    expect(tooltip).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(tooltip).to_have_count(0)
 
 
 @pytest.mark.parametrize("context", ["reader", "container", "dashboard"])

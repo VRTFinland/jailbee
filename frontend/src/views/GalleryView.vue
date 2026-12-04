@@ -45,6 +45,7 @@ import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import MenuButton from "../components/ui/MenuButton.vue"
 import QuotaRow from "../components/ui/QuotaRow.vue"
+import CompactQuota from "../components/ui/CompactQuota.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import BusyPill from "../components/ui/BusyPill.vue"
@@ -348,6 +349,13 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>
                         <QuotaRow v-for="sample in [42, null, 95]" :key="String(sample)" :now="1796313600000" :row="{agent: 'claude', account: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', group: 'shared', repos: [], containers: [], observed_at: '2026-01-01T00:00:00Z', windows: sample === null ? [] : [{name: 'five_hour', used_percentage: sample, resets_at: '2099-01-01T00:00:00Z'}]}" />
+                    </div>
+                    <div class="group" data-group="compact-quota">
+                        <h3 class="group-title">Compact quota</h3>
+                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'main', group: 'shared', repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}, {name: 'seven_day', used_percentage: 61, resets_at: '2099-01-01T00:00:00Z'}]}" action />
+                        <CompactQuota :now="1796385600000" :row="{agent: 'codex', account: 'weekly only', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'seven_day', used_percentage: 93, resets_at: '2099-01-01T00:00:00Z'}]}" />
+                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'No observation', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: []}" />
+                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'Expired', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-04T11:59:00Z'}]}" />
                     </div>
                     <div class="group" data-group="skeleton">
                         <h3 class="group-title">Skeleton</h3>

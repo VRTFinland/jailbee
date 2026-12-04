@@ -1355,6 +1355,14 @@ notifications, **All notifications (n) →** and quota. The Settings button's to
 is **Settings · F2** and opens the existing Settings overlay. There are no inline
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
+The final compact quota block shows only reported, unexpired 5h/7d windows,
+with reset tooltips and **updated <relative time>**; select an account to open
+Accounts, whose detailed quota rows are unchanged. In the transcript reader,
+hover, focus or tap the underlined runner label (for example **claude · opus**)
+to see cached quota immediately while an updating spinner marks its on-demand
+refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
+or leaving the runner and tooltip closes it. Values belong to accounts used by
+the session's container and native/proxy agent, not to the displayed model.
 In the transcript reader, the session status menu contains up to three other live sessions most
 recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens

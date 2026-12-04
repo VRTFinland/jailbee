@@ -86,6 +86,31 @@ describe('Clear finished', () => {
 })
 
 describe('Dashboard quota refresh', () => {
+    it('settles completion on success, failure and disconnect, but never after cancellation', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const complete = vi.fn()
+        const request = () => (socket.sent.at(-1) as {request_id: string}).request_id
+        const reply = (id: string, error: string | null) => socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: id, rows: [], error, add: null})
+        dashboard.refreshQuota(complete)
+        reply(request(), null)
+        expect(complete).toHaveBeenLastCalledWith(null)
+        dashboard.refreshQuota(complete)
+        reply(request(), 'Refused')
+        expect(complete).toHaveBeenLastCalledWith('Refused')
+        const cancel = dashboard.refreshQuota(complete)
+        const cancelledId = request()
+        cancel()
+        reply(cancelledId, null)
+        expect(complete).toHaveBeenCalledTimes(2)
+        dashboard.refreshQuota(complete)
+        socket.drop()
+        expect(complete).toHaveBeenCalledTimes(3)
+        expect(complete).toHaveBeenLastCalledWith(expect.stringContaining('disconnected'))
+        dashboard.stop()
+    })
     it('keeps fresh scoped quota when an older gather arrives after the request', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
