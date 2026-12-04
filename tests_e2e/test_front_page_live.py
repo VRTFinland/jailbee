@@ -136,9 +136,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     }""")
 
 
-def test_desktop_card_opens_container_view_with_details(
-    server: E2EServer, logged_in: Page
-) -> None:
+def test_desktop_card_opens_container_view_with_details(server: E2EServer, logged_in: Page) -> None:
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import START
 
@@ -183,7 +181,9 @@ def test_desktop_card_opens_container_view_with_details(
     expect(page.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(page.get_by_text("Run focused tests", exact=True)).to_be_visible()
     expect(page.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
-    expect(page.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)).to_be_visible()
+    expect(
+        page.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
+    ).to_be_visible()
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     expect(page.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
     page.reload()
@@ -205,7 +205,9 @@ def test_phone_tap_opens_container_view(server: E2EServer, browser: Browser) -> 
         page.get_by_role("link", name="main", exact=True).tap()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
         expect(page.locator("[data-container-panel]")).to_have_count(0)
-        expect(page.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)).to_be_visible()
+        expect(
+            page.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)
+        ).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()

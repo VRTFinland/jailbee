@@ -1,6 +1,5 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
-import re
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
