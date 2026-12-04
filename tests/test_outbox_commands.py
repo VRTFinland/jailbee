@@ -639,7 +639,9 @@ def test_direct_outbox_matches_overview_for_awaiting_pr(env, mocker, capsys, rec
     expected = json.loads(capsys.readouterr().out)
     group = repo_group("acme", container(IDENTITY.full_name, repo="acme"))
     group.repo_root = str(cfg.repo_root)
-    inventory = mocker.patch("jailbee.outbox.commands._inventory", side_effect=AssertionError("unscoped inventory"))
+    inventory = mocker.patch(
+        "jailbee.outbox.commands._inventory", side_effect=AssertionError("unscoped inventory")
+    )
     actual = outbox_rows(
         [group],
         IDENTITY.full_name,
