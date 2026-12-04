@@ -6,12 +6,16 @@ from collections.abc import Callable
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from tests.web_fakes import snapshot, wait_until
+from jailbee.state_service.protocol import ActionViewReply
+from tests.web_fakes import FakeSnapshotSource, snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
-def open_outbox(make_server: Callable[..., E2EServer], page: Page, *, delay=None) -> E2EServer:
+def open_outbox(
+    make_server: Callable[..., E2EServer], page: Page,
+    *, delay: Callable[[FakeSnapshotSource], None] | None = None,
+) -> E2EServer:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     initial = snapshot("alpha-one")
     initial.groups[0].containers[0].outbox_pr = 2
@@ -83,21 +87,26 @@ def open_outbox(make_server: Callable[..., E2EServer], page: Page, *, delay=None
     return server
 
 
-def test_outbox_loading_and_refresh_remain_visible_for_slow_view(make_server, page):
+def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
     release = threading.Event()
     started = threading.Event()
     calls = []
 
-    def delay(source):
+    def delay(source: FakeSnapshotSource) -> None:
         original = source.action_view
 
-        def gated(*args, **kwargs):
+        def gated(
+            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0, argv: list[str] | None = None,
+        ) -> ActionViewReply:
             calls.append(1)
             started.set()
             assert release.wait(12), "view was not released"
-            return original(*args, **kwargs)
+            return original(view, name, excluded_prefixes, timeout, argv)
 
-        source.action_view = gated
+        setattr(source, "action_view", gated)
 
     try:
         open_outbox(make_server, page, delay=delay)
