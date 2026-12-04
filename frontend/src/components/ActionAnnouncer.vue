@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {nextTick, ref, watch} from 'vue'
+import {inject, nextTick, ref, watch} from 'vue'
+import {ANNOUNCEMENT} from '../announcement'
 import {useDashboard} from '../dashboard'
 import {endedActions} from '../actionNotifications'
 import type {ActionEntry} from '../protocol'
@@ -7,6 +8,8 @@ import type {ActionEntry} from '../protocol'
 // menu button's dot and the notification sheet show them, this says them.
 const dashboard = useDashboard()
 const message = ref('')
+const announcement = inject(ANNOUNCEMENT, null)
+watch(() => announcement?.value, value => { if (value) void announce(value.text) })
 async function announce(text: string) {
     // Clearing first (one render) lets a repeated message be announced again.
     message.value = ''

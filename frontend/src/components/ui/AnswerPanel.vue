@@ -4,7 +4,8 @@ let panelInstances = 0
 </script>
 
 <script setup lang="ts">
-import {computed, nextTick, onUnmounted, ref, watch} from "vue"
+import {computed, inject, nextTick, onUnmounted, ref, watch} from "vue"
+import {ANNOUNCEMENT} from '../../announcement'
 import Button from "./Button.vue"
 import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
@@ -20,6 +21,7 @@ type PanelQuestion = Question & Partial<AnswerStep>
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | undefined
 function disarm() {
@@ -28,6 +30,9 @@ function disarm() {
     armTimer = undefined
 }
 onUnmounted(disarm)
+watch([() => props.visible, () => props.available, () => props.busy], ([visible, available, busy]) => {
+    if (!visible || !available || busy) disarm()
+}, {flush: 'sync'})
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
 watch(() => JSON.stringify(answers.value), disarm, {flush: 'sync'})
@@ -144,6 +149,7 @@ function next() {
     else if (unanswered.value >= 0) selectStep(unanswered.value)
     else if (!armed.value) {
         armed.value = true
+        if (announcement) announcement.value = {text: 'Press Enter again to send'}
         armTimer = setTimeout(disarm, 5000)
     } else {
         disarm()
@@ -172,6 +178,7 @@ function answerKey(event: KeyboardEvent) {
         return
     }
     if (event.key === 'Enter') {
+        if (event.repeat) { event.preventDefault(); return }
         if (target.closest('button')) return
         if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
         event.preventDefault()
@@ -198,7 +205,6 @@ function answerKey(event: KeyboardEvent) {
 
 <template>
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
-        <span class="announcement" aria-live="polite">{{ armed ? 'Press Enter again to send' : '' }}</span>
         <header class="panel-header">
             <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} - ${question.title}`" @click="emit('show', step)">Q{{ question.number }} - <strong>{{ question.title }}</strong></button>
             <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">· {{ step + 1 }}/{{ set.questions.length }}</span>
@@ -244,7 +250,6 @@ function answerKey(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
 .answer-panel.embedded { border: 0; border-radius: 0; background: transparent; }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }

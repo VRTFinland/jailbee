@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Holds the dashboard socket open on every signed-in page (so a deep link or
 // reload of any view is live), and closed on public pages such as login.
-import {nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue"
+import {nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch} from "vue"
+import {ANNOUNCEMENT} from './announcement'
 import SettingsPanel from "./components/SettingsPanel.vue"
 import CommandQuestions from "./components/CommandQuestions.vue"
 import ActionToasts from "./components/ActionToasts.vue"
@@ -27,6 +28,7 @@ import ReaderShortcuts from './components/ReaderShortcuts.vue'
 import {attentionToasts} from './toastPolicy'
 import type {UserNotification} from './protocol'
 
+provide(ANNOUNCEMENT, shallowRef<{text: string} | null>(null))
 const shortcutsOpen = ref(false)
 provide('open-shortcuts', () => { shortcutsOpen.value = true })
 let moveCards: ReturnType<typeof createCardFocus>

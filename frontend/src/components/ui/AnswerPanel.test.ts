@@ -15,13 +15,25 @@ it('arms on Enter and sends only on a second activation', async () => {
     expect(wrapper.emitted('send')).toBeUndefined()
     const confirm = wrapper.get('button[aria-label="Press Enter again to send"]')
     expect(confirm.attributes('title')).toBe('Press Enter again to send')
-    expect(wrapper.get('[aria-live="polite"]').text()).toBe('Press Enter again to send')
     await confirm.trigger('click')
     expect(wrapper.emitted('send')).toEqual([['Q1: a']])
     wrapper.unmount()
 })
 
-it.each(['escape', 'edit', 'external', 'timer'])('disarms on %s before allowing a send', async trigger => {
+it('ignores repeated Enter while holding the key', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
+    const input = wrapper.get('input[value="a"]')
+    await input.trigger('keydown', {key: 'Enter', repeat: true})
+    expect(wrapper.find('[aria-label="Send (Enter)"]').exists()).toBe(true)
+    await input.trigger('keydown', {key: 'Enter'})
+    await input.trigger('keydown', {key: 'Enter', repeat: true})
+    expect(wrapper.emitted('send')).toBeUndefined()
+    await input.trigger('keydown', {key: 'Enter'})
+    expect(wrapper.emitted('send')).toEqual([['Q1: a']])
+    wrapper.unmount()
+})
+
+it.each(['escape', 'edit', 'external', 'timer', 'hidden', 'busy', 'unavailable'])('disarms on %s before allowing a send', async trigger => {
     vi.useFakeTimers()
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First', 'Second'], {recommendation: 'a'})]}, available: true}})
     try {
@@ -30,8 +42,10 @@ it.each(['escape', 'edit', 'external', 'timer'])('disarms on %s before allowing 
         if (trigger === 'edit') await wrapper.get('input[value="b"]').setValue()
         if (trigger === 'external') await wrapper.setProps({answers: [{value: 'b', note: ''}]})
         if (trigger === 'timer') { vi.advanceTimersByTime(5000); await wrapper.vm.$nextTick() }
+        if (trigger === 'hidden') { await wrapper.setProps({visible: false}); await wrapper.setProps({visible: true}) }
+        if (trigger === 'busy') { await wrapper.setProps({busy: true}); await wrapper.setProps({busy: false}) }
+        if (trigger === 'unavailable') { await wrapper.setProps({available: false}); await wrapper.setProps({available: true}) }
         expect(wrapper.find('[aria-label="Press Enter again to send"]').exists()).toBe(false)
-        expect(wrapper.get('[aria-live="polite"]').text()).toBe('')
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
         expect(wrapper.emitted('send')).toBeUndefined()
         expect(wrapper.find('[aria-label="Press Enter again to send"]').exists()).toBe(true)
