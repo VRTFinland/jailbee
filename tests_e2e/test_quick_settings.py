@@ -94,9 +94,9 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     expect(tooltip).to_have_count(0)
 
 
-@pytest.mark.parametrize("context", ["reader", "container", "dashboard"])
+@pytest.mark.parametrize("surface", ["reader", "container", "dashboard"])
 def test_menu_structure_and_keyboard_order(
-    reader_server: E2EServer, page: Page, context: str
+    reader_server: E2EServer, page: Page, surface: str
 ) -> None:
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
     reader_server.snapshots.only.entries[77] = ActionEntry(
@@ -114,9 +114,9 @@ def test_menu_structure_and_keyboard_order(
         "reader": f"/repos/work/sessions/claude/{SESSION_ID}",
         "container": "/containers/work-main",
         "dashboard": "/",
-    }[context]
+    }[surface]
     page.goto(f"{reader_server.url}/#{path}")
-    heading = {"reader": SESSION_TITLE, "container": "main", "dashboard": "JailBee"}[context]
+    heading = {"reader": SESSION_TITLE, "container": "main", "dashboard": "JailBee"}[surface]
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
     open_quick_settings(page)
     menu = page.get_by_role("dialog", name="Quick settings")
@@ -128,9 +128,9 @@ def test_menu_structure_and_keyboard_order(
     expect(menu.locator("[data-submenu]")).to_have_count(0)
     expect(display).to_be_visible()
     expect(width).to_be_visible()
-    expect(card).to_have_count(0 if context == "dashboard" else 1)
+    expect(card).to_have_count(0 if surface == "dashboard" else 1)
     expect(notifications).to_be_visible()
-    groups = [display, width, *([] if context == "dashboard" else [card]), notifications]
+    groups = [display, width, *([] if surface == "dashboard" else [card]), notifications]
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
