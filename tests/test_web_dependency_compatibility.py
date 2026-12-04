@@ -39,7 +39,9 @@ def logger_provider(monkeypatch: pytest.MonkeyPatch) -> LocalLoggerProvider:
     return provider
 
 
-def test_dashboard_websocket_does_not_enable_telemetry(logger_provider: LocalLoggerProvider) -> None:
+def test_dashboard_websocket_does_not_enable_telemetry(
+    logger_provider: LocalLoggerProvider,
+) -> None:
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one", seq=7)),
         engine=get_engine(),
