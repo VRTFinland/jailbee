@@ -1216,8 +1216,10 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
         client.run_action_batch(RunActionBatch(requests))
         assert started.wait(10)
         _until(
-            lambda: set(client.action_entries()) >= {101, 102}
-            and client.action_entries()[101].started_at is not None
+            lambda: (
+                set(client.action_entries()) >= {101, 102}
+                and client.action_entries()[101].started_at is not None
+            )
         )
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
