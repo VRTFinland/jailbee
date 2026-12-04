@@ -395,16 +395,6 @@ def _interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
 
 
-def _asks_own_questions(argv: Sequence[str]) -> bool:
-    from jailbee.dashboard.bulk import ASKS_ITSELF
-
-    return (
-        any(argv[: len(verb.split())] == verb.split() for verb in ASKS_ITSELF)
-        or (list(argv[:2]) in (["agent", "restart"], ["agent", "close"], ["agent", "use"]))
-        or bool(argv and argv[0] == "fork")
-    )
-
-
 class Terminal(Protocol):
     """What a session needs from the frontend drawing it."""
 
@@ -444,14 +434,6 @@ class Terminal(Protocol):
         ``live``: :meth:`update_output` may replace the text while it stays open.
         ``on_close`` is called whenever the screen goes away.
         """
-        ...
-
-    def show_preparing(self, entry_id: int, label: str) -> None:
-        """Show a cancellable action while its first question is prepared."""
-        ...
-
-    def finish_preparing(self, entry_id: int) -> None:
-        """Close a preparing screen once its action has finished."""
         ...
 
     def show_question(self, entry_id: int) -> None:
@@ -1061,17 +1043,9 @@ class DashboardSession:
         surface = f"outbox:{id(self.outbox)}" if isinstance(self.overlay, OutboxState) else None
         self.questions.dispatched(ids, surface=surface)
         self.queue_changed()
-        if len(runs) == 1 and _asks_own_questions(runs[0].argv):
-            show_preparing = getattr(self.terminal, "show_preparing", None)
-            if show_preparing is not None:
-                show_preparing(ids[0], label)
 
         def finished(outcome: ActionOutcome) -> None:
             self.notice_until = 0.0  # the running notice is over
-            finish_preparing = getattr(self.terminal, "finish_preparing", None)
-            if finish_preparing is not None:
-                for entry_id in ids:
-                    finish_preparing(entry_id)
             self._settle_entries(ids, outcome)
             if settled is not None:
                 settled(outcome)

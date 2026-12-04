@@ -1723,8 +1723,9 @@ Output is not lost when an action prints something. `git diff` opens in
 Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
 `pr`'s branch-name confirmation) use the shared prompt channel for background
-actions. A single asking action opens **Preparing…** before its first question
-in both dashboards. The web server acknowledges each action request at once;
+actions. The terminal dashboard shows the running action in its queue and status
+line until its first question arrives. The web dashboard opens **Preparing…**
+before the first question. The web server acknowledges each action request at once;
 Preparing stays until the first question, finish or refusal, and shows a neutral
 **Still waiting for the server…** line after 30 s without acknowledgement (no
 error notice). Web action menus are pushed when they change, never re-requested. Cancel records **Cancelled**, not a failed action; Stop

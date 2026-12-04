@@ -199,7 +199,7 @@ def _prompt(**kw: Any) -> Prompt:
     return Prompt(id=0, **{"kind": "confirm", "question": "Go?", **kw})
 
 
-def test_preparing_shows_before_action_question(mocker, tmp_path):
+def test_running_action_stays_visible_until_question(mocker, tmp_path):
     import threading
 
     from tests.dashboard_pilot import screen_text
@@ -219,7 +219,9 @@ def test_preparing_shows_before_action_question(mocker, tmp_path):
         async with app.run_test() as pilot:
             app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
             await pilot.pause()
-            assert "Preparing" in screen_text(app)
+            assert not app.modal_open
+            assert any(not entry.finished for entry in app.session.queue)
+            assert "running" in screen_text(app).lower()
             release.set()
             await _confirm_modal(pilot, app)
             assert "Preparing" not in screen_text(app)
@@ -232,7 +234,7 @@ def test_preparing_shows_before_action_question(mocker, tmp_path):
         app.session.client.release_test_questions()
 
 
-def test_container_menu_restart_session_prepares_then_asks(mocker, tmp_path):
+def test_container_menu_restart_session_runs_then_asks(mocker, tmp_path):
     import threading
 
     from jailbee.dashboard.actions import AGENT_RESTART
@@ -259,8 +261,9 @@ def test_container_menu_restart_session_prepares_then_asks(mocker, tmp_path):
             app.session.menu_chosen(AGENT_RESTART, None, 0)
             assert app.session.overlay is None
             await pilot.pause()
-            assert isinstance(app.screen, pm.PreparingModal)
-            assert "Preparing agent restart alpha-x" in screen_text(app)
+            assert not app.modal_open
+            assert any(not entry.finished for entry in app.session.queue)
+            assert "running" in screen_text(app).lower()
             release.set()
             await _confirm_modal(pilot, app)
             assert "Preparing" not in screen_text(app)
@@ -273,53 +276,52 @@ def test_container_menu_restart_session_prepares_then_asks(mocker, tmp_path):
         app.session.client.release_test_questions()
 
 
-def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
+def test_merge_table_selection_and_confirmation_runs_until_question(mocker, tmp_path):
     import threading
-    from dataclasses import replace
 
+    from jailbee.dashboard.overlays import Picker
     from tests.dashboard_pilot import screen_text
 
-    stopped = threading.Event()
-    app = make_app(mocker, [_group(tmp_path)])
+    release = threading.Event()
+    group = dmodel.RepoGroup(
+        "alpha", str(tmp_path), None, [ci("alpha-a", "alpha"), ci("alpha-x", "alpha")]
+    )
+    app = make_app(mocker, [group])
     app.threaded_actions = True
-    client = app.session.client
+    commands = []
 
-    def run(*args, **kwargs):
-        stopped.wait(5)
-        return drunner.RunResult(status=1, cancelled=True)
+    def run(argv, *, on_prompt, **kwargs):
+        commands.append(argv)
+        release.wait(10)
+        on_prompt(_prompt())
+        return drunner.RunResult(status=0)
 
-    def cancel(entry_id, *, cancelled=False):
-        assert cancelled
-        entry = client._action_entries[entry_id]
-        client._action_entries[entry_id] = replace(
-            entry, finished=True, state="cancelled", cancelled=True, status=1
-        )
-        stopped.set()
-
-    client.action_runner = run
-    client.cancel_action = cancel
+    app.session.client.action_runner = run
 
     async def main():
         async with app.run_test() as pilot:
-            app.session.run_dashboard_command("alpha-x", "container", ["merge", "alpha-x"])
-            await _until(pilot, lambda: isinstance(app.screen, pm.PreparingModal), "preparing")
-            await _until(pilot, lambda: bool(client.action_entries()), "shared action")
-            await pilot.press("escape")
-            await _until(pilot, stopped.is_set, "cancel request")
-            await _until(
-                pilot,
-                lambda: any(e.state == "cancelled" for e in app.session.queue),
-                "cancelled queue entry",
-            )
-            await pilot.press("Q")
+            app.session.begin_merge_pick(["alpha-x"])
+            app.session.handle_key("space")
+            app.session.handle_key("enter")
+            picker = app.session.overlay
+            assert isinstance(picker, Picker) and picker.purpose == "merge-confirm"
+            app.session.picker_chosen(picker.entries[1])
             await pilot.pause()
-            assert "cancelled" in screen_text(app)
-            assert app.session.queue.counts().failed == 0
+            assert not app.modal_open
+            assert any(not entry.finished for entry in app.session.queue)
+            assert "running" in screen_text(app).lower()
+            await _until(pilot, lambda: bool(commands), "merge command")
+            assert commands[0] == ["merge", "alpha-x", "--into", "alpha-a", "--no-confirm"]
+            release.set()
+            await _confirm_modal(pilot, app)
+            assert "Go?" in screen_text(app)
+            await pilot.press("ctrl+c")
 
     try:
         asyncio.run(asyncio.wait_for(main(), 15))
     finally:
-        stopped.set()
+        release.set()
+        app.session.client.release_test_questions()
 
 
 def test_prompt_during_action_is_a_modal_and_the_answer_reaches_the_child(mocker, tmp_path):
