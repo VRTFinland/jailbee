@@ -120,11 +120,14 @@ def test_restart_confirmation_gets_attention_after_selecting_from_an_overlay():
         assert questions[0]["show_now"] is True
 
 
-@pytest.mark.parametrize("kind,command", [
-    ("open_agent_session", "agent open"),
-    ("close_agent_session", "agent close"),
-    ("restart_agent_session", "agent restart"),
-])
+@pytest.mark.parametrize(
+    "kind,command",
+    [
+        ("open_agent_session", "agent open"),
+        ("close_agent_session", "agent close"),
+        ("restart_agent_session", "agent restart"),
+    ],
+)
 def test_session_action_unexpected_error_is_refused(monkeypatch, kind, command):
     from jailbee.web.actions import BrowserActions
 

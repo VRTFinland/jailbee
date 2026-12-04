@@ -127,10 +127,12 @@ record.write_text(json.dumps({'sessions': [{
     assert result.code == "restarted"
     assert "--model jb.work.opus" in commands[-1]
     assert "--model sonnet" not in commands[-1]
+
     def fail_spawn(container, argv, **kwargs):
         if "respawn-pane" in argv[-1]:
             raise OSError("launch failed")
         return execute(container, argv, **kwargs)
+
     incus.exec.side_effect = fail_spawn
     failed = agent_input.restart_session(cfg, incus, "box", SID)
     assert failed.code == "restart_error"
