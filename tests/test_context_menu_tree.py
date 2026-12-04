@@ -12,7 +12,7 @@ from tests.dashboard_fixtures import ci
 
 def test_session_ancestors_are_unsupported() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
-    with pytest.raises(ValueError, match="session.*ancestors"):
+    with pytest.raises(ValueError, match=r"session.*ancestors"):
         context_menu_tree("session", include_ancestors=True, group=group, container="alpha-one")
 
 
@@ -101,7 +101,9 @@ def test_repository_placement_replaces_accounts_and_sent_with_global() -> None:
 
 def test_container_ancestors_and_existing_groups() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
-    tree = context_menu_tree("container", include_ancestors=True, group=group, container="alpha-one")
+    tree = context_menu_tree(
+        "container", include_ancestors=True, group=group, container="alpha-one"
+    )
     assert [(n.label, n.key) for n in tree] == [
         ("Attach tmux", "t"),
         ("Open shell", "s"),
