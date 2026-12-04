@@ -96,6 +96,8 @@ from jailbee.state_service.protocol import UserNotification
 # 51 adds action notification timestamps (start, or completion when terminal).
 # 52 (#226) adds ``action_accepted``, the immediate first reply to
 #    ``run_menu_item``; action menus are pushed on change, not per front page.
+# 53 acknowledges dismiss/resolve with removed ids and refusal reasons, and adds
+#    removed entry/notice/job lists to the batch dismissal result.
 PROTOCOL_VERSION = 53
 
 CLOSE_UNAUTHORIZED = 4001

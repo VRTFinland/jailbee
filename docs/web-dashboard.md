@@ -180,7 +180,9 @@ and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
 container**. History covers roughly ten minutes and lives only in the state
 service's memory: restarting that service clears it. Cards receive a bounded,
 downsampled history with the list; full history is fetched only while the panel
-is open, without per-card details subscriptions.
+is open, without per-card details subscriptions. The container view and details
+panel share one browser-side cache and in-flight request per container. Relevant
+container snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
 field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
