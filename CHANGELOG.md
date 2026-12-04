@@ -111,7 +111,12 @@ before editing `## Unreleased`.
   two lines and rows show relative event times with exact local timestamps on
   hover; notification toasts share the bounded action stack, announce politely,
   and retain attention/failures until dismissed or acted on. Successful action
-  notifications do not raise attention toasts.
+  notifications do not raise attention toasts. Terminal desktop notifications
+  over remote SSH default off, with an independent, persistent
+  `dashboard.notifications.remote.enabled` switch available remotely via F8,
+  Global > Desktop notifications: on/off and Settings > Notifications; other
+  notification preferences remain read-only remotely
+  ([#229](https://github.com/VRTFinland/jailbee/issues/229)).
   The logo lists repositories by recent activity, with Dashboard navigation,
   Settings and Actions headings, and no duplicate Notifications entry. Reader
   menus keep settings and notifications separate from container actions;

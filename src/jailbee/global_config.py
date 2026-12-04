@@ -180,12 +180,25 @@ class DashboardRefresh(BaseModel):
     )
 
 
+class RemoteTerminalNotifications(BaseModel):
+    """Independent opt-in for terminal notifications over remote SSH."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    enabled: bool = Field(
+        default=False, description="Enable terminal dashboard notifications in remote sessions."
+    )
+
+
 class TerminalNotificationConfig(BaseModel):
     """Host user's terminal dashboard delivery preferences."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     enabled: bool = Field(
         default=True, description="Enable terminal dashboard desktop notifications."
+    )
+    remote: RemoteTerminalNotifications = Field(
+        default_factory=RemoteTerminalNotifications,
+        description="Remote terminal notification preferences; editable over SSH.",
     )
     method: Literal["auto", "dbus", "osc", "off"] = Field(
         default="auto",

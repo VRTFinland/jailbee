@@ -588,7 +588,8 @@ class DashboardSession:
         self._toast_seen: set[str] = set()
         self.toast: Callable[[str], object] | None = None
         self.desktop_notifier = TerminalNotifier(
-            settings=global_config_or_defaults().dashboard.notifications
+            settings=global_config_or_defaults().dashboard.notifications,
+            remote=self.remote or self.transport != "none",
         )
         self.jobs = JobRunner()
         self._services_relist_queued: set[str] = set()
@@ -984,9 +985,8 @@ class DashboardSession:
             hidden_repos=self.hidden_repos,
             show_system=self.show_system,
             notifications=self.desktop_notifier.settings,
-            notifications_editable=terminal_config_edit_available(
-                remote=self.remote, transport=self.transport
-            ),
+            notifications_editable=not self.desktop_notifier.remote
+            and terminal_config_edit_available(remote=self.remote, transport=self.transport),
         )
 
     def _report_vanished_repo(self, repo: RepoTarget) -> None:
@@ -4155,6 +4155,7 @@ class DashboardSession:
                 transport=self.transport,
                 remote=self.remote,
                 resumable_repos=self.resumable_repos,
+                notifications_enabled=self.desktop_notifier.enabled,
             )
             if fresh_global.tree != menu.tree:
                 self.overlay = replace(menu, actions=fresh_global.actions, tree=fresh_global.tree)
@@ -4562,23 +4563,22 @@ class DashboardSession:
         previous = overlay
         overlay = toggle_setting(overlay, tab, key)
         if tab == "notifications":
-            if not overlay.notifications_editable:
+            if not overlay.notifications_editable and key != "remote.enabled":
                 self.set_notice(REMOTE_CONFIG_EDIT_NOTE)
                 return
             if overlay.notifications != previous.notifications:
                 from jailbee.config_writer import YamlChange, patch_file
                 from jailbee.global_config import default_global_config_path
 
+                field = "types" if key.startswith("type:") else key.split(":")[0]
+                path = ("dashboard", "notifications", *field.split("."))
+                value = (
+                    overlay.notifications.remote.enabled
+                    if key == "remote.enabled"
+                    else overlay.notifications.model_dump(mode="json")[field]
+                )
                 try:
-                    patch_file(
-                        default_global_config_path(),
-                        [
-                            YamlChange(
-                                ("dashboard", "notifications"),
-                                overlay.notifications.model_dump(mode="json"),
-                            )
-                        ],
-                    )
+                    patch_file(default_global_config_path(), [YamlChange(path, value)])
                 except Exception:
                     log.debug("failed to save desktop notification settings", exc_info=True)
                     self.set_notice("could not save notification settings")
@@ -4639,7 +4639,15 @@ class DashboardSession:
                 transport=self.transport,
                 remote=self.remote,
                 resumable_repos=self.resumable_repos,
+                notifications_enabled=self.desktop_notifier.enabled,
             )
+        elif key == "toggle-notifications":
+            previous = self.overlay
+            self.overlay = self.open_settings_overlay()
+            self.setting_toggled(
+                "notifications", "remote.enabled" if self.desktop_notifier.remote else "enabled"
+            )
+            self.overlay = previous
         elif key == "command":
             self.overlay = CommandState()
         elif key == "settings":

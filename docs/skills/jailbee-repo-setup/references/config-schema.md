@@ -867,11 +867,14 @@ Dashboards start from the default columns.
 
 Terminal dashboard desktop delivery, stored in `~/.config/jailbee/global.yaml`.
 Change from **F2 / S > Notifications**; changes apply immediately to that
-session and persist for future sessions. Restricted remote sessions are read-only.
+session and persist for future sessions. Remote sessions may change only
+`remote.enabled`, also via **F8** or Global > **Desktop notifications: on/off**.
+Locally those shortcuts toggle `enabled`; the remote switch is independent.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | bool | `true` | Enable desktop delivery. |
+| `enabled` | bool | `true` | Enable local terminal desktop delivery. |
+| `remote.enabled` | bool | `false` | Enable remote SSH delivery instead of the local switch (JailBee remote-session markers, `SSH_CONNECTION` or `SSH_TTY`); uses the same types and method. Editable remotely, host-global across SSH sessions. |
 | `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |
 | `osc9` | bool | `false` | OSC 9 instead of OSC 777 when using terminal delivery. |
 | `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` and `cache_cooling` (opt-in). An empty list disables all types. |

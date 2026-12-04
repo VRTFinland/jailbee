@@ -25,14 +25,19 @@ def osc_text(text: str) -> str:
     )
 
 
+def remote_terminal() -> bool:
+    """Recognise both ordinary SSH and JailBee's remote session markers."""
+    from jailbee.remote_ssh.session import is_remote_session
+
+    return bool(os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session())
+
+
 def _local_desktop() -> bool:
     """A local display and session bus. Over SSH a forwarded display or an
     inherited bus address would notify the remote host, not the user. A
     JailBee remote session (its SSH server sets neither SSH variable, and its
     children inherit the user unit's display and bus) is remote likewise."""
-    from jailbee.remote_ssh.session import is_remote_session
-
-    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session():
+    if remote_terminal():
         return False
     return bool(
         (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
@@ -44,13 +49,23 @@ class TerminalNotifier:
     """Keep delivery identities across transient empty reconnect snapshots."""
 
     def __init__(
-        self, *, settings: TerminalNotificationConfig | None = None, stream: TextIO | None = None
+        self,
+        *,
+        settings: TerminalNotificationConfig | None = None,
+        stream: TextIO | None = None,
+        remote: bool = False,
     ) -> None:
         self.settings = settings or TerminalNotificationConfig()
+        self.remote = remote or remote_terminal()
         self.stream = stream if stream is not None else sys.stdout
         self.emit: Callable[[str], None] = self._write
         self._seen: set[str] = set()
         self._dbus: NotifySend | None = None
+
+    @property
+    def enabled(self) -> bool:
+        """The switch for this terminal, independent of the other location."""
+        return self.settings.remote.enabled if self.remote else self.settings.enabled
 
     def prime(self, entries: Mapping[str, UserNotification]) -> None:
         """Mark ``entries`` (history present at launch) as seen without showing them."""
@@ -69,14 +84,14 @@ class TerminalNotifier:
                 continue
             self._seen.add(entry.key)
             if (
-                not self.settings.enabled
+                not self.enabled
                 or self.settings.method == "off"
                 or entry.type not in self.settings.types
             ):
                 continue
             method = self.settings.method
             if method == "auto":
-                method = "dbus" if _local_desktop() else "osc"
+                method = "dbus" if not self.remote and _local_desktop() else "osc"
             if method == "dbus":
                 if self._dbus is None:
                     self._dbus = NotifySend()

@@ -70,7 +70,7 @@ def test_git_accelerator_still_works_inside_container_menu(mocker, tmp_path):
     assert run.natives[3].level == "Git & PR →"
 
 
-@pytest.mark.parametrize(("index", "shortcut"), [(1, "A"), (2, "Q"), (3, "E"), (4, "f2"), (5, "h")])
+@pytest.mark.parametrize(("index", "shortcut"), [(1, "A"), (2, "Q"), (4, "E"), (5, "f2"), (6, "h")])
 def test_global_entries_do_what_their_existing_shortcuts_do(mocker, tmp_path, index, shortcut):
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.tui import session as tsession
@@ -91,7 +91,7 @@ def test_global_entries_do_what_their_existing_shortcuts_do(mocker, tmp_path, in
 def test_quit_entry_exits_instead_of_only_closing_the_menu(mocker):
     from tests.dashboard_pilot import Pick
 
-    run = drive(mocker, ["f10", Pick(6)], [])
+    run = drive(mocker, ["f10", Pick(7)], [])
     assert run.steps_taken == 2
     assert run.app.quit_requested
 
@@ -129,6 +129,7 @@ def test_restrictive_ssh_menu_disables_disallowed_commands_on_the_pilot(mocker):
         "Stop all…",
         "Accounts",
         "Notifications",
+        "Desktop notifications: off",
         "Settings",
         "Help",
         "Quit",

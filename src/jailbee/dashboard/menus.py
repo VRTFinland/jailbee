@@ -1365,6 +1365,7 @@ def menu_hotkeys(entries: Sequence[MenuItem]) -> list[str | None]:
         "global-resume": "r",
         "global-accounts": "A",
         "global-queue": "Q",
+        "global-toggle-notifications": "F8",
         "global-config-edit-global": "E",
         "global-settings": "F2",
         "global-help": "h",

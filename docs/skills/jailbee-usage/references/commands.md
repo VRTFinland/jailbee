@@ -1620,7 +1620,8 @@ F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
 A row's actions are its menu's letters; most work in the table without
 Enter: `g` opens Git & PR → on a container or the Agent picker on a repo row.
 F10 / the title's left-edge ☰ opens Global: Stop all…, Resume…,
-Accounts (`A`), Notifications (`Q`), Global config (`E`), Settings (F2), Help, Quit.
+Accounts (`A`), Notifications (`Q`), Desktop notifications: on/off (`F8`),
+Global config (`E`), Settings (F2), Help, Quit.
 Stop all and Resume run `jailbee stop --all` / `jailbee resume` through the
 action runner, with CLI questions waiting in Notifications (`Q`) until selected
 (Enter or click opens the question modal) and results kept there too; no
@@ -1697,9 +1698,14 @@ The **Notifications** settings tab controls desktop notifications: enabled,
 (`waiting`, `questions`, `child`, `action_failed`, `agent` on by default;
 `action_succeeded` and `cache_cooling` off). Changes persist under `dashboard.notifications` in
 host-global config, not `view_prefs`, and apply immediately to this dashboard.
-Restricted remote sessions cannot edit host preferences. Auto selects
-`notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus, OSC otherwise
-and always over SSH (`SSH_CONNECTION` or `SSH_TTY` set).
+Remote SSH notifications default off, independently of local `enabled`.
+**F8**, Global > **Desktop notifications: on/off** and the Notifications tab
+persist `dashboard.notifications.remote.enabled` remotely; all other notification
+preferences stay read-only there. Locally F8 and the menu toggle `enabled` instead.
+The remote switch is host-global across SSH sessions, and shares the local type list.
+Auto selects `notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus,
+OSC otherwise and always over SSH (JailBee remote-session markers,
+`SSH_CONNECTION` or `SSH_TTY` set), when opted in.
 Optional `gdbus` closes resolved desktop notifications and detects actions;
 a supported click attempts X11 terminal focus through `wmctrl`/`WINDOWID`.
 OSC is sanitized, informational and cannot withdraw resolved notices. Notices

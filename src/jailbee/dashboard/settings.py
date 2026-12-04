@@ -123,7 +123,8 @@ def setting_rows(state: SettingsState, tab: Tab) -> tuple[SettingRow, ...]:
         config = state.notifications
         suffix = " (host settings; read-only remotely)" if not state.notifications_editable else ""
         return (
-            SettingRow("enabled", "Desktop notifications" + suffix, config.enabled),
+            SettingRow("enabled", "Desktop notifications (local)" + suffix, config.enabled),
+            SettingRow("remote.enabled", "Desktop notifications (remote SSH)", config.remote.enabled),
             *(
                 SettingRow("method:" + method, "Method: " + method, config.method == method)
                 for method in ("auto", "dbus", "osc", "off")
@@ -159,13 +160,15 @@ def toggle_setting(state: SettingsState, tab: Tab, key: str) -> SettingsState:
     stay on screen, so nothing becomes unreachable.
     """
     if tab == "notifications":
-        if not state.notifications_editable or key not in {
+        if (not state.notifications_editable and key != "remote.enabled") or key not in {
             row.key for row in setting_rows(state, tab)
         }:
             return state
         config = state.notifications
         values = config.model_dump()
-        if key in ("enabled", "osc9"):
+        if key == "remote.enabled":
+            values["remote"] = {"enabled": not config.remote.enabled}
+        elif key in ("enabled", "osc9"):
             values[key] = not values[key]
         elif key.startswith("method:"):
             values["method"] = key.removeprefix("method:")

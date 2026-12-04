@@ -1063,8 +1063,8 @@ class MenuBox(OverlayBox):
         if isinstance(self.menu, GlobalMenuState) and event.key in ("f2", "S", "question_mark"):
             shortcut = {"f2": "F2", "S": "F2", "question_mark": "h"}[event.key]
             return (self._choose(keys.index(shortcut)) or True) if shortcut in keys else True
-        if event.key == "f2" and "F2" in keys:
-            return self._choose(keys.index("F2")) or True
+        if event.key in ("f2", "f8") and event.key.upper() in keys:
+            return self._choose(keys.index(event.key.upper())) or True
         if event.character is not None and event.character in keys:
             # An entry's own key is Enter on that entry.
             index = keys.index(event.character)

@@ -182,6 +182,7 @@ def open_global_menu(
     transport: Transport = "none",
     remote: bool = False,
     resumable_repos: Sequence[str | None] = (),
+    notifications_enabled: bool | None = None,
 ) -> GlobalMenuState:
     tree = context_menu_tree(
         "global",
@@ -191,6 +192,15 @@ def open_global_menu(
         remote=remote,
         resumable_repos=resumable_repos,
     )
+    if notifications_enabled is not None:
+        from jailbee.dashboard.context_menu import _nodes
+
+        toggle = _nodes([(
+            "Desktop notifications: " + ("on" if notifications_enabled else "off"),
+            "global-toggle-notifications",
+        )])
+        index = next((i + 1 for i, node in enumerate(tree) if node.verb == "global-queue"), len(tree))
+        tree = (*tree[:index], *toggle, *tree[index:])
     return GlobalMenuState(_items(tree), tree=tree)
 
 

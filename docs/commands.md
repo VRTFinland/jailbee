@@ -755,12 +755,16 @@ The terminal dashboard receives user notifications from the shared state
 service. **F2 / S > Notifications** controls enablement, individual types,
 `auto` / `dbus` / `osc` / `off`, and OSC 9 versus OSC 777. Preferences are
 host-global (`dashboard.notifications`), not repository or column preferences;
-restricted remote sessions cannot edit them. Waiting, questions, child reports,
+remote sessions may edit only `dashboard.notifications.remote.enabled`.
+**F8**, the global menu's **Desktop notifications: on/off** row and the
+Notifications tab all persist this remote switch (off by default). Locally,
+F8 and the menu toggle the existing `enabled` switch instead. The two switches
+are independent; the type list is shared. Waiting, questions, child reports,
 failed actions and agent messages default on; successful actions default off.
 
 `auto` uses `notify-send` with a local display and session bus, otherwise OSC 777
-through the terminal. Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) it always uses
-OSC, even with a forwarded display. Missing desktop tools are harmless.
+through the terminal. Over SSH (JailBee remote-session markers, `SSH_CONNECTION`
+or `SSH_TTY` set), when opted in, it always uses OSC, even with a forwarded display. Missing desktop tools are harmless.
 With optional `gdbus`, resolution closes D-Bus notifications and supported
 click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
 notifications are informational and cannot be closed on resolution. Notices

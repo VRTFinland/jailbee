@@ -54,6 +54,18 @@ def test_toggle_setting_flips_one_row_per_tab():
     assert ds.toggle_setting(state, "visibility", "alpha").hidden_repos == frozenset()
 
 
+def test_remote_notification_rows_allow_only_the_remote_switch():
+    state = _state(notifications_editable=False)
+    rows = ds.setting_rows(state, "notifications")
+    assert ds.SettingRow("remote.enabled", "Desktop notifications (remote SSH)", False) in rows
+    changed = ds.toggle_setting(state, "notifications", "remote.enabled")
+    assert changed.notifications.remote.enabled
+    assert not state.notifications.remote.enabled
+    for row in rows:
+        if row.key != "remote.enabled":
+            assert ds.toggle_setting(changed, "notifications", row.key) == changed
+
+
 def test_the_last_column_cannot_be_turned_off():
     state = _state(enabled=("name",))
     assert ds.toggle_setting(state, "fields", "name") == state

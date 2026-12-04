@@ -196,6 +196,108 @@ def test_remote_settings_cannot_change_host_config(mocker, monkeypatch, tmp_path
     session.desktop_notifier.close()
 
 
+@pytest.mark.parametrize("remote_enabled", [False, True])
+@pytest.mark.parametrize("local_enabled", [False, True])
+def test_local_delivery_ignores_remote_switch(monkeypatch, remote_enabled, local_enabled):
+    for key in ("SSH_CONNECTION", "SSH_TTY", "JAILBEE_REMOTE_SESSION"):
+        monkeypatch.delenv(key, raising=False)
+    stream = StringIO()
+    notifier = TerminalNotifier(
+        settings=TerminalNotificationConfig(
+            enabled=local_enabled, remote={"enabled": remote_enabled}, method="osc"
+        ),
+        stream=stream,
+    )
+    notifier.update({"key": notice()})
+    notifier.close()
+    assert stream.getvalue() == (
+        "\x1b]777;notify;alpha needs input;Permission needed\x07" if local_enabled else ""
+    )
+
+
+@pytest.mark.parametrize("entry", ["settings", "hotkey", "menu"])
+def test_remote_notification_toggle_persists_only_its_switch(mocker, monkeypatch, tmp_path, entry):
+    from jailbee.global_config import load_global_config
+    from tests.dashboard_pilot import drive
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    path = tmp_path / "jailbee/global.yaml"
+    path.parent.mkdir()
+    path.write_text("dashboard:\n  notifications:\n    enabled: false\n    types: [questions]\n")
+    if entry == "settings":
+        steps = ["f2", "tab", "tab", "tab", "down", "space"]
+    elif entry == "hotkey":
+        steps = ["f8"]
+    else:
+        steps = ["f10", "f8"]
+    run = drive(mocker, steps, [], remote=True, transport="ssh", screens=True)
+    config, _ = load_global_config(path)
+    assert config.dashboard.notifications.remote.enabled
+    assert not config.dashboard.notifications.enabled
+    assert config.dashboard.notifications.types == ["questions"]
+    assert run.app.session.desktop_notifier.enabled
+    from tests.dashboard_pilot import bare_session
+
+    mocker.stopall()  # The pilot supplies default startup config; reconnect reads the saved file.
+    reconnected, _ = bare_session(mocker, [], remote=True, transport="ssh")
+    assert reconnected.desktop_notifier.enabled
+    assert reconnected.desktop_notifier.settings.types == ["questions"]
+    reconnected.desktop_notifier.close()
+    if entry == "menu":
+        assert "Desktop notifications: off" in run.screens[1]
+    run.app.session.close_overlay()
+    run.app.session.handle_key("global-menu")
+    assert ("Desktop notifications: on", "global-toggle-notifications") in run.app.session.overlay.actions
+    run.app.session.menu_chosen("global-toggle-notifications", None, 3)
+    config, _ = load_global_config(path)
+    assert not config.dashboard.notifications.remote.enabled
+    assert not run.app.session.desktop_notifier.enabled
+
+
+def test_local_hotkey_changes_only_local_switch_and_help_lists_it(mocker, monkeypatch, tmp_path):
+    from jailbee.global_config import load_global_config
+    from tests.dashboard_pilot import drive
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    run = drive(mocker, ["f8", "h"], [], screens=True, size=(160, 100))
+    config, _ = load_global_config(tmp_path / "jailbee/global.yaml")
+    assert not config.dashboard.notifications.enabled
+    assert not config.dashboard.notifications.remote.enabled
+    assert "F8" in run.screens[2]
+    assert "desktop notifications on/off (local or remote SSH)" in run.screens[2]
+
+
+def test_remote_toggle_write_failure_preserves_effective_switch(mocker, monkeypatch, tmp_path):
+    from tests.dashboard_pilot import bare_session
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    session, _ = bare_session(mocker, [], remote=True, transport="ssh")
+    mocker.patch("jailbee.config_writer.patch_file", side_effect=OSError("read-only"))
+    session.handle_key("toggle-notifications")
+    assert not session.desktop_notifier.enabled
+    assert session.notice == "could not save notification settings"
+    assert session.overlay is None
+    session.desktop_notifier.close()
+
+
+@pytest.mark.parametrize("key", ["enabled", "osc9", "method:off", "type:waiting"])
+def test_remote_notification_exception_refuses_every_other_preference(mocker, monkeypatch, tmp_path, key):
+    from tests.dashboard_pilot import bare_session
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    session, _ = bare_session(mocker, [], remote=True, transport="ssh")
+    session.overlay = session.open_settings_overlay()
+    original = session.desktop_notifier.settings
+    session.setting_toggled("notifications", "remote.enabled")
+    path = tmp_path / "jailbee/global.yaml"
+    saved = path.read_text()
+    session.setting_toggled("notifications", key)
+    assert path.read_text() == saved
+    assert session.desktop_notifier.settings.model_copy(update={"remote": original.remote}) == original
+    assert session.notice == "Config editing is not available over remote SSH"
+    session.desktop_notifier.close()
+
+
 def test_overlay_method_osc_variant_and_type_choices_persist(mocker, monkeypatch, tmp_path):
     from jailbee.global_config import load_global_config
     from tests.dashboard_pilot import bare_session
@@ -313,6 +415,18 @@ def test_session_treats_notices_in_the_first_replay_as_already_seen(mocker):
     session.desktop_notifier.close()
 
 
+@pytest.mark.parametrize("marker", ["SSH_CONNECTION", "SSH_TTY", "JAILBEE_REMOTE_SESSION"])
+def test_remote_notifications_are_off_by_default(monkeypatch, mocker, marker):
+    monkeypatch.setenv(marker, "1")
+    run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
+    stream = StringIO()
+    notifier = TerminalNotifier(stream=stream)
+    notifier.update({"key": notice()})
+    notifier.close()
+    assert stream.getvalue() == ""
+    run.assert_not_called()
+
+
 def test_auto_over_ssh_uses_osc_even_with_a_forwarded_display_and_bus(monkeypatch, mocker):
     run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
     for variable in ("SSH_CONNECTION", "SSH_TTY"):
@@ -322,7 +436,10 @@ def test_auto_over_ssh_uses_osc_even_with_a_forwarded_display_and_bus(monkeypatc
         monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
         monkeypatch.setenv(variable, "10.0.0.2 50000 10.0.0.1 22")
         stream = StringIO()
-        notifier = TerminalNotifier(stream=stream)
+        notifier = TerminalNotifier(
+            settings=TerminalNotificationConfig(enabled=False, remote={"enabled": True}),
+            stream=stream,
+        )
         notifier.update({"key": notice()})
         notifier.close()
         assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
@@ -346,7 +463,10 @@ def test_auto_in_a_jailbee_remote_ssh_session_uses_osc_not_the_host_desktop(monk
         env = child_environment(base, transport=TRANSPORT_SSH, restricted=restricted)
         monkeypatch.setattr(os, "environ", env)
         stream = StringIO()
-        notifier = TerminalNotifier(stream=stream)
+        notifier = TerminalNotifier(
+            settings=TerminalNotificationConfig(enabled=False, remote={"enabled": True}),
+            stream=stream,
+        )
         notifier.update({"key": notice()})
         notifier.close()
         assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
