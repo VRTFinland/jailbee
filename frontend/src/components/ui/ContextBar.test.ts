@@ -1,8 +1,129 @@
 import {mount} from '@vue/test-utils'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
+import {nextTick} from 'vue'
+import type {QuotaRow} from '../../protocol'
 import ContextBar from './ContextBar.vue'
 
 const context = {context_tokens: 124000, context_window: 200000, context_level: 'ok'} as const
+
+const quota: QuotaRow = {agent: 'claude', account: 'work', group: null, repos: [], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
+
+describe('ContextBar quota tooltip', () => {
+    it('opens cached quota on hover, refreshes once, then shows fresh values without a spinner', async () => {
+        let complete!: (error: string | null) => void
+        const cancel = vi.fn()
+        const refreshQuota = vi.fn((done: typeof complete) => { complete = done; return cancel })
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, profile: 'claude', model: 'opus', quota: [quota], refreshQuota}})
+        try {
+            const runner = wrapper.get('button.runner-label')
+            await runner.trigger('mouseenter')
+            const tip = () => document.querySelector('[role="tooltip"][data-quota-tooltip]')!
+            expect(tip().textContent).toContain('42%')
+            expect(tip().querySelector('[aria-label="Updating quota"]')).not.toBeNull()
+            expect(runner.attributes('aria-describedby')).toBe(tip().id)
+            await runner.trigger('focus')
+            expect(refreshQuota).toHaveBeenCalledTimes(1)
+            await wrapper.setProps({quota: [{...quota, windows: [{...quota.windows[0]!, used_percentage: 61}]}]})
+            complete(null)
+            await nextTick()
+            expect(tip().textContent).toContain('61%')
+            expect(tip().querySelector('[aria-label="Updating quota"]')).toBeNull()
+            await runner.trigger('keydown', {key: 'Escape'})
+            expect(tip()).toBeNull()
+            expect(cancel).toHaveBeenCalled()
+        } finally { wrapper.unmount() }
+    })
+    it('keeps cached values on failure and cancels callbacks on scope change, outside press and unmount', async () => {
+        let complete!: (error: string | null) => void
+        const cancel = vi.fn()
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, model: 'opus', quota: [quota], quotaKey: 'box/s1', refreshQuota: (done: typeof complete) => { complete = done; return cancel }}})
+        try {
+            await wrapper.get('button.runner-label').trigger('click')
+            complete('Quota unavailable')
+            await nextTick()
+            expect(document.querySelector('[data-quota-tooltip]')!.textContent).toContain('Quota unavailable')
+            expect(document.querySelector('[data-quota-tooltip]')!.textContent).toContain('42%')
+            expect(document.querySelector('[aria-label="Updating quota"]')).toBeNull()
+            await wrapper.setProps({quotaKey: 'box/s2'})
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+            expect(cancel).toHaveBeenCalledTimes(1)
+            const staleComplete = complete
+            await wrapper.get('button.runner-label').trigger('click')
+            staleComplete('stale')
+            await nextTick()
+            expect(document.querySelector('[data-quota-tooltip]')!.textContent).not.toContain('stale')
+            expect(document.querySelector('[aria-label="Updating quota"]')).not.toBeNull()
+            document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+            await nextTick()
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+            await wrapper.get('button.runner-label').trigger('click')
+        } finally { wrapper.unmount() }
+        expect(cancel).toHaveBeenCalledTimes(3)
+        complete('late')
+        await nextTick()
+        expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+    })
+    it('opens by keyboard focus and toggles by touch tap without a synthetic hover reopening it', async () => {
+        const refreshQuota = vi.fn(() => () => {})
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, model: 'opus', quota: [quota], refreshQuota}})
+        try {
+            const runner = wrapper.get('button.runner-label')
+            await runner.trigger('focus')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+            await runner.trigger('blur')
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+            await runner.trigger('pointerdown', {pointerType: 'touch'})
+            await runner.trigger('focus')
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+            await runner.trigger('mouseenter')
+            await runner.trigger('click')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+            await runner.trigger('pointerdown', {pointerType: 'touch'})
+            await runner.trigger('click')
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+            expect(refreshQuota).toHaveBeenCalledTimes(2)
+        } finally { wrapper.unmount() }
+    })
+    it('keeps a hovered tooltip after runner blur and restores keyboard opening after an abandoned press', async () => {
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, model: 'opus', quota: [quota]}})
+        try {
+            const runner = wrapper.get('button.runner-label')
+            await runner.trigger('focus')
+            document.querySelector('[data-quota-tooltip]')!.dispatchEvent(new Event('mouseenter'))
+            await runner.trigger('blur')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+            const tooltip = document.querySelector<HTMLElement>('[data-quota-tooltip]')!
+            await runner.trigger('blur', {relatedTarget: tooltip})
+            tooltip.focus()
+            expect(document.activeElement).toBe(tooltip)
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+            await nextTick()
+            await runner.trigger('pointerdown', {pointerType: 'mouse'})
+            document.body.dispatchEvent(new Event('pointerup', {bubbles: true}))
+            await runner.trigger('focus')
+            expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+        } finally { wrapper.unmount() }
+    })
+    it('lets the pointer move into the tooltip and inherits its nearest theme and profile', async () => {
+        vi.useFakeTimers()
+        const host = document.createElement('div')
+        host.dataset.theme = 'dark'; host.dataset.profile = 'eink'; document.body.append(host)
+        const wrapper = mount(ContextBar, {attachTo: host, props: {context, model: 'opus', quota: [quota]}})
+        try {
+            await wrapper.get('button.runner-label').trigger('mouseenter')
+            await wrapper.get('button.runner-label').trigger('mouseleave')
+            const tip = document.querySelector<HTMLElement>('[data-quota-tooltip]')!
+            tip.dispatchEvent(new Event('mouseenter'))
+            await vi.advanceTimersByTimeAsync(300)
+            expect(document.body.contains(tip)).toBe(true)
+            expect(tip.dataset.theme).toBe('dark')
+            expect(tip.dataset.profile).toBe('eink')
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+            await nextTick()
+            expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+        } finally { wrapper.unmount(); host.remove(); vi.useRealTimers() }
+    })
+})
 
 describe('ContextBar (bottom-panel strip)', () => {
     it('shows profile and model, or only model when profile is unknown', async () => {

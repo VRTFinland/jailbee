@@ -14,6 +14,7 @@ from tests.web_fakes import snapshot
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
+from tests_e2e.test_session_reading import TITLE
 
 
 def test_card_keys_context_chord_and_global_help(
@@ -46,9 +47,15 @@ def test_card_keys_context_chord_and_global_help(
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
-    expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
+    expect(quick).not_to_be_visible()
+    page.get_by_role("button", name="JailBee", exact=True).click()
+    global_popup = page.get_by_role("dialog", name="JailBee")
+    expect(global_popup.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(global_popup).not_to_be_visible()
     page.keyboard.press("?")
     help_dialog = page.get_by_role("dialog", name="Keyboard shortcuts", exact=True)
     expect(help_dialog).to_contain_text("Ctrl+K / Cmd+K")
@@ -56,9 +63,15 @@ def test_card_keys_context_chord_and_global_help(
     page.goto(f"{server.url}/#/repos/alpha")
     page.keyboard.press("Control+k")
     expect(quick).to_be_visible()
-    expect(quick.get_by_role("button", name="New container…", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="New container…", exact=True)).to_have_count(0)
+    expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+    page.keyboard.press("2")
+    expect(
+        page.get_by_role("dialog", name="alpha").get_by_role(
+            "button", name="New container…", exact=True
+        )
+    ).to_be_visible()
 
 
 def test_card_descendant_enter_activates_only_its_focused_control(
@@ -98,17 +111,19 @@ def test_context_chord_opens_container_view_inline_actions(
     page.keyboard.press(chord)
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
-    expect(quick.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
-    for old_root in ("Container", "Actions", "Session"):
-        expect(quick.get_by_role("button", name=old_root, exact=True)).to_have_count(0)
-    page.keyboard.press("l")
-    expect(quick.get_by_role("button", name="Stop", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Lifecycle", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
-    expect(quick.get_by_role("button", name="Lifecycle", exact=True)).to_be_focused()
+    page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
+    popup = page.get_by_role("dialog", name="one", exact=True)
+    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+    expect(popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
+    popup.get_by_role("button", name="Lifecycle", exact=True).click()
+    expect(popup.get_by_role("button", name="Stop", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    expect(quick).not_to_be_visible()
+    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(popup).not_to_be_visible()
 
 
 def test_reader_context_chord_opens_session_ancestors_and_compact_card(
@@ -149,13 +164,10 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
-    for label in ("Sessions · e", "Session", "Repository", "Global"):
-        expect(quick.get_by_role("button", name=label, exact=True)).to_be_visible()
-    for old_root in ("Container", "Actions"):
-        expect(quick.get_by_role("button", name=old_root, exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
     card = quick.locator('[data-container="work-1"].compact')
     expect(card).to_be_visible()
+    expect(quick.get_by_role("button", name="Session", exact=True)).to_have_count(0)
     card.get_by_role("button", name="Actions for 1").click()
     nested = page.get_by_role("menu", name="Actions for 1")
     expect(nested).to_be_visible()
@@ -164,26 +176,34 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
     page.keyboard.press("Escape")
     expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
+    expect(quick.get_by_role("slider", name="Content width")).to_be_visible()
     assert quick.get_by_role("slider", name="Content width").evaluate(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
     )
-    quick.get_by_role("button", name="Session", exact=True).click()
-    expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(quick.get_by_role("button", name="Session", exact=True)).to_be_focused()
-    page.keyboard.press(".")
-    expect(quick.get_by_role("button", name="Stop all…", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
-    page.keyboard.press("Escape")
+    expect(quick).to_be_visible()
     page.keyboard.press("Escape")
     expect(quick).not_to_be_visible()
-    expect(page.locator("button.quick-trigger")).to_be_focused()
+    page.get_by_role(
+        "heading",
+        name=TITLE,
+    ).get_by_role(
+        "button",
+        name=TITLE,
+    ).click()
+    reader_popup = page.get_by_role(
+        "dialog",
+        name=TITLE,
+        exact=True,
+    )
+    expect(reader_popup.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
+    expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(reader_popup).not_to_be_visible()
     page.keyboard.press("Control+k")
     expect(quick).to_be_visible()
-    pr = quick.locator('[data-container="work-1"] a.pr')
+    card = quick.locator('[data-container="work-1"].compact')
+    pr = card.locator("a.pr")
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
     page.context.route(
@@ -222,8 +242,12 @@ def test_card_menu_omits_ancestors_but_container_context_keeps_them(
     page.goto(f"{server.url}/#/containers/alpha-one")
     page.keyboard.press("Control+k")
     quick = page.get_by_role("dialog", name="Quick settings")
-    expect(quick.get_by_role("button", name="Repository", exact=True)).to_be_visible()
-    expect(quick.get_by_role("button", name="Global", exact=True)).to_be_visible()
+    expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
+    container_popup = page.get_by_role("dialog", name="one", exact=True)
+    expect(container_popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
+    expect(container_popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
 
 
 def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2EServer]) -> None:
@@ -246,4 +270,9 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     page.keyboard.press("Escape")
     page.goto(f"{server.url}/#/containers/alpha-one")
     page.get_by_role("button", name="Quick settings").click()
-    assert_aligned('[role="dialog"][aria-label="Quick settings"] .ui-menu-key kbd')
+    assert (
+        page.locator('[role="dialog"][aria-label="Quick settings"] .ui-menu-key kbd').count() == 0
+    )
+    page.keyboard.press("Escape")
+    page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
+    assert page.get_by_role("dialog", name="one").locator(".ui-menu-key kbd").count() >= 2

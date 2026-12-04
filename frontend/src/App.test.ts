@@ -1,7 +1,8 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
+import {DOMWrapper, flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import userEvent from "@testing-library/user-event"
+import {getByRole} from '@testing-library/dom'
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
 import {clearToken, setToken} from "./api"
@@ -371,9 +372,7 @@ describe("App", () => {
         const {wrapper, router} = await mountAt("/")
         const icon = () => wrapper.get('[aria-label="Quick settings"][aria-haspopup]')
         await icon().trigger("click")
-        await wrapper.get('[data-action="filter"]').trigger("click")
-        await wrapper.get('[aria-label="Active"]').trigger("click")
-        await wrapper.get('.quick-panel button.settings-action').trigger("click")
+        await wrapper.get('.quick-panel button[title="Settings · F2"]').trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.name).toBe("front")
         expect(wrapper.find('[role="dialog"][aria-label="Settings"]').exists()).toBe(true)
@@ -397,8 +396,7 @@ describe("App", () => {
         await router.push("/repos/alpha/sessions/claude/session-1")
         await flushPromises()
         await icon().trigger("click")
-        await wrapper.get('[data-submenu="Global"]').trigger("click")
-        await wrapper.findAll("button").find(button => menuLabel(button.element) === "Settings")!.trigger("click")
+        await wrapper.get('button[title="Settings · F2"]').trigger("click")
         await flushPromises()
         expect(wrapper.find('[aria-label="Show thinking"]').exists()).toBe(true)
     })
@@ -408,7 +406,7 @@ describe("App", () => {
         const {wrapper} = await mountAt("/")
         const trigger = wrapper.get('[aria-label="Quick settings"][aria-haspopup]')
         await trigger.trigger("click")
-        await wrapper.get('.settings-action').trigger("click")
+        await wrapper.get('button[title="Settings · F2"]').trigger("click")
         await flushPromises()
         const dialog = wrapper.get('[role="dialog"][aria-label="Settings"]')
         expect(dialog.element.contains(document.activeElement)).toBe(true)
@@ -427,7 +425,7 @@ describe("App", () => {
         const dialog = () => wrapper.find('[role="dialog"][aria-label="Settings"]')
         const open = async () => {
             await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger("click")
-            await wrapper.get('.settings-action').trigger("click")
+            await wrapper.get('button[title="Settings · F2"]').trigger("click")
             await flushPromises()
         }
         const traverse = async (direction: "back" | "forward") => {
@@ -465,7 +463,7 @@ describe("App", () => {
         history.replaceState({}, "")
         const {wrapper} = await mountAt("/")
         await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger("click")
-        await wrapper.get('.settings-action').trigger("click")
+        await wrapper.get('button[title="Settings · F2"]').trigger("click")
         await flushPromises()
         const toggle = wrapper.get('[role="switch"][aria-label="Show title bar"]')
         await toggle.trigger("click")
@@ -544,7 +542,7 @@ describe("App", () => {
         // A question whose entry has not arrived yet still counts as waiting.
         await wrapper.get('button.quick-trigger').trigger('click')
         await flushPromises()
-        expect(wrapper.text()).toContain('1 question waiting')
+        expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('1 question waiting')
         await wrapper.get('.summary-row').trigger('click')
         await flushPromises()
         await chooseRowAction(wrapper, 'New name?', 'Answer')
@@ -614,10 +612,15 @@ describe("App", () => {
             {id: 'help', label: 'Help', section: '', danger: false, view: 'help', context: 'global'},
         ]})
         await flushPromises()
-        const open = async () => { await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger('click'); await flushPromises() }
         const choose = async (label: string) => {
-            await open()
-            await wrapper.findAll('.quick-panel button').find(button => menuLabel(button.element) === label)!.trigger('click')
+            if (label === 'Notifications') {
+                await wrapper.get('button.quick-trigger').trigger('click')
+                await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger('click')
+            } else {
+                await wrapper.get('button[aria-label="JailBee"]').trigger('click')
+                await flushPromises()
+                await wrapper.findAll('button').find(button => menuLabel(button.element) === label)!.trigger('click')
+            }
             await flushPromises()
         }
         await choose('Resume…')
@@ -632,7 +635,7 @@ describe("App", () => {
         expect(request).toMatchObject({view: 'accounts'})
         socket.handlers.onMessage({type: 'action_view', v: 19, request_id: request.request_id, rows: [{agent: 'claude', account: 'work@example.test', group: 'shared', state: 'live', repos: ['alpha'], containers: ['alpha-one'], quota: [{container: 'alpha-one', kind: 'quota', detail: 'Limit reached', resets_at: '2026-11-29T00:00:00Z'}]}], error: null, add: null})
         await flushPromises()
-        const accounts = wrapper.get('[role="dialog"][aria-label="Accounts"]')
+        const accounts = new DOMWrapper(getByRole(document.body, 'dialog', {name: 'Accounts'}))
         expect(accounts.text()).toContain('work@example.test')
         expect(accounts.text()).toContain('shared')
         expect(accounts.text()).toContain('alpha-one')
@@ -650,7 +653,7 @@ describe("App", () => {
         expect(accounts.text()).toContain('Repository scope changed')
         await wrapper.get('[aria-label="Close Accounts"]').trigger('click')
         await choose('Help')
-        expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')
+        expect(getByRole(document.body, 'dialog', {name: 'Help'}).textContent).toContain('Keyboard shortcuts')
         expect(wrapper.find('a[href="https://jailbee.gisgro.io/docs/web-dashboard/"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Close Help"]').trigger('click')
         socket.handlers.onMessage(contextMenus({commands: false}))

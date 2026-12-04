@@ -12,6 +12,8 @@ import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
 import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
+import samples from "../test-data/protocol-samples.json"
+import type {FrontPageView} from "../protocol"
 
 function jsonResponse(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {
@@ -518,7 +520,7 @@ describe("ContainerView", () => {
 })
 
 async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
-    await wrapper.get('header button.quick-trigger').trigger('click')
+    await wrapper.get('header h1 button.crumb-trigger').trigger('click')
     await flushPromises()
     await flushPromises()
 }
@@ -538,8 +540,16 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
         'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}],
     }})
+    const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+    view.repos[0]!.containers[0]!.name = 'alpha-1'
+    view.repos[0]!.containers[0]!.short_name = '1'
+    dashboard.state.view = view
+    dashboard.state.cardActionMenus = {'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}]}
     const {wrapper} = await mountContainer(serve(), dashboard)
     await openContainerMenu(wrapper)
+    const popup = wrapper.get<HTMLElement>('[role="dialog"]').element
+    expect(popup.querySelector('[data-container="alpha-1"]')).not.toBeNull()
+    expect(popup.textContent).not.toContain('Egress…')
     await pressRow(wrapper, 'Network')
     await pressRow(wrapper, 'Egress…')
     const request = sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'egress')!
@@ -551,7 +561,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
         {entry: 'extra.example', source: 'container', redundant: false, remove},
     ]})
     await flushPromises()
-    const panel = wrapper.get('[aria-label="Egress for alpha-1"]')
+    const panel = wrapper.get('[aria-label="Scoped egress rules"]')
     expect(panel.text()).toContain('repo.example')
     expect(panel.text()).toContain('Repository · read-only')
     expect(panel.find('form').exists()).toBe(false)
@@ -577,7 +587,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     const next = sent.filter(m => m.type === 'get_action_view').at(-1)!
     handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: next.request_id, error: null, rows: [], add})
     await flushPromises()
-    await wrapper.get('[aria-label="Egress for alpha-1"]').findAll('button').find(button => button.text() === 'Add rule')!.trigger('click')
+    await wrapper.get('[aria-label="Scoped egress rules"]').findAll('button').find(button => button.text() === 'Add rule')!.trigger('click')
     expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'add-rule'})
     wrapper.unmount()
 })

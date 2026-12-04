@@ -794,9 +794,9 @@ The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
-The same filters remain in the menu's View section when the title bar is hidden,
-including on e-ink. On signed-in pages the menu starts with the device name and
-ends with Log out, which returns to login. The terminal dashboard is unchanged.
+With the title bar hidden, change the container filter in Settings; the same
+control works on e-ink. The Settings overlay also shows the device name and
+Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
 web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
@@ -804,9 +804,10 @@ web names omit terminal tree glyphs. Each child shows its state/runner, and abse
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
-and each child's own action menu. Reader menus start with icon-only quick chips,
-quick settings (theme, scale, content width, then quota), the compact card,
-notifications and remaining actions. Unavailable menu leaves put reasons in
+and each child's own action menu. Three-dot menus share theme, scale and Settings
+controls, content width, the current compact card where applicable, the three
+newest notifications with All notifications, and compact quota last. Container
+and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
@@ -2929,10 +2930,20 @@ are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
 up to three accounts used by the current repository's containers, or up to three
-accounts in use globally, before notifications. Rows show 5-hour
-and weekly percentages, reset tooltips and age; click one for the full Accounts
-view. A current-context window at least 90% marks the trigger. Opening the menu
-or Accounts requests quota on demand. Periodic state-service gathers never probe
+accounts in use globally, after notifications. The menu starts with theme, scale
+and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
+content width and the current compact container card outside the dashboard.
+Container and session actions stay in breadcrumb/card and session-status menus,
+not inline in Quick settings. The three newest notifications precede an All
+notifications link. The final compact quota block shows only reported, unexpired
+5-hour/7-day percentages, reset tooltips and `updated <relative time>`; click an
+account for the unchanged full Accounts view. A current-context window at least
+90% marks the trigger. In the reader, hover, focus or tap the underlined runner
+label to see session-container/native-or-proxy-agent account quota immediately,
+with an updating spinner until refresh succeeds or fails. The model names the
+runner, not a separate quota allocation. Escape or an outside tap closes it;
+cached values survive a refresh error. Opening the menu, runner tooltip or
+Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.

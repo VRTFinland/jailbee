@@ -100,8 +100,13 @@ describe('quick settings quota', () => {
         const ordered = [
             panel.querySelector('[aria-label="Display shortcuts"]')!,
             panel.querySelector('[aria-label="Content width"]')!,
-            panel.querySelector('[aria-label="Quota for codex work"]')!,
+            panel.querySelector('[aria-label="Notifications"]')!,
+            panel.querySelector('[aria-label="Quota"]')!,
         ]
+        const block = panel.querySelector('[aria-label="Quota"]')!
+        expect(block.textContent).toContain('5h 90%')
+        expect(block.textContent).not.toContain('Weekly')
+        expect(block.textContent).toContain('updated')
         for (let index = 1; index < ordered.length; index++) {
             expect(ordered[index - 1]!.compareDocumentPosition(ordered[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         }

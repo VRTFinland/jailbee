@@ -2,7 +2,7 @@
 // front page's live state and the live transcript subscriptions. App.vue
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
-import {inject, reactive, type InjectionKey} from "vue"
+import {inject, reactive, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
@@ -479,10 +479,33 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    refreshQuota(): () => void {
-        return this.actionView('quota', undefined, reply => {
-            if (!reply.error && this.state.view) this.state.view.quota = reply.rows as unknown as QuotaRow[]
+    refreshQuota(complete?: (error: string | null) => void): () => void {
+        let active = true
+        let cancel: () => void = () => {}
+        let stop: () => void = () => {}
+        const finish = (error: string | null) => {
+            if (!active) return
+            active = false
+            cancel(); stop()
+            complete?.(error)
+        }
+        stop = watch(() => this.state.connected, connected => {
+            if (!connected) finish('Quota unavailable while disconnected')
+        }, {flush: 'sync'})
+        cancel = this.actionView('quota', undefined, reply => {
+            if (!active) return
+            if (!reply.error && this.state.view) {
+                const previous = this.state.view.quota ?? []
+                this.state.view.quota = (reply.rows as unknown as QuotaRow[]).map(row => {
+                    const newer = previous.find(known => known.agent === row.agent && known.account === row.account && known.group === row.group && Date.parse(known.observed_at) > Date.parse(row.observed_at))
+                    // Retain a newer reading, never older account memberships from a previous scope.
+                    return newer ? {...row, observed_at: newer.observed_at, windows: newer.windows} : row
+                })
+            }
+            finish(reply.error)
         })
+        if (!active) cancel()
+        return () => { active = false; cancel(); stop() }
     }
 
     actionView(view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota', name: string | undefined, receive: (reply: ActionView) => void, options: {dialog_id?: string; intent?: string; key?: [string, string, number | null, number | null] | null; value?: string} = {}): () => void {

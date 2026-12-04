@@ -85,7 +85,7 @@ async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, d
     }))
     const fixture = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     seedContextMenus(fixture)
-    if (dashboard) Object.assign(dashboard.state, {globalActions: fixture.state.globalActions, actionMenus: fixture.state.actionMenus, sessionMenus: fixture.state.sessionMenus, repositoryMenus: fixture.state.repositoryMenus, menuSections: fixture.state.menuSections})
+    if (dashboard) Object.assign(dashboard.state, {globalActions: fixture.state.globalActions, actionMenus: fixture.state.actionMenus, ownSessionMenus: fixture.state.ownSessionMenus, repositoryMenus: fixture.state.repositoryMenus, menuSections: fixture.state.menuSections})
     const router = createAppRouter(createMemoryHistory())
     await router.push("/repos/alpha/sessions/claude/s-1")
     await router.isReady()
@@ -128,6 +128,25 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens only session quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const row = {agent: quotaAgent!, account: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent'}, {...row, account: 'other-box', containers: ['elsewhere']} ]}
+        const cancel = vi.fn()
+        const refresh = vi.spyOn(dashboard, 'refreshQuota').mockReturnValue(cancel)
+        const {wrapper, router} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, {...transcript, profile})), dashboard)
+        await wrapper.get('button.runner-label').trigger('mouseenter')
+        await flushPromises()
+        const tip = document.querySelector('[data-quota-tooltip]')!
+        expect(tip.textContent).toContain('session-work')
+        expect(tip.textContent).not.toContain('other-agent')
+        expect(tip.textContent).not.toContain('other-box')
+        expect(refresh).toHaveBeenCalledTimes(1)
+        await router.push('/repos/alpha/sessions/claude/s-2')
+        await flushPromises()
+        expect(cancel).toHaveBeenCalled()
+        expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+    })
     it("uses only the current session's matching live state age in the status trigger", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 1, state_age_seconds: 181}
@@ -177,21 +196,18 @@ describe("SessionView", () => {
     it("lists a live prompt that is only a paste, or only answers, by its first line or answers, not as empty", async () => {
         let handler: ((entries: unknown[]) => void) | undefined
         const dashboard = {state: {connected: true, view: {repos: []}}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
-        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
+        await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         handler?.([
             {kind: "user", id: "live-paste", timestamp: null, html: "", meta: false, label: null, expandable: false, pasted: ['<pre class="pasted-raw">\nTraceback (most recent call last):\n  File x</pre>']},
             {kind: "user", id: "live-answers", timestamp: null, html: "", meta: false, label: null, expandable: false, answers: [{number: "1", source: null, value: "Canary", note: null}]},
         ])
         await flushPromises()
-        await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
         await flushPromises()
-        document.querySelector<HTMLElement>('[data-submenu="Session"]')!.click()
-        await flushPromises()
-        document.querySelector<HTMLElement>('[data-action="jump"]')!.click()
-        await flushPromises()
-        expect(document.body.textContent).toContain("Traceback (most recent call last):")
-        expect(document.body.textContent).toContain("Q1: Canary")
-        expect(document.body.textContent).not.toContain("(empty prompt)")
+        const jump = getByRole(document.body, 'dialog', {name: 'Quick settings'})
+        expect(getByRole(jump, 'button', {name: 'Traceback (most recent call last):'})).toBeTruthy()
+        expect(getByRole(jump, 'button', {name: 'Q1: Canary'})).toBeTruthy()
+        expect(jump.textContent).not.toContain("(empty prompt)")
     })
     it("opens a server-marked container file in a drawer without leaving the transcript", async () => {
         const view = {...transcript, entries: [{kind: "assistant", id: "file", timestamp: null, model: null,
@@ -644,7 +660,19 @@ describe("SessionView", () => {
         expect(links.map(link => link.text())).toEqual(["alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
     })
-    it("opens jump from the session menu, but not while typing", async () => {
+    it("keeps session actions reachable from the status pill after removing them from quick settings", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, {...transcript, agent_state: 'busy'})), dashboard)
+        getByRole(document.body, 'button', {name: '● working'}).click()
+        await flushPromises()
+        const menu = getByRole(document.body, 'dialog', {name: 'Quick settings'})
+        expect(getByRole(menu, 'button', {name: 'More sessions'})).toBeTruthy()
+        getByRole(menu, 'button', {name: 'Jump to…'}).click()
+        await flushPromises()
+        expect(getByRole(menu, 'button', {name: 'Latest answer'})).toBeTruthy()
+    })
+
+    it("opens jump from the reader shortcut, but not while typing", async () => {
         updateSettings({displayProfile: "eink"})
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)), new Dashboard(() => ({start() {}, stop() {}, send() {}})))
         const input = document.createElement("input")
@@ -652,11 +680,7 @@ describe("SessionView", () => {
         input.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}))
         await wrapper.vm.$nextTick()
         expect(queryByRole(document.body, "button", {name: "Latest answer"})).toBeNull()
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await flushPromises()
-        getByRole(document.body, "button", {name: "Session"}).click()
-        await flushPromises()
-        getByRole(document.body, "button", {name: "Jump to…"}).click()
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
         await flushPromises()
         expect(getByRole(document.body, "dialog", {name: "Quick settings"})).toBeTruthy()
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
@@ -768,11 +792,9 @@ describe("SessionView", () => {
         else expect(getByRole(document.body, "button", {name: "Jump to"})).toBeTruthy()
     })
 
-    it("opens shortcut help from quick settings", async () => {
+    it("opens shortcut help from the logo menu", async () => {
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)), new Dashboard(() => ({start() {}, stop() {}, send() {}})))
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await flushPromises()
-        getByRole(document.body, "button", {name: "Global"}).click()
+        await wrapper.get('button[aria-label="JailBee"]').trigger("click")
         await flushPromises()
         getByRole(document.body, "button", {name: "Keyboard shortcuts"}).click()
         await flushPromises()
