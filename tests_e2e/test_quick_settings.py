@@ -62,8 +62,11 @@ def test_menu_structure_and_keyboard_order(
         "work",
         state="running",
     )
-    path = {"reader": f"/repos/work/sessions/claude/{SESSION_ID}",
-            "container": "/containers/work-main", "dashboard": "/"}[context]
+    path = {
+        "reader": f"/repos/work/sessions/claude/{SESSION_ID}",
+        "container": "/containers/work-main",
+        "dashboard": "/",
+    }[context]
     page.goto(f"{reader_server.url}/#{path}")
     heading = {"reader": SESSION_TITLE, "container": "main", "dashboard": "JailBee"}[context]
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
@@ -83,7 +86,8 @@ def test_menu_structure_and_keyboard_order(
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
-            "Node.DOCUMENT_POSITION_FOLLOWING)", second.element_handle(),
+            "Node.DOCUMENT_POSITION_FOLLOWING)",
+            second.element_handle(),
         )
     page.keyboard.press("Home")
     theme = display.get_by_role("button", name="Theme:", exact=False)

@@ -94,7 +94,10 @@ def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids(
     # no longer needs a duplicate tree containing container and ancestor actions.
     assert not menus.get("sessions")
     assert {item["view"] for item in menus["own_sessions"]["alpha-one"]} >= {
-        "more-sessions", "jump", "jump-end", "close-session"
+        "more-sessions",
+        "jump",
+        "jump-end",
+        "close-session",
     }
 
 
