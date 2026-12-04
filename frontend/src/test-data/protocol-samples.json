@@ -336,7 +336,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -347,7 +347,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "d",
@@ -714,7 +714,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -725,7 +725,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "d",
@@ -2036,7 +2036,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "r",
@@ -2047,7 +2047,7 @@
          "target": "alpha-one"
         },
         {
-         "asks_itself": false,
+         "asks_itself": true,
          "context": "container",
          "danger": true,
          "hotkey": "d",
