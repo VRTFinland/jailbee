@@ -2,20 +2,86 @@
 
 from __future__ import annotations
 
+import shutil
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.quota import AccountQuota
 from jailbee.quota_records import QuotaWindow
-from tests.web_fakes import container, repo_group, snapshot, snapshot_of
+from jailbee.state_service.protocol import ActionEntry
+from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of
 from tests_e2e.flows import (
+    log_in_with_pin,
     open_quick_settings,
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
+from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
+
+
+@pytest.fixture
+def reader_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
+    home = tmp_path / "claude"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "tests/fixtures/transcripts/claude", home)
+    server = make_server(agent_homes={"work": [("claude", home)]}.get, clock=lambda: START)
+    summary = AgentSummary(
+        "claude",
+        "waiting",
+        START,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
+        sessions=(SessionMark("waiting", START, SESSION_ID, SESSION_TITLE),),
+    )
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
+    return server
+
+
+def test_reader_menu_group_order_and_dividers(reader_server: E2EServer, page: Page) -> None:
+    log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    reader_server.snapshots.only.entries[77] = ActionEntry(
+        77,
+        ["restart", "work-main"],
+        "/repos/work",
+        "work-main",
+        "terminal-id",
+        "none",
+        "/repos/work",
+        "work",
+        state="running",
+    )
+    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    open_quick_settings(page)
+    menu = page.get_by_role("dialog", name="Quick settings")
+    quick = menu.get_by_role("group", name="Quick actions")
+    display = menu.get_by_role("group", name="Display shortcuts")
+    card = menu.locator(".compact-context")
+    summary = menu.get_by_role("group", name="Notifications summary")
+    expect(quick).to_be_visible()
+    expect(display).to_be_visible()
+    expect(card).to_be_visible()
+    expect(summary).to_be_visible()
+    groups = [quick, display, card, summary]
+    for first, second in pairwise(groups):
+        assert first.evaluate(
+            "(el, other) => !!(el.compareDocumentPosition(other) & "
+            "Node.DOCUMENT_POSITION_FOLLOWING)",
+            second.element_handle(),
+        )
+        assert second.evaluate("el => getComputedStyle(el).borderTopStyle") != "none"
+    next_row = summary.locator("xpath=following-sibling::*[1]")
+    assert next_row.count() > 0
+    assert next_row.get_attribute("data-section-start") is not None
 
 
 def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:

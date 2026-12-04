@@ -170,10 +170,15 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     menu = page.get_by_role("dialog", name="Quick settings")
     quick = menu.get_by_role("group", name="Quick actions")
     display = menu.get_by_role("group", name="Display shortcuts")
-    assert quick.evaluate("(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)", display.element_handle())
+    assert quick.evaluate(
+        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        display.element_handle(),
+    )
     chips = quick.locator(".ui-menu-quick-chip")
     assert chips.count() > 0
-    assert len({round(chip.bounding_box()["y"]) for chip in chips.all()}) == 1
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
     for chip in chips.all():
         assert chip.get_attribute("title") == chip.get_attribute("aria-label")
         assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
@@ -190,7 +195,9 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     quick = popup.get_by_role("group", name="Quick actions")
     chips = quick.locator(".ui-menu-quick-chip")
     assert chips.count() > 0
-    assert len({round(chip.bounding_box()["y"]) for chip in chips.all()}) == 1
+    boxes = [chip.bounding_box() for chip in chips.all()]
+    assert all(box is not None for box in boxes)
+    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
     for chip in chips.all():
         assert chip.get_attribute("aria-label")
         assert chip.get_attribute("title") == chip.get_attribute("aria-label")
