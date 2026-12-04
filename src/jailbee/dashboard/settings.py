@@ -124,7 +124,9 @@ def setting_rows(state: SettingsState, tab: Tab) -> tuple[SettingRow, ...]:
         suffix = " (host settings; read-only remotely)" if not state.notifications_editable else ""
         return (
             SettingRow("enabled", "Desktop notifications (local)" + suffix, config.enabled),
-            SettingRow("remote.enabled", "Desktop notifications (remote SSH)", config.remote.enabled),
+            SettingRow(
+                "remote.enabled", "Desktop notifications (remote SSH)", config.remote.enabled
+            ),
             *(
                 SettingRow("method:" + method, "Method: " + method, config.method == method)
                 for method in ("auto", "dbus", "osc", "off")

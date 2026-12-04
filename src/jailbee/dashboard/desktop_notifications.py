@@ -29,7 +29,9 @@ def remote_terminal() -> bool:
     """Recognise both ordinary SSH and JailBee's remote session markers."""
     from jailbee.remote_ssh.session import is_remote_session
 
-    return bool(os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session())
+    return bool(
+        os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session()
+    )
 
 
 def _local_desktop() -> bool:

@@ -247,7 +247,10 @@ def test_remote_notification_toggle_persists_only_its_switch(mocker, monkeypatch
         assert "Desktop notifications: off" in run.screens[1]
     run.app.session.close_overlay()
     run.app.session.handle_key("global-menu")
-    assert ("Desktop notifications: on", "global-toggle-notifications") in run.app.session.overlay.actions
+    assert (
+        "Desktop notifications: on",
+        "global-toggle-notifications",
+    ) in run.app.session.overlay.actions
     run.app.session.menu_chosen("global-toggle-notifications", None, 3)
     config, _ = load_global_config(path)
     assert not config.dashboard.notifications.remote.enabled
@@ -281,7 +284,9 @@ def test_remote_toggle_write_failure_preserves_effective_switch(mocker, monkeypa
 
 
 @pytest.mark.parametrize("key", ["enabled", "osc9", "method:off", "type:waiting"])
-def test_remote_notification_exception_refuses_every_other_preference(mocker, monkeypatch, tmp_path, key):
+def test_remote_notification_exception_refuses_every_other_preference(
+    mocker, monkeypatch, tmp_path, key
+):
     from tests.dashboard_pilot import bare_session
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -293,7 +298,9 @@ def test_remote_notification_exception_refuses_every_other_preference(mocker, mo
     saved = path.read_text()
     session.setting_toggled("notifications", key)
     assert path.read_text() == saved
-    assert session.desktop_notifier.settings.model_copy(update={"remote": original.remote}) == original
+    assert (
+        session.desktop_notifier.settings.model_copy(update={"remote": original.remote}) == original
+    )
     assert session.notice == "Config editing is not available over remote SSH"
     session.desktop_notifier.close()
 

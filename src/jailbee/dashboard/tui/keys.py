@@ -90,7 +90,11 @@ KEY_BINDINGS: tuple[KeyBinding, ...] = (
         "Actions",
     ),
     KeyBinding(
-        "toggle-notifications", ("f8",), "F8", "desktop notifications on/off (local or remote SSH)", "Actions"
+        "toggle-notifications",
+        ("f8",),
+        "F8",
+        "desktop notifications on/off (local or remote SSH)",
+        "Actions",
     ),
     KeyBinding("optimize", ("O",), "O", "optimize column widths once", "View"),
     KeyBinding("refresh", ("f5", "ctrl+r"), "F5 / Ctrl-R", "force a full refresh", "View"),
