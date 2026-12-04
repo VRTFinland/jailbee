@@ -439,9 +439,9 @@ class StateClient:
         """Dismiss a finished shared entry for every dashboard."""
         self._send(DismissAction(entry_id))
 
-    def cancel_action(self, entry_id: int) -> None:
-        """Stop a running shared entry's command; it then reads interrupted everywhere."""
-        self._send(CancelAction(entry_id))
+    def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None:
+        """Stop a running shared entry, optionally recording a user cancellation."""
+        self._send(CancelAction(entry_id, cancelled))
 
     def close(self) -> None:
         self._closed.set()

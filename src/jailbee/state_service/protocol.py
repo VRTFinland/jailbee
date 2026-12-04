@@ -450,6 +450,7 @@ class CancelAction:
     """Stop a running entry's command: the way out of a run that never ends."""
 
     entry_id: int
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)

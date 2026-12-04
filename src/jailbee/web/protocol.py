@@ -319,6 +319,7 @@ class StopAction(_Message):
     type: Literal["stop_action"] = "stop_action"
     request_id: str = Field(min_length=1, max_length=128)
     entry_id: int
+    cancelled: bool = False
 
 
 class ActionMenus(_Message):

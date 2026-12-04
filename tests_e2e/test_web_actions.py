@@ -245,6 +245,28 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     assert source.answers[-1] == (request.entry_id, 1, None)
 
 
+def test_merge_prepares_then_replaces_dialog_with_question(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Git", exact=True).click()
+    page.get_by_role("menuitem", name="Merge into…", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(dialog).to_contain_text("Preparing")
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[-1]
+    source = server.snapshots.only
+    source.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
+        request.origin, "web", request.repo_root, request.prefix, state="awaiting")
+    source.questions[request.entry_id] = ActionQuestion(request.entry_id, 1, Prompt(1, "confirm", "Merge now?"), True)
+    server.push(snapshot("alpha-one", seq=2))
+    expect(dialog).to_contain_text("Merge now?")
+    expect(dialog).not_to_contain_text("Preparing")
+
+
 def test_phone_restarts_from_card_and_observes_completion(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -275,13 +297,13 @@ def test_phone_restarts_from_card_and_observes_completion(
         request.prefix,
     )
     server.snapshots.only.entries[entry.entry_id] = entry
-    card = page.get_by_role("button", name="Actions for one", exact=True)
-    before = card.bounding_box()
+    card = page.get_by_role("button", name="Actions for one, working", exact=True)
     server.push(snapshot("alpha-one"))
+    expect(card.locator(".menu-button-ring")).to_be_visible()
+    expect(page.get_by_role("status").filter(has_text="restart alpha-one")).to_be_visible()
     toast = page.get_by_label("Action feedback")
     expect(toast).to_contain_text("Restart")
     expect(toast).to_contain_text("Running")
-    assert card.bounding_box() == before
     trigger = page.locator("button.quick-trigger")
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()
@@ -291,6 +313,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     server.push(snapshot("alpha-one"))
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
+    expect(page.get_by_role("button", name="Actions for one", exact=True).locator(".menu-button-ring")).to_have_count(0)
     expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()

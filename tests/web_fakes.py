@@ -210,7 +210,7 @@ class FakeSnapshotSource:
 
     cancelled: list[int] = field(default_factory=list)
 
-    def cancel_action(self, entry_id: int) -> None:
+    def cancel_action(self, entry_id: int, *, cancelled: bool = False) -> None:
         self.cancelled.append(entry_id)
 
     def __post_init__(self) -> None:
