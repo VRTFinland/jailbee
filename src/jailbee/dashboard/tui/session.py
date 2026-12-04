@@ -398,9 +398,11 @@ def _interactive() -> bool:
 def _asks_own_questions(argv: Sequence[str]) -> bool:
     from jailbee.dashboard.bulk import ASKS_ITSELF
 
-    return any(argv[: len(verb.split())] == verb.split() for verb in ASKS_ITSELF) or (
-        list(argv[:2]) in (["agent", "restart"], ["agent", "close"], ["agent", "use"])
-    ) or bool(argv and argv[0] == "fork")
+    return (
+        any(argv[: len(verb.split())] == verb.split() for verb in ASKS_ITSELF)
+        or (list(argv[:2]) in (["agent", "restart"], ["agent", "close"], ["agent", "use"]))
+        or bool(argv and argv[0] == "fork")
+    )
 
 
 class Terminal(Protocol):
@@ -1093,7 +1095,9 @@ class DashboardSession:
             if result.cancelled:
                 self.queue.cancel(entry_id, result.status, output)
             else:
-                self.queue.finish(entry_id, result.status if result.status is not None else 1, output)
+                self.queue.finish(
+                    entry_id, result.status if result.status is not None else 1, output
+                )
             if entry_id == self._following:
                 finished = self.queue.get(entry_id)  # the screen shows the whole of it
                 failed = finished is not None and finished.state == "failed"

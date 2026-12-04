@@ -71,7 +71,10 @@ class PreparingModal(ModalScreen[bool]):
 
     DEFAULT_CSS = """
     PreparingModal { align: center middle; background: ansi_default 40%; }
-    PreparingModal > .dialog { width: 72; max-width: 95%; height: auto; border: round ansi_blue; background: ansi_default; padding: 1 2; }
+    PreparingModal > .dialog {
+        width: 72; max-width: 95%; height: auto; border: round ansi_blue;
+        background: ansi_default; padding: 1 2;
+    }
     PreparingModal .title { text-style: bold; }
     PreparingModal Button { min-width: 0; }
     """

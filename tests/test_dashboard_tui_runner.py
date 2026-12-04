@@ -250,7 +250,9 @@ def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
     def cancel(entry_id, *, cancelled=False):
         assert cancelled
         entry = client._action_entries[entry_id]
-        client._action_entries[entry_id] = replace(entry, finished=True, state="cancelled", cancelled=True, status=1)
+        client._action_entries[entry_id] = replace(
+            entry, finished=True, state="cancelled", cancelled=True, status=1
+        )
         stopped.set()
 
     client.action_runner = run
@@ -263,7 +265,11 @@ def test_cancel_preparing_stops_shared_action_as_cancelled(mocker, tmp_path):
             await _until(pilot, lambda: bool(client.action_entries()), "shared action")
             await pilot.press("escape")
             await _until(pilot, stopped.is_set, "cancel request")
-            await _until(pilot, lambda: any(e.state == "cancelled" for e in app.session.queue), "cancelled queue entry")
+            await _until(
+                pilot,
+                lambda: any(e.state == "cancelled" for e in app.session.queue),
+                "cancelled queue entry",
+            )
             await pilot.press("Q")
             await pilot.pause()
             assert "cancelled" in screen_text(app)

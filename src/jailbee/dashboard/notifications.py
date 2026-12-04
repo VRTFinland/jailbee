@@ -230,7 +230,9 @@ class NotificationQueue:
         """Record an explicitly cancelled action without marking it failed."""
         entry = self._entries.get(entry_id)
         if entry is not None:
-            self._entries[entry_id] = replace(entry, state="cancelled", status=status, output=output, pending_question=None)
+            self._entries[entry_id] = replace(
+                entry, state="cancelled", status=status, output=output, pending_question=None
+            )
 
     def finish(self, entry_id: int, status: int, output: str) -> None:
         """The action ended with exit ``status`` after printing ``output``."""
