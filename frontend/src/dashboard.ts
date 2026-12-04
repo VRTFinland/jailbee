@@ -261,7 +261,7 @@ export class Dashboard {
         return this.rootsRequest
     }
 
-    private clearBatch: {request: string; rows: string[]} | null = null
+    private clearBatch: {request: string; rows: string[]; entryIds: number[]; noticeKeys: string[]; jobTargets: string[]} | null = null
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
@@ -332,7 +332,6 @@ export class Dashboard {
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
                 if (!connected) {
-                    this.failClear('Disconnected; retry clearing finished')
                     this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 }
                 if (!connected && this.state.cardSettingsPending) {
@@ -719,11 +718,6 @@ export class Dashboard {
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
     }
 
-    /** The server's lists no longer hold these rows: the dismissal is confirmed. */
-    private settleDismissals(present: (row: string) => boolean | null): void {
-        for (const row of this.state.pendingDismiss) if (present(row) === false) this.restoreRow(row)
-    }
-
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
@@ -738,7 +732,7 @@ export class Dashboard {
         this.state.dismissReasons = Object.fromEntries(Object.entries(this.state.dismissReasons).filter(([key]) => !rows.includes(key)))
         this.state.pendingDismiss = [...new Set([...this.state.pendingDismiss, ...rows])]
         this.state.clearingFinished = true
-        this.clearBatch = {request, rows}
+        this.clearBatch = {request, rows, entryIds, noticeKeys, jobTargets}
         if (!this.sendUserRequest({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})) {
             this.failClear('Disconnected; retry clearing finished')
         }
@@ -880,7 +874,7 @@ export class Dashboard {
         entry.listeners.add(receive)
         if (!this.socket || !this.state.connected) receive(null, "Details unavailable while disconnected")
         else if (entry.value || entry.error) receive(entry.value, entry.error)
-        if (entry.requestedKey !== entry.key || (!entry.value && !entry.error)) this.refreshDetails(name)
+        if (entry.requestedKey !== entry.key || !entry.value) this.refreshDetails(name)
         return () => { entry.listeners.delete(receive) }
     }
 
@@ -1040,7 +1034,16 @@ export class Dashboard {
     private resync(): void {
         if (this.held) return
         this.state.notifications = []
-        // Keep optimistic dismissals hidden across reconnects; only a refusal restores them.
+        // A dropped socket may have lost the request or its reply. Replay it with the
+        // same correlation id; the server treats an already-removed row as settled.
+        for (const [request_id, row] of this.dismissRows) {
+            if (row.startsWith('entry:')) this.socket?.send({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, entry_id: Number(row.slice(6))})
+            else if (row.startsWith('notice:')) this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, request_id, key: row.slice(7)})
+        }
+        if (this.clearBatch) {
+            const {request, entryIds, noticeKeys, jobTargets} = this.clearBatch
+            this.socket?.send({type: 'clear_finished', v: PROTOCOL_VERSION, request_id: request, entry_ids: entryIds, notice_keys: noticeKeys, job_targets: jobTargets})
+        }
         this.rootsVersion++
         this.rootsLoaded = false
         void this.loadFileRoots()
@@ -1058,7 +1061,6 @@ export class Dashboard {
         switch (message.type) {
             case 'notifications':
                 this.state.notifications = message.entries
-                this.settleDismissals(row => row.startsWith('notice:') ? message.entries.some(n => !n.resolved && `notice:${n.key}` === row) : null)
                 this.state.notificationsSynced = true
                 break
             case 'action_view': {
@@ -1233,14 +1235,6 @@ export class Dashboard {
                         pending.cancelSent = true
                     }
                 }
-                this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
-                // An entry's paired notice row stays only while the server still lists that notice unresolved.
-                for (const row of [...this.state.pendingDismiss]) {
-                    const key = row.slice('notice:'.length)
-                    if (row.startsWith('notice:') && key.startsWith('["action"')
-                        && !this.state.pendingDismiss.includes(`entry:${(JSON.parse(key) as string[])[1]}`)
-                        && !this.state.notifications.some(n => !n.resolved && n.key === key)) this.restoreRow(row)
-                }
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
@@ -1281,7 +1275,6 @@ export class Dashboard {
                 break
             case "front_page": {
                 const incoming = message.view
-                this.settleDismissals(row => row.startsWith('job:') ? incoming.repos.some(repo => repo.containers.some(container => `job:${container.name}` === row && !!container.job)) : null)
                 const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
                 const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
                 const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)

@@ -207,7 +207,7 @@ describe("Dashboard optimistic dismissal", () => {
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
         expect(keys(dashboard)).not.toContain("entry:3")
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('entry:3')
     })
 
     it("keeps a dismissed row hidden when the server never answers", () => {
@@ -233,7 +233,56 @@ describe("Dashboard optimistic dismissal", () => {
         socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
         expect(keys(dashboard).filter(key => key !== "notice:n1")).toEqual([])
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...own, resolved: true}, notice]})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('entry:3')
+    })
+
+    it("resends a pending batch after reconnect", () => {
+        const {dashboard, socket} = ready()
+        dashboard.clearFinished([3], ['n1'], [])
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'clear_finished')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]).toEqual(requests[0])
+        expect(dashboard.state.clearingFinished).toBe(true)
+    })
+
+    it("keeps a dismissed row hidden through absent and stale snapshots", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).not.toContain('entry:3')
+    })
+
+    it("resends an unacknowledged dismissal after reconnect and shows refusal", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        const first = socket.sent.filter(m => m.type === 'dismiss_actions').at(-1)!
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'dismiss_actions')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]!.entry_id).toBe(3)
+        expect(keys(dashboard)).not.toContain('entry:3')
+        socket.deliver({type: 'dismiss_result', v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, removed: [], refused: {'3': 'refused'}})
+        expect(keys(dashboard)).toContain('entry:3')
+        expect(dashboard.state.actionNotice).toBe('refused')
+        expect(first.request_id).toBeTruthy()
+    })
+
+    it("resends an unacknowledged notice resolution after reconnect", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification('n1')
+        socket.drop()
+        socket.hello()
+        const requests = socket.sent.filter(m => m.type === 'resolve_notification')
+        expect(requests).toHaveLength(2)
+        expect(requests[1]!.key).toBe('n1')
+        socket.deliver({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
+        expect(keys(dashboard)).not.toContain('notice:n1')
+        socket.deliver({type: 'resolve_result', v: PROTOCOL_VERSION, request_id: requests[1]!.request_id, removed: [], refused: {n1: 'refused'}})
+        expect(keys(dashboard)).toContain('notice:n1')
     })
 
     it("keeps a dismissed entry hidden across a reconnect and a stale action list", () => {
@@ -341,7 +390,7 @@ describe("Dashboard optimistic dismissal", () => {
         dashboard.resolveNotification("n1")
         expect(keys(dashboard)).not.toContain("notice:n1")
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
-        expect(dashboard.state.pendingDismiss).toEqual([])
+        expect(dashboard.state.pendingDismiss).toContain('notice:n1')
         socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
         socket.accepting = false
         dashboard.resolveNotification("n1")
@@ -1007,6 +1056,22 @@ describe("Dashboard screen lock messages", () => {
         sockets[0].deliver({type: "unlocked", v: PROTOCOL_VERSION})
         expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
     })
+})
+
+it("retries a transient details error when the view is reopened", () => {
+    const {dashboard, sockets} = setup()
+    dashboard.start()
+    const socket = sockets[0]!
+    socket.hello()
+    const close = dashboard.containerDetails('alpha', () => {})
+    const requests = () => socket.sent.filter(m => m.type === 'container_details')
+    socket.deliver({type: 'container_details_error', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, message: 'temporary'})
+    close()
+    const receive = vi.fn()
+    dashboard.containerDetails('alpha', receive)
+    expect(requests()).toHaveLength(2)
+    expect(requests()[1]!.request_id).not.toBe(requests()[0]!.request_id)
+    dashboard.stop()
 })
 
 it("shares concurrent container details requests", () => {

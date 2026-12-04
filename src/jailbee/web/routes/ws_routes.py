@@ -440,7 +440,7 @@ async def _receive(
             result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
         await outbox.send(result)
 
-    async def clear_finished(message: ClearFinished) -> None:
+    async def clear_finished_impl(message: ClearFinished) -> None:
         if ctx.deps.action_policy.commands.mode == "disabled":
             reason = "Commands disabled"
             for kind, values in (
@@ -556,7 +556,20 @@ async def _receive(
                 actions.audit("action_refused", f"dismiss {kind} {value}: {rejection}")
         await outbox.send(reply)
 
-    async def dismiss_actions(message: DismissActions) -> None:
+    async def clear_finished(message: ClearFinished) -> None:
+        try:
+            await clear_finished_impl(message)
+        except Exception:
+            log.exception("batch dismissal request failed")
+            reason = "Dismissal unavailable; retry"
+            await outbox.send(ClearFinishedResult(
+                request_id=message.request_id,
+                entry_rejections=dict.fromkeys(message.entry_ids, reason),
+                notice_rejections=dict.fromkeys(message.notice_keys, reason),
+                job_rejections=dict.fromkeys(message.job_targets, reason),
+            ))
+
+    async def dismiss_actions_impl(message: DismissActions) -> None:
         entries = ctx.hub.source.action_entries()
         ids = (
             [actions.source_id(message.entry_id)]
@@ -569,8 +582,12 @@ async def _receive(
         )
         refused: dict[int, str] = {}
         allowed = []
+        already_removed = []
         for entry_id in ids:
             entry = entries.get(entry_id)
+            if entry is None and ctx.deps.action_policy.commands.mode != "disabled":
+                already_removed.append(actions.wire_id(entry_id))
+                continue
             if (
                 ctx.deps.action_policy.commands.mode == "disabled"
                 or entry is None
@@ -592,7 +609,9 @@ async def _receive(
                     (actions.wire_id(key) for key in allowed), "Dismissal unavailable; retry"
                 )
             )
-        removed = [actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused]
+        removed = already_removed + [
+            actions.wire_id(key) for key in allowed if actions.wire_id(key) not in refused
+        ]
         for entry_id in removed:
             actions.audit("action_dismiss", f"entry {entry_id}")
         for entry_id, reason in refused.items():
@@ -601,10 +620,20 @@ async def _receive(
             DismissResult(request_id=message.request_id, removed=removed, refused=refused)
         )
 
-    async def resolve_notice(message: ResolveUserNotification) -> None:
+    async def dismiss_actions(message: DismissActions) -> None:
+        try:
+            await dismiss_actions_impl(message)
+        except Exception:
+            log.exception("dismissal request failed")
+            refused = {message.entry_id: "Dismissal unavailable; retry"} if message.entry_id is not None else {}
+            await outbox.send(DismissResult(request_id=message.request_id, removed=[], refused=refused))
+
+    async def resolve_notice_impl(message: ResolveUserNotification) -> None:
         entry = ctx.hub.source.notifications().get(message.key)
         reason = None
-        if entry is None or not ctx.scope.allows(entry.prefix):
+        if entry is None or entry.resolved:
+            pass  # The dismissal has already taken effect.
+        elif not ctx.scope.allows(entry.prefix):
             reason = "Notice unavailable or outside scope"
         else:
             try:
@@ -620,6 +649,13 @@ async def _receive(
                 refused={message.key: reason} if reason else {},
             )
         )
+
+    async def resolve_notice(message: ResolveUserNotification) -> None:
+        try:
+            await resolve_notice_impl(message)
+        except Exception:
+            log.exception("notification resolution request failed")
+            await outbox.send(ResolveResult(request_id=message.request_id, removed=[], refused={message.key: "Notification resolution unavailable; retry"}))
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
@@ -789,10 +825,10 @@ async def _receive(
         await lanes.aclose()
         for task in view_tasks:
             task.cancel()
-        tasks = [task for group in details_tasks.values() for task in group]
-        for task in tasks:
+        remaining_details = [task for group in details_tasks.values() for task in group]
+        for task in remaining_details:
             task.cancel()
-        for task in tasks:
+        for task in remaining_details:
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
                 await task
 

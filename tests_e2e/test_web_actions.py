@@ -806,7 +806,12 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     release = threading.Event()
     handle = source.dismiss_batch
 
-    def held_dismiss(entry_ids, notice_keys, job_targets=None, timeout=5):
+    def held_dismiss(
+        entry_ids: list[int],
+        notice_keys: list[str],
+        job_targets: list[str] | None = None,
+        timeout: float = 5,
+    ) -> DismissBatchReply:
         release.wait(timeout=10)
         return handle(entry_ids, notice_keys, job_targets, timeout)
 

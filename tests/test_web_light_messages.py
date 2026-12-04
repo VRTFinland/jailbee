@@ -127,8 +127,8 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         send(ws, "dismiss_actions", request_id="dismiss", entry_id=999)
         dismissal = promptly(ws, "dismiss_result")
         assert dismissal["request_id"] == "dismiss"
-        assert dismissal["removed"] == []
-        assert "999" in dismissal["refused"]
+        assert dismissal["removed"] == [999]
+        assert dismissal["refused"] == {}
         send(ws, "container_details", request_id="details", name="alpha-one")
         assert promptly(ws, "container_details")["request_id"] == "details"
         send(ws, "resolve_notification", request_id="resolve", key="n-1")
@@ -139,8 +139,8 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
         send(ws, "resolve_notification", request_id="again", key="n-1")
         again = promptly(ws, "resolve_result")
-        assert again["removed"] == []
-        assert "n-1" in again["refused"]
+        assert again["removed"] == ["n-1"]
+        assert again["refused"] == {}
         menus.released.set()
         bulk.released.set()
         assert until(ws, "bulk_actions")["request_id"] == "bulk"
