@@ -125,6 +125,13 @@ uv tool install 'git+https://github.com/VRTFinland/jailbee@dev'
 # or: pipx install --force 'git+https://github.com/VRTFinland/jailbee@dev'
 ```
 
+From a local checkout, `make install` builds the browser app when npm is
+available, installs the CLI with the SSH extra, and runs `jailbee setup --yes`.
+It constrains runtime dependencies to `uv.lock`, without development or docs
+groups, so reinstalling the same checkout does not silently upgrade them.
+The Git URL and PyPI commands above resolve dependencies from package metadata
+instead; they do not consume the repository's lockfile.
+
 JailBee is an ordinary PyPI package and needs neither uv nor pipx at
 runtime — both are here only because Ubuntu 24.04+ marks its system Python
 as externally managed (PEP 668), so a bare `pip install jailbee` is refused.

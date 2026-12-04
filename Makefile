@@ -23,7 +23,10 @@ install:
 	else \
 		echo "warning: npm not found; the web dashboard's browser app is not built (needs Node.js 22.22+ or 24.15+)" >&2; \
 	fi
-	uv tool install '.[ssh]' --force --reinstall
+	@set -euo pipefail; \
+		constraints=$$(mktemp); trap 'rm -f "$$constraints"' EXIT; \
+		uv export --frozen --no-hashes --no-default-groups --extra ssh --no-emit-project > "$$constraints"; \
+		uv tool install '.[ssh]' --force --reinstall --constraints "$$constraints"
 	jailbee setup --yes
 	@# The SSH, broker and web dashboard services run the old code until
 	@# restarted (the broker restarts itself when the version changes, but a
