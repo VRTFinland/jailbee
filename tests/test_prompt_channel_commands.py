@@ -723,6 +723,17 @@ def test_submodule_multi_picker_asks_the_same_question_with_everything_ticked(
     assert t_result == d_result == ["lib/a"]
 
 
+def test_merge_target_picker_marks_channel_context(monkeypatch, request):
+    from jailbee import tui
+
+    peer = _open_channel(monkeypatch, request, lambda prompt: [prompt.options[0].id])
+    result = tui.pick_containers_multi(
+        [_container("myrepo-a")], message="Targets", purpose="merge_targets"
+    )
+    assert result == ["myrepo-a"]
+    assert peer.prompts[0].context.purpose == "merge_targets"
+
+
 def test_containers_multi_picker_asks_the_same_question(at_terminal, at_dashboard):
     from jailbee import tui
 

@@ -83,6 +83,7 @@ class WireOption:
 class WireContext:
     repo: str | None = None
     container: str | None = None
+    purpose: str | None = None
 
 
 @dataclass(frozen=True)
@@ -115,7 +116,7 @@ class Prompt:
             "context": (
                 None
                 if self.context is None
-                else {"repo": self.context.repo, "container": self.context.container}
+                else {"repo": self.context.repo, "container": self.context.container, "purpose": self.context.purpose}
             ),
             "completions": None if self.completions is None else list(self.completions),
             "must_match": self.must_match,
@@ -150,7 +151,7 @@ class Prompt:
                 ),
                 default=tuple(str(d) for d in default) if isinstance(default, list) else default,
                 destructive=bool(data.get("destructive", False)),
-                context=None if ctx is None else WireContext(ctx.get("repo"), ctx.get("container")),
+                context=None if ctx is None else WireContext(ctx.get("repo"), ctx.get("container"), ctx.get("purpose")),
                 completions=None if comps is None else tuple(str(c) for c in comps),
                 must_match=bool(data.get("must_match", False)),
                 clear_shortcut=bool(data.get("clear_shortcut", False)),

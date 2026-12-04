@@ -1433,6 +1433,7 @@ class BrowserActions:
             {
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
+                "merge_targets": entry.merge_targets,
                 "target": entry.target,
                 "origin": entry.origin,
                 "transport": entry.transport,

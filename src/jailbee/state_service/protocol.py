@@ -112,7 +112,7 @@ from jailbee.update_check import UpdateNotice
 # 78 adds action start times and propagates completion times on live finishes.
 # 79 acknowledges notification resolution, including failed resolutions.
 # 80 carries expected job identities in batch dismissals.
-PROTOCOL = 80
+PROTOCOL = 81
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -397,6 +397,7 @@ class ActionEntry:
     finished_at: datetime | None = None
     owner_id: str | None = None
     started_at: datetime | None = None
+    merge_targets: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

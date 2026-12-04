@@ -4532,6 +4532,7 @@ def _pick_containers(
     alternative: str | None = None,
     noun: str = "container",
     initial: str | None = None,
+    purpose: str | None = None,
 ) -> list[str]:
     """Several containers, chosen per the missing-value policy (multi-select).
 
@@ -4554,10 +4555,12 @@ def _pick_containers(
         raise prompting.MissingValue(
             noun, candidates=[c.display_name for c in containers], alternative=alternative
         )
-    if initial is None:
-        picked = tui.pick_containers_multi(containers, message=message)
-    else:
-        picked = tui.pick_containers_multi(containers, message=message, initial=initial)
+    kwargs: dict[str, str] = {}
+    if initial is not None:
+        kwargs["initial"] = initial
+    if purpose is not None:
+        kwargs["purpose"] = purpose
+    picked = tui.pick_containers_multi(containers, message=message, **kwargs)
     if picked is None:
         raise prompting.Cancelled()
     return picked
@@ -8631,6 +8634,7 @@ def _prompt_merge_endpoints(
             message="Select containers to merge INTO (each takes every source):",
             noun=target_noun,
             initial=initial,
+            purpose="merge_targets",
         )
         if not targets:
             info("Nothing selected.")

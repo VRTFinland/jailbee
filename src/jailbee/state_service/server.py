@@ -1091,7 +1091,22 @@ class StateServer:
         if pending is None:
             return
         question, future = pending
-        entry = replace(self._actions[entry_id], state="running")
+        entry = self._actions[entry_id]
+        prompt = question.prompt
+        argv = entry.argv
+        is_merge = bool(argv and (argv[0] == "merge" or argv[:2] == ["git", "merge"]))
+        if (
+            is_merge
+            and prompt.kind == "choose_many"
+            and prompt.context is not None
+            and prompt.context.purpose == "merge_targets"
+            and isinstance(value, list)
+            and all(isinstance(item, str) for item in value)
+        ):
+            labels = {option.id: option.label for option in prompt.options}
+            if all(item in labels for item in value):
+                entry = replace(entry, merge_targets=[labels[item] for item in value])
+        entry = replace(entry, state="running")
         self._actions[entry_id] = entry
         self._broadcast_action(entry)
         self._action_changed(entry)

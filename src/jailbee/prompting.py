@@ -164,6 +164,7 @@ class PromptContext:
 
     repo: str | None = None
     container: str | None = None
+    purpose: str | None = None
 
 
 class PromptBackend(Protocol):
@@ -443,7 +444,7 @@ def _channel_end() -> pc.CommandEnd | None:
 
 
 def _wire_context(context: PromptContext | None) -> pc.WireContext | None:
-    return None if context is None else pc.WireContext(context.repo, context.container)
+    return None if context is None else pc.WireContext(context.repo, context.container, context.purpose)
 
 
 def _wire_options(options: Sequence[Option[Any]]) -> tuple[pc.WireOption, ...]:
