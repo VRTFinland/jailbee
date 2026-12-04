@@ -92,7 +92,7 @@ def test_restart_replaces_the_session_and_reader_follows(
         ).click()
         menu = page.get_by_role("dialog", name="main", exact=True)
         menu.get_by_role("button", name="Agent", exact=True).click()
-        menu.get_by_role("button", name="Restart session…", exact=True).click()
+        menu.get_by_role("button", name="Restart session", exact=True).click()
     else:
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="Original session", exact=True
@@ -109,7 +109,7 @@ def test_restart_replaces_the_session_and_reader_follows(
         "agent",
         "restart",
         "work-main",
-        *([] if surface == "container" else [SESSION_ID]),
+        SESSION_ID,
     ]
     entry = ActionEntry(
         run.entry_id,

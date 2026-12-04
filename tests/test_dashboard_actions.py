@@ -495,6 +495,20 @@ def test_container_extras_follow_the_ssh_policy(case, expected):
     assert _container_verbs(case) == expected
 
 
+def test_restart_label_matches_session_action():
+    from jailbee.agent_status import AgentSummary
+    from jailbee.dashboard.model import RepoGroup
+
+    row = _container(
+        agent_status=(AgentSummary("claude", "idle", None, None, 1, session_ids=("live",)),)
+    )
+    group = RepoGroup("alpha", "/repo", None, [row])
+    extras = dact.container_extras(row, (), None, transport="none")
+    assert ("Restart session", dact.AGENT_RESTART) in extras.before_network
+    commands = dact.container_prompt_commands(row, group, None, transport="none")
+    assert commands[dact.PROMPT_COMMAND_PREFIX + dact.AGENT_RESTART][0] == "Restart session"
+
+
 def test_container_extras_order_and_labels():
     extras = dact.container_extras(
         _container(**_AUTOSTART_LIVE, optional_mounts=("gcloud",)),

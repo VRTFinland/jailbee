@@ -32,7 +32,14 @@ export function useContextActions() {
         const target = item.target || container
         if (item.view === 'restart-session') {
             if (!target) { if (dashboard) dashboard.reportActionNotice('The container is unavailable; refresh and try again.'); return }
-            restartTarget.value = target; void restart({menuId: item.id})
+            const route = router.currentRoute.value
+            const sessionId = route.params.sessionId
+            const currentContainer = dashboard?.state.view?.repos
+                .find(repo => repo.prefix === route.params.prefix)?.containers
+                .find(row => row.name === target && row.card?.sessions.some(session =>
+                    session.session_id === sessionId && session.agent === route.params.agent))
+            restartTarget.value = target
+            void restart(currentContainer && typeof sessionId === 'string' ? {sessionId} : {menuId: item.id})
         }
         else if (item.view === 'egress') egress.value = target
         else if (item.view === 'orchestration') orchestration.value = target

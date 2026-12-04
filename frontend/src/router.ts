@@ -79,6 +79,10 @@ export function createAppRouter(
     // kept: setup ends with Ctrl-C, so each navigation asks again.
     let mode: Promise<"setup" | "dashboard" | null> | null = null
     router.beforeEach(async (to, from) => {
+        if (to.name === 'front' && typeof to.query.details === 'string' && to.query.details) {
+            return {name: 'container', params: {name: to.query.details},
+                query: typeof to.query.section === 'string' ? {section: to.query.section} : {}, replace: true}
+        }
         to.meta.fromSession = from.name === "session" || from.name === "subagent"
             ? router.resolve({name: "session", params: {
                 prefix: from.params.prefix, agent: from.params.agent, sessionId: from.params.sessionId,
