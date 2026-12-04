@@ -339,6 +339,18 @@ def _new_window(incus: Incus, container: str, window: str, shell_cmd: str, env_f
     incus.exec(container, runuser(f"{new_window} && ({set_remain} || true)"))
 
 
+def respawn_pane(
+    incus: Incus, container: str, pane: str, command: str, env: dict[str, str], cwd: str
+) -> None:
+    """Replace a pane's process without changing its window or attached view."""
+    inner = f"bash -lc {shlex.quote(command.strip())}"
+    cmd = (
+        f"tmux respawn-pane -k -t {shlex.quote(pane)} -c {shlex.quote(cwd)} "
+        f"{_env_flags(env)} {shlex.quote(inner)}"
+    )
+    incus.exec(container, runuser(cmd))
+
+
 def open_window(
     incus: Incus, container: str, base: str, command: str, env: dict[str, str], cwd: str
 ) -> str:

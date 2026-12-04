@@ -81,15 +81,14 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     incus.exec_capped.side_effect = metadata
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
-    mocker.patch("jailbee.tmux.ensure_session")
-    opened = mocker.patch(
-        "jailbee.tmux.open_window", side_effect=lambda *a: commands.append(a[3]) or "claude-2"
-    )
     result = agent_input.restart_session(cfg, incus, "box", SID)
     assert result.code == "restarted"
     assert result.session_id != SID
-    assert commands.index("tmux kill-window -t %1") < commands.index(opened.call_args.args[3])
-    run = opened.call_args.args[3]
+    run = next(c for c in commands if "respawn-pane" in c)
+    assert "respawn-pane -k -t %1" in run
+    assert "-c '/repo with spaces'" in run
+    assert "-e API_MODE=configured" in run
+    assert not any("kill-window" in c for c in commands)
     assert "claude-jb -P work --model sonnet" in run
     assert f"--session-id {result.session_id}" in run
     assert "--resume" not in run and "old prompt" not in run
@@ -122,21 +121,22 @@ record.write_text(json.dumps({'sessions': [{
         check=True,
     )
     assert json.loads(executed.stdout)["sessions"][0]["launcher"] == ["claude", "--model", "sonnet"]
-    assert opened.call_args.args[4]["API_MODE"] == "configured"
-    assert opened.call_args.args[-1] == "/repo with spaces"
     mocker.patch.object(type(adapter), "locate_activity", return_value=Mock())
     mocker.patch.object(type(adapter), "read_activity", return_value=Mock(model="jb.work.opus"))
     result = agent_input.restart_session(cfg, incus, "box", SID)
     assert result.code == "restarted"
-    assert "--model jb.work.opus" in opened.call_args.args[3]
-    assert "--model sonnet" not in opened.call_args.args[3]
-    opened.side_effect = OSError("launch failed")
+    assert "--model jb.work.opus" in commands[-1]
+    assert "--model sonnet" not in commands[-1]
+    def fail_spawn(container, argv, **kwargs):
+        if "respawn-pane" in argv[-1]:
+            raise OSError("launch failed")
+        return execute(container, argv, **kwargs)
+    incus.exec.side_effect = fail_spawn
     failed = agent_input.restart_session(cfg, incus, "box", SID)
     assert failed.code == "restart_error"
     assert failed.session_id is None
-    assert "closed" in failed.message and "launch failed" in failed.message
-    assert "start" in failed.message.lower()
-    opened.reset_mock()
+    assert "launch failed" in failed.message
+    incus.exec.side_effect = execute
     commands.clear()
     # A recorded PID reused by another process is not this session.
     (sessions / "42.json").write_text(
@@ -144,7 +144,7 @@ record.write_text(json.dumps({'sessions': [{
     )
     result = agent_input.restart_session(cfg, incus, "box", SID)
     assert result.code == "no_live_session"
-    opened.assert_not_called()
+    assert not any("respawn-pane" in c for c in commands)
     assert not any("kill-window" in c for c in commands)
 
 
@@ -316,8 +316,7 @@ def _restart_case(
     )
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
-    mocker.patch("jailbee.tmux.ensure_session")
-    opened = mocker.patch("jailbee.tmux.open_window")
+    opened = mocker.patch("jailbee.tmux.respawn_pane")
     result = agent_input.restart_session(cfg, incus, "box", SID)
     return result, incus, opened
 

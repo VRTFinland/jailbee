@@ -440,6 +440,17 @@ async def _receive(
             result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
         await outbox.send(result)
 
+    async def resolve_session(
+        resolve: Callable[..., _Message],
+        message: OpenAgentSession | CloseAgentSession | RestartAgentSession,
+    ) -> None:
+        try:
+            result = await run_in_threadpool(resolve, actions, message)
+        except Exception as exc:
+            log.exception("session action failed")
+            result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
+        await outbox.send(result)
+
     async def clear_finished_impl(message: ClearFinished) -> None:
         if ctx.deps.action_policy.commands.mode == "disabled":
             reason = "Commands disabled"
@@ -796,20 +807,20 @@ async def _receive(
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, open_agent_session, actions, message),
+                        partial(resolve_session, open_agent_session, message),
                     )
                 elif isinstance(message, RestartAgentSession):
                     await outbox.send(ActionAccepted(request_id=message.request_id))
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, restart_agent_session, actions, message),
+                        partial(resolve_session, restart_agent_session, message),
                     )
                 elif isinstance(message, CloseAgentSession):
                     actions.choosing()
                     lanes.submit(
                         "sessions",
-                        partial(reply, close_agent_session, actions, message),
+                        partial(resolve_session, close_agent_session, message),
                     )
                 elif isinstance(message, EditOrchestration):
                     lanes.submit(
