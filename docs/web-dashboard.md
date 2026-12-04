@@ -765,9 +765,9 @@ section's free-text field, Enter advances to the next question; on the last ques
 the last-question forward control becomes **Send** and requires two activations to
 submit completed answers. It never fills the message field.
 When permission is off, the composer and answer-section send controls are hidden;
-questions remain readable in the transcript. The field is disabled with a reason
-when the session is no longer live, the agent is unsupported, or its pane cannot
-be found. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
+questions remain readable in the transcript. The field stays editable when the
+session is no longer live, the agent is unsupported, or its pane cannot be found;
+Send is disabled in an error tone with the reason in its tooltip. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
 session record: permission prompts (`permission prompt`), plan and other dialogs
 (`dialog open`), questions/MCP elicitation (`input needed`), `worker request`,
 `sandbox request`, or `goal proposal` in Claude Code 2.1.332. Unattended mode removes
@@ -777,8 +777,9 @@ are used to block sending. A reported dialog returns `waiting_at_dialog` and the
 message **The agent is waiting at a dialog in the terminal; answer it there
 first.** No text is pasted and Enter is not sent; the CLI exits nonzero too.
 A refusal keeps your text and exposes its reason on the Send control; hover or
-focus shows it on fine-pointer devices, and a long press shows it on touch. Tapping
-the failed control retries without moving the layout. Editing the text or a
+focus shows it on fine-pointer devices. A touch tap opens a dialog with the reason,
+Retry and Close; it never resends by itself. Mouse or keyboard activation retries
+without moving the layout. Editing the text or a
 successful send clears the error. The composer and answer panel form a full-width
 footer whose content aligns with the transcript column and whose bottom padding
 respects the device safe area. The status line is omitted. An explicit jump to a
@@ -787,9 +788,15 @@ to the transcript end releases that room. Avoid typing into the same pane while
 sending: the paste cannot lock out concurrent terminal typing.
 
 Chat availability keeps its last known value across resubscriptions and reconnects;
-a background probe updates it. Checking is shown only before the server has a
-known value for that session (up to 512 recently checked sessions are retained).
-Availability never authorizes a send: each message is checked again on delivery.
+a background probe updates it (up to 512 recently checked sessions are retained).
+Checks lasting less than one second leave Send unchanged; a longer check shows its
+reason on the disabled error-toned Send icon. Known unavailability and a disconnected
+browser immediately disable Send with the reason in its tooltip, never beneath the
+message field. Hover, keyboard focus or a touch tap on the unavailable control shows
+the reason; there is no Retry until sending becomes available again. Escape, blur or
+an outside tap closes the explanation. Both the message and answer Send controls
+stay icon-only. Availability never authorizes a send: each message is checked again
+on delivery, including during the visual grace period.
 
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its

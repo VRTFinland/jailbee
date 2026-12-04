@@ -586,12 +586,17 @@ Enter advances through questions; the last-question forward control becomes Send
 and requires two activations to submit completed answers. Note and discard are grouped on the
 left, previous and next on the right. Enter does not send during IME composition.
 Chat availability retains its last known value across resubscriptions and
-reconnects while a background probe updates it; Checking is used only before a
-value is known (the server retains up to 512 recently checked sessions). Every
-send still rechecks availability. When chat is opted out, send controls are hidden. The full-width footer aligns its
+reconnects while a background probe updates it (the server retains up to 512
+recently checked sessions). Checks under one second leave Send unchanged. Longer
+checks, known unavailability and browser disconnects show a disabled error-toned
+Send icon with the reason in its tooltip, never beneath the field. Hover, keyboard
+focus or a touch tap shows the reason; Escape, blur or an outside tap closes it.
+The message and answer Send controls stay icon-only. Every send still rechecks
+availability, including during the visual grace period. When chat is opted out, send controls are hidden. The full-width footer aligns its
 contents with the transcript column and respects the safe-area inset. A failed send
 turns Send into an error-styled retry control without changing layout; hover or focus
-on fine pointers and a touch long-press expose the reason. Editing text or a successful
+on fine pointers exposes the reason. A touch tap opens a reason dialog with Retry
+and Close without sending; mouse or keyboard activation retries. Editing text or a successful
 send clears the error. The previous status line is removed.
 Collapsed, it leaves only a floating edit icon with a pending-question badge with no bar or status row; expand
 to see unavailability reasons or a still-fresh send result (five seconds).

@@ -366,7 +366,8 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         expect(wrapper.text()).toContain("Deploy: Choose.")
         expect(wrapper.findComponent({name: "AgentComposer"}).exists()).toBe(true)
-        expect(wrapper.get(".ui-field-error").text()).toBe("Agent chat is disabled")
+        expect(wrapper.find('.ui-field-error').exists()).toBe(false)
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Agent chat is disabled')
         const field = queryByRole(wrapper.element, "textbox", {name: "Message agent"}) as HTMLTextAreaElement
         expect(field.disabled).toBe(false)
         expect(wrapper.find('[aria-label="Copy message"]').exists()).toBe(true)
@@ -442,6 +443,7 @@ describe("SessionView", () => {
         vi.stubGlobal('WebSocket', ConnectedSocket)
         sessionStorage.clear()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
         const {wrapper} = await mountSession(vi.fn(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view)), dashboard)
@@ -466,6 +468,7 @@ describe("SessionView", () => {
 
     it('retains ordered attachments on failure and clears them after success', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
         let failed = true
@@ -533,6 +536,7 @@ describe("SessionView", () => {
     it('consumes an attachment answer echo once, including across reload', async () => {
         localStorage.clear()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
         const old = {kind: 'assistant' as const, id: 'old', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **First**: Who?'}
         let view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [old]}

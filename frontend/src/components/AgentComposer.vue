@@ -9,10 +9,23 @@ import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
-const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
+const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
-const reasonText = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
+const displayedAvailable = ref(props.available)
+const displayedReason = ref('')
+let availabilityTimer: ReturnType<typeof setTimeout> | undefined
+watch([() => props.available, () => props.checking, () => props.reason], ([available, checking, reason]) => {
+    clearTimeout(availabilityTimer)
+    const update = () => {
+        displayedAvailable.value = available
+        displayedReason.value = available ? '' : reason || 'Messaging is unavailable'
+    }
+    if (checking) availabilityTimer = setTimeout(update, 1000)
+    else update()
+}, {immediate: true})
+onBeforeUnmount(() => clearTimeout(availabilityTimer))
+const unavailableReason = computed(() => displayedReason.value)
 const copyStatus = ref('')
 async function copyDraft() {
     try {
@@ -26,7 +39,6 @@ async function copyDraft() {
         copyStatus.value = 'Copy failed. The message is selected: press Ctrl+C to copy it.'
     }
 }
-const sendDescription = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
 watch(() => props.error, () => { errorCleared.value = false })
 watch(() => props.sending, value => { if (value) errorCleared.value = true })
 function editAnswers(value: Answer[]) { errorCleared.value = true; emit('update:answers', value) }
@@ -205,7 +217,7 @@ function keydown(event: KeyboardEvent) {
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :error="unavailableReason || sendError"
                 @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
@@ -217,14 +229,14 @@ function keydown(event: KeyboardEvent) {
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
                 <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
-                    :disabled="sending" :readonly="awaiting" :error="reasonText" @keydown="keydown" />
+                    :disabled="sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton v-if="!available" class="copy-draft" icon="content-copy" target="phone-row" label="Copy message" :disabled="!text" @click="copyDraft" />
                 <span v-if="!available && copyStatus" class="copy-status ui-notice" role="status">{{ copyStatus }}</span>
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl icon-only label="Send message" :error="sendError" :description="sendDescription" :busy="sending"
-                    :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
+                <SendControl icon-only label="Send message" :error="unavailableReason || sendError" :busy="sending"
+                    :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />

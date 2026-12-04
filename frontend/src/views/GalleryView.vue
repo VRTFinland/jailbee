@@ -414,6 +414,7 @@ function typeStyle(token: string): Record<string, string> {
                             <SendControl label="Retry answers sample" error="Agent terminal is busy" />
                             <SendControl label="Sending answers sample" busy disabled />
                             <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
+                            <SendControl label="Unavailable message sample" icon-only disabled error="Not connected — reconnecting…" />
                         </div>
                     </div>
 
@@ -735,7 +736,7 @@ function typeStyle(token: string): Record<string, string> {
                         <AgentComposer :available="true" :initial-expanded="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
-                        <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
+                        <AgentComposer :available="false" :initial-expanded="true" reason="Session not running" draft="Retained draft" />
                         <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachments="[sampleAttachment, sampleImage]" />
                         <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachments="[sampleAttachment]" :max-file-bytes="2" />
                         <div class="composer-floating-sample">

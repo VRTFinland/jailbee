@@ -19,7 +19,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
@@ -138,13 +138,13 @@ const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute(
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
-    !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
+    !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
 const nextLabel = computed(() => {
     const label = armed.value ? 'Press Enter again to send' : lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
     return nextReason.value ? `${label}: ${nextReason.value}` : label
 })
 function next() {
-    if (nextReason.value) return
+    if (nextReason.value || (lastStep.value && !props.available)) return
     if (!lastStep.value) selectStep(step.value + 1)
     else if (unanswered.value >= 0) selectStep(unanswered.value)
     else if (!armed.value) {
