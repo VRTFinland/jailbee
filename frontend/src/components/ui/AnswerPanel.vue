@@ -65,11 +65,11 @@ const sourceSuffix = computed(() => {
     const duplicate = props.set.questions.filter(item => item.number === current.number).length > 1
     return current.older || duplicate ? ` · ${current.sourceLabel}` : ""
 })
-function selectStep(index: number) {
+function selectStep(index: number, place = true) {
     const moved = index !== step.value
     step.value = index
     if (moved && question.value) emit('update:openQuestion', questionKey(question.value))
-    if (props.visible && question.value) emit('show', index)
+    if (place && props.visible && question.value) emit('show', index)
 }
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
@@ -113,7 +113,7 @@ async function focusAnswer() {
 async function openAnswers() { selectStep(step.value); await focusAnswer() }
 function chooseAt(index: number, value: string) {
     if (!props.visible || props.busy || !props.set.questions[index]?.options.some(option => option.letter === value)) return
-    selectStep(index)
+    selectStep(index, false)
     choose(value)
 }
 defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt})
@@ -235,7 +235,7 @@ function answerKey(event: KeyboardEvent) {
 .option input { position: absolute; opacity: 0; }
 .option span { display: grid; place-items: center; min-width: var(--md-space-32); min-height: var(--md-space-32); padding-inline: var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-full); }
 .option input:checked + span { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.option input:focus-visible + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+.option input:focus + span { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 .option .recommended { border: var(--md-focus-ring-width) dashed var(--md-primary); }
 .option:has(input:disabled) { cursor: default; }
 .option input:disabled + span { opacity: var(--md-disabled-content-opacity); }

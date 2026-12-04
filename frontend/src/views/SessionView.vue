@@ -21,7 +21,7 @@ import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchPostEffect} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -60,7 +60,8 @@ const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
 /** The question last placed against the composer, until the reader scrolls or interacts, or another scroll starts. */
-let placedIndex: number | null = null
+let placedQuestionKey: string | null = null
+const questionKey = (question: {sourceId: string; number: string}) => `${question.sourceId}:${question.number}`
 function measureComposer() {
     const previous = composerHeight.value
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
@@ -72,9 +73,10 @@ function measureComposer() {
         : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
     // A placed question ends at the composer's top edge; the composer can resize
     // after placement (the question's rendered body arrives later), so place it again.
-    const index = placedIndex
-    if (index !== null && composerHeight.value !== previous) void nextTick(() => {
-        if (placedIndex === index) void showQuestion(index)
+    const key = placedQuestionKey
+    if (key !== null && composerHeight.value !== previous) void nextTick(() => {
+        const index = answerSet.value?.questions.findIndex(question => questionKey(question) === key) ?? -1
+        if (placedQuestionKey === key && index >= 0) void showQuestion(index)
     })
 }
 const pager = usePager(
@@ -384,7 +386,7 @@ let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => { el.classList.remove("question-highlight"); el.querySelectorAll('.question-option-selected').forEach(option => option.classList.remove('question-option-selected')) })
     highlighted = []
-    placedIndex = null
+    placedQuestionKey = null
 }
 function sourceQuestionBlocks(question: NonNullable<typeof answerSet.value>['questions'][number]): HTMLElement[] {
     const message = answerSources.value.find(source => source.id === question.sourceId)
@@ -402,9 +404,9 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
     const question = answerSet.value?.questions[index]
     if (!question) return false
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
-    const placed = placedIndex
+    const placed = placedQuestionKey
     clearQuestionHighlight()
-    if (!place) placedIndex = placed
+    if (!place) placedQuestionKey = placed
     highlighted = sourceQuestionBlocks(question)
     const blocks = highlighted
     const target = blocks[0]
@@ -431,9 +433,21 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
     await nextTick()
     if (highlighted !== blocks) return false
     scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination))
-    placedIndex = index
+    placedQuestionKey = questionKey(question)
     return true
 }
+
+watchPostEffect(() => {
+    // Mark only live options, not closed sources that happen to share a number.
+    const transcript = transcriptEl.value
+    const visible = composerEl.value?.visibleQuestion() != null
+    const questions = answerSet.value?.questions ?? []
+    const entries = transcript?.querySelectorAll('[data-answer-option]') ?? []
+    entries.forEach(option => option.removeAttribute('data-answer-option'))
+    if (visible) questions.forEach(question => sourceQuestionBlocks(question).forEach(block => {
+        block.querySelectorAll('[data-question-option]').forEach(option => option.setAttribute('data-answer-option', ''))
+    }))
+})
 
 function chooseTranscriptOption(event: MouseEvent) {
     if (composerEl.value?.visibleQuestion() == null || !(event.target instanceof Element) || event.target.closest('a')) return
@@ -450,7 +464,7 @@ function chooseTranscriptOption(event: MouseEvent) {
 }
 
 async function chooseQuestionOption(index: number, value: string) {
-    if (!await showQuestion(index)) return
+    if (!await showQuestion(index, false)) return
     markQuestionOption(value)
 }
 
@@ -493,7 +507,7 @@ function onScroll() {
     if (positionReady && !eink.value && olderStart.value > 0 && !loadingOlder.value && !olderFailed.value
         && window.scrollY < window.innerHeight) void loadOlder()
     if (!programmaticScroll) {
-        placedIndex = null
+        placedQuestionKey = null
         if (atTranscriptEnd.value) {
             answerJumpSpace.value = false
             following.value = true
@@ -514,7 +528,7 @@ function finishProgrammaticScroll() {
 function scrollProgrammatically(scroll: () => void, followAtDestination = false) {
     finishProgrammaticScroll()
     programmaticScroll = true
-    placedIndex = null
+    placedQuestionKey = null
     let previousY = window.scrollY
     let stableFrames = 0
     let frames = 0
@@ -542,7 +556,7 @@ function markScrollIntent(event: Event) {
     // a user scroll too, without needing another wheel/touch/key event.
     finishProgrammaticScroll()
     // The reader took over: a later composer resize must not move a placed question back.
-    placedIndex = null
+    placedQuestionKey = null
 }
 function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
@@ -552,9 +566,9 @@ function markScrollKey(event: KeyboardEvent) {
 // themselves invalidates the highlighted source block.
 watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
     [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), async () => {
-    const placed = placedIndex
+    const placed = placedQuestionKey
     clearQuestionHighlight()
-    placedIndex = placed
+    placedQuestionKey = placed
     await nextTick()
     // A new-set or explicit jump may already have highlighted its destination.
     const index = composerEl.value?.visibleQuestion()
@@ -1014,7 +1028,7 @@ watch(
                         {{ loadingOlder ? "Loading earlier entries…" : olderFailed ? "Earlier entries could not be loaded. Retry" : "Show earlier entries" }}
                     </Button>
                 </div>
-                <article ref="transcriptEl" class="transcript" :class="{'answer-options-open': composerEl?.visibleQuestion() != null}" @click="openContainerFile($event); chooseTranscriptOption($event)">
+                <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="e in shown" :key="e.id">
                         <TranscriptEntry
                             v-if="e.kind === 'user'"
@@ -1123,7 +1137,7 @@ watch(
 </template>
 
 <style scoped>
-.transcript.answer-options-open :deep([data-question-option]) { cursor: pointer; }
+.transcript :deep([data-answer-option]) { cursor: pointer; }
 .page {
     max-width: var(--content-width, var(--md-layout-content-max));
     margin: 0 auto;

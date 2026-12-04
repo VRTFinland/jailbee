@@ -793,10 +793,12 @@ devices, `.` opens answers, and `?` opens the shortcut reference (also in quick 
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
 Enter advances (the last-question forward control sends completed answers), and Shift+Enter goes back.
 Opening answers focuses the selected option or first option immediately. New
-questions do not replace the message field while it has focus. Tab or Shift+Tab
-switches between a focused choice and the message field, keeping both drafts.
-If the optional note is open, forward Tab from a choice reaches it instead;
-Tab inside note and free-answer fields follows the normal control order. In a free-text answer, Shift+Enter inserts a newline instead: press
+questions do not take focus from text entry, dialogs or controls outside the composer.
+Inside the sheet, Tab and Shift+Tab follow the normal control order, including
+optional notes, discard and navigation. Tab from its last enabled control (or
+Shift+Tab from its first) switches to the message field, keeping both drafts.
+Tab or Shift+Tab from the message field focuses the selected answer without
+moving the transcript or pausing follow. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it hides
 the composer. During discard confirmation, Escape means **Keep answers**. Escape from
@@ -851,8 +853,9 @@ option stay highlighted, and the sheet keeps its answers and current step withou
 remounting. Opening the sheet yourself and moving between questions also shows the
 current question. While the sheet is open, clicking an option in its transcript
 question selects that option and opens that question in the sheet, including a
-different question in the open set. Options outside that set do nothing; closing
-the sheet removes the pointer cursor. In normal scrolling the full block's bottom sits just
+different question in the open set, without scrolling or turning an e-ink page.
+Only options in that set have a pointer cursor; options outside it do nothing.
+Closing the sheet removes the pointer cursor. In normal scrolling the full block's bottom sits just
 one text line above the composer so earlier context stays visible; a question taller than the
 reading area starts below the title bar instead. E-ink turns to the question's page.
 Use the title-bar down arrow to return to the live end. Recommended lettered choices

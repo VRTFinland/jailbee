@@ -88,8 +88,14 @@ function drop(event: DragEvent) {
 }
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
 const pendingAnswer = ref(false)
-function messageFocused() { return document.activeElement === root.value?.querySelector('.composer-controls textarea') }
-function showIncomingAnswers() { if (!messageFocused()) mode.value = 'answer' }
+function safeToFocusAnswers() {
+    const active = document.activeElement
+    if (document.querySelector('[role="dialog"], dialog[open]')) return false
+    if (!active || active === document.body) return true
+    if (!(active instanceof HTMLElement) || !root.value?.contains(active)) return false
+    return !active.isContentEditable && !active.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], dialog')
+}
+function showIncomingAnswers() { if (safeToFocusAnswers()) mode.value = 'answer' }
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) showIncomingAnswers() })
 watch(() => props.answerKey, () => { if (props.set) { showIncomingAnswers(); pendingAnswer.value = false } })
 watch(() => props.set, (set, old) => { if (set && !old) showIncomingAnswers(); if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
@@ -101,8 +107,8 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
-watch(() => [expanded.value, mode.value, props.answerKey, answerPanel.value] as const, async ([expandedNow, modeNow, , panel]) => {
-    if (!expandedNow || modeNow !== 'answer' || !panel || messageFocused()) return
+watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId], async ([expandedNow, modeNow, , panel]) => {
+    if (!expandedNow || modeNow !== 'answer' || !panel || !safeToFocusAnswers()) return
     await panel.focusAnswer()
 }, {flush: 'post', immediate: true})
 // The field is disabled only while a send is in flight (it stays editable while
@@ -163,8 +169,10 @@ async function toggle(value: boolean) {
 }
 function panelTab(event: KeyboardEvent) {
     if (event.defaultPrevented || event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
-    const target = event.target as HTMLElement
-    if (!target.matches('input[type=radio]') || (!event.shiftKey && root.value?.querySelector('textarea[data-answer-note]'))) return
+    const panel = root.value?.querySelector<HTMLElement>('.answer-panel')
+    const controls = Array.from(panel?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? []).filter(el => el.getClientRects().length > 0)
+    const boundary = event.shiftKey ? controls[0] : controls.at(-1)
+    if (event.target !== boundary) return
     event.preventDefault()
     void focusMessage()
 }
@@ -178,7 +186,8 @@ function keydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && props.set) {
         event.preventDefault()
-        void openAnswers()
+        mode.value = 'answer'
+        void nextTick(() => answerPanel.value?.focusAnswer())
         return
     }
     if (event.key === "Escape") {
