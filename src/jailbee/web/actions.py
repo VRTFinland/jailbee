@@ -130,6 +130,8 @@ class BrowserActions:
         self.items: dict[str, tuple[str, str, str]] = {}
         self.ids: dict[tuple[str, str, str], str] = {}
         self.runs: dict[int, str] = {}
+        self._bulk_menu_targets: frozenset[str] = frozenset()
+        self._bulk_menu_actions: list[dict[str, str | bool]] = []
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
         self.action_generation: int | None = None
@@ -1118,17 +1120,26 @@ class BrowserActions:
         ]
 
     def bulk_menu(self, message: GetBulkActions) -> BulkActions:
-        return BulkActions(
-            request_id=message.request_id,
-            actions=[
-                {
-                    "verb": plan.verb,
-                    "label": BULK_LABELS[plan.verb],
-                    "danger": plan.verb == "destroy",
-                }
-                for plan in self.bulk_plans(message.targets)
-            ],
+        targets = frozenset(message.targets)
+        snapshot = self.ctx.hub.latest()
+        present = (
+            {c.name for group in snapshot.groups for c in group.containers} if snapshot else set()
         )
+        # Presentation only: a gather gap retains this tab's last menu. Execution
+        # always calls bulk_plans again and never consults this cache.
+        if targets and targets == self._bulk_menu_targets and not targets.issubset(present):
+            return BulkActions(request_id=message.request_id, actions=self._bulk_menu_actions)
+        actions: list[dict[str, str | bool]] = [
+            {
+                "verb": plan.verb,
+                "label": BULK_LABELS[plan.verb],
+                "danger": plan.verb == "destroy",
+            }
+            for plan in self.bulk_plans(message.targets)
+        ]
+        self._bulk_menu_targets = targets
+        self._bulk_menu_actions = actions
+        return BulkActions(request_id=message.request_id, actions=actions)
 
     def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
         try:

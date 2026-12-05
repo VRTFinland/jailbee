@@ -90,6 +90,7 @@ export interface DashboardState {
     notificationSettingsError: string | null
     notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
+    bulkActionsPending: boolean
     actionsDisabled: boolean
     cardActionMenus: Record<string, ActionMenuEntry[]>
     actionMenus: Record<string, ActionMenuEntry[]>
@@ -192,6 +193,7 @@ function emptyState(): DashboardState {
         notificationSettingsError: null,
         notificationSettingsPending: false,
         bulkActions: [],
+        bulkActionsPending: false,
         actionsDisabled: true,
         cardActionMenus: {},
         actionMenus: {},
@@ -813,9 +815,9 @@ export class Dashboard {
     }
 
     getBulkActions(targets: string[]): void {
-        this.state.bulkActions = []
         const request_id = `bulk-menu-${++this.actionSerial}`
         this.bulkRequest = request_id
+        this.state.bulkActionsPending = true
         this.socket?.send({type: 'get_bulk_actions', v: PROTOCOL_VERSION, request_id, targets})
     }
 
@@ -1322,7 +1324,10 @@ export class Dashboard {
                 }
                 break
             case 'bulk_actions':
-                if (message.request_id === this.bulkRequest) this.state.bulkActions = message.actions
+                if (message.request_id === this.bulkRequest) {
+                    this.state.bulkActionsPending = false
+                    this.state.bulkActions = message.actions
+                }
                 break
             case "action_menus":
                 this.state.actionsDisabled = message.disabled

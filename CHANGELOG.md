@@ -16,12 +16,18 @@ before editing `## Unreleased`.
   waiting. Context compactions show divider rows with their trigger and recorded
   token counts; synthetic summaries stay hidden. Pasted text previews its first
   three lines before a counted expansion control and expands to the full text.
-- Container creation and delegation visibility
+- Container creation, delegation and selection
   ([#235](https://github.com/VRTFinland/jailbee/issues/235)): live create jobs
   match Running and Active and sort as current activity in the shared dashboard
   core. Web cards show the creation phase, active/total child counts with a state
   breakdown, and a Child containers submenu of compact cards in activity order.
   Compact quota meters the weekly window and warns when either window is high.
+  Selection and menus: shared actions stay
+  visible between meaningful selection updates and tolerate brief snapshot gaps.
+  Selected cards have check circles and primary outlines, including inside
+  orchestrator families. The selection bar shows two common lifecycle actions
+  and a More menu with Destroy last; quick-menu notification rows directly
+  answer questions, open sessions or show command logs.
 - Dashboard layout and e-ink refinements
   ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
   precede stopped ones within repositories and orchestrator families in both
