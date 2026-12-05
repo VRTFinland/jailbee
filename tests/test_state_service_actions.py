@@ -1254,7 +1254,8 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
     from dataclasses import replace
     from datetime import UTC, datetime, timedelta
 
-    from jailbee.state_service import paths, server as server_module
+    from jailbee.state_service import paths
+    from jailbee.state_service import server as server_module
     from jailbee.state_service.protocol import RunActionBatch
 
     class Clock(datetime):
