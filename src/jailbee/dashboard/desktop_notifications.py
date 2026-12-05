@@ -26,12 +26,10 @@ def osc_text(text: str) -> str:
 
 
 def remote_terminal() -> bool:
-    """Recognise both ordinary SSH and JailBee's remote session markers."""
+    """Use JailBee's remote switch only inside a JailBee remote session."""
     from jailbee.remote_ssh.session import is_remote_session
 
-    return bool(
-        os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session()
-    )
+    return is_remote_session()
 
 
 def _local_desktop() -> bool:
@@ -39,7 +37,7 @@ def _local_desktop() -> bool:
     inherited bus address would notify the remote host, not the user. A
     JailBee remote session (its SSH server sets neither SSH variable, and its
     children inherit the user unit's display and bus) is remote likewise."""
-    if remote_terminal():
+    if remote_terminal() or os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
         return False
     return bool(
         (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))

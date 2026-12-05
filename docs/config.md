@@ -3087,7 +3087,8 @@ Host-global only, in `~/.config/jailbee/global.yaml`. The terminal dashboard's
 changing the loaded config object. Remote sessions may change only
 `remote.enabled`; the other notification preferences stay read-only remotely.
 **F8** or the global menu's **Desktop notifications: on/off** toggles the switch
-for the current terminal: `enabled` locally, `remote.enabled` over SSH.
+for the current terminal: `remote.enabled` in JailBee remote SSH sessions,
+`enabled` in local shells and ordinary SSH logins. F8 reports the new state.
 Other running dashboards read new preferences when restarted.
 
 ```yaml
@@ -3103,11 +3104,14 @@ dashboard:
 
 `auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
 `DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.
-Over SSH (JailBee remote-session markers, `SSH_CONNECTION` or `SSH_TTY` set),
-notifications default off. Set `remote.enabled: true` to opt in; it replaces the
-local `enabled` switch, but uses the same `types`, `method` and `osc9` preferences.
-`auto` always uses OSC remotely, even with a forwarded display or bus, so the
-notice reaches your terminal rather than the host. `dbus` and `osc` force a
+In JailBee remote sessions (`JAILBEE_REMOTE_SESSION` or
+`JAILBEE_REMOTE_TRANSPORT` set), notifications default off. Set
+`remote.enabled: true` to opt in; it replaces the local `enabled` switch, but uses
+the same `types`, `method` and `osc9` preferences. Ordinary SSH logins
+(`SSH_CONNECTION` or `SSH_TTY` only) keep the local `enabled` switch and full
+notification-settings editing. `auto` always uses OSC over either kind of SSH,
+even with a forwarded display or bus, so the notice reaches your terminal rather
+than the host. `dbus` and `osc` force a
 transport; `off` disables both local and remote delivery.
 Successful actions (`action_succeeded`) and prompt-cache cooling (`cache_cooling`: a waiting or idle session's cache is about to expire; once per episode) are opt-in. All seven types can be toggled
 independently. Delivery identities survive state-service reconnects during the

@@ -619,6 +619,18 @@ def _test_isolation_dir(_isolation_root: Path) -> Path:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_remote_terminal_environment(monkeypatch):
+    """Tests opt into remote sessions instead of inheriting the caller's shell."""
+    for key in (
+        "SSH_CONNECTION",
+        "SSH_TTY",
+        "JAILBEE_REMOTE_SESSION",
+        "JAILBEE_REMOTE_TRANSPORT",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_global_config(_test_isolation_dir, monkeypatch):
     """Redirect ``default_global_config_path`` to an empty tmp dir.
 

@@ -270,6 +270,22 @@ def test_local_hotkey_changes_only_local_switch_and_help_lists_it(mocker, monkey
     assert "desktop notifications on/off (local or remote SSH)" in run.screens[2]
 
 
+@pytest.mark.parametrize("remote", [False, True])
+def test_notification_hotkey_reports_new_state_and_location(mocker, monkeypatch, tmp_path, remote):
+    from tests.dashboard_pilot import bare_session
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    session, _ = bare_session(mocker, [], remote=remote, transport="ssh" if remote else "none")
+    location = "remote SSH" if remote else "local"
+    first_state = "on" if remote else "off"
+    second_state = "off" if remote else "on"
+    session.handle_key("toggle-notifications")
+    assert session.notice == f"Desktop notifications ({location}): {first_state}"
+    session.handle_key("toggle-notifications")
+    assert session.notice == f"Desktop notifications ({location}): {second_state}"
+    session.desktop_notifier.close()
+
+
 def test_remote_toggle_write_failure_preserves_effective_switch(mocker, monkeypatch, tmp_path):
     from tests.dashboard_pilot import bare_session
 
@@ -422,7 +438,7 @@ def test_session_treats_notices_in_the_first_replay_as_already_seen(mocker):
     session.desktop_notifier.close()
 
 
-@pytest.mark.parametrize("marker", ["SSH_CONNECTION", "SSH_TTY", "JAILBEE_REMOTE_SESSION"])
+@pytest.mark.parametrize("marker", ["JAILBEE_REMOTE_SESSION", "JAILBEE_REMOTE_TRANSPORT"])
 def test_remote_notifications_are_off_by_default(monkeypatch, mocker, marker):
     monkeypatch.setenv(marker, "1")
     run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
@@ -444,13 +460,29 @@ def test_auto_over_ssh_uses_osc_even_with_a_forwarded_display_and_bus(monkeypatc
         monkeypatch.setenv(variable, "10.0.0.2 50000 10.0.0.1 22")
         stream = StringIO()
         notifier = TerminalNotifier(
-            settings=TerminalNotificationConfig(enabled=False, remote={"enabled": True}),
+            settings=TerminalNotificationConfig(enabled=True, remote={"enabled": False}),
             stream=stream,
         )
         notifier.update({"key": notice()})
         notifier.close()
         assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
     run.assert_not_called()
+
+
+@pytest.mark.parametrize("marker", ["SSH_TTY", "SSH_CONNECTION"])
+def test_plain_ssh_keeps_host_notification_settings_editable(mocker, monkeypatch, tmp_path, marker):
+    from jailbee.global_config import load_global_config
+    from tests.dashboard_pilot import bare_session
+
+    monkeypatch.setenv(marker, "ordinary-ssh")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    session, _ = bare_session(mocker, [], remote=False, transport="none")
+    session.overlay = session.open_settings_overlay()
+    session.setting_toggled("notifications", "method:osc")
+    config, _ = load_global_config(tmp_path / "jailbee/global.yaml")
+    assert config.dashboard.notifications.method == "osc"
+    assert not session.desktop_notifier.remote
+    session.desktop_notifier.close()
 
 
 def test_auto_in_a_jailbee_remote_ssh_session_uses_osc_not_the_host_desktop(monkeypatch, mocker):

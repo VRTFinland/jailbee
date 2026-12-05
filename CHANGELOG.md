@@ -133,10 +133,10 @@ before editing `## Unreleased`.
   Every toast closes after five seconds, pausing while hovered or focused;
   actions show results rather than running toasts. Independent Toast and Desktop
   choices per notification type are stored per login, while Notifications retains
-  every type. Agent notice titles omit session UUIDs, using short session titles
-  only to distinguish multiple sessions. The web dashboard removes its bottom
-  guard strip and keeps controls above the device safe-area inset. Terminal desktop notifications
-  over remote SSH default off, with an independent, persistent
+  every type. Agent notice titles name the container, adding a short session
+  title when several sessions run. Web controls sit above the device safe-area
+  inset. Terminal desktop notifications in JailBee remote SSH sessions default
+  off, with an independent, persistent
   `dashboard.notifications.remote.enabled` switch available remotely via F8,
   Global > Desktop notifications: on/off and Settings > Notifications; other
   notification preferences remain read-only remotely
@@ -441,8 +441,8 @@ before editing `## Unreleased`.
   sends and Shift+Enter adds a line, with a keyboard Enter hint of Send. The field
   starts at one row, grows to six rows, then scrolls inside; deleting text shrinks
   it. There is no insert-newline button or empty status row: a narrow status line
-  appears only when needed, and no extra bottom padding separates the card from
-  the safe-area guard. Transcript trailing space follows the card's measured height.
+  appears only when needed, and the card sits above the device safe-area inset
+  without extra bottom padding. Transcript trailing space follows the card's measured height.
   In answer-section free text, Enter advances to the next step; last Next fills
   the normal message field for review and Send. Option letters and arrows select
   answers, Shift+Enter goes back, and Escape hides the composer. A fresh send

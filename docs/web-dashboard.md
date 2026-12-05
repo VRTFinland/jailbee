@@ -677,13 +677,16 @@ is needed. Waiting, questions, agent messages, child reports and failed actions
 are enabled by default; successful actions and prompt-cache cooling (a waiting or idle session whose cache is about to expire, once per episode) are opt-in.
 Waiting, questions and cache-cooling titles name the container without a session
 UUID. When several agent sessions are live in that container, they also show a
-shortened session title when one is available.
+shortened session title when one is available. That title stays stable until the
+notice resolves, even if sessions start or stop or activity is temporarily missing.
 
 Open **Settings → Notifications** to choose Toast and Desktop (browser and push)
 independently for each type. The browser notifications master switch gates only
 Desktop; Toast remains available without HTTPS or browser notification support.
 The Notifications list retains every type regardless of these choices. Toasts
-default to questions, waiting, failed actions and agent messages. Preferences belong
+default to questions, waiting, failed actions and agent messages. Immediate menu
+feedback (such as an unavailable-action reason or restart acknowledgement) is not
+a notification type and remains visible regardless of Toast choices. Preferences belong
 to the web login session, so your phone and computer can differ. Enabling browser
 notifications asks for permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.

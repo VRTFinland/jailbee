@@ -967,8 +967,9 @@ class DashboardSession:
             hidden_repos=self.hidden_repos,
             show_system=self.show_system,
             notifications=self.desktop_notifier.settings,
-            notifications_editable=not self.desktop_notifier.remote
-            and terminal_config_edit_available(remote=self.remote, transport=self.transport),
+            notifications_editable=terminal_config_edit_available(
+                remote=self.remote, transport=self.transport
+            ),
         )
 
     def _report_vanished_repo(self, repo: RepoTarget) -> None:
@@ -4617,11 +4618,16 @@ class DashboardSession:
             )
         elif key == "toggle-notifications":
             previous = self.overlay
+            was_enabled = self.desktop_notifier.enabled
             self.overlay = self.open_settings_overlay()
             self.setting_toggled(
                 "notifications", "remote.enabled" if self.desktop_notifier.remote else "enabled"
             )
             self.overlay = previous
+            if self.desktop_notifier.enabled != was_enabled:
+                location = "remote SSH" if self.desktop_notifier.remote else "local"
+                state = "on" if self.desktop_notifier.enabled else "off"
+                self.set_notice(f"Desktop notifications ({location}): {state}")
         elif key == "command":
             self.overlay = CommandState()
         elif key == "settings":

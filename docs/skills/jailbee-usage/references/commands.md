@@ -734,7 +734,7 @@ PageUp/PageDown (also n/m on e-ink), never a scrolling popover; e-ink has no sha
 Breadcrumbs link to parent views; title tooltips expose the agent, models and
 session ID. E-ink pages through margin taps and keys, without
 side or bar buttons. Page step offers 100, 90, 75, 66 or 50 percent, with an overlap
-marker on forward turns; the bottom guard remains. Jump to… or `j` lists prompts
+marker on forward turns; controls sit above the device safe-area inset. Jump to… or `j` lists prompts
 and links to Start, Latest answer and End. A title-bar page indicator also opens
 the quick menu directly at that submenu on screens at least 600 px wide, hidden
 on narrower screens. Reading positions are not remembered. The title bar is always
@@ -1719,10 +1719,13 @@ Remote SSH notifications default off, independently of local `enabled`.
 **F8**, Global > **Desktop notifications: on/off** and the Notifications tab
 persist `dashboard.notifications.remote.enabled` remotely; all other notification
 preferences stay read-only there. Locally F8 and the menu toggle `enabled` instead.
-The remote switch is host-global across SSH sessions, and shares the local type list.
-Auto selects `notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus,
-OSC otherwise and always over SSH (JailBee remote-session markers,
-`SSH_CONNECTION` or `SSH_TTY` set), when opted in.
+The remote switch is host-global across JailBee remote SSH sessions
+(`JAILBEE_REMOTE_SESSION` or `JAILBEE_REMOTE_TRANSPORT` set), and shares the local
+type list. Ordinary SSH logins (`SSH_CONNECTION` or `SSH_TTY` only) keep the local
+`enabled` switch and full notification-settings editing. F8 reports the new state
+and its local/remote scope. Auto selects `notify-send` with `DISPLAY` or
+`WAYLAND_DISPLAY` plus a session bus, OSC otherwise and always over either kind
+of SSH; only JailBee remote sessions need the separate remote opt-in.
 Optional `gdbus` closes resolved desktop notifications and detects actions;
 a supported click attempts X11 terminal focus through `wmctrl`/`WINDOWID`.
 OSC is sanitized, informational and cannot withdraw resolved notices. Notices

@@ -758,13 +758,17 @@ host-global (`dashboard.notifications`), not repository or column preferences;
 remote sessions may edit only `dashboard.notifications.remote.enabled`.
 **F8**, the global menu's **Desktop notifications: on/off** row and the
 Notifications tab all persist this remote switch (off by default). Locally,
-F8 and the menu toggle the existing `enabled` switch instead. The two switches
+F8 and the menu toggle the existing `enabled` switch instead. F8 reports the
+new state and whether it applies locally or to JailBee remote SSH. Ordinary SSH
+logins keep `enabled` and full notification-settings editing. The two switches
 are independent; the type list is shared. Waiting, questions, child reports,
 failed actions and agent messages default on; successful actions default off.
 
 `auto` uses `notify-send` with a local display and session bus, otherwise OSC 777
-through the terminal. Over SSH (JailBee remote-session markers, `SSH_CONNECTION`
-or `SSH_TTY` set), when opted in, it always uses OSC, even with a forwarded display. Missing desktop tools are harmless.
+through the terminal. Both ordinary SSH logins (`SSH_CONNECTION` or `SSH_TTY`)
+and JailBee remote SSH sessions use OSC in `auto`, even with a forwarded display;
+only JailBee remote sessions need the separate remote opt-in. Missing desktop
+tools are harmless.
 With optional `gdbus`, resolution closes D-Bus notifications and supported
 click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
 notifications are informational and cannot be closed on resolution. Notices

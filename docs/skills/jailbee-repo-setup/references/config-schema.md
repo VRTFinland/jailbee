@@ -871,12 +871,14 @@ Terminal dashboard desktop delivery, stored in `~/.config/jailbee/global.yaml`.
 Change from **F2 / S > Notifications**; changes apply immediately to that
 session and persist for future sessions. Remote sessions may change only
 `remote.enabled`, also via **F8** or Global > **Desktop notifications: on/off**.
-Locally those shortcuts toggle `enabled`; the remote switch is independent.
+In local shells and ordinary SSH logins those shortcuts toggle `enabled`; the
+remote switch is independent. F8 reports the new state and its scope. Ordinary
+SSH logins retain full notification-settings editing.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | bool | `true` | Enable local terminal desktop delivery. |
-| `remote.enabled` | bool | `false` | Enable remote SSH delivery instead of the local switch (JailBee remote-session markers, `SSH_CONNECTION` or `SSH_TTY`); uses the same types and method. Editable remotely, host-global across SSH sessions. |
+| `remote.enabled` | bool | `false` | Enable JailBee remote SSH delivery instead of the local switch (`JAILBEE_REMOTE_SESSION` or `JAILBEE_REMOTE_TRANSPORT`); uses the same types and method. Editable remotely, host-global across JailBee remote SSH sessions. |
 | `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |
 | `osc9` | bool | `false` | OSC 9 instead of OSC 777 when using terminal delivery. |
 | `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` and `cache_cooling` (opt-in). An empty list disables all types. |
