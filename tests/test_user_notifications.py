@@ -5,6 +5,8 @@ from __future__ import annotations
 import queue
 from datetime import timedelta
 
+import pytest
+
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard.model import RepoGroup
 from jailbee.db import get_engine
@@ -228,8 +230,26 @@ def test_multiple_sessions_use_short_titles_without_changing_identity():
     assert (
         titles[("session-1", "questions")] == "alpha-one: has questions (Review deployment plan…)"
     )
-    assert titles[("session-2", "waiting")] == "alpha-one: is waiting (Supercalifragilisticexp…)"
+    assert titles[("session-2", "waiting")] == "alpha-one: is waiting (…)"
     assert all(n.session in n.key for n in producer.entries.values())
+
+
+@pytest.mark.parametrize("label", ["abcdefghijklmnopqrstuvw", "abcdefghij abcdefghijkl"])
+def test_multiple_sessions_keep_a_complete_23_character_word(label):
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    session = replace(summary.sessions[0], title=f"{label} suffix")
+    container.agent_status = (replace(summary, count=2, sessions=(session,)),)
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    assert any(n.title == f"alpha-one: is waiting ({label}…)" for n in producer.entries.values())
 
 
 def test_multiple_sessions_with_empty_title_have_no_label():

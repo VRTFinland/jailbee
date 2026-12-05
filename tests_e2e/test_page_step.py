@@ -74,6 +74,25 @@ def open_paged_transcript(
     wait_for_scroll_settled(page)
 
 
+@pytest.mark.parametrize("scale", [80, 120])
+def test_page_nav_and_composer_respect_physical_safe_area(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, scale: int
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_paged_transcript(page, make_server, tmp_path, 100)
+    page.evaluate("scale => { localStorage.setItem('jailbee.interfaceScale', String(scale)); }", scale)
+    page.reload()
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
+    )
+    nav = page.get_by_role('button', name='Next page', exact=True)
+    expect(nav).to_be_visible()
+    assert nav.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
+    page.get_by_role('button', name='Message agent', exact=True).click()
+    controls = page.locator('.composer-controls')
+    assert controls.evaluate("el => innerHeight - el.getBoundingClientRect().bottom") >= 33.5
+
+
 # The step arithmetic and rounding for every step are usePager.test.ts cases;
 # here one overlapping and one full step check the real session geometry
 # (composer top, sticky title, interface zoom) at both widths.

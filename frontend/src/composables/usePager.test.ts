@@ -61,7 +61,7 @@ describe("page turns", () => {
     afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
 
     it.each([
-        ["0px", "1", 588], ["20px", "1", 568], ["20px", "1.5", 558],
+        ["0px", "1", 588], ["20px", "1", 568], ["20px", "1.5", 558], ["42.5px", "0.8", 554], ["28.333333px", "1.2", 554],
     ])("uses the safe area without a composer (inset %s, zoom %s)", (inset, zoom, distance) => {
         document.querySelector(".agent-composer")?.remove()
         document.documentElement.style.setProperty("--safe-area-bottom", inset)

@@ -170,6 +170,28 @@ def test_hide_unavailable_setting_persists(logged_in: Page) -> None:
     expect(page.get_by_role("switch", name="Hide unavailable menu items")).to_be_checked()
 
 
+@pytest.mark.parametrize("scale", [80, 120])
+@pytest.mark.parametrize("placement", ["drawer", "sheet"])
+def test_phone_drawer_respects_physical_safe_area(logged_in: Page, scale: int, placement: str) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.evaluate("scale => localStorage.setItem('jailbee.interfaceScale', String(scale))", scale)
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
+    )
+    page.get_by_role("button", name=f"Open resizable {placement}", exact=True).first.click()
+    dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+    for mode in ("normal", "maximized", "minimized"):
+        if mode == "maximized":
+            dialog.get_by_role("button", name="Maximize dialog").click()
+        elif mode == "minimized":
+            dialog.get_by_role("button", name="Minimize dialog").click()
+        page.wait_for_timeout(350)
+        assert dialog.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
+
+
 def test_settings_drawer_reaches_viewport_bottom_on_dashboard(logged_in: Page) -> None:
     logged_in.set_viewport_size({"width": 1280, "height": 800})
     open_settings_overlay(logged_in)
