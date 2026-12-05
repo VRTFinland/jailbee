@@ -104,7 +104,7 @@ from jailbee.state_service.protocol import UserNotification
 # 57 (#230 review) renders a leading answer block as answers and only its trailing
 #    content as html/pasted; old clients hide that remainder when answers exist.
 # 58 (#233) adds display_label to account quota rows; account retains the full identity.
-# 59 (#234) adds queued/compaction transcript entries; queued removed marks settlement.
+# 59 (#234) adds queued/compaction entries; queued removed settles, answers/pasted/text match users.
 # 60 (#235) adds the creation phase and active child counts to container rows and a
 #    Child containers submenu node to container menus.
 PROTOCOL_VERSION = 60
@@ -894,6 +894,9 @@ class RenderedUser(_Rendered):
 class RenderedQueued(_Rendered):
     kind: Literal["queued"] = "queued"
     html: str
+    text: str | None = None
+    answers: list[RenderedAnswer] | None = None
+    pasted: list[str] | None = None
     removed: bool = False
 
 

@@ -15,7 +15,9 @@ before editing `## Unreleased`.
   mid-turn appear where Claude absorbs them, with a faded queued bubble while
   waiting. Context compactions show divider rows with their trigger and recorded
   token counts; synthetic summaries stay hidden. Pasted text previews its first
-  three lines before a counted expansion control and expands to the full text.
+  three lines before a counted expansion control and expands to the full text,
+  including in queued messages; queued pastes, answers and attachment chips use
+  the same presentation as delivered prompts.
 - Container creation and delegation visibility
   ([#235](https://github.com/VRTFinland/jailbee/issues/235)): live create jobs
   match Running and Active and sort as current activity in the shared dashboard

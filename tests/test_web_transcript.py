@@ -210,13 +210,14 @@ def test_absorbed_human_queue_message_at_web_seam(client: TestClient, home: Path
             "type": "queue-operation",
             "operation": "remove",
             "reason": "absorbed_mid_turn",
-            "source_uuid": "source-3",
+            "commandUuid": "source-3",
+            "content": "Mid turn",
         },
         attachment(4, "Peer", "peer", isMeta=True),
         attachment(5, "Task", "task-notification", isMeta=True),
         attachment(6, "Meta human", "human", isMeta=True),
         {"type": "queue-operation", "operation": "enqueue", "content": "Idle"},
-        {"type": "queue-operation", "operation": "dequeue", "content": "Idle"},
+        {"type": "queue-operation", "operation": "dequeue"},
         _record(7, "user", "Idle"),
         _record(8, "assistant", [{"type": "text", "text": "Done"}]),
     ]
@@ -231,6 +232,50 @@ def test_absorbed_human_queue_message_at_web_seam(client: TestClient, home: Path
         ("assistant", "<p>Done</p>"),
     ]
     assert result[2]["timestamp"] == "2026-11-02T10:00:03Z"
+
+
+@pytest.mark.parametrize("first", ["attachment", "remove"])
+def test_mid_turn_image_prompt_keeps_text_and_settles_queue(
+    client: TestClient, home: Path, first: str
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    text = "Tässä screenshot"
+    attachment = {
+        "type": "attachment", "uuid": "image-prompt",
+        "attachment": {
+            "type": "queued_command", "commandMode": "prompt",
+            "origin": {"kind": "human"}, "source_uuid": "image-command",
+            "prompt": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}},
+                {"type": "text", "text": text},
+            ],
+        },
+    }
+    removal = {
+        "type": "queue-operation", "operation": "remove", "content": text,
+        "reason": "absorbed_mid_turn", "commandUuid": "image-command",
+    }
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": text},
+        *([attachment, removal] if first == "attachment" else [removal, attachment]),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    result = entries(client)
+    assert [(e["kind"], e["html"]) for e in result] == [("user", f"<p>{text}</p>")]
+
+
+@pytest.mark.parametrize("body", ["one\ntwo\nthree\nfour", "Q1: a"])
+def test_queued_paste_uses_user_presentation(client: TestClient, home: Path, body: str) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    prompt = f'<pasted_content id="ab12">\n{body}\n</pasted_content id="ab12">'
+    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": prompt}) + "\n")
+    [entry] = entries(client)
+    assert entry["kind"] == "queued"
+    assert "pasted_content" not in json.dumps(entry)
+    if body.startswith("Q1"):
+        assert entry["answers"] == [{"number": "1", "source": None, "value": "a", "note": None}]
+    else:
+        assert entry["pasted"] == ['<pre class="pasted-raw">one\ntwo\nthree\nfour</pre>']
 
 
 def test_pending_queue_growth_and_settlement(client: TestClient, home: Path) -> None:
@@ -326,7 +371,7 @@ def test_remove_before_human_attachment_settles_incrementally(
             )
             + "\n"
         )
-    assert [entry["kind"] for entry in entries(client)] == ["queued"]
+    assert entries(client) == []
     with path.open("a") as stream:
         stream.write(
             json.dumps(
@@ -355,7 +400,6 @@ def test_peer_attachment_matches_origin_kind_before_fifo_dequeue(
             "type": "queue-operation",
             "operation": "enqueue",
             "content": "same",
-            "origin": {"kind": "peer"},
         },
         {"type": "queue-operation", "operation": "enqueue", "content": "human"},
         {
@@ -378,32 +422,65 @@ def test_originless_internal_enqueue_settles_before_human_dequeue(
     client: TestClient, home: Path, first: str
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
-    text = "<agent-message>peer text</agent-message>"
+    text = "<task-notification>peer text</task-notification>"
     attachment = {
         "type": "attachment",
         "attachment": {
             "type": "queued_command",
-            "origin": {"kind": "peer"},
+            "commandMode": "task-notification",
             "prompt": text,
-            "source_uuid": "cmd",
         },
     }
     removal = {
         "type": "queue-operation",
         "operation": "remove",
         "content": text,
-        "commandUuid": "cmd",
         "reason": "absorbed_mid_turn",
     }
     events = [attachment, removal] if first == "attachment" else [removal, attachment]
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": text},
         *events,
-        {"type": "queue-operation", "operation": "enqueue", "content": "human"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "ok!"},
         {"type": "queue-operation", "operation": "dequeue"},
+        _record(1, "user", "ok!"),
     ]
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
-    assert entries(client) == []
+    assert [(e["kind"], e["html"]) for e in entries(client)] == [("user", "<p>ok!</p>")]
+
+
+def test_absorbed_remove_without_attachment_does_not_leave_stale_queue(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    text = "<task-notification>missing attachment</task-notification>"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": text},
+        {
+            "type": "queue-operation", "operation": "remove", "content": text,
+            "reason": "absorbed_mid_turn", "commandUuid": "missing-command",
+        },
+        {"type": "queue-operation", "operation": "enqueue", "content": "ok!"},
+        {"type": "queue-operation", "operation": "dequeue"},
+        _record(1, "user", "ok!"),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [(e["kind"], e["html"]) for e in entries(client)] == [("user", "<p>ok!</p>")]
+
+
+@pytest.mark.parametrize("with_dequeue", [True, False])
+def test_ordinary_user_settles_matching_queue_without_consuming_hidden_front(
+    client: TestClient, home: Path, with_dequeue: bool
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>pending</task-notification>"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "ok!"},
+        *([{"type": "queue-operation", "operation": "dequeue"}] if with_dequeue else []),
+        _record(1, "user", "ok!"),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [(e["kind"], e["html"]) for e in entries(client)] == [("user", "<p>ok!</p>")]
 
 
 @pytest.mark.parametrize("first", ["attachment", "remove"])
@@ -411,7 +488,6 @@ def test_peer_absorption_preserves_identical_human_queue(
     client: TestClient, home: Path, first: str
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
-    origin = {"kind": "peer"}
     attachment = {
         "type": "attachment",
         "attachment": {
@@ -432,7 +508,7 @@ def test_peer_absorption_preserves_identical_human_queue(
     events = [attachment, removal] if first == "attachment" else [removal, attachment]
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": "same"},
-        {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": origin},
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
         events[0],
     ]
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
@@ -503,6 +579,33 @@ def test_ordinary_incremental_append_does_not_read_queue_history(
     assert isinstance(result.entries[0], AssistantText)
 
 
+def test_incremental_queue_reads_only_appended_bytes_after_warmup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "first"}) + "\n")
+    source = ClaudeSource()
+    initial = source.read_from(path, 0)
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "second"}) + "\n")
+    warm = source.read_from(path, initial.offset)
+    appended = (json.dumps({"type": "queue-operation", "operation": "remove", "content": "first", "reason": "cancelled"}) + "\n").encode()
+    with path.open("ab") as stream:
+        stream.write(appended)
+    real_read = os.read
+    read_sizes: list[int] = []
+
+    def tracked_read(fd: int, size: int) -> bytes:
+        data = real_read(fd, size)
+        read_sizes.append(len(data))
+        return data
+
+    monkeypatch.setattr(os, "read", tracked_read)
+    result = source.read_from(path, warm.offset)
+    assert sum(read_sizes) == len(appended)
+    assert [(entry.text, entry.removed) for entry in result.entries] == [("first", True), ("second", False)]
+
+
 def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     records = [
@@ -519,8 +622,7 @@ def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None
         {
             "type": "queue-operation",
             "operation": "enqueue",
-            "content": "private",
-            "origin": {"kind": "peer"},
+            "content": "<agent-message>private</agent-message>",
         },
         {"type": "queue-operation", "operation": "enqueue", "content": "cancel me"},
         {"type": "unknown", "content": "ignored"},

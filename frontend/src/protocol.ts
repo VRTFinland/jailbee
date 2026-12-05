@@ -491,6 +491,9 @@ export interface EntryContent {
 export interface RenderedQueued extends RenderedBase {
     kind: "queued"
     html: string
+    text?: string | null
+    answers?: RenderedAnswer[] | null
+    pasted?: string[] | null
     /** Incremental settlement of an earlier queued bubble, never displayed. */
     removed: boolean
 }
