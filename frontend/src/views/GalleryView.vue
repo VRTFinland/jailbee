@@ -11,7 +11,7 @@ import type {FileEntry} from "../fileTypes"
 
 async function sampleFile(path: string): Promise<FileEntry> {
     const metadata = {path, size: 240, mtime: 1700000000}
-    if (path.endsWith('.md')) return {...metadata, kind: 'markdown', text: '', lines: [], html: '<h4>Readable file</h4><p>Markdown and source share the reading width, including <code>inline code</code>.</p>'}
+    if (path.endsWith('.md')) return {...metadata, kind: 'markdown', text: '', lines: [], html: '<p><strong>Readable file</strong></p><p>Markdown and source share the reading width, including <code>inline code</code>.</p>'}
     return {...metadata, kind: 'text', text: '', lines: [
         '<span class="k">def</span> <span class="nf">describe_reader</span>():',
         '    <span class="k">return</span> <span class="s">"A long source line wraps with a hanging indent while its line number stays aligned with the first visual line. '+ 'unbroken'.repeat(12) + '"</span>',

@@ -121,7 +121,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
-    it("shows real file readers with wrapped highlighted source and markdown in every panel", async () => {
+    it("shows real file readers with syntax-highlighted source and markdown in every panel", async () => {
         const wrapper = mountGallery()
         await flushPromises()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
