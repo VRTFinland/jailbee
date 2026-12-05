@@ -39,7 +39,7 @@ it("shows active and total children with orchestration state breakdown", () => {
     const card = render({...row, orchestrator: true, child_count: 4, active_child_count: 2, child_states: {working: 2, done: 1, imported: 1}})
     expect(card.get('[data-child-count]').text()).toContain('2/4')
     expect(card.get('[data-child-count]').attributes('title')).toBe('2 active · 2 working · 1 done · 1 imported')
-    expect(render(row).find('[data-child-count]').exists()).toBe(false)
+    expect(render({...row, orchestrator: true, child_count: 0}).find('[data-child-count]').exists()).toBe(false)
 })
 
 it("shows the live creation phase with a busy indicator", () => {

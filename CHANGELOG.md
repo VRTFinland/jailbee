@@ -18,8 +18,10 @@ before editing `## Unreleased`.
   three lines before a counted expansion control and expands to the full text.
 - Container creation and delegation visibility
   ([#235](https://github.com/VRTFinland/jailbee/issues/235)): live create jobs
-  match Running and Active and sort as current activity in the shared dashboard
-  core. Web cards show the creation phase, active/total child counts with a state
+  match Running and Active and sort as current busy activity, behind agents
+  needing attention, in the shared dashboard core. Failed creates leave existing
+  containers subject to their normal state and agent filters. Web cards show the
+  creation phase, active/total child counts with a state
   breakdown, and a Child containers submenu of compact cards in activity order.
   Compact quota meters the weekly window and warns when either window is high.
 - Dashboard layout and e-ink refinements

@@ -825,8 +825,10 @@ The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
 regardless of session count or cell width). Live create jobs also match Running
-and Active and sort as running and active now; their cards show **Creating · phase**.
-Failed or dead creates stay in All with a failed chip instead. A bold `idle 5m` label explains
+and Active and sort as running and busy now, behind agents needing attention;
+their cards show **Creating · phase**. Failed or dead create placeholders stay
+in All with a failed chip instead. Existing containers still match their normal
+Incus state and agent filters after creation fails. A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet
