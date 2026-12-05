@@ -375,6 +375,47 @@ def test_formatted_transcript_options_are_clickable(
     expect(panel.locator('input[value="a"]')).to_be_checked()
 
 
+@pytest.mark.parametrize("theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "eink")])
+def test_selected_option_inline_code_contrast(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    theme: str,
+    profile: str,
+) -> None:
+    latest = "❓ **Q1** - **Pick**: Choose.\n\na) Use `deploy`\nb) Skip"
+    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest, theme=theme, profile=profile)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("radio", name="a) Use `deploy`").check()
+    code = page.locator(".question-highlight .question-option-selected code")
+    expect(code).to_have_text("deploy")
+    result = code.evaluate("""el => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d');
+        const ancestors = [];
+        for (let node = el; node; node = node.parentElement) ancestors.unshift(node);
+        ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 1, 1);
+        for (const node of ancestors) {
+            ctx.fillStyle = getComputedStyle(node).backgroundColor;
+            ctx.fillRect(0, 0, 1, 1);
+        }
+        const background = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        ctx.fillStyle = getComputedStyle(el).color; ctx.fillRect(0, 0, 1, 1);
+        const foreground = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        const luminance = rgb => rgb.map(c => {
+            c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+        }).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        const a = luminance(foreground), b = luminance(background);
+        return {contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05),
+            outline: getComputedStyle(el).outlineStyle};
+    }""")
+    assert result["contrast"] >= 4.5
+    if theme == "eink":
+        assert result["outline"] == "solid"
+
+
 def test_other_clears_the_recommended_transcript_highlight(
     page: Page,
     make_server: Callable[..., E2EServer],
