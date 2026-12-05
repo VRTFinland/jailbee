@@ -84,13 +84,12 @@ def test_paste_with_crlf_is_split_off_and_normalised(tmp_path: Path) -> None:
     assert "pasted_content" not in user.html and "before" in user.html and "after" in user.html
 
 
-def test_long_paste_is_clamped_to_the_first_lines(tmp_path: Path) -> None:
+def test_long_paste_keeps_all_lines(tmp_path: Path) -> None:
     lines = "\n".join(f"line {i}" for i in range(100))
     user = _user(tmp_path, f'<pasted_content id="ab12">\n{lines}\n</pasted_content id="ab12">')
     [body] = user.pasted
-    assert "line 0" in body and "line 19" in body
-    assert "line 20" not in body and "line 99" not in body
-    assert "80 more lines" in body
+    assert "line 0" in body and "line 99" in body
+    assert "80 more lines" not in body
 
 
 # -- split_pastes keeps what the user typed ---------------------------------------

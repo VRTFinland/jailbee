@@ -999,7 +999,7 @@ falls back to an in-memory draft.
 Questionless follow-up replies never hide unanswered questions. Sending a user
 message, including from the terminal, ends the preceding question sets. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
-transcript as an answer card. Unanswered rows read **(no answer)**; a free message after the answer block renders as Markdown below the card. Other pasted messages remain unchanged. A newer parsed
+transcript as an answer card. Unanswered rows read **(no answer)**; a free message after the answer block renders as Markdown below the card. Other pasted text shows its first three lines and a count of the remaining lines; expanding reveals the complete text. Short pastes need no expansion. A newer parsed
 question set merges with every older set and edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include

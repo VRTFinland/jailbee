@@ -369,6 +369,16 @@ def test_unsafe_link_schemes_lose_their_url(client: TestClient) -> None:
     assert "<a>bad</a>" in html
 
 
+def test_long_paste_is_complete_on_transcript_endpoint(client: TestClient, home: Path) -> None:
+    lines = "\n".join(f"line {i}" for i in range(100))
+    record = _record(1, "user", f'<pasted_content id="ab12">\n{lines}\n</pasted_content id="ab12">')
+    transcript = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    transcript.write_text(json.dumps(record) + "\n")
+    [body] = of_kind(client, "user")[0]["pasted"]
+    assert "line 99" in body
+    assert "80 more lines" not in body
+
+
 @pytest.mark.parametrize("scheme", ["http", "https"])
 def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, scheme: str) -> None:
     url = f"{scheme}://example.com/artifact/view?one=1&two=2"

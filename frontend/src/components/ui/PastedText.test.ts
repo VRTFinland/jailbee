@@ -3,14 +3,18 @@ import {describe, expect, it} from "vitest"
 import PastedText from "./PastedText.vue"
 
 describe("pasted text block", () => {
-    it("starts collapsed with its content in the DOM and expands on toggle", async () => {
-        const wrapper = mount(PastedText, {props: {html: "<p>one</p><p>two</p>"}})
+    it("shows the preview before the counted toggle and collapses after the full text", async () => {
+        const wrapper = mount(PastedText, {props: {html: '<pre class="pasted-raw">one\ntwo\nthree\nfour\nfive</pre>'}})
         expect(wrapper.text()).toContain("Pasted text")
-        expect(wrapper.get(".pasted-body").text()).toContain("one")
+        expect(wrapper.text().indexOf("one")).toBeLessThan(wrapper.text().indexOf("Show 2 more lines"))
         expect(wrapper.get("button").attributes("aria-expanded")).toBe("false")
-        expect(wrapper.attributes("data-open")).toBeUndefined()
         await wrapper.get("button").trigger("click")
+        expect(wrapper.text().indexOf("five")).toBeLessThan(wrapper.text().indexOf("Show less"))
         expect(wrapper.get("button").attributes("aria-expanded")).toBe("true")
-        expect(wrapper.attributes("data-open")).toBe("true")
+    })
+
+    it("does not offer a toggle for three lines", () => {
+        const wrapper = mount(PastedText, {props: {html: '<pre class="pasted-raw">one\ntwo\nthree</pre>'}})
+        expect(wrapper.find("button").exists()).toBe(false)
     })
 })
