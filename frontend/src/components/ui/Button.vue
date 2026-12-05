@@ -87,7 +87,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     color: var(--md-indicator-load-ok);
     font-weight: normal;
 }
-/* The full target extends upwards, never into the reader's bottom guard. */
+/* The full target extends upwards from the visible control. */
 .button[data-compact] {
     min-width: var(--md-target-min);
     min-height: 0;

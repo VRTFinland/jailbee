@@ -33,7 +33,7 @@ withDefaults(defineProps<{pager: Pager; file?: boolean}>(), {file: false})
 .tap-zone {
     position: fixed;
     top: 0;
-    bottom: var(--guard-bottom);
+    bottom: var(--safe-area-bottom);
     width: min(8vw, var(--md-layout-page-tap-zone));
     z-index: auto;
     padding: 0;

@@ -5,6 +5,8 @@ from __future__ import annotations
 import queue
 from datetime import timedelta
 
+import pytest
+
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard.model import RepoGroup
 from jailbee.db import get_engine
@@ -96,7 +98,7 @@ def test_waiting_is_merged_and_resolved_for_every_client(notification_socket):
             "alpha-one",
             "session-1",
         )
-        assert "alpha-one" in notice.title and "session-1" in notice.title
+        assert notice.title == "alpha-one: is waiting"
         assert notice.resolved is False
         gathered.push("waiting", latest_task="Approve deployment")
         wait_until(
@@ -206,6 +208,88 @@ def test_question_notice_of_a_destroyed_container_is_dropped(notification_socket
 
 
 QUESTION = {"question_source": "message-1", "question_title": "Deploy?", "questions_known": True}
+
+
+def test_one_session_omits_even_a_known_title():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    container.agent_status = (
+        replace(summary, sessions=(replace(summary.sessions[0], title="Review deployment"),)),
+    )
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    assert {n.title for n in producer.entries.values()} == {
+        "alpha-one: is waiting",
+        "alpha-one: has questions",
+    }
+
+
+def test_multiple_sessions_use_short_titles_without_changing_identity():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    first = replace(summary.sessions[0], title="Review deployment plan for production")
+    second = replace(first, session_id="session-2", title="Supercalifragilisticexpialidocious")
+    container.agent_status = (replace(summary, count=2, sessions=(first, second)),)
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    titles = {(n.session, n.type): n.title for n in producer.entries.values()}
+    assert titles[("session-1", "waiting")] == "alpha-one: is waiting (Review deployment plan…)"
+    assert (
+        titles[("session-1", "questions")] == "alpha-one: has questions (Review deployment plan…)"
+    )
+    assert titles[("session-2", "waiting")] == "alpha-one: is waiting (…)"
+    assert all(n.session in n.key for n in producer.entries.values())
+
+
+@pytest.mark.parametrize("label", ["abcdefghijklmnopqrstuvw", "abcdefghij abcdefghijkl"])
+def test_multiple_sessions_keep_a_complete_23_character_word(label):
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    session = replace(summary.sessions[0], title=f"{label} suffix")
+    container.agent_status = (replace(summary, count=2, sessions=(session,)),)
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    assert any(n.title == f"alpha-one: is waiting ({label}…)" for n in producer.entries.values())
+
+
+def test_multiple_sessions_with_empty_title_have_no_label():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    container.agent_status = (replace(summary, count=2, sessions=summary.sessions * 2),)
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    assert {n.title for n in producer.entries.values()} == {
+        "alpha-one: is waiting",
+        "alpha-one: has questions",
+    }
 
 
 def _questions(producer):
@@ -438,6 +522,7 @@ def test_cache_cooling_fires_once_on_the_cooling_transition_of_a_waiting_session
         assert len(_cooling(producer)) == expected
     [notice] = _cooling(producer).values()
     assert not notice.resolved and notice.session == "session-1"
+    assert notice.title == "alpha-one: prompt cache is cooling"
 
 
 def test_cache_cooling_fires_for_an_idle_session_but_not_a_busy_one():

@@ -553,6 +553,17 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
+    it('honours the chosen toast types for incoming notifications', () => {
+        const {dashboard} = setup()
+        const notice = {key: 'a', type: 'agent', container: 'box', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Message', body: null, created_at: '2026-11-28T00:00:00Z', resolved: false} as const
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: ['agent'], toast_types: []}
+        dashboard.addNotificationToast(notice, 'Message')
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.state.notificationSettings.toast_types = ['agent']
+        dashboard.addNotificationToast(notice, 'Message')
+        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Message'])
+    })
+
     it('bounds notification toasts and retains attention until explicitly dismissed', () => {
         vi.useFakeTimers()
         const {dashboard} = setup()
@@ -570,9 +581,10 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
-    it("shows a menu action toast through completion and hides successful results", () => {
+    it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_failed', 'action_succeeded']}
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
@@ -581,24 +593,42 @@ describe("Dashboard", () => {
         const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
         socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}]})
-        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, label: 'Refresh from PR head', kind: 'running'}])
+        expect(dashboard.state.toasts).toEqual([])
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'done', finished: true, status: 0}]})
         expect(dashboard.state.toasts[0]?.kind).toBe('done')
         const notice = {key: '["action","7"]', type: 'action_succeeded', container: 'alpha', session: null, prefix: 'alpha', agent: null, source: null, repo_root: '/repos/alpha', title: 'Action succeeded: refresh', body: null, created_at: '2026-11-28T00:00:00Z', resolved: false} as const
         dashboard.addNotificationToast(notice, notice.title)
         expect(dashboard.state.toasts).toHaveLength(1)
-        vi.advanceTimersByTime(5999)
-        expect(dashboard.state.toasts).toHaveLength(1)
-        vi.advanceTimersByTime(1)
+        dashboard.dismissToast(7)
         dashboard.addNotificationToast(notice, notice.title)
-        expect(dashboard.state.toasts).toEqual([])
-        vi.advanceTimersByTime(6000)
         expect(dashboard.state.toasts).toEqual([])
         dashboard.stop()
         vi.useRealTimers()
     })
 
-    it("retains an answer toast until acted on only for this tab's deferred question", () => {
+    it.each(['done', 'failed'] as const)('honours the Toast choice for %s action results independently of Desktop', state => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const type = state === 'done' ? 'action_succeeded' : 'action_failed'
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: [type], toast_types: []}
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
+        const finish = (entryId: number) => {
+            dashboard.runMenuItem('refresh')
+            const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: entryId})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: entryId, argv: ['refresh'], target: 'alpha', origin: 'web', state, finished: true, status: state === 'done' ? 0 : 1}]})
+        }
+        finish(7)
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: [type]}
+        finish(8)
+        expect(dashboard.state.toasts).toEqual([expect.objectContaining({entryId: 8, kind: state})])
+        dashboard.stop()
+    })
+
+    it("keeps deferred questions in the queue without a toast", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -611,11 +641,6 @@ describe("Dashboard", () => {
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}]})
         const question = {entry_id: 7, question_id: 1, prompt: {kind: 'confirm', question: 'Continue?'}, can_answer: true, reason: null, show_now: false} as never
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
-        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, kind: 'question'}])
-        vi.advanceTimersByTime(60000)
-        expect(dashboard.state.toasts).toMatchObject([{entryId: 7, kind: 'question'}])
-        dashboard.dismissToast(7)
-        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
         expect(dashboard.state.toasts).toEqual([])
         expect(dashboard.state.commandQuestions).toEqual([question])
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{...question as object, entry_id: 8} as never]})
@@ -627,6 +652,7 @@ describe("Dashboard", () => {
     it("limits toasts and retains failures while ongoing actions remain", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_failed', 'action_succeeded']}
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
@@ -636,7 +662,7 @@ describe("Dashboard", () => {
             dashboard.runMenuItem('refresh')
             const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
             socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: id})
-            entries.push({entry_id: id, argv: ['refresh'], target: 'alpha', origin: 'web', state: id === 1 ? 'failed' : 'running', finished: id === 1, status: id === 1 ? 1 : null})
+            entries.push({entry_id: id, argv: ['refresh'], target: 'alpha', origin: 'web', state: id === 1 ? 'failed' : 'done', finished: true, status: id === 1 ? 1 : 0})
             socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [...entries]})
         }
         expect(dashboard.state.toasts.map(t => t.entryId)).toEqual([1, 3, 4])
@@ -688,7 +714,7 @@ describe("Dashboard", () => {
             sockets[0].deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [entry(entryId, [...argv])]})
             expect(dashboard.state.activeAction).toBe(opens ? entryId : null)
             expect(dashboard.state.expandedActions[entryId]).toBe(opens ? true : undefined)
-            expect(dashboard.state.toasts.some(toast => toast.entryId === entryId)).toBe(!opens)
+            expect(dashboard.state.toasts.some(toast => toast.entryId === entryId)).toBe(false)
         }
         dashboard.stop()
     })

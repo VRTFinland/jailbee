@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.state_service.protocol import UserNotification
@@ -74,6 +75,146 @@ def test_attention_toast_opens_notification_target(
     expect(toast).to_be_visible()
     toast.get_by_role("button", name="Open", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
+
+
+@pytest.mark.parametrize("interaction", ["hover", "focus"])
+def test_toast_expires_after_five_seconds_paused_during_interaction(
+    make_server: Callable[..., E2EServer], page: Page, interaction: str
+) -> None:
+    server = make_server()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-one")))
+    server.push(snapshot)
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    page.clock.install()
+    notice = UserNotification(
+        key="agent:timed-toast",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Timed agent message",
+        body="Still available in Notifications",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    toast = page.locator(".toast").filter(has_text="Timed agent message")
+    expect(toast).to_be_visible()
+    page.clock.run_for(2_000)
+    if interaction == "hover":
+        toast.hover()
+    else:
+        toast.get_by_role("button", name="Open", exact=True).focus()
+    page.clock.run_for(10_000)
+    expect(toast).to_be_visible()
+    if interaction == "hover":
+        page.mouse.move(0, 0)
+    else:
+        page.get_by_role("button", name="Quick settings", exact=False).focus()
+    # Pointer/focus actions also advance real time; leave margin around the 5 s edge.
+    page.clock.run_for(2_500)
+    expect(toast).to_be_visible()
+    page.clock.run_for(1_000)
+    expect(toast).to_have_count(0)
+    sheet = open_notifications(page)
+    expect(
+        sheet.locator(".notification-row").filter(has_text="Timed agent message")
+    ).to_be_visible()
+    assert server.snapshots.only.user_notifications[notice.key].resolved is False
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("scale", [80, 120])
+def test_repository_toast_is_above_safe_area_without_a_bottom_guard(
+    make_server: Callable[..., E2EServer], page: Page, width: int, scale: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 844})
+    page.add_init_script(f"localStorage.setItem('jailbee.interfaceScale', '{scale}')")
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
+    )
+    server = make_server()
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/alpha")
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    notice = UserNotification(
+        key="agent:repository-toast",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Repository agent message",
+        body="Fully visible without a composer",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    toast = page.locator(".toast").filter(has_text="Repository agent message")
+    expect(toast).to_be_visible()
+    expect(page.locator(".bottom-guard")).to_have_count(0)
+    box = toast.bounding_box()
+    assert box is not None
+    assert box["y"] >= 0
+    assert box["y"] + box["height"] <= 844 - 34 - 16 * scale / 100 + 1
+    assert box["x"] >= 0
+    assert box["x"] + box["width"] <= width
+
+
+def test_toast_type_choice_persists_without_enabling_desktop_notifications(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server()
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/settings")
+    toast_switch = page.get_by_role("switch", name="Agent messages Toast", exact=True)
+    desktop_switch = page.get_by_role("switch", name="Agent messages Desktop", exact=True)
+    expect(toast_switch).to_have_attribute("aria-checked", "true")
+    expect(desktop_switch).to_be_disabled()
+    toast_switch.click()
+    expect(toast_switch).to_have_attribute("aria-checked", "false")
+    page.reload()
+    expect(toast_switch).to_have_attribute("aria-checked", "false")
+    page.goto(f"{server.url}/#/")
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    notice = UserNotification(
+        key="agent:disabled-toast",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Toast disabled message",
+        body="History is independent of delivery choices",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    # Wait for websocket delivery before opening the sheet (which suppresses toasts).
+    expect(page.get_by_role("button", name="Quick settings", exact=False)).to_have_accessible_name(
+        "Quick settings, 1 message"
+    )
+    expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
+    sheet = open_notifications(page)
+    expect(sheet.locator(".notification-row").filter(has_text=notice.title)).to_be_visible()
+    expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(sheet).not_to_be_visible()
+    page.goto(f"{server.url}/#/settings")
+    page.get_by_role("switch", name="Agent messages Toast", exact=True).click()
+    expect(page.get_by_role("switch", name="Agent messages Toast", exact=True)).to_have_attribute(
+        "aria-checked", "true"
+    )
+    page.goto(f"{server.url}/#/")
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    enabled_notice = replace(notice, key="agent:enabled-toast", title="Toast enabled message")
+    server.snapshots.only.user_notifications[enabled_notice.key] = enabled_notice
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    expect(page.locator(".toast").filter(has_text=enabled_notice.title)).to_be_visible()
 
 
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(

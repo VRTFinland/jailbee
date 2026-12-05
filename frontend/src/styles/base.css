@@ -1,4 +1,4 @@
-/* Page-wide base rules (#167): element defaults, the bottom guard, the page
+/* Page-wide base rules (#167): element defaults, the page
    controls' placement and the motion stops. Linted like any component; the
    values come from tokens.css. */
 
@@ -86,19 +86,9 @@ button.link {
     padding: var(--md-space-8);
 }
 
-/* The guard itself: a fixed strip that swallows taps and holds no controls;
-   the page leaves room for it. Both display profiles. */
+
 body {
-    padding-bottom: var(--guard-bottom);
-}
-.bottom-guard {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--guard-bottom);
-    background: var(--md-surface);
-    z-index: var(--md-layer-sticky);
+    padding-bottom: var(--safe-area-bottom);
 }
 
 /* Theme and profile scoping (#167): a theme or display-profile difference is
@@ -147,5 +137,5 @@ body {
 }
 :root[data-profile="eink"] .page {
     padding-inline: var(--eink-page-inset);
-    padding-bottom: calc(var(--guard-bottom) + var(--md-space-16));
+    padding-bottom: calc(var(--safe-area-bottom) + var(--md-space-16));
 }

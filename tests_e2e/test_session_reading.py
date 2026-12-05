@@ -212,13 +212,13 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
         "el => Math.ceil(el.getBoundingClientRect().bottom - "
         "(document.querySelector('.agent-composer').getBoundingClientRect().height > 0 ? "
         "document.querySelector('.agent-composer').getBoundingClientRect().top : "
-        "document.querySelector('.bottom-guard').getBoundingClientRect().top))"
+        "innerHeight))"
     )
     page.mouse.wheel(0, distance)
     page.wait_for_function("""() => {
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
         const bottom = composer.height > 0 ? composer.top
-            : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+            : innerHeight;
         return document.querySelector('.transcript').getBoundingClientRect().bottom <= bottom + 1;
     }""")
     wait_for_scroll_settled(page)
@@ -233,7 +233,7 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
         const entries = document.querySelectorAll('.entry.assistant');
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
         const bottom = composer.height > 0 ? composer.top
-            : document.querySelector('.bottom-guard').getBoundingClientRect().top;
+            : innerHeight;
         return entries.length === 25 && entries[24].getBoundingClientRect().bottom <= bottom + 1;
     }""")
 

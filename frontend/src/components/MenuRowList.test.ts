@@ -32,8 +32,8 @@ it('explains unavailable rows and chips on touch without selecting them', async 
             expect(menuFeedback.value).toBe(reason)
             expect(wrapper.emitted('select')).toBeUndefined()
         }
-        vi.runAllTimers()
-        expect(menuFeedback.value).toBe('')
+        // The rendered toast owns expiration; a menu row only publishes the reason.
+        menuFeedback.value = ''
     } finally { wrapper.unmount(); vi.useRealTimers(); vi.unstubAllGlobals() }
 })
 

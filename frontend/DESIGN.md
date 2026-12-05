@@ -44,13 +44,13 @@ All live in `src/components/ui/`.
 | Compact account quota | `CompactQuota` | Account-scoped agent/account/group label, thin labelled meters for reported, unexpired 5h/7d windows only, reset tooltips and live `updated <relative time>`. Never invent model-specific windows. High usage has a visible word as well as a status colour; forced colours preserve the meter. Optional `action` emits `click` and retains a full row target. Quick settings places it last; Accounts retains `QuotaRow`. The Compact quota gallery covers both windows, weekly-only, high, missing and expired readings. |
 | Loading placeholders | `Skeleton` | Decorative row or text placeholder. Use a named status around the set; reduced motion and e-ink disable animation, with dashed outlines in e-ink. The Skeleton gallery group shows both variants. |
 | Work in progress, icon-sized | `Spinner` | A small ring whose primary arc turns; static and dashed under reduced motion and e-ink. Decorative unless `label` names it (`role="img"`). Used by the quick menu's summary row and the notification sheet's running rows; shown in the Notification trigger gallery group. |
-| Transient action feedback | `Toast` | Running, done, failed, waiting and informational (`kind="info"`, dismiss only, no nonexistent Open action) states; optional `detail` preserves a notification's wording and `notification` selects Open instead of an action question's Answer. Attention notifications share the action stack (at most three), once per id, and stay until dismissed, acted on or displaced by the stack limit; only a running action's own successful completion expires after six seconds; the notification sheet and the already visible target suppress attention toasts. Open or Answer and dismiss controls preserve access to the underlying notification. E-ink uses distinct borders without motion or shadow. The Toasts gallery shows notification feedback too. |
+| Transient action feedback | `Toast` | Running, done, failed, waiting and informational (`kind="info"`, dismiss only, no nonexistent Open action) states; optional `detail` preserves a notification's wording and `notification` selects Open instead of an action question's Answer. Attention notifications share the action stack (at most three), once per id, and expire after five seconds, pausing while hovered or focused and resuming with remaining time; action feedback shows terminal results only; the notification sheet and the already visible target suppress attention toasts. Open or Answer and dismiss controls preserve access to the underlying notification. E-ink uses distinct borders without motion or shadow. The Toasts gallery shows notification feedback too. |
 | A notification's event time | `NotificationTime` | `at` is a notice's `created_at` or an action's server-owned timestamp (start while running, finish when terminal). Relative text through one day, a local date when older, exact local time in the hover tooltip. Missing/invalid times are omitted, never invented. `now` pins gallery samples; live rows use the same second tick as quota ages. Used in notification lists, never toasts; the Notification rows gallery shows it. |
 | A notification row's leading mark | `NotificationMark` | `kind` (`running`, `question`, `waiting`, `failed`, `done`) is the one mapping to a symbol and colour role: the `Spinner` for running, primary for a question or a waiting agent, error for a failure, quiet `on-surface-variant` for done. Decorative unless `label` names it. Used by the notification sheet and the quick menu's summary rows; shown in the Notification trigger gallery group. |
 | A single-choice filter row | `FilterChips` | `label` names the group, `options` carry `value`, `label` and an optional `count` shown after the label; `v-model` is the chosen value. Each chip is a toggle with `aria-pressed`; the chosen one is tonal (bold with a thicker hairline in e-ink). Shown in the Notification trigger gallery group. |
 | A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. The default slot holds decorations drawn over the icon (`MenuButton`'s dot and ring). `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. In the e-ink theme or profile a disabled icon button keeps its glyph and draws a dashed border with normal-weight black content. |
 | Counted tabs within one view | `TabStrip` | `label`, `tabs` (`value`, `label`, optional `count`), `v-model` selected value; underlined active tab, roving focus and Left/Right/Home/End navigation. The Status chips gallery includes counted Outbox tabs. |
-| An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. |
+| An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. The Notification settings gallery group (`data-group="notification-settings"`) shows the shared type-by-Toast/Desktop table, including disabled Desktop controls. |
 | An outbox proposal kind | `OutboxKindChip` | `kind` identifies PR or issue; the Status chips gallery shows both. |
 | A container, phase or agent state | `StatusChip` | Never map wire values by hand: `containerStatus`, `agentStatus`, `sessionStatus` and `rowStatuses` in `components/ui/status.ts` turn wire values into chips. Use the mapper's label casing everywhere. `emphasis` owns strong weight. An unknown value becomes a neutral chip with its raw text. `plain` is a state pill: words only (the default slot, or the status words), neutral and fully rounded, with no `data-status`. `action` renders the chip as a button (pointer cursor, focus ring, no `img` role when icon-only) for a status that opens something, e.g. `StatusMenu`'s lifecycle menu; the caller gives it an `aria-label`. Container card phases use icon-only chips with accessible names and touch long-press tooltips; a Running card with lifecycle actions shows an icon-only `action` running chip that opens them (`StatusMenu` `optional`: nothing without actions). The Status chips gallery group shows the `action` variant. |
 | A session title in a menu | `SessionTitle` | `title`; two-line ellipsis clamp and the complete native tooltip. Shared by breadcrumb siblings, recent sessions in the status menu and More sessions. The Breadcrumb popups gallery shows a long title. |
@@ -112,7 +112,7 @@ fields over the transcript WebSocket.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
-the hit area upwards to `--md-target-min`, never into the bottom guard. Leave
+the hit area upwards to `--md-target-min`. Leave
 that area clear of other targets; do not use this density for ordinary forms.
 `Button`'s `narrow` option removes wide pill insets for compact labels
 without shrinking the hit target. `Button`'s `truncate` option keeps prompt excerpts to one line with an ellipsis
@@ -166,7 +166,7 @@ control as a retry action; hover/focus exposes the reason, and a touch tap opens
 Below 600px, the footer content uses compact side padding and control gaps. Answer-panel headers and bodies use the same compact side
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
-the reader's safe-area guard; the reader measures its actual height for trailing
+the device safe-area inset; the reader measures its actual height for trailing
 transcript clearance. In both display profiles, explicit question jumps temporarily
 reserve alignment space only when needed to reach their destination. Explicit reply
 jumps reserve alignment space unconditionally. This space
@@ -225,7 +225,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Prompt cache | `--md-cache-cooling`, `--md-cache-cold` | `SessionPill`'s cache markers and the container details' cache line: amber ⧗ cooling, dim blue ❄ cold. Black in e-ink, where the glyph shape carries the state. |
 | Mount TTL | `--md-mount-*` (`short`, `hour`, `hours`, `long`, `unbounded`) | Attached mount letters on a card, the terminal MOUNT column's hues by time left: cyan under 15 min, green under 1 h, yellow under 4 h, orange longer, red with no expiry. Black in e-ink, where the underline carries the level (dotted short, dashed hour, solid hours, none long, double unbounded; an off letter is struck through); the tooltip carries the time. |
 | Hit targets | `--md-target-min`, `--md-target-row` | `min` 44px: the smallest any control may be. `row` 48px with a fine pointer, 56px with a coarse one. |
-| Layers | `--md-layer-*` (bottom to top: `raised`, `sticky`, `panel` (the session bottom panel, above the page guard strip), `scrim`, `dialog`, `popover`) | Every z-index. A menu or select opened from a dialog sits above it. |
+| Layers | `--md-layer-*` (bottom to top: `raised`, `sticky`, `panel` (the session bottom panel), `scrim`, `dialog`, `popover`) | Every z-index. A menu or select opened from a dialog sits above it. |
 | State layers | `--md-state-*` (`hover-opacity`, `pressed-opacity`) | Through `ui-state-layer`; zero in e-ink. |
 | Emphasis | `--md-type-emphasis-weight` | Strong weight for meaningful supporting status, such as recent activity; owned by `StatusChip`'s `emphasis` prop. |
 | Context | `--md-context-opacity` | Reduced visual prominence for supporting context rather than primary results. `ListRow`'s `context` prop owns this treatment; e-ink keeps full black ink and uses a dashed hairline instead of grey. |
@@ -239,7 +239,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 Only `--md-*` design tokens are supported; the migration aliases have been
 removed. `tokens.test.ts` rejects legacy declarations and references anywhere
 in the app sources. App metrics at the end of `tokens.css`
-(`--title-bar-height`, `--guard-bottom`, …) are layout values set by code,
+(`--title-bar-height`, `--safe-area-bottom`, …) are layout values set by code,
 not design tokens. Generated syntax highlighting uses semantic colour roles under `.highlight`, including the file source container. Names, attributes, operators and punctuation are mapped as well as keywords, strings and numbers; e-ink uses bold keywords and italic comments and strings. File source, transcript code and command output use `--font-size-code`.
 
 ### Spacing naming rule
@@ -378,7 +378,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   group is the reference. E-ink `PageNav` uses margin taps and keyboard shortcuts
   without side or bar controls. With page-step fraction `s` below 100%, two
   quiet hairlines stay fixed at `(1 - s)` and `s` of the readable area (below the
-  title and above the composer or bottom guard). At 50% they merge into one line;
+  title and above the composer or device safe area). At 50% they merge into one line;
   at 100% neither is drawn. PageDown brings text at the lower line to the readable
   top; PageUp brings text at the upper line to the readable bottom. Both directions
   use the same integer-pixel step, and the guides use that rounded distance too.

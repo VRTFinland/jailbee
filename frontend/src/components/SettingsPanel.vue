@@ -12,6 +12,7 @@ import {sessionLock} from "../sessionLock"
 import type {MetaMode, SyncVariant} from "../protocol"
 import Button from "./ui/Button.vue"
 import ScreenLockSettings from "./ScreenLockSettings.vue"
+import NotificationSettingsTable from "./NotificationSettingsTable.vue"
 import Field from "./ui/Field.vue"
 import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
@@ -77,10 +78,10 @@ async function enableBrowserNotifications(enabled: boolean) {
         notificationPermissionError.value = 'Notifications could not be enabled. Check browser permission and the connection, then try again.'
     } finally { permissionPending.value = false }
 }
-function toggleNotificationType(type: import('../protocol').UserNotificationType, enabled: boolean) {
+function toggleNotificationType(column: 'toast_types' | 'enabled_types', type: import('../protocol').UserNotificationType, enabled: boolean) {
     const prefs = dashboard?.state.notificationSettings
-    if (!prefs || notificationControlsDisabled.value) return
-    void dashboard?.saveNotificationSettings({...prefs, enabled_types: notificationTypes.filter(item => item.type === type ? enabled : prefs.enabled_types.includes(item.type)).map(item => item.type)})
+    if (!prefs || dashboard?.state.notificationSettingsPending || (column === 'enabled_types' && (notificationControlsDisabled.value || !prefs.browser_enabled))) return
+    void dashboard?.saveNotificationSettings({...prefs, [column]: notificationTypes.filter(item => item.type === type ? enabled : prefs[column].includes(item.type)).map(item => item.type)})
 }
 const deviceName = ref("")
 const deviceError = ref("")
@@ -170,10 +171,9 @@ function number(event: Event): number {
                 <span>Browser notifications</span>
                 <Switch label="Browser notifications" :model-value="dashboard?.state.notificationSettings?.browser_enabled ?? false" :disabled="notificationControlsDisabled" @update:model-value="enableBrowserNotifications" />
             </label>
-            <label v-for="item in notificationTypes" :key="item.type" class="switch-row">
-                <span>{{ item.label }}</span>
-                <Switch :label="item.label" :model-value="dashboard?.state.notificationSettings?.enabled_types.includes(item.type) ?? false" :disabled="notificationControlsDisabled" @update:model-value="toggleNotificationType(item.type, $event)" />
-            </label>
+            <NotificationSettingsTable v-if="dashboard?.state.notificationSettings" :settings="dashboard.state.notificationSettings"
+                :disabled="dashboard.state.notificationSettingsPending" :desktop-disabled="notificationControlsDisabled || !dashboard.state.notificationSettings.browser_enabled"
+                @change="toggleNotificationType" />
         </fieldset>
 
         <fieldset>

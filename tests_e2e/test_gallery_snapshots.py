@@ -200,9 +200,6 @@ def test_gallery_snapshot(
         timeout=60_000
     )
     page.evaluate("document.fonts.ready")
-    # Exclude the fixed reading guard, which otherwise obscures a stripe of
-    # a tall panel. Use CSSOM properties: a screenshot stylesheet violates CSP.
-    page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     # Token labels use the platform monospace stack. Pin its Linux face so CI
     # and the container measure the same labels (the UI samples still use Inter).
     page.locator("html").evaluate(
@@ -440,7 +437,6 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
         timeout=60_000
     )
     page.evaluate("document.fonts.ready")
-    page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     panel = page.get_by_role(
         "region", name=f"JailBee palette, {theme} theme, normal profile", exact=True
     )
@@ -558,7 +554,6 @@ def test_group_capture_clears_the_details_sheet(
         timeout=60_000
     )
     page.evaluate("document.fonts.ready")
-    page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )

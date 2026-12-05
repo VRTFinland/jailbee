@@ -34,7 +34,7 @@ def pause_reader_follow(page: Page, *, title_visible: bool = True, from_end: boo
             const bottom = document.querySelector('.transcript')?.getBoundingClientRect().bottom;
             const composer = document.querySelector('.agent-composer');
             const boundary = Math.min(composer?.getBoundingClientRect().top ?? innerHeight,
-                document.querySelector('.bottom-guard')?.getBoundingClientRect().top ?? innerHeight
+                innerHeight
             );
             return bottom !== undefined && Math.abs(bottom - boundary) <= 2;
         }""")

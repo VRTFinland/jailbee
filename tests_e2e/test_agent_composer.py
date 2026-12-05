@@ -217,13 +217,11 @@ def test_composer_delivery_and_refusal(
         run.prefix,
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
-    toast = page.get_by_label("Action feedback")
-    expect(toast).to_contain_text("Restart")
-    toast_box = toast.bounding_box()
-    composer_box = page.locator(".agent-composer").bounding_box()
-    assert toast_box and composer_box and empty_composer
-    assert toast_box["y"] + toast_box["height"] <= composer_box["y"]
-    assert composer_box == empty_composer
+    expect(page.locator(".toast")).to_have_count(0)
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))
+    ).to_be_visible()
+    assert page.locator(".agent-composer").bounding_box() == empty_composer
     field.fill("first")
     field.press("Shift+Enter")
     expect(field).to_have_value("first\n")
@@ -346,10 +344,7 @@ def test_composer_delivery_and_refusal(
     composer = page.locator(".agent-composer")
     box = composer.bounding_box()
     assert box is not None and box["y"] >= 0
-    guard = page.locator(".bottom-guard").bounding_box()
-    assert guard is not None and box["y"] + box["height"] == pytest.approx(
-        guard["y"] + guard["height"], abs=1
-    )
+    assert box["y"] + box["height"] == pytest.approx(page.evaluate("innerHeight"), abs=1)
 
 
 # Width (collapsed default below 900px, phone padding below 600px) and profile
@@ -445,17 +440,11 @@ def test_composer_choice_and_focus(
     )
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
-    # The bottom panel is flush with the screen bottom and covers the guard
-    # strip: no guard gap below it, only its own 8px edge (no safe-area inset here).
+    # The panel is flush with the screen bottom, with its own 8px edge.
     assert composer.evaluate(
         "el => parseFloat(getComputedStyle(el).paddingBottom)"
     ) == pytest.approx(8)
     assert composer.evaluate("el => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1")
-    assert page.evaluate("""() => {
-        const panel = document.querySelector('.agent-composer').getBoundingClientRect();
-        const guard = document.querySelector('.bottom-guard').getBoundingClientRect();
-        return panel.top <= guard.top && panel.bottom >= guard.bottom;
-    }""")
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)
@@ -499,17 +488,20 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     box = button.bounding_box()
     assert box is not None and box["width"] >= 48 and box["height"] >= 48
     assert box["x"] + box["width"] <= 390 - max(16, right_inset)
-    # Initial end uses only the guard/bar boundary, not an invisible full-width composer.
+    # The collapsed composer does not reserve a full-width panel.
     page.wait_for_function("""() => {
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
-        const boundary = document.querySelector('.bottom-guard');
-        return Math.abs(end - boundary.getBoundingClientRect().top) <= 2;
+        return Math.abs(end - innerHeight) <= 2;
     }""")
     pause_reader_follow(page)
-    page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
-    assert button.evaluate("""el => {
+    cdp.send(
+        "Emulation.setSafeAreaInsetsOverride",
+        {"insets": {"right": right_inset, "left": 0, "top": 0, "bottom": 60}},
+    )
+    page.wait_for_function("""() => {
+        const el = document.querySelector('[aria-label="Message agent"]');
         const a = el.getBoundingClientRect();
-        return a.bottom <= document.querySelector('.bottom-guard').getBoundingClientRect().top &&
+        return a.bottom <= innerHeight - 60 &&
             el.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2));
     }""")
     page.mouse.wheel(0, 100000)

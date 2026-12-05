@@ -192,11 +192,11 @@ describe('action notifications', () => {
     describe('prompt cache cooling notices', () => {
         const cooling = notice({key: 'cool', type: 'cache_cooling', session: 's1', agent: 'claude', title: 'cache cooling'})
         const sources = (notifications: UserNotification[], enabled_types?: UserNotification['type'][]) => ({actionsDisabled: true, notifications,
-            notificationSettings: enabled_types ? {browser_enabled: false, enabled_types} : null})
+            notificationSettings: enabled_types ? {browser_enabled: false, enabled_types, toast_types: []} : null})
 
-        it('are not listed unless the login enabled the type', () => {
-            expect(dashboardNotificationRows(sources([cooling]))).toEqual([])
-            expect(dashboardNotificationRows(sources([cooling], ['waiting', 'questions']))).toEqual([])
+        it('are listed regardless of the login choice', () => {
+            expect(dashboardNotificationRows(sources([cooling])).map(row => row.key)).toEqual(['notice:cool'])
+            expect(dashboardNotificationRows(sources([cooling], ['waiting', 'questions'])).map(row => row.key)).toEqual(['notice:cool'])
             expect(dashboardNotificationRows(sources([cooling], ['cache_cooling'])).map(row => row.key)).toEqual(['notice:cool'])
         })
 

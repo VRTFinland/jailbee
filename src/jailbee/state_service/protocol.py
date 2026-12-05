@@ -113,7 +113,8 @@ from jailbee.update_check import UpdateNotice
 # 79 acknowledges notification resolution, including failed resolutions.
 # 80 carries expected job identities in batch dismissals.
 # 81 adds merge targets and originating request IDs to shared actions.
-PROTOCOL = 81
+# 82 adds gathered session titles to activity and session marks.
+PROTOCOL = 82
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

@@ -80,7 +80,7 @@ def test_full_page_file_uses_reader_shortcuts(
     expect(page.get_by_role("heading", name="File heading")).to_be_visible()
     expect(page.get_by_role("button", name="Next page")).to_be_attached()
     expected_step = page.evaluate("""() => Math.floor((
-        document.querySelector('.bottom-guard').getBoundingClientRect().top -
+        innerHeight -
         document.querySelector('.title-bar').getBoundingClientRect().bottom
     ) / 2)""")
     page.keyboard.press("m")

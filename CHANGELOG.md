@@ -124,9 +124,13 @@ before editing `## Unreleased`.
   ambiguous), show attention toasts once, and preserve full identities in
   tooltips/details, paths and quoted commands. Web notification details clamp to
   two lines and rows show relative event times with exact local timestamps on
-  hover; notification toasts share the bounded action stack, announce politely,
-  and retain attention/failures until dismissed or acted on. Successful action
-  notifications do not raise attention toasts. Terminal desktop notifications
+  hover; notification toasts share the bounded action stack and announce politely.
+  Every toast closes after five seconds, pausing while hovered or focused;
+  actions show results rather than running toasts. Independent Toast and Desktop
+  choices per notification type are stored per login, while Notifications retains
+  every type. Agent notice titles omit session UUIDs, using short session titles
+  only to distinguish multiple sessions. The web dashboard removes its bottom
+  guard strip and keeps controls above the device safe-area inset. Terminal desktop notifications
   over remote SSH default off, with an independent, persistent
   `dashboard.notifications.remote.enabled` switch available remotely via F8,
   Global > Desktop notifications: on/off and Settings > Notifications; other

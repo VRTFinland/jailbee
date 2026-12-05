@@ -8,14 +8,14 @@ import {usePager, type Pager} from "./usePager"
 enableAutoUnmount(afterEach)
 
 // Layout is faked: a viewport of 588px leaves 500px per page (88px reserved
-// for the page-turn bar and the bottom guard), and 1750px of content is 4 pages.
+// for the composer), and 1750px of content is 4 pages.
 const VIEWPORT = 588
 const PAGE = 500
 
-function fakeLayout(contentHeight: number, viewport = VIEWPORT, guardHeight = 32) {
+function fakeLayout(contentHeight: number, viewport = VIEWPORT, composerExtra = 32) {
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(viewport)
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-        return {top: this.classList.contains("bottom-guard") ? viewport - 56 - guardHeight : 0} as DOMRect
+        return {top: this.classList.contains("agent-composer") ? viewport - 56 - composerExtra : 0, height: this.classList.contains("agent-composer") ? 56 + composerExtra : 0} as DOMRect
     })
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(contentHeight)
     // The browser reports back where a jump landed, clamped to the reachable range.
@@ -54,11 +54,25 @@ describe("page turns", () => {
     beforeEach(() => {
         vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
-        const guard = document.createElement("div")
-        guard.className = "bottom-guard"
-        document.body.append(guard)
+        const composer = document.createElement("div")
+        composer.className = "agent-composer"
+        document.body.append(composer)
     })
-    afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
+    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.body.style.removeProperty("padding-bottom"); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
+
+    it.each([
+        ["0px", "1", 588], ["20px", "1", 568], ["20px", "1.5", 558], ["42.5px", "0.8", 554], ["28.333333px", "1.2", 554],
+    ])("uses the safe area without a composer (inset %s, zoom %s)", (inset, zoom, distance) => {
+        document.querySelector(".agent-composer")?.remove()
+        document.body.style.paddingBottom = inset
+        document.documentElement.style.setProperty("zoom", zoom)
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 100})
+        const wrapper = mount(Harness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        pager.next()
+        expect(scrollTo).toHaveBeenLastCalledWith(0, distance)
+    })
 
     it.each(["window", "container"] as const)("ignores unrelated scrolls for the %s pager and tracks its own scroll", (mode) => {
         fakeLayout(1750)
@@ -250,7 +264,7 @@ describe("page turns", () => {
         // A wider viewport is a new grid, unlike a header scrolling into place.
         vi.spyOn(window, "innerHeight", "get").mockReturnValue(788)
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {top: this.classList.contains("bottom-guard") ? 700 : 0} as DOMRect
+            return {top: this.classList.contains("agent-composer") ? 700 : 0, height: this.classList.contains("agent-composer") ? 88 : 0} as DOMRect
         })
         window.dispatchEvent(new Event("resize"))
         await wrapper.vm.$nextTick()
@@ -299,11 +313,11 @@ describe("page turns", () => {
         expect(wrapper.get(".page-indicator").text()).toMatch(/^1 \/ /)
     })
 
-    it("keeps the next turn within readable content after the bottom guard shrinks", async () => {
+    it("keeps the next turn within readable content after the composer shrinks", async () => {
         const scrollTo = fakeLayout(900, 320, 60)
         let boundary = 204
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {top: this.classList.contains("bottom-guard") ? boundary : 0} as DOMRect
+            return {top: this.classList.contains("agent-composer") ? boundary : 0, height: this.classList.contains("agent-composer") ? 320 - boundary : 0} as DOMRect
         })
         let y = 0
         vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
@@ -456,19 +470,17 @@ describe("page turns", () => {
             unobserve(target: Element) { this.targets.delete(target) }
             disconnect() { this.targets.clear() }
         })
-        const panel = document.createElement("div")
-        panel.className = "agent-composer"
-        document.body.append(panel)
+        const panel = document.querySelector(".agent-composer")!
         let panelHeight = 100
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
             if (this === panel) return {top: 588 - panelHeight, height: panelHeight} as DOMRect
-            return {top: this.classList.contains("bottom-guard") ? 500 : 0} as DOMRect
+            return {top: 0, height: 0} as DOMRect
         })
         const wrapper = mount(Harness, {attachTo: document.body})
         const pager = (wrapper.vm as unknown as {pager: Pager}).pager
         expect(pager.guideTops.value).toEqual([122, 366])
         // Only the fixed panel changes size, not the document body.
-        for (const [height, tops, pages] of [[0, [125, 375], 5], [300, [72, 216], 7], [100, [122, 366], 5]] as const) {
+        for (const [height, tops, pages] of [[0, [147, 441], 4], [300, [72, 216], 7], [100, [122, 366], 5]] as const) {
             panelHeight = height
             observers.filter(observer => observer.targets.has(panel)).forEach(observer => observer.notify([], {} as ResizeObserver))
             await wrapper.vm.$nextTick()
@@ -492,11 +504,12 @@ describe("page turns", () => {
             unobserve(target: Element) { this.targets.delete(target) }
             disconnect() { this.targets.clear() }
         })
+        document.querySelector(".agent-composer")?.remove()
         const loaded = ref(false)
         let panelHeight = 100
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
             if (this.classList.contains("agent-composer")) return {top: 588 - panelHeight, height: panelHeight} as DOMRect
-            return {top: this.classList.contains("bottom-guard") ? 500 : 0} as DOMRect
+            return {top: 0, height: 0} as DOMRect
         })
         const AsyncComposer = defineComponent({
             setup(_, {expose}) {
@@ -507,7 +520,7 @@ describe("page turns", () => {
         })
         const wrapper = mount(AsyncComposer, {attachTo: document.body})
         const pager = (wrapper.vm as unknown as {pager: Pager}).pager
-        expect(pager.guideTops.value).toEqual([125, 375])
+        expect(pager.guideTops.value).toEqual([147, 441])
         loaded.value = true
         await wrapper.vm.$nextTick()
         const panel = wrapper.get(".agent-composer").element
@@ -794,11 +807,11 @@ describe("e-ink pager: guide, symmetric steps and the readable bottom", () => {
     beforeEach(() => {
         vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
-        const guard = document.createElement("div")
-        guard.className = "bottom-guard"
-        document.body.append(guard)
+        const composer = document.createElement("div")
+        composer.className = "agent-composer"
+        document.body.append(composer)
     })
-    afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
+    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.body.style.removeProperty("padding-bottom"); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
 
     // 1750px of content: reachable scroll 1162, 500px readable area.
     function setup(pageStep: 50 | 66 | 75 | 90 | 100) {

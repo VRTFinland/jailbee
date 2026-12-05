@@ -1,6 +1,6 @@
 // Page turns for the e-ink profile: the document is cut into viewport-sized
 // pages and moved a page at a time, jumping (never smooth-scrolling) so the
-// screen repaints once per turn. The bottom guard or composer bounds the
+// screen repaints once per turn. The safe area or composer bounds the
 // readable area; a view with a sticky header reserves that too.
 import {computed, onBeforeUnmount, onMounted, onUpdated, ref, watch, type ComputedRef, type Ref} from "vue"
 
@@ -190,7 +190,7 @@ export function usePager(
     const boundaries = new Set<Element>()
     function observeBoundaries() {
         if (!observer) return
-        const current = new Set(document.querySelectorAll(".agent-composer, .answer-panel-layout, .bottom-guard"))
+        const current = new Set(document.querySelectorAll(".agent-composer, .answer-panel-layout"))
         const el = container()
         if (el) current.add(el)
         for (const boundary of boundaries) {

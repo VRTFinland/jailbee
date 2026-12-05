@@ -259,12 +259,12 @@ function keydown(event: KeyboardEvent) {
 
 <style scoped>
 /* One bottom panel for the composer and the answer panel: the same colour and edge, flush with the screen's bottom (only the safe-area inset stays below). */
-.composer { --pad-start: max(var(--md-space-16), env(safe-area-inset-left)); --pad-end: max(var(--md-space-16), env(safe-area-inset-right)); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); padding: 0 0 calc(var(--md-space-8) + env(safe-area-inset-bottom)); }
+.composer { --pad-start: max(var(--md-space-16), env(safe-area-inset-left)); --pad-end: max(var(--md-space-16), env(safe-area-inset-right)); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); padding: 0 0 calc(var(--md-space-8) + var(--safe-area-bottom)); }
 .composer-strip { margin-bottom: var(--md-space-4); }
 /* Collapsed, the strip stays: it overlays the bottom edge as its own thin panel, and the composer itself still takes no height. */
-.composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
+.composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: var(--safe-area-bottom); margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
-.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: var(--guard-bottom); width: auto; padding: 0; }
+.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--md-space-12) + var(--safe-area-bottom)); width: auto; padding: 0; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { box-sizing: border-box; width: 100%; max-width: var(--content-width, var(--md-layout-content-max)); min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }

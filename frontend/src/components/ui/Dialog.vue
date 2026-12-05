@@ -270,6 +270,11 @@ onBeforeUnmount(() => viewportListeners(place, false))
 }
 @keyframes ui-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes ui-sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@media (max-width: 47.999rem) {
+    .ui-dialog[data-placement="drawer"], .ui-dialog[data-placement="sheet"] {
+        bottom: var(--safe-area-bottom);
+    }
+}
 @media (min-width: 48rem) {
     .ui-dialog[data-placement="dialog"] {
         inset: 0;
@@ -292,7 +297,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
         border-radius: var(--md-shape-none);
     }
     .ui-dialog[data-placement="drawer"] {
-        inset: 0 0 var(--dock-bottom, 0) auto;
+        inset: 0 0 max(var(--dock-bottom), var(--safe-area-bottom)) auto;
         width: min(var(--md-layout-drawer-width), 90vw);
         max-height: none;
         border-left: 1px solid var(--md-outline-variant);
@@ -301,11 +306,11 @@ onBeforeUnmount(() => viewportListeners(place, false))
         animation-name: ui-sheet-in;
     }
     .ui-dialog[data-placement="drawer"][data-docked] {
-        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 var(--dock-bottom, 0) auto;
+        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 max(var(--dock-bottom), var(--safe-area-bottom)) auto;
         max-height: none;
     }
     .ui-dialog[data-placement="drawer"][data-size="maximized"] {
-        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 0;
+        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 max(var(--dock-bottom), var(--safe-area-bottom));
         width: 100%;
         height: auto;
         max-height: none;

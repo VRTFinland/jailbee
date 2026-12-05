@@ -2,6 +2,7 @@
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
+import {safeAreaBottom} from "../composables/readableBottom"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
@@ -257,11 +258,11 @@ function paginate() {
     const element = panel()
     if (!element) return
     const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
-    const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
     const scale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
-    element.style.maxHeight = `${Math.max(1, (bottom - element.getBoundingClientRect().top - guard) / scale)}px`
+    const safeArea = safeAreaBottom()
+    element.style.maxHeight = `${Math.max(1, (bottom - element.getBoundingClientRect().top - safeArea) / scale)}px`
     if (settings.displayProfile !== "eink") {
         rows.forEach(row => { row.hidden = false })
         pages = []
@@ -278,7 +279,7 @@ function paginate() {
     const inset = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
         + parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth)
     const available = Math.max(1, bottom - element.getBoundingClientRect().top
-        - guard - inset * scale - (controls?.getBoundingClientRect().height ?? 0))
+        - safeArea - inset * scale - (controls?.getBoundingClientRect().height ?? 0))
     pages = [[]]
     let height = 0
     for (const row of rows) {

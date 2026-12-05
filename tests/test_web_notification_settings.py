@@ -23,6 +23,7 @@ def test_notification_settings_persist_per_login_across_app_restarts() -> None:
         assert defaults.json() == {
             "browser_enabled": False,
             "enabled_types": ["waiting", "questions", "child", "action_failed", "agent"],
+            "toast_types": ["questions", "waiting", "action_failed", "agent"],
         }
         saved = client.put(
             "/api/session/notifications",
@@ -30,10 +31,20 @@ def test_notification_settings_persist_per_login_across_app_restarts() -> None:
             json={
                 "browser_enabled": True,
                 "enabled_types": ["questions", "action_succeeded"],
+                "toast_types": ["child", "cache_cooling"],
             },
         )
         assert saved.status_code == 200
         assert saved.json()["browser_enabled"] is True
+        assert saved.json()["toast_types"] == ["child", "cache_cooling"]
+        assert (
+            client.put(
+                "/api/session/notifications",
+                headers=headers,
+                json={"toast_types": ["unknown"]},
+            ).status_code
+            == 422
+        )
         assert (
             client.get(
                 "/api/session/notifications", headers={"Authorization": f"Bearer {second}"}
@@ -53,6 +64,31 @@ def test_notification_settings_persist_per_login_across_app_restarts() -> None:
         )
         restarted.post("/api/logout", headers=headers)
         assert restarted.get("/api/session/notifications", headers=headers).status_code == 401
+
+
+def test_legacy_stored_settings_default_toast_types() -> None:
+    from sqlalchemy import insert
+
+    from jailbee.db.models import WebNotificationSettingsRow
+
+    engine = get_engine()
+    pin = PinHolder(generate=pin_sequence())
+    app = create_app(WebDeps(snapshot_source=FakeSourceFactory(), engine=engine, pin=pin))
+    with TestClient(app) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current}).json()["token"]
+        session_id = app.state.web.sessions.validate(token).id
+        with engine.begin() as conn:
+            conn.execute(
+                insert(WebNotificationSettingsRow).values(
+                    session_id=session_id,
+                    settings_json='{"browser_enabled":true,"enabled_types":["child"]}',
+                )
+            )
+        prefs = client.get(
+            "/api/session/notifications", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert prefs.json()["enabled_types"] == ["child"]
+        assert prefs.json()["toast_types"] == ["questions", "waiting", "action_failed", "agent"]
 
 
 def test_revoked_login_preferences_are_not_inherited_by_a_later_device() -> None:

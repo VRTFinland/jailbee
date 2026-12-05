@@ -224,7 +224,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(iconButtons[3].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[4].attributes("disabled")).toBeDefined()
             expect(iconButtons[5].attributes("disabled")).toBeDefined()
-            const switches = panel.findAll('[role="switch"]')
+            const switches = panel.findAll('[role="switch"]').filter(control => !control.element.closest('.notification-fields'))
             expect(switches.map((s) => [s.attributes("aria-checked"), s.attributes("disabled") !== undefined]))
                 .toEqual([["true", false], ["false", false], ["true", true], ["false", true], ["false", false]])
             const primitives = panel.findAll('.group').filter(group => group.get('.group-title').text() !== 'Container cards')
