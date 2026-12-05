@@ -128,6 +128,11 @@ def capture_group(page: Page, group: Locator) -> bytes:
             }""",
             clip,
         )
+        # A transformed panel fixes Chromium's text rasterization layer. Without
+        # it, identical desktop groups can alternate between LCD and grayscale
+        # antialiasing depending on unrelated composited content elsewhere.
+        panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
+        element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
         try:
             image = cdp.send(
                 "Page.captureScreenshot",
@@ -138,6 +143,10 @@ def capture_group(page: Page, group: Locator) -> bytes:
                 },
             )
         finally:
+            element.evaluate(
+                "(el, value) => el.closest('.panel').style.transform = value",
+                panel_transform,
+            )
             element.evaluate(
                 "(el, value) => el.style.transform = value",
                 original_style,
@@ -503,6 +512,33 @@ def test_gallery_snapshot(
         else:
             failures.append(f"No gallery group for reference {orphan.name}; delete it.")
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize("width", [1280])
+def test_group_capture_is_stable_with_an_identity_transformed_panel(logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+        timeout=60_000
+    )
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    group = panel.locator(".group").filter(
+        has=page.get_by_role("heading", name="Toasts", exact=True)
+    )
+    original = panel.evaluate("el => el.style.transform")
+    try:
+        baseline = capture_group(page, group)
+        assert panel.evaluate("el => el.style.transform") == original
+        panel.evaluate("el => el.style.transform = 'translate(0px, 0px)'")
+        assert capture_group(page, group) == baseline
+        assert panel.evaluate("el => el.style.transform") == "translate(0px, 0px)"
+    finally:
+        panel.evaluate("(el, value) => el.style.transform = value", original)
 
 
 @pytest.mark.parametrize("width", [390, 1280])
