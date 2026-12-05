@@ -66,7 +66,7 @@ describe("session answer drafts", () => {
         expect(buildAnswerMessage(state.sequence.value!.set, state.sequence.value!.answers)).toBe('Q12 (latest message): a')
         scope.stop()
         const reloaded = setup(sources)
-        expect(buildAnswerMessage(reloaded.state.sequence.value!.set, reloaded.state.sequence.value!.answers)).toBe('Q12: a')
+        expect(buildAnswerMessage(reloaded.state.sequence.value!.set, reloaded.state.sequence.value!.answers)).toBe('Q12 (latest message): a')
         reloaded.scope.stop()
     })
     it("attaches server-rendered HTML to restored questions", async () => {

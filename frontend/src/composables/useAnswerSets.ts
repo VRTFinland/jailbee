@@ -452,7 +452,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         }
         dismiss(finished)
         for (const item of sets.value) {
-            if (!item.completed?.length && !edited.has(item.id)) continue
+            if (!item.completed?.length && !item.reused?.length && !edited.has(item.id)) continue
             offered.delete(item.id)
             edited.add(item.id)
             save(item)
