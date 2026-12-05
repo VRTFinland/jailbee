@@ -162,13 +162,14 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
     logo = page.get_by_role("dialog", name="JailBee", exact=True)
     # The scoped server activity order differs from repository registration order.
-    expect(logo.get_by_role("link")).to_have_text(["Dashboard", "other", "work"])
+    expect(logo.get_by_role("link")).to_have_text(["Dashboard"])
+    expect(logo.locator("[data-submenu]")).to_have_count(2)
     expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
     expect(logo.locator(".ui-menu-row-heading")).to_have_text(
-        ["Settings", "Actions", "Repositories"]
+        ["Repositories", "Settings", "Actions"]
     )
     expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
-    expect(logo.get_by_role("link", name="work", exact=True)).to_have_attribute(
+    expect(logo.get_by_role("button", name="work", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
     expect(logo.get_by_role("button", name="Settings", exact=True)).to_be_visible()
@@ -177,7 +178,9 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     trigger = breadcrumb.get_by_role("button", name="work", exact=True)
     trigger.click()
     popup = page.get_by_role("dialog", name="work", exact=True)
-    expect(popup.get_by_role("link")).to_have_text(["Open repository view", "other", "work"])
+    expect(popup.get_by_role("link")).to_have_text(["Open repository view"])
+    expect(popup.get_by_role("button", name="other", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="work", exact=True)).to_have_count(0)
     expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
     expect(popup.get_by_role("button", name="Session history", exact=True)).to_be_visible()
     expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
@@ -187,15 +190,38 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
     trigger.click()
-    popup.get_by_role("link", name="other", exact=True).click()
+    popup.get_by_role("button", name="other", exact=True).click()
+    popup.get_by_role("link", name="Open repository view", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/repos/other")
     expect(popup).not_to_be_visible()
     # The current repository title is a switcher too.
     breadcrumb.get_by_role("button", name="other", exact=True).click()
-    page.get_by_role("dialog", name="other", exact=True).get_by_role(
-        "link", name="work", exact=True
-    ).click()
+    other_popup = page.get_by_role("dialog", name="other", exact=True)
+    other_popup.get_by_role("button", name="work", exact=True).click()
+    other_popup.get_by_role("link", name="Open repository view", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/repos/work")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_logo_repository_submenu_opens_container(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{server.url}/#/")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    ).click()
+    popup = page.get_by_role("dialog", name="JailBee", exact=True)
+    origin = popup.get_by_role("button", name="work", exact=True)
+    origin.click()
+    expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(origin).to_be_focused()
+    origin.click()
+    popup.locator('[data-container="work-main"] a[href="#/containers/work-main"]').click()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+    expect(popup).not_to_be_visible()
 
 
 def test_logo_dashboard_link_navigates_home_and_marks_current(
