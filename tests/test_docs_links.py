@@ -61,6 +61,19 @@ def test_config_reference_names_every_host_level_deep_merge_bypass() -> None:
         assert f"`{key}`" in section
 
 
+def test_notification_docs_describe_safe_area_and_ordinary_ssh_without_unreleased_churn() -> None:
+    usage = (DOCS / "skills/jailbee-usage/references/commands.md").read_text()
+    commands = " ".join((DOCS / "commands.md").read_text().split())
+    changelog = " ".join((DOCS.parent / "CHANGELOG.md").read_text().split())
+
+    assert "the bottom guard remains" not in usage
+    assert "safe-area guard" not in changelog
+    assert "omit session UUIDs" not in changelog
+    assert "removes its bottom guard strip" not in changelog
+    assert "Agent notice titles name the container" in changelog
+    assert "Ordinary SSH logins keep `enabled` and full notification-settings editing." in commands
+
+
 def test_ssh_smoke_test_distinguishes_forwarding_from_inherited_environment() -> None:
     manual = (DOCS / "manual-testing.md").read_text()
     section = manual.split("### Rejected SSH features", 1)[1].split(
