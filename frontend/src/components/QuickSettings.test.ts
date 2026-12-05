@@ -254,7 +254,7 @@ describe("Notification state on the menu button", () => {
         dashboard.state.actionEntries = [doneEntry]
         dashboard.state.clearingFinished = true
         await flushPromises()
-        const button = wrapper.findAll('button').find(button => button.text() === 'Dismiss all')!
+        const button = wrapper.findAll('button').find(button => button.text() === 'Dismiss all (1)')!
         expect(button.attributes('disabled')).toBeDefined()
     })
 
@@ -268,11 +268,23 @@ describe("Notification state on the menu button", () => {
         const panel = wrapper.get('[role="dialog"]')
         ;(wrapper.get('button[aria-label="Settings"]').element as HTMLElement).focus()
         await panel.trigger('keydown', {key: 'ArrowDown'})
-        expect(document.activeElement?.textContent).toContain('Dismiss all')
+        expect(document.activeElement?.textContent).toContain('Dismiss all (3)')
         await (document.activeElement as HTMLElement).click()
         expect(clear).toHaveBeenCalledWith([failedEntry.entry_id, doneEntry.entry_id], [], [])
         expect(dashboard.state.actionNotice).toBeNull()
         expect(dashboard.state.commandQuestions).toHaveLength(1)
+    })
+
+    it('counts hidden failures as well as archive entries in the accessible sweep label', async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [1, 2, 3, 4, 5, 6, 7].map(entry_id => ({...failedEntry, entry_id}))
+            dashboard.state.actionEntries.push({...doneEntry, entry_id: 8})
+        })
+        expect(wrapper.findAll('.summary-row')).toHaveLength(5)
+        const clear = vi.spyOn(dashboard, 'clearFinished').mockImplementation(() => {})
+        const button = getByRole(wrapper.element, 'button', {name: 'Dismiss all (8)'})
+        button.click()
+        expect(clear).toHaveBeenCalledWith(expect.arrayContaining([1, 2, 3, 4, 5, 6, 7, 8]), [], [])
     })
 
     it('keeps unanswered questions ahead of newer completed notifications', async () => {

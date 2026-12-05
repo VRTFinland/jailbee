@@ -20,35 +20,29 @@ MAX_FINISHED_ACTIONS = 100
 def prune_finished(
     entries: list[ActionEntry], *, now: datetime
 ) -> tuple[list[ActionEntry], set[int]]:
-    """Bound informational history; failures stay until explicitly dismissed."""
+    """Bound informational and failure history separately for each repository."""
     finished = sorted(
-        (
-            entry
-            for entry in entries
-            if entry.finished and (entry.state not in ("failed", "interrupted") or entry.cancelled)
-        ),
+        (entry for entry in entries if entry.finished),
         key=lambda entry: (entry.finished_at or datetime.min.replace(tzinfo=UTC), entry.entry_id),
         reverse=True,
     )
-    counts: dict[str, int] = {}
+    counts: dict[tuple[str, bool], int] = {}
     keep = set()
     for entry in finished:
-        count = counts.get(entry.repo_root, 0)
+        failure = entry.state in ("failed", "interrupted") and not entry.cancelled
+        category = (entry.repo_root, failure)
+        count = counts.get(category, 0)
         if count < MAX_FINISHED_ACTIONS:
             keep.add(entry.entry_id)
-            counts[entry.repo_root] = count + 1
-    return [
-        entry
-        for entry in entries
-        if not entry.finished
-        or (entry.state in ("failed", "interrupted") and not entry.cancelled)
-        or entry.entry_id in keep
-    ], {entry.entry_id for entry in finished if entry.entry_id not in keep}
+            counts[category] = count + 1
+    return [entry for entry in entries if not entry.finished or entry.entry_id in keep], {
+        entry.entry_id for entry in finished if entry.entry_id not in keep
+    }
 
 
 def _encode(entry: ActionEntry) -> str:
     payload = asdict(entry)
-    for name in ("created_at", "started_at", "finished_at"):
+    for name in ("started_at", "finished_at"):
         timestamp = getattr(entry, name)
         if timestamp is not None:
             payload[name] = timestamp.isoformat()

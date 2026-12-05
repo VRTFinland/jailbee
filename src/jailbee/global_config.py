@@ -201,28 +201,24 @@ class TerminalNotificationConfig(BaseModel):
     @field_validator("archive_expiry", mode="before")
     @classmethod
     def validate_archive_expiry(cls, value: object) -> object:
-        from jailbee.inbox.cli import parse_duration
-        from jailbee.inbox.errors import InboxUsage
-
         if value == "never" or (type(value) is int and value == 0) or value == "0":
             return value
-        if not isinstance(value, str) or not value.endswith(("s", "m", "h")):
-            raise ValueError("archive_expiry must be a duration, 0, or never")
-        try:
-            seconds = parse_duration(value)
-        except InboxUsage as exc:
-            raise ValueError("archive_expiry must be a duration, 0, or never") from exc
-        if seconds <= 0:
-            raise ValueError("archive_expiry duration must be positive")
-        return value
+        if (
+            not isinstance(value, str)
+            or len(value) < 2
+            or value[-1] not in "smhd"
+            or not value[:-1].isascii()
+            or not value[:-1].isdigit()
+        ):
+            raise ValueError("archive_expiry must use s, m, h, or d units, or be 0 or never")
+        return value if int(value[:-1]) else "never"
 
     @property
     def archive_expiry_seconds(self) -> int | None:
-        from jailbee.inbox.cli import parse_duration
-
         if self.archive_expiry in (0, "0", "never"):
             return None
-        return parse_duration(str(self.archive_expiry))
+        duration = str(self.archive_expiry)
+        return int(duration[:-1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[duration[-1]]
 
     enabled: bool = Field(
         default=True, description="Enable terminal dashboard desktop notifications."

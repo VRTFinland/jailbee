@@ -962,7 +962,10 @@ def test_clear_archive_removes_rows_at_once_and_keeps_question_and_failure(
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
-        queue.get_by_role("button", name="Clear archive", exact=True).click()
+        clear = queue.get_by_role("button", name="Clear archive", exact=True)
+        clear.focus()
+        clear.press("Enter")
+        expect(queue.get_by_role("heading", name="Notifications", exact=True)).to_be_focused()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)

@@ -541,7 +541,7 @@ def test_unresolved_one_shot_notices_are_capped_per_container_and_overall():
     assert len(producer.entries) == MAX_UNRESOLVED_ONE_SHOT + 1
 
 
-def test_failed_notices_survive_one_shot_caps_and_old_gathers():
+def test_failed_notices_have_separate_global_cap_without_age_cutoff():
     from jailbee.state_service.notifications import NotificationProducer
 
     producer = NotificationProducer(archive_expiry=None)
@@ -552,19 +552,41 @@ def test_failed_notices_survive_one_shot_caps_and_old_gathers():
                 "action_failed",
                 "alpha-one",
                 None,
-                "failure",
+                f"container-{index % 3}",
                 None,
                 T0 - timedelta(days=8) + timedelta(seconds=index),
             )
         )
     producer.publish(UserNotification("agent", "agent", "alpha-one", None, "agent", None, T0))
     producer.observe(Snapshot(1, T0, True, []))
-    assert (
-        sum(e.type == "action_failed" and not e.resolved for e in producer.entries.values()) == 250
-    )
-    assert "failure-0" in producer.entries
-    assert producer.resolve("failure-0")
-    assert producer.entries["failure-0"].resolved
+    assert {e.key for e in producer.entries.values() if e.type == "action_failed"} == {
+        f"failure-{index}" for index in range(150, 250)
+    }
+    assert "agent" in producer.entries
+    assert producer.resolve("failure-150")
+    assert producer.entries["failure-150"].resolved
+
+
+def test_failed_notice_cap_applies_to_loaded_resolved_and_unresolved_entries():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    entries = [
+        UserNotification(
+            f"failure-{index}",
+            "action_failed",
+            "failure",
+            None,
+            "container",
+            None,
+            T0 - timedelta(days=30) + timedelta(seconds=index),
+            resolved=index % 2 == 0,
+        )
+        for index in range(120)
+    ]
+    producer = NotificationProducer(entries, archive_expiry=None)
+    assert set(producer.entries) == {f"failure-{index}" for index in range(20, 120)}
+    assert producer.observe(Snapshot(1, T0, True, []))
+    assert not producer.observe(Snapshot(2, T0, True, []))
 
 
 def _cooling(producer):
@@ -869,7 +891,6 @@ def test_old_archive_action_survives_restart_until_configured_expiry(db_engine, 
                 "repo",
                 finished=True,
                 state=state,
-                created_at=old,
                 finished_at=old,
             ),
         )
@@ -933,6 +954,7 @@ def test_expiry_dismisses_finished_action_rows_but_not_failed_or_running():
             state=state,
             finished=finished,
             started_at=T0 - age,
+            finished_at=T0 - age if finished else None,
         )
 
     server._actions = {
@@ -969,7 +991,7 @@ def test_cooling_archive_expires_during_episode_and_stays_resolved_after_restart
     assert [entry.resolved for entry in _cooling(restarted).values()] == [True]
 
 
-def test_action_expiry_uses_start_time_and_legacy_finish_fallback():
+def test_action_archive_expiry_starts_at_finish_not_request_or_launch():
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.state_service.server import StateServer
 
@@ -992,9 +1014,13 @@ def test_action_expiry_uses_start_time_and_legacy_finish_fallback():
         )
 
     server._actions = {
-        1: action(1, T0 - timedelta(hours=2), T0),
+        1: action(1, T0 - timedelta(hours=2), T0 - timedelta(minutes=1)),
         2: action(2, None, T0 - timedelta(minutes=59)),
         3: action(3, None, T0 - timedelta(hours=2)),
     }
     server.expire_archive_actions(T0)
-    assert set(server._actions) == {2}
+    assert set(server._actions) == {1, 2}
+    server.expire_archive_actions(T0 + timedelta(minutes=59))
+    assert set(server._actions) == {1}
+    server.expire_archive_actions(T0 + timedelta(minutes=59, seconds=1))
+    assert not server._actions

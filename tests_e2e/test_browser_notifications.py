@@ -55,7 +55,10 @@ def test_quick_menu_dismiss_all_clears_archive_but_keeps_questions(
     expect(menu).not_to_contain_text("Build report")
     expect(menu).not_to_contain_text("Build complete")
     expect(menu.get_by_role("button", name="All notifications (4) →")).to_be_visible()
-    menu.get_by_role("button", name="Dismiss all", exact=True).click()
+    dismiss = menu.get_by_role("button", name="Dismiss all (3)", exact=True)
+    dismiss.focus()
+    dismiss.press("Enter")
+    expect(menu.get_by_role("button", name="All notifications (1) →")).to_be_focused()
     # No confirmation or undo surface: the authenticated batch resolves only safe rows.
     expect(page.get_by_role("dialog")).to_have_count(1)
     expect(menu.locator(".summary-row")).to_have_count(1)

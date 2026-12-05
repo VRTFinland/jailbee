@@ -122,11 +122,18 @@ function confirmStop() {
     stopping.value = null
     if (target) dashboard?.stopAction(target.entry_id)
 }
-function clearArchive() {
+async function clearArchive() {
     if (!dashboard) return
+    const dialog = document.activeElement?.closest('[role="dialog"]')
     const plan = sweepPlan(archive.value)
     // The existing batch hides rows optimistically and retains refusal details.
     dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
+    await nextTick()
+    const heading = dialog?.querySelector<HTMLElement>('.ui-dialog-title')
+    if (heading) {
+        heading.tabIndex = -1
+        heading.focus()
+    }
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const displayActive = computed(() => {

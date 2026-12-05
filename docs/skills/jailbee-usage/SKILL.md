@@ -1195,9 +1195,9 @@ default on both surfaces; timeline and tokens default to Panel only. Family card
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
-Its quick menu shows display settings, the compact container card, notifications
-and quota. Questions and ongoing work take priority, followed by the newest
-completed items, up to three in total.
+Its quick menu shows display settings, the compact container card, up to five
+important notifications (questions, waiting agents and refusals first, then newest failures),
+All notifications and quota.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
 (default off). The logo menu starts with **Dashboard**, all Repositories in

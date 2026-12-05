@@ -1331,9 +1331,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
         assert not second.is_set()
-        queued = client.action_entries()[102]
-        assert queued.created_at is not None
-        future = queued.created_at + server.notifications.archive_expiry + timedelta(seconds=1)
+        future = Clock.current + server.notifications.archive_expiry + timedelta(seconds=1)
         gatherer.gathered_at = future
         client.refresh()
         _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
@@ -1349,7 +1347,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
         gatherer.gathered_at = future
         client.refresh()
         _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
-        assert 102 not in client.action_entries()
+        assert 102 in client.action_entries()
         assert first.finished_at is not None
         assert later.started_at is not None
         assert later.started_at >= first.finished_at
@@ -2215,6 +2213,7 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
 
 
 def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path):
+    from dataclasses import replace
     from datetime import UTC, datetime, timedelta
 
     from sqlalchemy import create_engine
@@ -2228,7 +2227,7 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
     _ensure_schema(engine)
     now = datetime.now(UTC)
-    for entry_id in range(102):
+    for entry_id in range(100):
         timestamp = now - timedelta(days=8) if entry_id == 0 else now
         save(
             engine,
@@ -2248,13 +2247,20 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
                 finished_at=timestamp,
             ),
         )
+
+    class CurrentGatherer(FakeGatherer):
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            return replace(snapshot, gathered_at=now) if snapshot is not None else None
+
     paths.ensure_runtime_dir()
-    running = Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    running = Running(CurrentGatherer(), paths.socket_path(), engine=engine)
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
     try:
+        assert client.wait_first_snapshot(3)
         wait_until(lambda: client.action_connection() is not None, "failure replay")
-        assert set(client.action_entries()) == set(range(102))
+        assert set(client.action_entries()) == set(range(100))
         client.dismiss_action(0)
         wait_until(lambda: 0 not in client.action_entries(), "dismissed failure")
     finally:
@@ -2263,12 +2269,13 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
     running.thread.join(timeout=5)
     assert not running.thread.is_alive()
     paths.socket_path().unlink(missing_ok=True)
-    Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    Running(CurrentGatherer(), paths.socket_path(), engine=engine)
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
     try:
+        assert client.wait_first_snapshot(3)
         wait_until(lambda: client.action_connection() is not None, "failure replay after restart")
-        assert set(client.action_entries()) == set(range(1, 102))
+        assert set(client.action_entries()) == set(range(1, 100))
     finally:
         client.close()
 
@@ -2325,7 +2332,6 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     )
     _until(lambda: 123 in client.action_entries() and client.action_entries()[123].finished)
     original = client.action_entries()[123]
-    assert original.created_at is not None
     assert original.started_at is not None
     assert original.finished_at is not None
     client.close()
@@ -2338,7 +2344,6 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     try:
         _until(lambda: 123 in client.action_entries())
         assert client.action_entries()[123].status == 7
-        assert client.action_entries()[123].created_at == original.created_at
         assert client.action_entries()[123].started_at == original.started_at
         assert client.action_entries()[123].finished_at == original.finished_at
         client.dismiss_action(123)

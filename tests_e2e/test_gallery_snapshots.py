@@ -223,6 +223,10 @@ def test_gallery_snapshot(
             if name.strip()
         }
     )
+    if selected is None or "notification-rows" in selected:
+        notification_rows = panel.locator('[data-group="notification-rows"]')
+        expect(notification_rows.get_by_text("Build finished", exact=True)).to_be_visible()
+        expect(notification_rows.get_by_text("git pull child-1", exact=True)).to_be_visible()
     if selected is None or "mermaid-diagrams" in selected:
         diagram = panel.locator('[data-group="mermaid-diagrams"] pre[data-mermaid]')
         page.wait_for_function(
