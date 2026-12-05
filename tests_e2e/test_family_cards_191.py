@@ -67,6 +67,32 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     assert len(server.snapshots.only.runs) == 2
 
 
+def test_selection_marks_orchestrator_and_child_inside_family(
+    server: E2EServer, logged_in: Page
+) -> None:
+    server.push(snapshot_of(repo_group(
+        "work", container("work-parent", "work"),
+        container("work-child", "work", child=ChildView("work-parent", "working", (), False, ())),
+        container("work-child-b", "work", child=ChildView("work-parent", "working", (), False, ())),
+    )))
+    logged_in.goto(server.url)
+    family = logged_in.locator('[data-family="work-parent"]')
+    parent = family.locator('[data-container="work-parent"]')
+    child = family.locator('[data-container="work-child"]')
+    other = family.locator('[data-container="work-child-b"]')
+    expect(parent.locator('[data-selection-mark]')).to_have_count(0)
+    parent.locator('.list-row-link').click(modifiers=["Control"])
+    expect(parent.locator('[data-selection-mark="checked"]')).to_be_visible()
+    expect(child.locator('[data-selection-mark="empty"]')).to_be_visible()
+    child.locator('.list-row-link').click()
+    expect(child.locator('[data-selection-mark="checked"]')).to_be_visible()
+    expect(other.locator('[data-selection-mark="empty"]')).to_be_visible()
+    for card in (parent, child):
+        assert card.evaluate("el => { const s = getComputedStyle(el); return s.outlineWidth === '2px' && s.outlineStyle === 'solid' && s.outlineColor === getComputedStyle(el.querySelector('[data-selection-mark]')).backgroundColor }")
+    logged_in.get_by_role("button", name="Close selection").click()
+    expect(family.locator('[data-selection-mark]')).to_have_count(0)
+
+
 @pytest.mark.parametrize("width", [390, 1440])
 def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, width: int) -> None:
     long_name = "work-" + "extraordinary-container-name-" * 8
