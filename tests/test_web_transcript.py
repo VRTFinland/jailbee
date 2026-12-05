@@ -325,7 +325,6 @@ def test_peer_absorption_preserves_identical_human_queue(
         "type": "queue-operation",
         "operation": "remove",
         "content": "same",
-        "origin": origin,
         "commandUuid": "peer-command",
         "reason": "absorbed_mid_turn",
     }
@@ -333,9 +332,12 @@ def test_peer_absorption_preserves_identical_human_queue(
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": "same"},
         {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": origin},
-        *events,
+        events[0],
     ]
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [(e["kind"], e["html"]) for e in entries(client)] == [("queued", "<p>same</p>")]
+    with path.open("a") as stream:
+        stream.write(json.dumps(events[1]) + "\n")
     result = entries(client)
     assert [(e["kind"], e["html"]) for e in result] == [("queued", "<p>same</p>")]
     with path.open("a") as stream:

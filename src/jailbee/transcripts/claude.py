@@ -494,6 +494,16 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     removed_commands: set[str] = set()
     hidden: set[str] = set()
     origins: dict[str, object] = {}
+    attachment_origins: dict[str, object] = {}
+    for line in data.splitlines(keepends=True):
+        if not line.endswith(b"\n") or b"queued_command" not in line:
+            continue
+        record = _record(line)
+        attachment = record.get("attachment") if record and record.get("type") == "attachment" else None
+        if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
+            source = attachment.get("source_uuid")
+            if isinstance(source, str):
+                attachment_origins[source] = attachment.get("origin", {"kind": "human"})
     position = 0
     for line in data.splitlines(keepends=True):
         start = position
@@ -547,13 +557,15 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 if isinstance(source, str) and source in absorbed:
                     absorbed.remove(source)
                     continue
+                origin = record.get("origin", {"kind": "human"})
                 if isinstance(source, str) and record.get("reason") == "absorbed_mid_turn":
+                    if source not in attachment_origins:
+                        continue
+                    origin = attachment_origins[source]
                     removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
-                        if item.text == content and origins[item.id] == record.get(
-                            "origin", {"kind": "human"}
-                        ):
+                        if item.text == content and origins[item.id] == origin:
                             pending.pop(index)
                             break
     return [item for item in pending if item.id not in hidden]
