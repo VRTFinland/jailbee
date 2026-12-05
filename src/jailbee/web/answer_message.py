@@ -12,7 +12,7 @@ import re
 from jailbee.web.protocol import RenderedAnswer
 
 _LINE = re.compile(
-    r"Q(?P<number>[1-9][0-9]*(?:\.[0-9]+)*)(?: \((?P<source>[^()\r\n]+)\))?: (?P<value>[^\r\n]+)"
+    r"Q(?P<number>[1-9][0-9]*(?:\.[0-9]+)*)(?: \((?P<source>[^()\r\n]+)\))?: (?P<value>[^\r\n]*)"
 )
 
 
@@ -65,7 +65,7 @@ def split_pastes(text: str) -> tuple[str, list[str]]:
     return rest.strip(), pastes
 
 
-def parse_answers(text: str) -> list[RenderedAnswer] | None:
+def split_answer_message(text: str) -> tuple[list[RenderedAnswer] | None, str]:
     wrapper = re.fullmatch(
         r'<pasted_content id="([0-9a-f]+)">\n(.*)\n</pasted_content id="\1">',
         text,
@@ -75,14 +75,16 @@ def parse_answers(text: str) -> list[RenderedAnswer] | None:
         text = wrapper.group(2)
     elif text.startswith("\x1b[200~") and text.endswith("\x1b[201~"):
         text = text[6:-6]
+    block, _, trailing = text.partition("\n\n")
     answers = []
-    for line in text.split("\n"):
+    for line in block.split("\n"):
         match = _LINE.fullmatch(line)
         if not match:
-            return None
+            return None, text
         value, separator, note = match["value"].partition(" – ")  # noqa: RUF001 -- the builder uses an en dash
-        if not value.strip() or (separator and not note.strip()):
-            return None
+        if (value and not value.strip()) or (separator and not note.strip()):
+            return None, text
+        value = value or "(no answer)"
         answers.append(
             RenderedAnswer(
                 number=match["number"],
@@ -91,4 +93,4 @@ def parse_answers(text: str) -> list[RenderedAnswer] | None:
                 note=note if separator else None,
             )
         )
-    return answers or None
+    return answers or None, trailing

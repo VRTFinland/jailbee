@@ -21,6 +21,13 @@ def test_browser_answers_are_recognized():
     assert [a.model_dump() for a in entry.answers] == fixture["answers"]
 
 
+def test_combined_partial_answers_keep_trailing_markdown():
+    entry = rendered("Q1: \nQ12: a\n\nPlease **proceed** carefully.")
+    assert [(a.number, a.value) for a in entry.answers] == [("1", "(no answer)"), ("12", "a")]
+    assert "<strong>proceed</strong>" in entry.html
+    assert "Q12:" not in entry.html
+
+
 def test_source_qualified_duplicate_questions_are_preserved():
     entry = rendered("Q12 (earlier message 1): b – revised\nQ12 (latest message): a – new")  # noqa: RUF001
     assert [(a.number, a.source, a.value, a.note) for a in entry.answers] == [
@@ -41,7 +48,7 @@ def test_pasted_answers_are_recognized_only_with_matching_wrapper():
     )
 
 
-@pytest.mark.parametrize("text", ["Hello\nQ1: a", "Q1 a", "Q1: a\nextra text", "Q1: "])
+@pytest.mark.parametrize("text", ["Hello\nQ1: a", "Q1 a", "Q1: a\nextra text"])
 def test_other_messages_stay_normal(text):
     assert rendered(text).answers is None
 

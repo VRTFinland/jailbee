@@ -94,6 +94,15 @@ async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, d
     return {wrapper, router}
 }
 
+it('renders a sent answer card followed by its message and pasted text', async () => {
+    const view = {...transcript, entries: [{kind: 'user', id: 'combined', timestamp: null, html: '<p>Extra <strong>context</strong></p>', text: 'Q1: a', meta: false, label: null, expandable: false, answers: [{number: '1', source: null, value: 'a', note: null}], pasted: ['<pre>pasted detail</pre>']}]}
+    const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+    const entry = wrapper.get('.entry.user')
+    expect(entry.text()).toContain('Q1')
+    expect(entry.html()).toContain('<strong>context</strong>')
+    expect(entry.text()).toContain('pasted detail')
+})
+
 it('a notification answer link reopens a hidden answer sheet in the current session', async () => {
     const view = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'q1', timestamp: null, model: 'm', html: '<p>Choose</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
     const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(200, view))
