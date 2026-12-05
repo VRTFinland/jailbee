@@ -251,8 +251,10 @@ def test_toast_type_choice_persists_without_enabling_desktop_notifications(
     server.snapshots.only.user_notifications = {notice.key: notice}
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     expect(page.get_by_role("button", name="Quick settings", exact=False)).to_have_accessible_name(
-        "Quick settings"
+        "Quick settings, 1 message"
     )
+    expect(page.locator('button.quick-trigger .menu-button-dot')).to_have_count(0)
+    expect(page).to_have_title("JailBee")
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
     sheet = open_notifications(page)
     sheet.get_by_role("button", name="Archive (1)", exact=True).click()

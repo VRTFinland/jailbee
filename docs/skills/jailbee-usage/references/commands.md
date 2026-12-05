@@ -1713,8 +1713,13 @@ column keys are gone in 2.0 (see
 Archive entries expire one hour after creation by default. Set host-global
 `dashboard.notifications.archive_expiry` in `~/.config/jailbee/global.yaml` to
 a duration such as `30m` or `24h`, or `0` / `never` to disable expiry. Restart
-the state service to apply changes. Important notifications do not expire this
-way; the existing seven-day / 100-entry retention still applies.
+the state service to apply changes. Questions, waiting agents and failures do
+not expire; failures remain until dismissed. Resolved notices and other finished
+command history retain the existing seven-day / 100-entry limits. Archive
+entries never raise a badge. The web three-dot menu lists up to five important
+notifications; **Dismiss all** clears archive entries and dismissable failures,
+never unanswered questions, waiting agents or running work. The sheet keeps
+informational rows in a collapsed **Archive (N)** with **Clear archive**.
 
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type

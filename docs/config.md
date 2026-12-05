@@ -3106,8 +3106,13 @@ dashboard:
 `archive_expiry` resolves informational messages and dismisses completed or cancelled
 actions after their creation age exceeds the duration (for example `30m`, `1h`,
 or `24h`). Questions, waiting sessions and failures are not expired. Set `0` or
-`never` to disable this expiry; existing seven-day / 100-entry retention still
-applies. The state service reads it at startup; restart the service for changes.
+`never` to disable this expiry. Failures (including interrupted commands) stay
+until dismissed; the existing seven-day / 100-entry retention still applies to
+resolved notices and other finished command history. The state service reads the
+setting at startup; restart the service for changes. Archive entries never count
+in the dashboard badge. The web menu shows up to five important entries and
+**Dismiss all** clears archive entries and dismissable failures. The full sheet
+keeps informational entries in a collapsed **Archive** with **Clear archive**.
 
 `auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
 `DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.
