@@ -363,15 +363,17 @@ async function sendAnswers(text: string) {
     const echo = {id: nextEchoId++, text: normalizeEcho(text), session: answerSessionKey.value, previousUsers: answerMessages([...transcript.value?.entries ?? [], ...pending.value]).filter(source => source.kind === 'user').map(source => source.id)}
     answerEchoes.value.push(echo)
     const files = attachments.value
+    const sentDraft = draft.value
     const delivered = await sendMessage(text, !!files.length)
     if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
     else { answerEchoes.value = answerEchoes.value.slice(-100); persistEchoes() }
     if (delivered && built.session === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
+        if (draft.value === sentDraft) draft.value = ''
         answerSets.complete(sent)
+        composerEl.value?.resetExclusion()
         if (builtAnswers === built) {
             builtAnswers = null
-            composerEl.value?.clearPendingAnswer()
         }
         await nextTick()
         await jump("end")

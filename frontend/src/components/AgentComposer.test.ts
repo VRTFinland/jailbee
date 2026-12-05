@@ -8,6 +8,47 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('sends recommended answers and the message together from message mode', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    expect(w.text()).toContain('+ answers to 1 question')
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\n\nContext'])
+    w.unmount()
+})
+
+it('excludes answers without discarding them when the chip is removed', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    await w.get('[aria-label="Remove answers from message"]').trigger('click')
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send')?.[0]).toEqual(['Context'])
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await w.get('[aria-label="Back to questions (1)"]').trigger('click')
+    expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
+    w.unmount()
+})
+
+it('requires a second activation for partial answers and disarms on message edits', async () => {
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send-answers')).toBeUndefined()
+    expect(w.text()).toContain('1 of 2 answered — press again to send')
+    await w.get('textarea').setValue('Changed')
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\nQ2: \n\nChanged'])
+    w.unmount()
+})
+
 it('reveals and announces the reason when Enter is blocked during a check', async () => {
     const announcement = shallowRef<{text: string} | null>(null)
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Hello'}, global: {provide: {[ANNOUNCEMENT as symbol]: announcement}}})
@@ -329,13 +370,13 @@ describe("agent composer", () => {
         expect(w.find('.composer-controls textarea').exists()).toBe(false)
         w.unmount()
     })
-    it("sends answers directly without replacing a message draft", async () => {
+    it("sends answers and the message draft together", async () => {
         const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
         const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Unsent draft'}})
         await w.get('button[aria-label="Send (Enter)"]').trigger('click')
         await w.get('[aria-label="Press Enter again to send"]').trigger('click')
         expect(w.emitted('build-answers')).toHaveLength(1)
-        expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
+        expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\n\nUnsent draft'])
         expect(w.emitted('update:draft')).toBeUndefined()
     })
     it("collapses on mobile, persists a choice and preserves the draft", async () => {
