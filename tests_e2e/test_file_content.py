@@ -21,7 +21,16 @@ def test_full_page_cited_range_is_visible(
     lines = [f"line {number}" for number in range(1, 201)]
     page.route(
         "**/api/containers/*/files/entry?*",
-        lambda route: route.fulfill(json={"path": "/repo/example.py", "kind": "text", "size": 1000, "mtime": 0, "text": "\n".join(lines), "lines": lines}),
+        lambda route: route.fulfill(
+            json={
+                "path": "/repo/example.py",
+                "kind": "text",
+                "size": 1000,
+                "mtime": 0,
+                "text": "\n".join(lines),
+                "lines": lines,
+            }
+        ),
     )
     page.goto(url.split("/#/")[0] + "/#/containers/alpha-c/files/repo/example.py?line=150-151")
     expect(page.locator('main [data-line="150"].selected')).to_be_visible()
