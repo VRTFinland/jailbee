@@ -164,8 +164,8 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
-watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, () => props.sending], async ([expandedNow, modeNow, , panel]) => {
-    if (!expandedNow || modeNow !== 'answer' || !panel || props.sending || !safeToFocusAnswers()) return
+watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, () => props.sending || props.awaiting], async ([expandedNow, modeNow, , panel]) => {
+    if (!expandedNow || modeNow !== 'answer' || !panel || props.sending || props.awaiting || !safeToFocusAnswers()) return
     await panel.focusAnswer()
 }, {flush: 'post', immediate: true})
 // The field is disabled only while a send is in flight (it stays editable while

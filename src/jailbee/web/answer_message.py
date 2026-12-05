@@ -82,9 +82,9 @@ def split_answer_message(text: str) -> tuple[list[RenderedAnswer] | None, str]:
         if not match:
             return None, text
         value, separator, note = match["value"].partition(" – ")  # noqa: RUF001 -- the builder uses an en dash
-        if (value and not value.strip()) or (separator and not note.strip()):
+        if separator and not note.strip():
             return None, text
-        value = value or "(no answer)"
+        value = value if value.strip() else "(no answer)"
         answers.append(
             RenderedAnswer(
                 number=match["number"],

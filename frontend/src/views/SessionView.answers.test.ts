@@ -161,6 +161,25 @@ describe("answering", () => {
         expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
     })
 
+    it('focuses a surviving answer once its transcript echo enables the panel', async () => {
+        let resolve!: (value: {code: string; message: string}) => void
+        const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
+        const {panel, append} = await openAnswers('long_question', {}, pending)
+        await user().click(getByRole(panel(), 'button', {name: 'Send (Enter)'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Press Enter again to send'}))
+        const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        resolve({code: 'delivered', message: 'Delivered'})
+        await flushPromises()
+        const answer = getByRole(panel(), 'radio', {name: 'a) Canary'}) as HTMLInputElement
+        expect(answer.disabled).toBe(true)
+        await append([{kind: 'user', id: 'entry-21:0', timestamp: null, html: '', text: 'Q50: a', meta: false, label: null, expandable: false}])
+        await vi.waitFor(() => {
+            expect(answer.disabled).toBe(false)
+            expect(document.activeElement).toBe(answer)
+        })
+    })
+
     it("keeps new questions visible when a pending answer delivery completes", async () => {
         let resolve!: (value: {code: string; message: string}) => void
         const pending = new Promise<{code: string; message: string}>(done => { resolve = done })

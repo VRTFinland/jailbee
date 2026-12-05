@@ -21,8 +21,10 @@ def test_browser_answers_are_recognized():
     assert [a.model_dump() for a in entry.answers] == fixture["answers"]
 
 
-def test_combined_partial_answers_keep_trailing_markdown():
-    entry = rendered("Q1: \nQ12: a\n\nPlease **proceed** carefully.")
+@pytest.mark.parametrize("unanswered", ["", "  "])
+def test_combined_partial_answers_keep_trailing_markdown(unanswered):
+    entry = rendered(f"Q1: {unanswered}\nQ12: a\n\nPlease **proceed** carefully.")
+    assert entry.answers is not None
     assert [(a.number, a.value) for a in entry.answers] == [("1", "(no answer)"), ("12", "a")]
     assert "<strong>proceed</strong>" in entry.html
     assert "Q12:" not in entry.html
