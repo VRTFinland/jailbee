@@ -78,7 +78,7 @@ describe("RepoList", () => {
         expect(wrapper.get('[role="toolbar"]').text()).not.toContain('No shared actions')
     })
 
-    it("retains selection and actions through a transient missing target and late empty reply", async () => {
+    it("refetches shared actions when a temporarily missing target returns", async () => {
         updateSettings({containerFilter: 'all'})
         let handlers!: SocketHandlers
         const send = vi.fn()
@@ -93,12 +93,61 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, seq: 2, repos: [{prefix: 'alpha', containers: [{...row, state: 'Stopped'}, other]}]}})
         const pending = requests().at(-1)
         await wrapper.setProps({view: {...view, seq: 3, repos: [{prefix: 'alpha', containers: [other]}]}})
-        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: pending.request_id, actions: []})
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: pending.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
         await wrapper.vm.$nextTick()
         expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
         expect(wrapper.get('[role="toolbar"]').text()).toContain('Restart')
         await wrapper.setProps({view: {...view, seq: 4, repos: [{prefix: 'alpha', containers: [{...row, state: 'Stopped'}, other]}]}})
-        expect(requests()).toHaveLength(2)
+        expect(requests()).toHaveLength(3)
+    })
+
+    it("accepts a settled empty result for the same selection", async () => {
+        updateSettings({containerFilter: 'all'})
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+        const requests = () => send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests().at(-1).request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        const [row, other] = view.repos[0].containers
+        await wrapper.setProps({view: {...view, repos: [{prefix: 'alpha', containers: [{...row, state: 'Stopped'}, other]}]}})
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests().at(-1).request_id, actions: []})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('No shared actions')
+        expect(wrapper.get('[role="toolbar"]').text()).not.toContain('Restart')
+    })
+
+    it("expires missing selections without repeated requests and cleans up its timer", async () => {
+        vi.useFakeTimers()
+        try {
+            updateSettings({containerFilter: 'all'})
+            let handlers!: SocketHandlers
+            const send = vi.fn()
+            const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+            dashboard.start()
+            handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+            const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+            await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+            const requests = () => send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+            const [, other] = view.repos[0].containers
+            const missing = {...view, repos: [{prefix: 'alpha', containers: [other]}]}
+            await wrapper.setProps({view: missing})
+            await wrapper.setProps({view: {...missing, seq: 3, repos: [...missing.repos]}})
+            expect(requests()).toHaveLength(1)
+            await vi.advanceTimersByTimeAsync(9999)
+            expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+            await vi.advanceTimersByTimeAsync(1)
+            expect(wrapper.find('[role="toolbar"]').text()).not.toContain('1 selected')
+            await wrapper.setProps({view})
+            await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+            await wrapper.setProps({view: missing})
+            expect(vi.getTimerCount()).toBeGreaterThan(0)
+            wrapper.unmount()
+            expect(vi.getTimerCount()).toBe(0)
+        } finally { vi.useRealTimers() }
     })
 
     it("groups a parent and its children and marks an orphan", async () => {

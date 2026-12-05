@@ -307,8 +307,6 @@ export class Dashboard {
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
-    private bulkSelection = ''
-    private bulkResultSelection = ''
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
@@ -820,7 +818,6 @@ export class Dashboard {
         const request_id = `bulk-menu-${++this.actionSerial}`
         this.bulkRequest = request_id
         this.state.bulkActionsPending = true
-        this.bulkSelection = JSON.stringify([...targets].sort())
         this.socket?.send({type: 'get_bulk_actions', v: PROTOCOL_VERSION, request_id, targets})
     }
 
@@ -1329,10 +1326,7 @@ export class Dashboard {
             case 'bulk_actions':
                 if (message.request_id === this.bulkRequest) {
                     this.state.bulkActionsPending = false
-                    if (message.actions.length || this.bulkSelection !== this.bulkResultSelection) {
-                        this.state.bulkActions = message.actions
-                    }
-                    this.bulkResultSelection = this.bulkSelection
+                    this.state.bulkActions = message.actions
                 }
                 break
             case "action_menus":
