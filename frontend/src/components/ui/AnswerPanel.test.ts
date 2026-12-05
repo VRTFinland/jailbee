@@ -276,7 +276,7 @@ it("groups note and discard opposite previous and next", () => {
     const footer = wrapper.get('footer')
     const groups = footer.findAll('[role="group"]')
     expect(groups).toHaveLength(2)
-    expect(groups[0]!.findAll('button').map(button => button.attributes('aria-label'))).toEqual(['Optional note', 'Discard answers'])
+    expect(groups[0]!.findAll('button').map(button => button.attributes('aria-label'))).toEqual(['Preview message', 'Optional note', 'Discard answers'])
     expect(groups[1]!.findAll('button').map(button => button.attributes('aria-label'))).toEqual(['Previous (Shift+Enter)', 'Next (Enter)'])
     expect(wrapper.get('[aria-label="Discard answers"]').attributes('data-variant')).toBe('danger')
 })

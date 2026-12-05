@@ -178,6 +178,11 @@ Clicking a session pill opens that agent session; when some pills are folded int
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
+The container view opens with **Details** collapsed; its summary shows uptime,
+fresh tokens and the exception count. Warnings, unread inbox and network state
+remain outside Details whenever present; network is not repeated in Exceptions.
+**Children (N)** opens by default when children exist. **Browse files** sits beside
+**New session** in the sessions toolbar. Section links open Details before jumping.
 The container view shows each agent session's state, activity age and latest task,
 side-by-side CPU and memory history plots (stacked only at narrow widths), values
 and limits, git and PR state, inbox, uptime, base image and mode, plus exceptions
@@ -941,11 +946,12 @@ automatically and marks the icon active.
 The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
 in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge always reserves the session's context area (unknown usage shows an empty muted track and a dash, never zero percent, without moving the runner label) and shows its context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
-Footer controls are grouped: note and **Discard answers** on the left, **Previous**
+Footer controls are grouped: **Preview message**, note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
-question, the forward control becomes primary **Send**. The outgoing preview can be
-expanded without leaving the current question; its control stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
+question, the forward control becomes primary **Send**. The **Preview message** eye
+button toggles the outgoing preview above the footer, stays pressed while open and
+takes no extra row while closed; it stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
 line and the message draft, with any attachments. In message mode, automatic inclusion requires an edited answer or note, or explicitly opening the set since it arrived. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Newly arrived, unseen questions never join a free message automatically, even if an older answer was edited. Included answers have a remove control that excludes them without discarding them. With no message text, sending a complete answer set from message mode also requires two activations. If only some
 questions are answered, the first activation warns and the second sends; edits
 disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes the included source questions. There is no separate summary or answer-page
