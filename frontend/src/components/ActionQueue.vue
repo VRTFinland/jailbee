@@ -5,16 +5,16 @@ import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import {useClock} from '../composables/useClock'
 import Dialog from './ui/Dialog.vue'
+import NotificationArchive from './NotificationArchive.vue'
 import Button from './ui/Button.vue'
 import NotificationRowControls from './NotificationRowControls.vue'
 import type {MenuItem} from './ui/Menu.vue'
 import {actionMenuEntries} from './ui/menuTree'
-import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import NotificationTime from './ui/NotificationTime.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
+import {archiveNotification, dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, sweepPlan, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import {containerName} from '../containerNames'
 import CommandQuestion from './ui/CommandQuestion.vue'
@@ -36,7 +36,13 @@ const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e =
 // in the output dialog below (expanded, with Dismiss) or opens a notice's item.
 // The same rows drive the menu button and the tab count.
 const rows = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
-const shown = computed(() => filterRows(rows.value, dashboard?.state.notificationFilter ?? 'all'))
+const archiveOpen = ref(false)
+const archive = computed(() => rows.value.filter(archiveNotification))
+const live = computed(() => filterRows(rows.value.filter(row => !archiveNotification(row)), dashboard?.state.notificationFilter ?? 'all'))
+const showArchive = computed(() => (dashboard?.state.notificationFilter ?? 'all') === 'all' && archive.value.length > 0)
+const groups = computed(() => [{archive: false, rows: live.value}, ...(showArchive.value ? [{archive: true, rows: archive.value}] : [])])
+const shown = computed(() => [...live.value, ...(showArchive.value && archiveOpen.value ? archive.value : [])])
+watch(() => dashboard?.state.questionQueueOpen, open => { if (!open) archiveOpen.value = false })
 const chips = computed<{value: NotificationFilter; label: string; count?: number}[]>(() => {
     const summary = notificationSummary(rows.value)
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
@@ -116,20 +122,12 @@ function confirmStop() {
     stopping.value = null
     if (target) dashboard?.stopAction(target.entry_id)
 }
-function clearFinished() {
+function clearArchive() {
     if (!dashboard) return
-    const plan = sweepPlan(rows.value)
-    // Every swept row is hidden at once; the server's next lists confirm it. Entries go by id, so a
-    // stale snapshot cannot bring them back and an entry that finished meanwhile is not swept unseen.
-    if (plan.refusal) dashboard.state.actionNotice = null
+    const plan = sweepPlan(archive.value)
+    // The existing batch hides rows optimistically and retains refusal details.
     dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
-    swept.value = plan.remaining > 0
 }
-// Set by a sweep that left rows needing an answer; the count shown is the live one.
-const swept = ref(false)
-const remaining = computed(() => sweepPlan(rows.value).remaining)
-const sweptNotice = computed(() => swept.value ? sweepNotice(remaining.value) : '')
-watch(() => dashboard?.state.questionQueueOpen, open => { if (!open) swept.value = false })
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const displayActive = computed(() => {
     const entry = active.value
@@ -154,11 +152,12 @@ watch([entries, () => settings.displayProfile], () => {
         <div class="notification-tools">
             <FilterChips v-model="dashboard.state.notificationFilter" label="Filter notifications" :options="chips" />
             <span v-if="dashboard.state.clearingFinished" role="status">Clearing…</span>
-            <IconButton icon="delete-sweep" label="Clear finished" :busy="dashboard.state.clearingFinished" :disabled="dashboard.state.clearingFinished || !rows.some(sweepable)" @click="clearFinished" />
         </div>
-        <p v-if="sweptNotice" class="notification-swept" role="status">{{ sweptNotice }}</p>
-        <ul v-if="shown.length" class="notification-rows">
-            <ListRow v-for="row in shown" :key="row.key" class="notification-row" compact clamp-secondary :title="row.title" :secondary="row.detail" :data-kind="row.kind"
+        <component v-for="group in groups" :is="group.archive ? NotificationArchive : 'section'" :key="String(group.archive)"
+            v-bind="group.archive ? {count: archive.length, open: archiveOpen, busy: dashboard.state.clearingFinished, clearDisabled: !archive.some(sweepable)} : {}"
+            @update:open="archiveOpen = $event" @clear="clearArchive">
+        <ul v-if="group.rows.length" class="notification-rows">
+            <ListRow v-for="row in group.rows" :key="row.key" class="notification-row" compact clamp-secondary :title="row.title" :secondary="row.detail" :data-kind="row.kind"
                 :action="!!primaryAction(row)" :link-label="primaryLabel(row)" @activate="runAction(row, primaryAction(row)!)">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
@@ -168,7 +167,8 @@ watch([entries, () => settings.displayProfile], () => {
                 </template>
             </ListRow>
         </ul>
-        <p v-else class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
+        </component>
+        <p v-if="!live.length && !showArchive" class="notification-empty">{{ rows.length ? 'Nothing here.' : 'No notifications.' }}</p>
     </Dialog>
     <Dialog v-if="dashboard" :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation"
         @update:open="open => { if (!open) stopping = null }">
@@ -191,6 +191,5 @@ watch([entries, () => settings.displayProfile], () => {
 <style scoped>
 .notification-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); }
 .notification-rows { margin: var(--md-space-12) 0 0; padding: 0; list-style: none; }
-.notification-swept { margin: var(--md-space-8) 0 0; color: var(--md-on-surface-variant); }
 .notification-empty { color: var(--md-on-surface-variant); }
 </style>

@@ -57,12 +57,14 @@ async function mountAt(path: string) {
     return {wrapper, router, dashboard, sockets}
 }
 
-/** Opens the notification sheet from the quick menu's first summary row. */
+/** Opens the full sheet even when only archive or running rows exist. */
 async function openQueue(wrapper: VueWrapper) {
     await wrapper.get('button.quick-trigger').trigger('click')
     await flushPromises()
-    await wrapper.get('.summary-row').trigger('click')
+    await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger('click')
     await flushPromises()
+    const archive = wrapper.find('button.disclosure')
+    if (archive.exists()) await archive.trigger('click')
 }
 
 /** Picks `item` from the notification row `title`'s actions menu. */
@@ -307,11 +309,11 @@ describe("App", () => {
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
-        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
+        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished'})
         // The service answers the one request with the entries gone and their notices resolved.
         await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
@@ -355,11 +357,11 @@ describe("App", () => {
         ]})
         await openQueue(wrapper)
         const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
-        const listed = sheet.findAll('.notification-row').filter(row => row.attributes('data-kind') !== 'running')
+        const listed = sheet.findAll('.notification-row').filter(row => ['question', 'waiting', 'failed'].includes(row.attributes('data-kind') ?? ''))
         const count = Number(/^\((\d+)\) JailBee$/.exec(document.title)?.[1] ?? 0)
         expect(count).toBe(listed.length)
-        expect(count).toBe(7)
-        // Every counted item is in the sheet, and the resolved notice is not.
+        expect(count).toBe(3)
+        // Informational rows remain reachable inside the explicitly opened archive.
         for (const title of ['stop beta', 'start delta', 'Action succeeded: start alpha-one', 'alpha-one: session s1 is waiting', 'alpha-one: session s2 has questions', 'Build finished', 'gone-child: done']) {
             expect(sheet.text()).toContain(title)
         }
@@ -690,11 +692,11 @@ describe("App", () => {
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
-        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
+        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})

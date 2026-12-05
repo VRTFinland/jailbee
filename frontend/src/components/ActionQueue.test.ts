@@ -40,7 +40,7 @@ const failed: ActionEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'r
 const done: ActionEntry = {entry_id: 3, argv: ['git', 'pull', 'child-1'], target: 'child-1', origin: 'Phone', state: 'done', finished: true}
 const question: PendingCommandQuestion = {entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Merge child-3?', options: [], context: {container: 'orchestrator'}}}
 
-function sheet(setup: (dashboard: Dashboard) => void = () => {}) {
+function sheet(setup: (dashboard: Dashboard) => void = () => {}, openArchive = true) {
     const sent: unknown[] = []
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message) { sent.push(message) }}))
     dashboard.start()
@@ -52,6 +52,8 @@ function sheet(setup: (dashboard: Dashboard) => void = () => {}) {
     const wrapper = mount(ActionQueue, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
+    const disclosure = panel().find('button.disclosure')
+    if (openArchive && disclosure.exists()) void disclosure.trigger('click')
     const titles = () => panel().findAll('.notification-row .list-row-title').map(title => title.text())
     const chip = (name: string) => panel().findAll('.filter-chip').find(button => button.text().startsWith(name))!
     return {wrapper, dashboard, sent, panel, titles, chip}
@@ -60,6 +62,22 @@ function sheet(setup: (dashboard: Dashboard) => void = () => {}) {
 describe("Notification sheet", () => {
     const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
         created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
+
+    it('keeps archive rows behind a collapsed disclosure and clears only the archive', async () => {
+        const {panel, titles, sent, dashboard} = sheet(dashboard => {
+            dashboard.state.notifications = [notice({key: 'msg', title: 'Build report'})]
+        }, false)
+        await flushPromises()
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2'])
+        const disclosure = panel().get('button.disclosure[aria-expanded="false"]')
+        expect(disclosure.text()).toBe('Archive (2)')
+        await disclosure.trigger('click')
+        expect(panel().get('[aria-label="Archive"]').findAll('.notification-row').map(row => row.get('.list-row-title').text())).toEqual(['git pull child-1', 'Build report'])
+        await panel().get('button[aria-label="Clear archive"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3], notice_keys: ['msg']})
+        expect(dashboard.state.pendingDismiss).not.toContain('entry:2')
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2'])
+    })
 
     it("shows local exact and relative notice and action times, refreshed without a new snapshot", async () => {
         vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
@@ -106,6 +124,7 @@ describe("Notification sheet", () => {
         mounted.push(wrapper)
         await flushPromises()
         const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        await panel().get('button.disclosure').trigger('click')
         const rows = panel().findAll('.notification-row')
         expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), controls(row)])).toEqual([
             // A still-waiting session cannot be dismissed and reserves no empty control slot.
@@ -128,8 +147,8 @@ describe("Notification sheet", () => {
             dashboard.state.notifications = [notice({key: 'msg', title: 'Build finished'}), notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'Has questions'})]
         })
         await flushPromises()
-        await panel().get('[aria-label="Clear finished"]').trigger('click')
-        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', notice_keys: ['msg'], entry_ids: [2, 3]})
+        await panel().get('[aria-label="Clear archive"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', notice_keys: ['msg'], entry_ids: [3]})
     })
 
     it("shows an action's notice once, as the action's own row", async () => {
@@ -307,6 +326,8 @@ describe("Notification sheet", () => {
         await chip('Questions').trigger('click')
         expect(titles()).toEqual(['Merge child-3?'])
         await chip('All').trigger('click')
+        expect(titles()).toHaveLength(3)
+        await panel().get('button.disclosure').trigger('click')
         expect(titles()).toHaveLength(4)
     })
 
@@ -385,24 +406,24 @@ describe("Notification sheet", () => {
         expect(dashboard.state.actionNotice).toBeNull()
         dashboard.state.actionNotice = 'Again'
         await flushPromises()
-        await panel().get('[aria-label="Clear finished"]').trigger('click')
-        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [2, 3]})
-        expect(dashboard.state.actionNotice).toBeNull()
+        await panel().get('[aria-label="Clear archive"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
+        expect(dashboard.state.actionNotice).toBe('Again')
     })
 
     it("clear finished hides the swept rows at once, counts the rows that stay, and a stale snapshot does not bring them back", async () => {
         const {panel, titles, dashboard} = sheet()
         await flushPromises()
-        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await panel().get('[aria-label="Clear archive"]').trigger('click')
         await flushPromises()
-        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x'])
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2'])
         expect(panel().text()).toContain('Clearing…')
-        expect(panel().text()).toContain('1 notification needs an answer and stayed.')
+        expect(panel().text()).not.toContain('needs an answer and stayed.')
         const handle = (message: unknown) => (dashboard as unknown as {handle(message: unknown): void}).handle(message)
         // A snapshot taken before the server saw the dismissals still lists the swept entries.
         handle({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, failed, running]})
         await flushPromises()
-        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x'])
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2'])
         // A truly new finished entry appears, and the confirmed ones stay gone.
         handle({type: 'action_state', v: PROTOCOL_VERSION, entries: [running, {...done, entry_id: 7, argv: ['git', 'push', 'child-2']}]})
         await flushPromises()
@@ -414,16 +435,16 @@ describe("Notification sheet", () => {
         const {panel, sent, titles} = sheet(dashboard => { dashboard.state.actionEntries = [done, kept, failed, running] })
         await flushPromises()
         expect(panel().find('[aria-label="Dismiss net loose feat-y"]').exists()).toBe(false)
-        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await panel().get('[aria-label="Clear archive"]').trigger('click')
         await flushPromises()
-        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [2, 3, 8]})
-        expect(titles()).not.toContain('net loose feat-y')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
+        expect(titles()).toContain('net loose feat-y')
     })
 
     it("clear finished shows no notice when nothing needing an answer stays", async () => {
         const {panel} = sheet(dashboard => { dashboard.state.commandQuestions = [] })
         await flushPromises()
-        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await panel().get('[aria-label="Clear archive"]').trigger('click')
         await flushPromises()
         expect(panel().get('[role="status"]').text()).toBe('Clearing…')
     })

@@ -15,6 +15,61 @@ from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_quick_menu_dismiss_all_clears_archive_but_keeps_questions(
+    make_server: Callable[..., E2EServer], page: Page, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 844})
+    server = make_server()
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    base = UserNotification(
+        key="question:archive-test",
+        type="questions",
+        container="alpha-one",
+        session="s1",
+        title="Review deployment?",
+        body="An unanswered question must stay.",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    notices = [
+        base,
+        replace(base, key="message:archive-test", type="agent", title="Build report"),
+        replace(base, key="done:archive-test", type="action_succeeded", title="Build complete"),
+        replace(base, key="failed:archive-test", type="action_failed", title="Deploy failed"),
+    ]
+    source = server.snapshots.only
+    source.user_notifications = {notice.key: notice for notice in notices}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    trigger = page.get_by_role("button", name="Quick settings", exact=False)
+    expect(page).to_have_title("(2) JailBee")
+    trigger.click()
+    menu = page.get_by_role("dialog", name="Quick settings", exact=True)
+    rows = menu.locator(".summary-row")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("Review deployment?")
+    expect(rows.nth(1)).to_contain_text("Deploy failed")
+    expect(menu).not_to_contain_text("Build report")
+    expect(menu).not_to_contain_text("Build complete")
+    expect(menu.get_by_role("button", name="All notifications (4) →")).to_be_visible()
+    menu.get_by_role("button", name="Dismiss all", exact=True).click()
+    # No confirmation or undo surface: the authenticated batch resolves only safe rows.
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    expect(menu.locator(".summary-row")).to_have_count(1)
+    expect(menu.locator(".summary-row")).to_contain_text("Review deployment?")
+    expect(menu.get_by_role("button", name="All notifications (1) →")).to_be_visible()
+    menu.get_by_role("button", name="All notifications (1) →").click()
+    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
+    expect(sheet.locator(".notification-row")).to_have_count(1)
+    expect(sheet).to_contain_text("Review deployment?")
+    expect(sheet.get_by_role("button", name="Archive", exact=False)).to_have_count(0)
+    assert source.user_notifications[base.key].resolved is False
+    assert all(source.user_notifications[notice.key].resolved for notice in notices[1:])
+
+
 def test_long_notification_detail_is_clamped_with_full_tooltip(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -119,6 +174,7 @@ def test_toast_expires_after_five_seconds_paused_during_interaction(
     page.clock.run_for(1_000)
     expect(toast).to_have_count(0)
     sheet = open_notifications(page)
+    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(
         sheet.locator(".notification-row").filter(has_text="Timed agent message")
     ).to_be_visible()
@@ -194,12 +250,14 @@ def test_toast_type_choice_persists_without_enabling_desktop_notifications(
     )
     server.snapshots.only.user_notifications = {notice.key: notice}
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
-    # Wait for websocket delivery before opening the sheet (which suppresses toasts).
     expect(page.get_by_role("button", name="Quick settings", exact=False)).to_have_accessible_name(
         "Quick settings, 1 message"
     )
+    expect(page.locator("button.quick-trigger .menu-button-dot")).to_have_count(0)
+    expect(page).to_have_title("JailBee")
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
     sheet = open_notifications(page)
+    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(sheet.locator(".notification-row").filter(has_text=notice.title)).to_be_visible()
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
     page.keyboard.press("Escape")

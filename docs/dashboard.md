@@ -101,9 +101,9 @@ Lifecycle jobs remain in the same queue alongside these actions.
 
 Entries and their capped output tails are stored in the host state database
 until dismissed or automatically pruned. The service retains at most the 100
-newest finished entries per repository, and no finished entry older than seven days. Running
-and awaiting entries are never pruned; interrupted results follow the finished
-history limit. Every dashboard receives automatic dismissals so its in-memory
+newest informational finished entries per repository, subject to the configured
+archive expiry. Failures and interrupted results remain until dismissed; running
+and awaiting entries are never pruned. Every dashboard receives automatic dismissals so its in-memory
 queue stays in sync. After a state service restart, an entry left running or
 awaiting an answer is shown as **interrupted**, in the failure colour, and counts
 as needing attention. Pending questions themselves are not stored.

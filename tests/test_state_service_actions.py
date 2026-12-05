@@ -1250,9 +1250,33 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
         client.close()
 
 
-def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
+def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
     from jailbee.state_service import paths
+    from jailbee.state_service import server as server_module
     from jailbee.state_service.protocol import RunActionBatch
+
+    class Clock(datetime):
+        current = datetime.now(UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+    monkeypatch.setattr(server_module, "datetime", Clock)
+
+    class TimedGatherer(FakeGatherer):
+        gathered_at = None
+
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            if snapshot is not None and self.gathered_at is not None:
+                return replace(snapshot, gathered_at=self.gathered_at)
+            return snapshot
+
+    gatherer = TimedGatherer()
 
     started = threading.Event()
     release = threading.Event()
@@ -1276,7 +1300,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
 
     paths.ensure_runtime_dir()
     server = StateServer(
-        FakeGatherer(),
+        gatherer,
         version="v1",
         action_spawn=lambda argv, **kw: Child(kw["prompt_sock"], "first" in argv),
     )
@@ -1307,10 +1331,25 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
         assert not second.is_set()
+        queued = client.action_entries()[102]
+        assert queued.created_at is not None
+        future = queued.created_at + server.notifications.archive_expiry + timedelta(seconds=1)
+        gatherer.gathered_at = future
+        client.refresh()
+        _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
+        assert set(client.action_entries()) >= {101, 102}
+        Clock.current = future
+        gatherer.gathered_at = None
+        client.refresh()
+        _until(lambda: client.latest() is not None and client.latest().gathered_at != future)
         release.set()
         assert second.wait(10)
         _until(lambda: client.action_entries()[102].finished)
         first, later = (client.action_entries()[i] for i in (101, 102))
+        gatherer.gathered_at = future
+        client.refresh()
+        _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
+        assert 102 not in client.action_entries()
         assert first.finished_at is not None
         assert later.started_at is not None
         assert later.started_at >= first.finished_at
@@ -2175,6 +2214,65 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
         thread.join(timeout=5)
 
 
+def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import save
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import ActionEntry
+    from tests.test_state_server import Running, wait_until
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    now = datetime.now(UTC)
+    for entry_id in range(102):
+        timestamp = now - timedelta(days=8) if entry_id == 0 else now
+        save(
+            engine,
+            ActionEntry(
+                entry_id,
+                ["false"],
+                str(tmp_path),
+                "target",
+                "web",
+                "none",
+                str(tmp_path),
+                "repo",
+                finished=True,
+                state="failed",
+                status=1,
+                started_at=timestamp,
+                finished_at=timestamp,
+            ),
+        )
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        wait_until(lambda: client.action_connection() is not None, "failure replay")
+        assert set(client.action_entries()) == set(range(102))
+        client.dismiss_action(0)
+        wait_until(lambda: 0 not in client.action_entries(), "dismissed failure")
+    finally:
+        client.close()
+    running.server._stopping = True
+    running.thread.join(timeout=5)
+    assert not running.thread.is_alive()
+    paths.socket_path().unlink(missing_ok=True)
+    Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        wait_until(lambda: client.action_connection() is not None, "failure replay after restart")
+        assert set(client.action_entries()) == set(range(1, 102))
+    finally:
+        client.close()
+
+
 def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     from sqlalchemy import create_engine
 
@@ -2227,6 +2325,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     )
     _until(lambda: 123 in client.action_entries() and client.action_entries()[123].finished)
     original = client.action_entries()[123]
+    assert original.created_at is not None
     assert original.started_at is not None
     assert original.finished_at is not None
     client.close()
@@ -2239,6 +2338,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     try:
         _until(lambda: 123 in client.action_entries())
         assert client.action_entries()[123].status == 7
+        assert client.action_entries()[123].created_at == original.created_at
         assert client.action_entries()[123].started_at == original.started_at
         assert client.action_entries()[123].finished_at == original.finished_at
         client.dismiss_action(123)
@@ -2578,9 +2678,8 @@ def test_running_action_is_interrupted_after_restart(runtime_dir, tmp_path):
         assert not leaked_tasks
 
 
-def test_connected_client_sees_finished_action_expire_without_new_commands(
-    runtime_dir, tmp_path, monkeypatch
-):
+def test_connected_client_sees_finished_action_expire_without_new_commands(runtime_dir, tmp_path):
+    from dataclasses import replace
     from datetime import UTC, datetime, timedelta
 
     from sqlalchemy import create_engine
@@ -2588,19 +2687,16 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
     from jailbee.db import _ensure_schema
     from jailbee.db.actions import save
     from jailbee.state_service import paths
-    from jailbee.state_service import server as server_module
     from jailbee.state_service.protocol import ActionEntry
 
     now = datetime.now(UTC)
     current = [now]
 
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return current[0]
+    class TimedGatherer(FakeGatherer):
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            return replace(snapshot, gathered_at=current[0]) if snapshot is not None else None
 
-    monkeypatch.setattr(server_module, "datetime", Clock)
-    monkeypatch.setattr(server_module, "ACTION_PRUNE_INTERVAL_SECONDS", 0.1, raising=False)
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
     _ensure_schema(engine)
     save(
@@ -2620,7 +2716,9 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
         ),
     )
     paths.ensure_runtime_dir()
-    server = StateServer(FakeGatherer(), version="v1", engine=engine)
+    server = StateServer(
+        TimedGatherer(), version="v1", engine=engine, archive_expiry=timedelta(hours=1)
+    )
     thread = threading.Thread(
         target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
     )
@@ -2634,7 +2732,7 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
     try:
         client.wait_first_snapshot(3)
         _until(lambda: 123 in client.action_entries())
-        current[0] = now + timedelta(days=8)
+        current[0] = now + timedelta(hours=1, seconds=1)
         _until(lambda: 123 not in client.action_entries())
     finally:
         client.close()

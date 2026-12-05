@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import pytest
 
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo, ServiceState
@@ -321,8 +323,15 @@ def test_a_stopped_container_drops_its_in_flight_marker() -> None:
     assert probe._in_flight == {}
 
 
-def test_run_service_shuts_the_probe_down_on_exit(mocker, tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("expiry", "expected"),
+    [("1h", timedelta(hours=1)), ("2h", timedelta(hours=2)), ("never", None)],
+)
+def test_run_service_shuts_the_probe_down_on_exit(mocker, tmp_path, expiry, expected) -> None:
+    from jailbee.global_config import GlobalConfig
     from jailbee.state_service import server
+
+    config = GlobalConfig(dashboard={"notifications": {"archive_expiry": expiry}})
 
     mocker.patch.object(server, "ensure_runtime_dir")
     mocker.patch.object(
@@ -330,7 +339,7 @@ def test_run_service_shuts_the_probe_down_on_exit(mocker, tmp_path) -> None:
     )
     mocker.patch.object(server, "socket_path", return_value=tmp_path / "s.sock")
     mocker.patch.object(server, "lock_path", return_value=tmp_path / "l")
-    mocker.patch("jailbee.dashboard.model.global_config_or_defaults")
+    mocker.patch("jailbee.dashboard.model.global_config_or_defaults", return_value=config)
     mocker.patch("jailbee.state_service.gatherer.Cadence")
     mocker.patch("jailbee.state_service.gatherer.Gatherer")
     mocker.patch("jailbee.db.get_engine")
@@ -343,6 +352,7 @@ def test_run_service_shuts_the_probe_down_on_exit(mocker, tmp_path) -> None:
 
     assert server.run_service(mocker.Mock()) == 0
     probe.shutdown.assert_called_once_with()
+    assert server.StateServer.call_args.kwargs["archive_expiry"] == expected
 
 
 def test_a_first_job_finishing_after_restart_and_a_second_probe_is_dropped() -> None:
@@ -386,7 +396,9 @@ def test_run_service_shuts_the_probe_down_when_serving_raises(mocker, tmp_path) 
     )
     mocker.patch.object(server, "socket_path", return_value=tmp_path / "s.sock")
     mocker.patch.object(server, "lock_path", return_value=tmp_path / "l")
-    mocker.patch("jailbee.dashboard.model.global_config_or_defaults")
+    from jailbee.global_config import GlobalConfig
+
+    mocker.patch("jailbee.dashboard.model.global_config_or_defaults", return_value=GlobalConfig())
     mocker.patch("jailbee.state_service.gatherer.Cadence")
     mocker.patch("jailbee.state_service.gatherer.Gatherer")
     mocker.patch("jailbee.db.get_engine")

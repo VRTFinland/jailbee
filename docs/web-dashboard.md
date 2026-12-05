@@ -506,16 +506,21 @@ such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
 Action state lives on the ⋮ menu button: a spinning ring while any action runs,
-and a dot for the most severe unread state: blue for finished work, the primary
-colour for a question waiting for you, red for a failure (including a request
-the server refused). Opening the notification list marks what it shows as read
-in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
-is static and dashed, and in e-ink the dot is black. The opened menu includes
-summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waiting"
-(between them they open every row of the list, also when commands are disabled),
-and on the dashboard "N agents waiting for you", which opens the first waiting
-container. In the reader these summaries follow the compact container card. A summary row opens the notification
-list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
+and a dot for the most severe unread important state: the primary colour for a
+question or waiting agent, red for a failure (including a request the server
+refused). Done, cancelled and message entries never count in the browser title
+or colour the dot. Opening the notification list marks visible rows as read in
+that tab; a waiting question or agent stays unread until answered. Under reduced
+motion or the e-ink display profile the ring is static and dashed, and in e-ink
+the dot is black. The menu lists up to five important entries, questions and
+waiting agents first, then newest failures, followed by **All notifications (N)**.
+Running work stays on the cards and in the full sheet, not in this menu list.
+**Dismiss all** in the Notifications heading immediately clears archive entries
+and dismissable failures, without confirmation; questions, waiting agents and
+running work stay. When no important entries exist, only All notifications is
+listed beneath the heading. In the reader the group follows the compact
+container card. A row opens the notification list, a side sheet on a desktop and
+a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Notice rows show their creation time; action
 rows show their start time while running and completion time when finished.
 Times are relative through one day (for example, "2 min ago"), then a local date;
@@ -545,17 +550,22 @@ unanswered questions and agents still waiting cannot be dismissed. Dismissing is
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the request cannot be sent; a slow confirmation never
 restores it. Browser-local notices are dismissed permanently. Other open dashboards
-clear shared rows when the server confirms. The sweep
-button sends one batch for finished actions, notices and job rows: swept rows
-disappear immediately and the header shows **Clearing…** until confirmation.
-Rejected rows return with a reason; stale updates do not restore accepted rows.
-Rows that need an answer (a question, a waiting agent) stay, and a short notice
-says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
+clear shared rows when the server confirms. Informational done, cancelled and
+message rows live in a collapsed **Archive (N)** section below the active rows.
+Its **Clear archive** button clears only that section, leaving failures alone.
+The menu's Dismiss all also includes dismissable failures and failed job rows.
+Both send one batch: swept rows disappear immediately and **Clearing…** lasts
+until confirmation. Rejected rows return with a reason; stale updates do not
+restore accepted rows. Archive entries automatically expire one hour after
+creation, with the host-global
+[`dashboard.notifications.archive_expiry`](config.md#dashboardnotifications---archive-expiry-and-terminal-delivery)
+setting controlling the duration (`0` or `never` disables expiry). Important
+entries never expire; failures remain until dismissed. The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
 one row). A waiting agent clears when the agent stops waiting. The
-sweep button also clears agent messages and child reports, not question sets.
+archive includes agent messages and child reports, not question sets.
 Other running container actions show a ring on their menu button and a busy pill
 on the card, cleared on completion, rejection or the first question. With a
 container or transcript open, other containers in the same repository offer
@@ -705,8 +715,9 @@ question set is dropped once its container has been gone for a few minutes
 dismissed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
-notices that name no session, and clicking a notification clears that one. An
-unopened one-shot notice expires after seven days. Notifications that already
+notices that name no session, and clicking a notification clears that one. Informational
+archive notices follow the configured archive expiry; failures remain until dismissed.
+Notifications that already
 existed when the page loads are not shown again; only later ones are.
 
 Browser notifications and Web Push require **HTTPS or localhost**. Over plain

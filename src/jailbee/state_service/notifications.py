@@ -8,13 +8,13 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from jailbee.dashboard.prompt_cache import session_cache
-from jailbee.notification_types import ONE_SHOT_TYPES
+from jailbee.notification_types import ARCHIVE_NOTICE_TYPES, ONE_SHOT_TYPES
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
 MAX_RESOLVED = 100
 MAX_RESOLVED_AGE = timedelta(days=7)
-"""Also the age at which an unresolved one-shot notice (nothing ever resolves
-its cause) expires."""
+
+BOUNDED_ONE_SHOT_TYPES = ONE_SHOT_TYPES - {"action_failed"}
 
 MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER = 20
 MAX_UNRESOLVED_ONE_SHOT = 200
@@ -60,7 +60,13 @@ def _notice_title(container: str, message: str, title: str, count: int) -> str:
 
 
 class NotificationProducer:
-    def __init__(self, entries: Iterable[UserNotification] = ()) -> None:
+    def __init__(
+        self,
+        entries: Iterable[UserNotification] = (),
+        *,
+        archive_expiry: timedelta | None = timedelta(hours=1),
+    ) -> None:
+        self.archive_expiry = archive_expiry
         self.entries = {entry.key: entry for entry in entries}
         self._hook_bodies: dict[str, str] = {}
         self._pending_hooks: dict[str, tuple[datetime, str]] = {}
@@ -110,13 +116,17 @@ class NotificationProducer:
         if entry == held:
             return False
         self.entries[entry.key] = entry
-        if held is None and entry.type in ONE_SHOT_TYPES and not entry.resolved:
+        if held is None and entry.type in BOUNDED_ONE_SHOT_TYPES and not entry.resolved:
             self._cap_one_shot(entry.container)
         return True
 
     def _cap_one_shot(self, container: str) -> None:
         live = sorted(
-            (e for e in self.entries.values() if e.type in ONE_SHOT_TYPES and not e.resolved),
+            (
+                e
+                for e in self.entries.values()
+                if e.type in BOUNDED_ONE_SHOT_TYPES and not e.resolved
+            ),
             key=lambda e: e.created_at,
         )
         mine = [e for e in live if e.container == container]
@@ -324,11 +334,12 @@ class NotificationProducer:
             if identity in seen_sessions
         }
         changed |= self._drop_orphan_questions(snapshot)
+        if self.archive_expiry is not None:
+            archive_cutoff = snapshot.gathered_at - self.archive_expiry
+            for entry in list(self.entries.values()):
+                if entry.type in ARCHIVE_NOTICE_TYPES and entry.created_at < archive_cutoff:
+                    changed |= self.resolve(entry.key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
-        for key, entry in list(self.entries.items()):
-            if entry.type in ONE_SHOT_TYPES and not entry.resolved and entry.created_at < cutoff:
-                del self.entries[key]
-                changed = True
         resolved = sorted(
             (
                 entry

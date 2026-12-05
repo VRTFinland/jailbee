@@ -82,6 +82,20 @@ def test_no_badge_while_nothing_has_run(mocker, tmp_path):
     assert session.view().queue is None
 
 
+def test_informational_one_shot_notice_does_not_raise_badge(mocker, tmp_path):
+    from datetime import UTC, datetime
+
+    from jailbee.state_service.protocol import UserNotification
+
+    session, _ = _one_repo(mocker, tmp_path)
+    notice = UserNotification(
+        "message", "agent", "alpha-a", None, "Finished", None, datetime.now(UTC)
+    )
+    session.client.publish_notifications({notice.key: notice})
+    session.tick()
+    assert session.view().queue is None
+
+
 def test_a_clean_finish_records_status_and_output_without_an_output_screen(mocker, tmp_path):
     _children(mocker)
     session, terminal = _one_repo(mocker, tmp_path, defer=True)
