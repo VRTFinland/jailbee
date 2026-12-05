@@ -91,6 +91,19 @@ it('keeps new questions unseen when a hidden composer has older edited answers',
     } finally { w.unmount() }
 })
 
+it('sends from an actively edited answer panel after streamed question content changes', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        w.get('textarea').element.focus()
+        await w.get('textarea').setValue('Team')
+        await w.setProps({set: {questions: [{...question, body: 'More context'}]}})
+        await w.get('[aria-label="Send (Enter)"]').trigger('click')
+        await w.get('[aria-label="Press Enter again to send"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: Team']])
+    } finally { w.unmount() }
+})
+
 it('retains explicit inclusion when only rendered option HTML arrives', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, draft: 'Context'}})
