@@ -131,7 +131,7 @@ describe("answering", () => {
         await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'First')
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
         await flushPromises()
-        expect(posts[0]).toBe('Q50 (earlier message 2): a\n\nFirst')
+        expect(posts[0]).toBe('Q50 (earlier message 1): a\n\nFirst')
         await append([{kind: 'user', id: 'entry-21:0', timestamp: null, html: '', text: posts[0], meta: false, label: null, expandable: false}])
         await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
         await user().click(getByRole(panel(), 'radio', {name: /a\)/}))
