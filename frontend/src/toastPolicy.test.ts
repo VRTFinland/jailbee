@@ -8,7 +8,7 @@ const elsewhere = {name: 'front', params: {}}
 describe('attention toast policy', () => {
     it('selects only new unresolved attention notices', () => {
         const entries = [notice('q', 'questions'), notice('w', 'waiting'), notice('f', 'action_failed'), notice('a'), notice('d', 'action_succeeded'), notice('c', 'child'), {...notice('r'), resolved: true}]
-        expect(attentionToasts([entries[0]!], entries, false, elsewhere).map(n => n.key)).toEqual(['w', 'f', 'a'])
+        expect(attentionToasts([entries[0]!], entries, false, elsewhere).map(n => n.key)).toEqual(['w', 'f', 'a', 'd', 'c'])
     })
     it('suppresses repository and host action notices in their actual view', () => {
         expect(attentionToasts([], [{...notice('repo', 'action_failed'), container: 'repo', session: null}], false, {name: 'repo', params: {prefix: 'repo'}})).toEqual([])

@@ -3,7 +3,6 @@
 // with one kind each, and the summary the menu button, the menu's summary rows
 // and the tab title show. Pure: no Vue, no socket.
 import type {NotificationSettings} from './browserNotifications'
-import {defaultNotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
 import {containerName, displayContainerText} from './containerNames'
 import {flatMenuItems} from './components/ui/menuTree'
@@ -148,9 +147,7 @@ function sortRows(rows: NotificationRow[]): NotificationRow[] {
 /** The sheet's rows from dashboard state: the one source of the sheet, the
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
-    const enabled = state.notificationSettings?.enabled_types ?? defaultNotificationSettings().enabled_types
-    const notices = enabled.includes('cache_cooling') ? state.notifications ?? []
-        : (state.notifications ?? []).filter(notice => notice.type !== 'cache_cooling')
+    const notices = state.notifications ?? []
     const rows = state.actionsDisabled
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)

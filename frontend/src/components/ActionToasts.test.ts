@@ -7,6 +7,7 @@ import * as feedback from '../menuFeedback'
 
 it('shows neutral action information without labelling it unavailable', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_succeeded']}
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
     const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})

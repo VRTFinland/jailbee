@@ -640,8 +640,8 @@ explicit agent messages raise a toast once; existing notifications on connection
 do not replay. Every toast expires after five seconds, pausing while hovered or
 focused and resuming with its remaining time; the stack limit can displace it
 sooner. Open navigates to the notification's target. Actions show only their
-final result, not a running or pending-question toast. Successful action
-notifications do not raise attention toasts. No notification toast appears while the
+final result, not a running or pending-question toast. Toast types are configurable;
+successful actions are off by default. No notification toast appears while the
 notification sheet is open or while its target view is already visible. Action
 feedback retains access to its log or pending question through Open or Answer.
 Container labels on cross-repository surfaces use `repo/short` when the short
@@ -670,9 +670,13 @@ Waiting, questions and cache-cooling titles name the container without a session
 UUID. When several agent sessions are live in that container, they also show a
 shortened session title when one is available.
 
-Open **Settings → Notifications** to enable notifications and choose types for
-this device. Preferences belong to its web login session, so your phone and
-computer can differ. Enabling asks for browser permission. A hidden dashboard
+Open **Settings → Notifications** to choose Toast and Desktop (browser and push)
+independently for each type. The browser notifications master switch gates only
+Desktop; Toast remains available without HTTPS or browser notification support.
+The Notifications list retains every type regardless of these choices. Toasts
+default to questions, waiting, failed actions and agent messages. Preferences belong
+to the web login session, so your phone and computer can differ. Enabling browser
+notifications asks for permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
 The tab title (`(3) JailBee`) counts what the notification list on the ⋮ menu
 shows as waiting for you (every row but running actions) even without browser

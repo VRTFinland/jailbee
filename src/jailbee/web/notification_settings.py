@@ -30,6 +30,10 @@ class NotificationSettings(BaseModel):
         default_factory=lambda: list(DEFAULT_NOTIFICATION_TYPES),
         max_length=len(NOTIFICATION_TYPES),
     )
+    toast_types: list[NotificationType] = Field(
+        default_factory=lambda: ["questions", "waiting", "action_failed", "agent"],
+        max_length=len(NOTIFICATION_TYPES),
+    )
 
 
 class NotificationSettingsStore:
