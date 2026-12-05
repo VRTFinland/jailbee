@@ -89,9 +89,16 @@ def test_gathered_activity_carries_first_typed_session_title(
     from jailbee.agent_status import summarize
 
     transcript = tmp_path / "t.jsonl"
-    transcript.write_text(json.dumps({"type": "user", "uuid": "u1", "message": {
-        "role": "user", "content": "Review the deployment plan"
-    }}) + "\n")
+    transcript.write_text(
+        json.dumps(
+            {
+                "type": "user",
+                "uuid": "u1",
+                "message": {"role": "user", "content": "Review the deployment plan"},
+            }
+        )
+        + "\n"
+    )
     reader = aa.ActivityReader()
     lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
     activity = lookup("c", _session(), 1010)

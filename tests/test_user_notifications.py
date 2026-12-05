@@ -225,7 +225,9 @@ def test_multiple_sessions_use_short_titles_without_changing_identity():
     producer.observe(snapshot)
     titles = {(n.session, n.type): n.title for n in producer.entries.values()}
     assert titles[("session-1", "waiting")] == "alpha-one: is waiting (Review deployment plan…)"
-    assert titles[("session-1", "questions")] == "alpha-one: has questions (Review deployment plan…)"
+    assert (
+        titles[("session-1", "questions")] == "alpha-one: has questions (Review deployment plan…)"
+    )
     assert titles[("session-2", "waiting")] == "alpha-one: is waiting (Supercalifragilisticexp…)"
     assert all(n.session in n.key for n in producer.entries.values())
 
@@ -244,7 +246,8 @@ def test_multiple_sessions_with_empty_title_have_no_label():
     producer = NotificationProducer()
     producer.observe(snapshot)
     assert {n.title for n in producer.entries.values()} == {
-        "alpha-one: is waiting", "alpha-one: has questions"
+        "alpha-one: is waiting",
+        "alpha-one: has questions",
     }
 
 

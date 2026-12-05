@@ -257,8 +257,10 @@ class NotificationProducer:
                                         key=key,
                                         type="cache_cooling",
                                         title=_notice_title(
-                                            container.name, "prompt cache is cooling",
-                                            session.title, session_count,
+                                            container.name,
+                                            "prompt cache is cooling",
+                                            session.title,
+                                            session_count,
                                         ),
                                     )
                                 )
@@ -284,8 +286,10 @@ class NotificationProducer:
                                             key=key,
                                             type="questions",
                                             title=_notice_title(
-                                                container.name, "has questions",
-                                                session.title, session_count,
+                                                container.name,
+                                                "has questions",
+                                                session.title,
+                                                session_count,
                                             ),
                                             body=session.question_title,
                                             source=session.question_source,
