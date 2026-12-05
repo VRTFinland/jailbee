@@ -243,6 +243,7 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
             "resets_at": (now + timedelta(hours=2)).isoformat(),
         }
     ]
+    wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["quota"] = [data]
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
