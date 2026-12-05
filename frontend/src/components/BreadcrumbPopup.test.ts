@@ -99,6 +99,14 @@ describe('breadcrumb sibling switcher', () => {
         expect(router.currentRoute.value.path).toBe('/repos/other')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
+    it('lists more than three repositories in the logo without a More row', async () => {
+        const {wrapper, dialog} = await popup('global')
+        await wrapper.setProps({repos: ['delta', 'alpha', repo.prefix, 'beta', 'gamma'].map(prefix => ({...repo, prefix}))})
+        const destinations = getAllByRole(dialog, 'button').filter(button => ['delta', 'alpha', repo.prefix, 'beta', 'gamma'].includes(button.textContent?.trim() ?? ''))
+        expect(destinations.map(button => button.textContent?.trim())).toEqual(['delta', 'alpha', repo.prefix, 'beta', 'gamma'])
+        expect(getByRole(dialog, 'button', {name: repo.prefix}).getAttribute('aria-current')).toBe('true')
+        expect(dialog.textContent).not.toContain('More')
+    })
     it('lists every other repository in activity order before actions', async () => {
         const {wrapper, dialog} = await popup('repository')
         await wrapper.setProps({repos: ['a', 'b', 'c', repo.prefix, 'd'].map(prefix => ({...repo, prefix}))})
