@@ -258,7 +258,9 @@ def test_gallery_snapshot(
             preview = groups.nth(index).get_by_role("button", name="Preview message")
             preview.click()
             expect(preview).to_have_attribute("aria-pressed", "true")
-            expect(groups.nth(index).get_by_role("region", name="Outgoing message preview")).to_be_visible()
+            expect(
+                groups.nth(index).get_by_role("region", name="Outgoing message preview")
+            ).to_be_visible()
         image = capture_group(page, groups.nth(index))
         try:
             assert_image_matches(
