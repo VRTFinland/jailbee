@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from jailbee.accounts.models import ActivityEvent, AgentActivity, AgentApiError
-from jailbee.agent_status import AgentSummary
+from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard.model import AppMenuEntry, RepoAdvisory, RepoGroup
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
@@ -167,6 +167,7 @@ def _full_snapshot() -> Snapshot:
                             ),
                         )
                     ),
+                    sessions=(SessionMark("waiting", T0, "session-1", title="Deploy plan"),),
                 ),
             ),
             git_status=git,

@@ -231,6 +231,25 @@ def test_one_session_omits_even_a_known_title():
     }
 
 
+def test_unresolved_titles_remain_stable_when_session_count_changes():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    producer = NotificationProducer()
+    assert producer.observe(snapshot)
+    original = dict(producer.entries)
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    mark = replace(summary.sessions[0], title="Review deployment")
+    container.agent_status = (replace(summary, count=2, sessions=(mark,)),)
+    assert producer.observe(snapshot) is False
+    assert producer.entries == original
+
+
 def test_multiple_sessions_use_short_titles_without_changing_identity():
     from dataclasses import replace
 
@@ -251,7 +270,7 @@ def test_multiple_sessions_use_short_titles_without_changing_identity():
     assert (
         titles[("session-1", "questions")] == "alpha-one: has questions (Review deployment plan…)"
     )
-    assert titles[("session-2", "waiting")] == "alpha-one: is waiting (…)"
+    assert titles[("session-2", "waiting")] == "alpha-one: is waiting (Supercalifragilisticexp…)"
     assert all(n.session in n.key for n in producer.entries.values())
 
 

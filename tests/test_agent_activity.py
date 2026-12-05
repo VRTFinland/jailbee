@@ -107,6 +107,51 @@ def test_gathered_activity_carries_first_typed_session_title(
     assert summary.sessions[0].title == "Review the deployment plan"
 
 
+def test_title_read_failure_does_not_hide_activity(
+    adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.transcripts import base as transcripts
+
+    (tmp_path / "t.jsonl").write_text("{}\n")
+
+    class BrokenSource:
+        def session_info(self, session_id: str, path: Path) -> None:
+            raise ValueError("bad title")
+
+    monkeypatch.setattr(transcripts, "get_source", lambda agent: BrokenSource())
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    result = lookup("c", _session(), 1)
+    assert result is not None
+    assert result.last_tool == "Bash  ls"
+
+
+def test_known_title_is_not_read_again_when_transcript_grows(
+    adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from jailbee.transcripts import base as transcripts
+
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("{}\n")
+    calls = []
+
+    class Source:
+        def session_info(self, session_id: str, path: Path) -> Any:
+            calls.append(path)
+            return SimpleNamespace(title="Review deployment")
+
+    monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(), 1)
+    with transcript.open("a") as stream:
+        stream.write("{}\n")
+    second = lookup("c", _session(), 1)
+    assert first is not None and first.session_title == "Review deployment"
+    assert second is not None and second.session_title == "Review deployment"
+    assert calls == [transcript]
+
+
 def test_the_shell_count_is_the_session_processs_shell_children(adapter: _Adapter) -> None:
     reader = aa.ActivityReader()
     procs = {

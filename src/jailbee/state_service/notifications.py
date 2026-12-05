@@ -55,7 +55,7 @@ def _notice_title(container: str, message: str, title: str, count: int) -> str:
             if len(candidate) > 23:
                 break
             prefix = candidate
-        label = prefix + "…"
+        label = (prefix or label[:23]) + "…"
     return f"{container}: {message}" + (f" ({label})" if label else "")
 
 
@@ -102,7 +102,11 @@ class NotificationProducer:
         """Insert or refine a source; preserve the original creation time while pending."""
         held = self.entries.get(entry.key)
         if held is not None and not held.resolved and not entry.resolved:
-            entry = replace(entry, created_at=held.created_at)
+            entry = replace(
+                entry,
+                created_at=held.created_at,
+                title=held.title if entry.type in ("waiting", "questions") else entry.title,
+            )
         if entry == held:
             return False
         self.entries[entry.key] = entry
