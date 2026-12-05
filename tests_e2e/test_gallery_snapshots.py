@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import base64
 import re
+from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import CDPSession, Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
 
@@ -77,7 +78,15 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
-def capture_group(page: Page, group: Locator) -> bytes:
+@pytest.fixture
+def gallery_cdp(logged_in: Page) -> Iterator[CDPSession]:
+    # Touch overrides belong to their CDP session, so retain it between captures.
+    session = logged_in.context.new_cdp_session(logged_in)
+    yield session
+    session.detach()
+
+
+def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
     """Capture a gallery group after its document geometry settles."""
     # Hover survives scrolling and CDP capture; Escape also dismisses pinned
     # popovers/sheets. Their focus restoration must not leave a ring focused.
@@ -102,7 +111,12 @@ def capture_group(page: Page, group: Locator) -> bytes:
     # Capturing beyond the viewport can change layout (notably auto-grow
     # fields in previously unseen panels). Capture again after each shift;
     # never accept an image whose measured document geometry moved.
-    cdp = page.context.new_cdp_session(page)
+    touch = page.evaluate("navigator.maxTouchPoints > 0")
+    # The screenshot temporarily drops coarse-pointer media matching. Freeze its
+    # row token so the captured pixels keep the real touch layout during that reset.
+    root = page.locator("html")
+    row_override = root.evaluate("el => el.style.getPropertyValue('--md-target-row')")
+    row_height = root.evaluate("el => getComputedStyle(el).getPropertyValue('--md-target-row')")
     for _attempt in range(5):
         element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
@@ -133,6 +147,7 @@ def capture_group(page: Page, group: Locator) -> bytes:
         # antialiasing depending on unrelated composited content elsewhere.
         panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
         element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
+        root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
             image = cdp.send(
                 "Page.captureScreenshot",
@@ -143,14 +158,23 @@ def capture_group(page: Page, group: Locator) -> bytes:
                 },
             )
         finally:
-            element.evaluate(
-                "(el, value) => el.closest('.panel').style.transform = value",
-                panel_transform,
-            )
-            element.evaluate(
-                "(el, value) => el.style.transform = value",
-                original_style,
-            )
+            # Chromium resets coarse-pointer emulation after a beyond-viewport
+            # screenshot; Playwright's own screenshot path restores it too.
+            try:
+                if touch:
+                    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+            finally:
+                root.evaluate(
+                    "(el, value) => el.style.setProperty('--md-target-row', value)", row_override
+                )
+                element.evaluate(
+                    "(el, value) => el.closest('.panel').style.transform = value",
+                    panel_transform,
+                )
+                element.evaluate(
+                    "(el, value) => el.style.transform = value",
+                    original_style,
+                )
         after = page.evaluate(
             """el => {
             const rect = el.getBoundingClientRect();
@@ -163,7 +187,6 @@ def capture_group(page: Page, group: Locator) -> bytes:
             break
     else:
         pytest.fail(f"Gallery geometry did not settle for {group_title}: {clip} -> {after}")
-    cdp.detach()
     return base64.b64decode(image["data"])
 
 
@@ -192,6 +215,7 @@ _GALLERY_CASES = [
 @pytest.mark.parametrize(("width", "theme", "profile", "palette"), _GALLERY_CASES)
 def test_gallery_snapshot(
     logged_in: Page,
+    gallery_cdp: CDPSession,
     width: int,
     theme: str,
     profile: str,
@@ -274,7 +298,7 @@ def test_gallery_snapshot(
             expect(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
-        image = capture_group(page, groups.nth(index))
+        image = capture_group(page, groups.nth(index), gallery_cdp)
         try:
             assert_image_matches(
                 image,
@@ -293,7 +317,7 @@ def test_gallery_snapshot(
             expected.add(reference)
             try:
                 assert_image_matches(
-                    capture_group(page, groups.nth(index)),
+                    capture_group(page, groups.nth(index), gallery_cdp),
                     reference=reference,
                     output=Path(output_path) / "container-details-expanded",
                     update=update,
@@ -514,8 +538,73 @@ def test_gallery_snapshot(
     assert not failures, "\n".join(failures)
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_group_capture_preserves_pointer_emulation(
+    logged_in: Page, gallery_cdp: CDPSession, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    group = panel.locator(".group").filter(
+        has=page.get_by_role("heading", name="Notification rows", exact=True)
+    )
+    pointer = "() => [matchMedia('(pointer: coarse)').matches, navigator.maxTouchPoints]"
+    expected = [width == 390, int(width == 390)]
+    assert page.evaluate(pointer) == expected
+    root = page.locator("html")
+    row_override = root.evaluate("el => el.style.getPropertyValue('--md-target-row')")
+    for _ in range(2):
+        capture_group(page, group, gallery_cdp)
+        assert page.evaluate(pointer) == expected
+        assert root.evaluate("el => el.style.getPropertyValue('--md-target-row')") == row_override
+
+
+@pytest.mark.parametrize("width", [390])
+def test_group_capture_keeps_visible_touch_row_geometry(
+    logged_in: Page, gallery_cdp: CDPSession, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    panel.evaluate("el => el.style.transform = 'translate(0px, 0px)'")
+    group = panel.locator(".group").filter(
+        has=page.get_by_role("heading", name="Notification rows", exact=True)
+    )
+    group.evaluate("el => el.scrollIntoView({block: 'start'})")
+    group.evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        el.style.translate = `${Math.floor(box.x) - box.x}px ${Math.floor(box.y) - box.y}px`;
+    }""")
+    expect(group).to_be_in_viewport(ratio=1)
+    box = group.bounding_box()
+    assert box is not None
+    # The independent viewport screenshot never enters Chromium's beyond-viewport
+    # capture path, so it retains the real phone row heights in its pixels.
+    with Image.open(BytesIO(page.screenshot(full_page=False, scale="css"))) as viewport:
+        x, y = round(box["x"]), round(box["y"])
+        reference = tmp_path / "visible-touch-rows.png"
+        viewport.crop((x, y, x + round(box["width"]), y + round(box["height"]))).save(reference)
+    assert_image_matches(
+        capture_group(page, group, gallery_cdp),
+        reference=reference,
+        output=tmp_path / "touch-rows",
+    )
+
+
 @pytest.mark.parametrize("width", [1280])
-def test_group_capture_is_stable_with_an_identity_transformed_panel(logged_in: Page) -> None:
+def test_group_capture_is_stable_with_an_identity_transformed_panel(
+    logged_in: Page, gallery_cdp: CDPSession
+) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
@@ -532,10 +621,10 @@ def test_group_capture_is_stable_with_an_identity_transformed_panel(logged_in: P
     )
     original = panel.evaluate("el => el.style.transform")
     try:
-        baseline = capture_group(page, group)
+        baseline = capture_group(page, group, gallery_cdp)
         assert panel.evaluate("el => el.style.transform") == original
         panel.evaluate("el => el.style.transform = 'translate(0px, 0px)'")
-        assert capture_group(page, group) == baseline
+        assert capture_group(page, group, gallery_cdp) == baseline
         assert panel.evaluate("el => el.style.transform") == "translate(0px, 0px)"
     finally:
         panel.evaluate("(el, value) => el.style.transform = value", original)
@@ -544,7 +633,7 @@ def test_group_capture_is_stable_with_an_identity_transformed_panel(logged_in: P
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("theme", ["Light", "Dark", "E-ink"])
 def test_group_capture_is_stable_at_fractional_document_offsets(
-    logged_in: Page, theme: str, width: int
+    logged_in: Page, gallery_cdp: CDPSession, theme: str, width: int
 ) -> None:
     from io import BytesIO
 
@@ -577,7 +666,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
             group.evaluate(
                 "(el, offset) => el.style.translate = `0 ${offset}px`", baseline + offset
             )
-            captures.append(capture_group(page, group))
+            captures.append(capture_group(page, group, gallery_cdp))
         assert all(image == captures[0] for image in captures[1:])
         with Image.open(BytesIO(captures[0])) as image:
             box = group.bounding_box()
@@ -593,7 +682,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
 @_LONG_CAPTURE
 @pytest.mark.parametrize("width", [390, 1280])
 def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
-    logged_in: Page, width: int
+    logged_in: Page, gallery_cdp: CDPSession, width: int
 ) -> None:
     from PIL import Image
 
@@ -611,7 +700,7 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
         "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
     )
     for group in panel.locator(".group").all():
-        capture_group(page, group)
+        capture_group(page, group, gallery_cdp)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.scroll_into_view_if_needed()
     assert page.evaluate("scrollY") > 844
@@ -665,7 +754,7 @@ def test_overlay_capture_excludes_changing_gallery_content(logged_in: Page, widt
 
 @pytest.mark.parametrize("width", [1280, 390])
 def test_group_capture_clears_the_details_sheet(
-    logged_in: Page, width: int, output_path: str
+    logged_in: Page, gallery_cdp: CDPSession, width: int, output_path: str
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
@@ -692,7 +781,7 @@ def test_group_capture_clears_the_details_sheet(
     panel.get_by_role("button", name="Open details sheet", exact=True).click()
     expect(page.get_by_role("dialog", name="Container sheet details", exact=True)).to_be_visible()
     assert_image_matches(
-        capture_group(page, group),
+        capture_group(page, group, gallery_cdp),
         reference=Path(__file__).parent
         / "snapshots"
         / f"{width}-jailbee-e-ink-normal-container-cards.png",
