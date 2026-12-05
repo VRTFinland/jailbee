@@ -39,6 +39,7 @@ def test_drawer_page_step_and_independent_transcript(
     drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
     expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
     expect(drawer.get_by_role("button", name="Next file page")).to_be_attached()
+    drawer.evaluate("el => { el.scrollTop = 0 }")
     geometry = drawer.evaluate("""el => ({
         height: el.getBoundingClientRect().height,
         header: el.querySelector('.file-header').getBoundingClientRect().height,
@@ -69,6 +70,7 @@ def test_full_page_file_uses_reader_shortcuts(
         localStorage.setItem('jailbee.pageStep', '50');
     }""")
     page.goto(page.url.split("/#")[0] + "/#/containers/alpha-c/files/home/dev/repo/docs/one.md")
+    page.reload()
     expect(page.get_by_role("heading", name="File heading")).to_be_visible()
     expect(page.get_by_role("button", name="Next page")).to_be_attached()
     page.keyboard.press("m")

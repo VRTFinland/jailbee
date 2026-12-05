@@ -98,7 +98,10 @@ export function usePager(
         const nextBounds = box ? {left: box.left, right: box.right, top: box.top + topInset(), bottom: box.bottom} : null
         if (JSON.stringify(bounds.value) !== JSON.stringify(nextBounds)) bounds.value = nextBounds
         if (box) readableTop.value = box.top + topInset()
-        const height = Math.max(1, Math.floor(readableHeight.value * step() / (box ? rootZoom() : 1)))
+        // Element scrollTop is in unzoomed CSS pixels, but Chrome rounds the
+        // destination in physical pixels. Round before converting so a reverse
+        // turn returns to the same pixel even under fractional interface zoom.
+        const height = Math.max(1, Math.floor(readableHeight.value * step())) / (box ? rootZoom() : 1)
         const total = scrollHeight()
         const reachable = Math.max(0, total - viewportHeight())
         const contentEnd = total - Math.max(0, trailingSpace())
