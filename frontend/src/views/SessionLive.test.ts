@@ -118,6 +118,35 @@ afterEach(() => {
 })
 
 describe("SessionView live follow", () => {
+    it('replaces a queued bubble with the absorbed user message without duplicating it', async () => {
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        const queued: RenderedEntry = {kind: 'queued', id: 'queue:420', timestamp: null, html: '<p>Check the phone too</p>', removed: false}
+        await append(sessionKey, [queued])
+        expect(wrapper.get('.entry.queued').text()).toContain('queued')
+        expect(wrapper.get('.entry.queued').text()).toContain('Check the phone too')
+        await append(sessionKey, [
+            {...queued, removed: true},
+            {kind: 'user', id: 'absorbed:0', timestamp: null, html: queued.html, meta: false, label: null, expandable: false},
+        ])
+        expect(wrapper.find('.entry.queued').exists()).toBe(false)
+        expect(wrapper.findAll('.entry.user').filter(entry => entry.text().includes('Check the phone too'))).toHaveLength(1)
+    })
+    it('holds queue settlement in the e-ink buffer until pending updates are applied', async () => {
+        updateSettings({displayProfile: 'eink', einkFollow: false})
+        setPageGeometry(5000, 100)
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        const queued: RenderedEntry = {kind: 'queued', id: 'queue:420', timestamp: null, html: '<p>Later request</p>', removed: false}
+        await append(sessionKey, [queued])
+        expect(wrapper.text()).not.toContain('Later request')
+        await wrapper.get('header button[aria-label^="Jump to end"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.get('.entry.queued').text()).toContain('Later request')
+        await append(sessionKey, [{...queued, removed: true}, {kind: 'user', id: 'absorbed:0', timestamp: null, html: queued.html, meta: false, label: null, expandable: false}])
+        await wrapper.get('header button[aria-label^="Jump to end"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('.entry.queued').exists()).toBe(false)
+        expect(wrapper.findAll('.entry.user').filter(entry => entry.text().includes('Later request'))).toHaveLength(1)
+    })
     it.each([
         ['auto', 218000, 20000, 'Context compacted · auto · 218k → 20k tokens'],
         ['manual', null, null, 'Context compacted · manual'],

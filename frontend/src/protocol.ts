@@ -485,6 +485,13 @@ export interface EntryContent {
     html: string
 }
 
+export interface RenderedQueued extends RenderedBase {
+    kind: "queued"
+    html: string
+    /** Incremental settlement of an earlier queued bubble, never displayed. */
+    removed: boolean
+}
+
 export interface RenderedCompaction extends RenderedBase {
     kind: "compaction"
     trigger: string | null
@@ -537,6 +544,7 @@ export interface RenderedSubagent extends RenderedBase {
 export type RenderedEntry =
     | RenderedUser
     | RenderedCompaction
+    | RenderedQueued
     | RenderedAssistant
     | RenderedThinking
     | RenderedToolCall

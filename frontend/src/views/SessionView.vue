@@ -258,8 +258,18 @@ const byCall = computed(() => {
     return {results, subagents, calls}
 })
 
+function mergeEntries(current: RenderedEntry[], incoming: RenderedEntry[]): RenderedEntry[] {
+    const entries = new Map(current.map(entry => [entry.id, entry]))
+    for (const entry of incoming) {
+        if (entry.kind === 'queued' && entry.removed) entries.delete(entry.id)
+        else entries.set(entry.id, entry)
+    }
+    const all = [...entries.values()]
+    return [...all.filter(entry => entry.kind !== 'queued'), ...all.filter(entry => entry.kind === 'queued')]
+}
+
 function visibleEntries(entries: RenderedEntry[], calls: Set<string>): RenderedEntry[] {
-    return entries.filter((e) => {
+    return mergeEntries([], entries).filter((e) => {
         if (e.kind === "thinking") return thinking.value
         if (e.kind === "tool_result" || e.kind === "subagent") return !calls.has(e.call_id)
         return true
@@ -503,7 +513,7 @@ const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.fo
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
 function messageIds(entries: RenderedEntry[]) {
-    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').map(entry => entry.message_id ?? entry.id)
+    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'queued' || entry.kind === 'compaction').map(entry => entry.message_id ?? entry.id)
 }
 const followCount = computed(() => new Set([...unseenMessages.value, ...messageIds(pendingVisible.value)]).size)
 const followLabel = computed(() => `Jump to end${!following.value ? ', following paused' : ''}${followCount.value ? `, ${followCount.value} new ${followCount.value === 1 ? 'message' : 'messages'}` : ''}`)
@@ -681,11 +691,11 @@ async function onLiveAppend(entries: RenderedEntry[]) {
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
     if (!follow) messageIds(visible).forEach(id => unseenMessages.value.add(id))
-    if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
+    if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0 || entries.some(entry => entry.kind === 'queued'))) {
         pending.value.push(...entries)
         return
     }
-    transcript.value.entries.push(...entries)
+    transcript.value.entries = mergeEntries(transcript.value.entries, entries)
     await nextTick()
     if (follow) scrollToEnd()
     else measureVisibility()
@@ -693,7 +703,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
 
 async function applyPending() {
     if (transcript.value === null || pending.value.length === 0) return
-    transcript.value.entries.push(...pending.value)
+    transcript.value.entries = mergeEntries(transcript.value.entries, pending.value)
     pending.value = []
     await nextTick()
     pager.measure()
@@ -1045,6 +1055,7 @@ watch(
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="e in shown" :key="e.id">
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
+                        <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued"><div class="prose" v-html="e.html" /></TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'user'"
                             :id="entryDomId(e.id)"
