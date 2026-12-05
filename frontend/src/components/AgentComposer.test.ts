@@ -21,6 +21,48 @@ it('sends only the free message when recommendations have not been accepted', as
     } finally { w.unmount() }
 })
 
+it('respects an owner resetting a handled answer', async () => {
+    const question = {number: '12', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old', handled: false}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: ''}]}})
+    try {
+        await w.get('input[value="b"]').setValue()
+        await w.setProps({set: {questions: [{...question, handled: false}]}, answers: [{value: 'a', note: ''}]})
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
+it('includes an owner-handled recommendation in a message', async () => {
+    const question = {number: '12', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, handled: true}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: ''}]}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q12: a\n\nWhy?']])
+    } finally { w.unmount() }
+})
+
+it('includes a recommendation confirmed with Next in a message', async () => {
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set}})
+    try {
+        await w.vm.openAnswers()
+        await w.get('[aria-label="Next (Enter)"]').trigger('click')
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: a\n\nWhy?']])
+        expect(w.emitted('send')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
 it('never silently includes unseen recommendations arriving during a draft', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Why?'}})
