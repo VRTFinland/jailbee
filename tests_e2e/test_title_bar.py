@@ -144,8 +144,8 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
         elif label == "JailBee":
             breadcrumb.get_by_role("button", name=label, exact=True).click()
             popup = page.get_by_role("dialog", name="JailBee", exact=True)
-            expect(popup.get_by_role("link", name="work", exact=True)).to_be_visible()
-            popup.get_by_role("link", name="work", exact=True).click()
+            popup.get_by_role("button", name="work", exact=True).click()
+            popup.get_by_role("link", name="Open repository view", exact=True).click()
         else:
             breadcrumb.get_by_role("button", name=label, exact=True).click()
             page.get_by_role("dialog", name=label, exact=True).get_by_role(

@@ -178,6 +178,9 @@ def test_desktop_card_opens_container_view_with_details(server: E2EServer, logge
     page.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(page.locator("[data-container-panel]")).to_have_count(0)
+    details = page.get_by_role("button", name=re.compile(r"^Details "))
+    expect(details).to_have_attribute("aria-expanded", "false")
+    details.click()
     expect(page.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(page.get_by_text("Run focused tests", exact=True)).to_be_visible()
     expect(page.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
@@ -187,6 +190,8 @@ def test_desktop_card_opens_container_view_with_details(server: E2EServer, logge
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     expect(page.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
     page.reload()
+    expect(details).to_have_attribute("aria-expanded", "false")
+    details.click()
     expect(page.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(page.get_by_text("Details request timed out")).to_have_count(0)
     page.go_back()
@@ -205,6 +210,9 @@ def test_phone_tap_opens_container_view(server: E2EServer, browser: Browser) -> 
         page.get_by_role("link", name="main", exact=True).tap()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
         expect(page.locator("[data-container-panel]")).to_have_count(0)
+        details = page.get_by_role("button", name=re.compile(r"^Details "))
+        expect(details).to_have_attribute("aria-expanded", "false")
+        details.tap()
         expect(
             page.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)
         ).to_be_visible()
@@ -266,6 +274,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         phone.get_by_role("link", name="main", exact=True).tap()
         expect(phone).to_have_url(f"{server.url}/#/containers/work-main")
         sheet = phone.locator(".page")
+        phone.get_by_role("button", name=re.compile(r"^Details ")).tap()
         expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
         open_settings(desktop)
         desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
@@ -291,6 +300,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         desktop.get_by_role("link", name="main", exact=True).click()
         expect(desktop).to_have_url(f"{server.url}/#/containers/work-main")
         popup = desktop.locator(".page")
+        desktop.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(popup.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
         expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(popup.get_by_text("Full task payload", exact=True)).to_have_count(0)
@@ -298,6 +308,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         # A new document in the second browser reads server preferences, not localStorage.
         # The container view remains open after reload.
         phone.reload()
+        phone.get_by_role("button", name=re.compile(r"^Details ")).tap()
         expect(sheet.get_by_text("Full task payload", exact=True)).to_have_count(0)
         expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
@@ -325,6 +336,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
         desktop.get_by_role("link", name="main", exact=True).click()
+        desktop.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(popup.get_by_text("Full task payload", exact=True)).to_be_visible()
         expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     finally:
@@ -676,6 +688,7 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+    page.get_by_role("button", name=re.compile(r"^Details ")).click()
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     deadline = time.monotonic() + 10
     while len(responses) < 2 and time.monotonic() < deadline:
@@ -695,12 +708,14 @@ def test_concurrent_details_views_remain_open_without_timeout(
     panel_page.get_by_role("link", name="main", exact=True).click()
     expect(panel_page).to_have_url(f"{server.url}/#/containers/work-main")
     panel = panel_page.locator(".page")
+    panel_page.get_by_role("button", name=re.compile(r"^Details ")).click()
     expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
     context = browser.new_context()
     try:
         view = context.new_page()
         log_in_with_pin(view, server.url, server.pin.current)
         view.goto(f"{server.url}/#/containers/work-main")
+        view.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
         panel_page.wait_for_timeout(6500)
         expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()

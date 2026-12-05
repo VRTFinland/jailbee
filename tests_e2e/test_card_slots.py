@@ -94,7 +94,7 @@ def test_slots_share_columns_across_cards(
 
 
 @pytest.mark.parametrize(
-    "exception,section", [("mounts", "mounts"), ("egress", "exceptions"), ("loose", "exceptions")]
+    "exception,section", [("mounts", "mounts"), ("egress", "exceptions"), ("loose", "attention")]
 )
 def test_exception_link_scrolls_after_details_arrive(
     server: E2EServer, logged_in: Page, exception: str, section: str
@@ -147,7 +147,11 @@ def test_exception_link_scrolls_after_details_arrive(
     for route, message in held:
         route.send(message)
     expect(target).to_contain_text(
-        "docs — attached, 42 min left" if section == "mounts" else "pypi.org"
+        "docs — attached, 42 min left"
+        if section == "mounts"
+        else "Network: loose"
+        if section == "attention"
+        else "pypi.org"
     )
     expect(target).to_be_in_viewport()
     # The section heading must not hide underneath the sticky title bar.
