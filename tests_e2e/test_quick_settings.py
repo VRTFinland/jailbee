@@ -76,7 +76,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
             snapshot_of(
                 repo_group("work", container("work-main", "work", agent_status=(summary,)))
             ),
-            quota=[row],
+            quota=[replace(row, account="build-automation.shared-account@example.test#12345678", containers=("another-container",)), row],
         )
     )
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
@@ -92,7 +92,15 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
                     "resets_at": (now + timedelta(days=2)).isoformat(),
                 }
             ],
-        }
+        },
+        {
+            **asdict(row),
+            "account": "build-automation.shared-account@example.test#12345678",
+            "display_label": "build-automation.shared-account",
+            "containers": ["another-container"],
+            "observed_at": now.isoformat(),
+            "windows": [{"name": "seven_day", "used_percentage": 93, "resets_at": (now + timedelta(days=2)).isoformat()}],
+        },
     ]
     page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
@@ -107,6 +115,9 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     tooltip = page.locator("[data-quota-tooltip]")
     expect(tooltip).to_be_visible()
     expect(tooltip).to_contain_text("7d 73%")
+    expect(tooltip).to_contain_text("build-automation.shared-account")
+    expect(tooltip.locator('[aria-current="true"]')).to_contain_text("reader-work")
+    assert tooltip.evaluate("el => el.scrollWidth <= el.clientWidth"), "quota rows must not overflow the popover"
     expect(tooltip.get_by_role("img", name="Updating quota")).to_have_count(0)
     assert any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
     box = tooltip.bounding_box()
