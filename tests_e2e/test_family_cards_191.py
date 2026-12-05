@@ -130,7 +130,7 @@ def test_selection_marks_orchestrator_and_child_inside_family(
         snapshot_of(
             repo_group(
                 "work",
-                container("work-parent", "work"),
+                container("work-parent", "work", grant=GrantView(4, (), (), False, ())),
                 container(
                     "work-child", "work", child=ChildView("work-parent", "working", (), False, ())
                 ),
@@ -149,12 +149,16 @@ def test_selection_marks_orchestrator_and_child_inside_family(
     other = family.locator('[data-container="work-child-b"]')
     expect(parent.get_by_role("button", name="Actions for parent", exact=True)).to_be_visible()
     expect(parent.locator("[data-selection-mark]")).to_have_count(0)
+    unselected_background = parent.evaluate("el => getComputedStyle(el).backgroundColor")
     parent.locator(".list-row-link").click(modifiers=["Control"])
     expect(parent.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(child.locator('[data-selection-mark="empty"]')).to_be_visible()
     child.locator(".list-row-link").click()
     expect(child.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(other.locator('[data-selection-mark="empty"]')).to_be_visible()
+    selected_background = parent.evaluate("el => getComputedStyle(el).backgroundColor")
+    assert selected_background == child.evaluate("el => getComputedStyle(el).backgroundColor")
+    assert selected_background != unselected_background
     for card in (parent, child):
         styles = card.evaluate("""el => {
             const s = getComputedStyle(el)

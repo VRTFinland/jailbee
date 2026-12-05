@@ -46,6 +46,47 @@ def agent(state: str) -> AgentSummary:
     )
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"alias": "review"},
+        {"network": "loose"},
+        {"mode": "mount"},
+        {"outbox_pr": 1},
+        {"outbox_issue": 1},
+        {"pending_pr_actions": 1},
+        {"pending_issue_actions": 1},
+        {"ahead_count": "2"},
+    ],
+)
+def test_action_fingerprint_changes_with_shared_action_policy_inputs(change: dict[str, Any]) -> None:
+    from dataclasses import replace
+
+    from jailbee.git_status import GitStatus
+    from jailbee.web.view import front_page_view
+
+    git = GitStatus("clean", "clean", "0", "ok")
+    info = container("alpha-one", git_status=git)
+
+    def fingerprint() -> str | None:
+        view = front_page_view(
+            snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+        )
+        return view.repos[0].containers[0].model_dump().get("actions_key")
+
+    original = fingerprint()
+    field, value = next(iter(change.items()))
+    if field in {"pending_pr_actions", "pending_issue_actions", "ahead_count"}:
+        info.git_status = replace(git, **change)
+    else:
+        setattr(info, field, value)
+    assert fingerprint() != original
+    # Display-only metrics do not invalidate a settled shared action list.
+    settled = fingerprint()
+    info.cpu_percent = 50
+    assert fingerprint() == settled
+
+
 def test_live_create_row_exposes_its_phase() -> None:
     from jailbee.web.view import front_page_view
 

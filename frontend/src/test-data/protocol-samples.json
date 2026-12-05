@@ -1701,7 +1701,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 60
+  "v": 61
  },
  "action_state": {
   "entries": [
@@ -1727,7 +1727,7 @@
    }
   ],
   "type": "action_state",
-  "v": 60
+  "v": 61
  },
  "answers": {
   "content_blocks": {
@@ -2268,7 +2268,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 60,
+  "v": 61,
   "view": {
    "columns": [
     {
@@ -2330,6 +2330,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -2455,6 +2456,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "busy",
        "agent_recent_idle": null,
@@ -2539,6 +2541,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "error:quota",
        "agent_recent_idle": "4m",
@@ -2752,6 +2755,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "waiting",
        "agent_recent_idle": null,
@@ -2967,6 +2971,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3053,6 +3058,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3122,6 +3128,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3191,6 +3198,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3309,6 +3317,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3442,6 +3451,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"1\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3512,6 +3522,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"?\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3741,6 +3752,7 @@
     {
      "containers": [
       {
+       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3808,6 +3820,7 @@
        "state": "Running"
       },
       {
+       "actions_key": "[\"Stopped\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3894,7 +3907,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 60,
+  "v": 61,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4112,7 +4125,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 60
+  "v": 61
  },
  "transcript": {
   "agent": "claude",

@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 60
+export const PROTOCOL_VERSION = 61
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -256,6 +256,8 @@ export interface ContainerRow {
     agent_recent_idle?: string | null
     /** Incus state: "Running", "Stopped", ... */
     state: string
+    /** Opaque shared-action policy fingerprint, never used to authorize execution. */
+    actions_key?: string
     /** Non-normal row phase from the dashboard core: booting, autostart, job, failed. */
     phase: string | null
     create_phase?: string | null

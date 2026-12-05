@@ -12,6 +12,7 @@ WebSocket message.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
@@ -512,6 +513,20 @@ def _rows(
                 None,
             ),
             state=info.state,
+            actions_key=json.dumps(
+                [
+                    info.state,
+                    info.alias,
+                    info.network,
+                    info.mode,
+                    info.outbox_pr,
+                    info.outbox_issue,
+                    info.git_status.pending_pr_actions if info.git_status else None,
+                    info.git_status.pending_issue_actions if info.git_status else None,
+                    info.git_status.ahead_of_host if info.git_status else None,
+                ],
+                separators=(",", ":"),
+            ),
             phase=row_phase(info),
             create_phase=info.job_phase if live_create(info) else None,
             # The browser marks an orchestrator with an icon (``orchestrator``),

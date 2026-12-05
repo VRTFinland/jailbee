@@ -622,12 +622,15 @@ including inside orchestrator families; unselected cards have empty circles whil
 selecting. The bar shows the count and up to two common actions (Start, Restart,
 Stop, in that priority); **More** contains the rest, with **Destroy** last and
 marked as dangerous. Only actions allowed for every selected container appear.
-Shared actions stay visible while the next selection or state change is resolved;
-ordinary snapshot updates do not refetch them. A missing selected container is
+Shared actions stay visible while the next selection or eligibility change is
+resolved. State, alias, network, outbox, host-bound commits and mount mode changes
+refresh them; ordinary snapshot updates do not. Reconnecting retries the current
+selection's request, including a request whose reply was lost. A missing selected container is
 retained for up to ten seconds; its return refreshes the actions, while a longer
 absence removes it from the selection. Git actions run sequentially once per
 repository; parallel lifecycle actions launch once per container without waiting for another container's question.
-Escape or the close button clears selection.
+Escape first closes an open More menu or dialog; otherwise Escape or the close
+button clears selection.
 
 **Orchestration…** opens the orchestration grant editor, row for row the
 terminal dashboard's Orchestration menu. Without a grant it offers **Grant with

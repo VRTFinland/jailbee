@@ -107,7 +107,8 @@ from jailbee.state_service.protocol import UserNotification
 # 59 (#234) adds queued/compaction transcript entries; queued removed marks settlement.
 # 60 (#235) adds the creation phase and active child counts to container rows and a
 #    Child containers submenu node to container menus.
-PROTOCOL_VERSION = 60
+# 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
+PROTOCOL_VERSION = 61
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -795,6 +796,8 @@ class ContainerRow(BaseModel):
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""
     state: str
+    actions_key: str = ""
+    """Opaque fingerprint of shared-action policy inputs, not an authorization token."""
     phase: str | None
     create_phase: str | None = None
     cells: list[str]

@@ -58,8 +58,8 @@ it("the theme toggle follows a system colour scheme change made while it is moun
 
 const GLOBAL_ACTIONS = globalMenuItems()
 
-async function globalMenu(context: "containers" | "container" | "session", setup: (dashboard: Dashboard) => void = () => {}) {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+async function globalMenu(context: "containers" | "container" | "session", setup: (dashboard: Dashboard) => void = () => {}, send: (message: unknown) => void = () => {}) {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send}))
     seedContextMenus(dashboard)
     dashboard.state.actionsDisabled = false
     dashboard.state.globalActions = GLOBAL_ACTIONS
@@ -337,6 +337,25 @@ describe("Notification state on the menu button", () => {
         expect(dashboard.state.expandedActions[failedEntry.entry_id]).toBe(true)
         await flushPromises()
         expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it('runs the failed job log action without opening the notification sheet', async () => {
+        const send = vi.fn()
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'Update failed', failed: true}}]}]} as never
+            dashboard.state.actionMenus.box = [
+                {id: 'clear-job', label: 'Clear job', section: '', danger: false, job_action: 'clear'},
+                {id: 'job-log', label: 'Job log', section: '', danger: false, job_action: 'log'},
+            ]
+        }, send)
+        dashboard.start()
+        send.mockClear()
+        const summary = wrapper.get('.summary-row')
+        expect(summary.text()).toContain('Update failed')
+        await summary.trigger('click')
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'run_menu_item', item_id: 'job-log'}))
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        dashboard.stop()
     })
 
     it("answers a command question directly without opening the sheet", async () => {

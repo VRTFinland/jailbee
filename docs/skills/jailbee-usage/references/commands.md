@@ -475,12 +475,15 @@ restart the web server. Chat follows the same switch unless `agent_chat`
 explicitly overrides it.
 The server builds policy-filtered card, container, repository and global menus;
 there is no browser command line. Right-click or the card menu opens container
-actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
+actions. Shift/Ctrl-click or long-press enters bulk selection; Escape closes an
+open menu or dialog first, otherwise it clears selection.
 Selected cards show a check circle and primary outline, including in families;
 unselected cards show empty circles during selection. The bottom bar retains its
 shared actions between updates and offers only verbs permitted for every selected
 container: up to two Start/Restart/Stop controls in that priority and a More menu
-for the rest, with Destroy last and dangerous.
+for the rest, with Destroy last and dangerous. Eligibility changes (including
+alias, network, outbox, host-bound commits and mount mode) refresh shared actions;
+reconnect retries the current selection even with unchanged rows.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows directly answer a question, open a waiting
