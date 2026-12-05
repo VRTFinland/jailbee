@@ -7,11 +7,14 @@ export function sessionQuotaAgent(agent: string, profile?: string | null): strin
     return agent === 'claude' && profile && profile !== 'claude' ? 'codex' : agentName(agent)
 }
 
-export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null, repoContainers?: string[]): QuotaRow[] {
-    if (!container) return rows.filter(row => repoContainers ? row.containers.some(name => repoContainers.includes(name)) : row.containers.length > 0).slice(0, 3)
-    return rows.filter(row => row.containers.includes(container) && (!agent || agentName(row.agent) === agentName(agent)))
+function matches(row: QuotaRow, container: string | null, agent: string | null): boolean {
+    return !!container && row.containers.includes(container) && (!agent || agentName(row.agent) === agentName(agent))
+}
+
+export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null, _repoContainers?: string[]): (QuotaRow & {current: boolean})[] {
+    return rows.map(row => ({...row, current: matches(row, container, agent)})).sort((a, b) => Number(b.current) - Number(a.current))
 }
 
 export function quotaWarning(rows: QuotaRow[], container: string | null, agent: string | null): boolean {
-    return !!container && quotaForContext(rows, container, agent).some(row => row.windows.some(window => window.used_percentage >= 90 && Date.parse(window.resets_at) > Date.now()))
+    return rows.some(row => matches(row, container, agent) && row.windows.some(window => window.used_percentage >= 90 && Date.parse(window.resets_at) > Date.now()))
 }

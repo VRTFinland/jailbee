@@ -137,7 +137,7 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
-    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens only session quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
+    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent'}, {...row, account: 'other-box', containers: ['elsewhere']} ]}
@@ -148,8 +148,8 @@ describe("SessionView", () => {
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
         expect(tip.textContent).toContain('session-work')
-        expect(tip.textContent).not.toContain('other-agent')
-        expect(tip.textContent).not.toContain('other-box')
+        expect(tip.textContent).toContain('other-agent')
+        expect(tip.textContent).toContain('other-box')
         expect(refresh).toHaveBeenCalledTimes(1)
         await router.push('/repos/alpha/sessions/claude/s-2')
         await flushPromises()

@@ -373,3 +373,13 @@ class PoolChange:
     not_updated: list[str]
     """Members still naming the previous account, unreadable ones included."""
     live_sessions: list[str]
+
+
+def account_display_labels(accounts: list[str]) -> list[str]:
+    """Shorten account identifiers while disambiguating the visible listing."""
+    emails = [account.partition("#")[0] for account in accounts]
+    local = [email.partition("@")[0] if "@" in email else email for email in emails]
+    return [
+        (account if emails.count(email) > 1 else email) if local.count(label) > 1 else label
+        for account, email, label in zip(accounts, emails, local, strict=True)
+    ]

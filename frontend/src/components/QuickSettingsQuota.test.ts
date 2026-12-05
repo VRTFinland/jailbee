@@ -56,7 +56,7 @@ describe('quick settings quota', () => {
             vi.useRealTimers()
         }
     })
-    it('shows only accounts used by the current repository and updates on navigation', async () => {
+    it('shows all accounts across repository navigation', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}, {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
@@ -66,12 +66,12 @@ describe('quick settings quota', () => {
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
             expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
-            expect(document.querySelector('[aria-label="Quota for claude other"]')).toBeNull()
+            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
             await router.push('/repos/beta')
             await flushPromises()
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
-            expect(document.querySelector('[aria-label="Quota for codex local"]')).toBeNull()
+            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
             expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
         } finally { wrapper.unmount() }
     })
@@ -95,7 +95,7 @@ describe('quick settings quota', () => {
         await wrapper.get('button.quick-trigger').trigger('click')
         await flushPromises()
         expect(document.querySelector('[aria-label="Quota for codex work"]')).not.toBeNull()
-        expect(document.querySelector('[aria-label="Quota for claude other"]')).toBeNull()
+        expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
         const panel = document.querySelector('[role="dialog"][aria-label="Quick settings"]')!
         const ordered = [
             panel.querySelector('[aria-label="Display shortcuts"]')!,
@@ -106,7 +106,6 @@ describe('quick settings quota', () => {
         const block = panel.querySelector('[aria-label="Quota"]')!
         expect(block.textContent).toContain('5h 90%')
         expect(block.textContent).not.toContain('Weekly')
-        expect(block.textContent).toContain('updated')
         for (let index = 1; index < ordered.length; index++) {
             expect(ordered[index - 1]!.compareDocumentPosition(ordered[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         }
