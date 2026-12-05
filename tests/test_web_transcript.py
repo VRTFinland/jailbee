@@ -182,6 +182,56 @@ def of_kind(client: TestClient, kind: str) -> list[dict[str, object]]:
     return [e for e in entries(client) if e["kind"] == kind]
 
 
+def test_absorbed_human_queue_message_at_web_seam(client: TestClient, home: Path) -> None:
+    def attachment(n: int, prompt: str, origin: str, **extra: object) -> dict[str, object]:
+        return {
+            "type": "attachment",
+            "uuid": f"attachment-{n}",
+            "timestamp": f"2026-11-02T10:00:{n:02d}.000Z",
+            "sessionId": SESSION,
+            "attachment": {
+                "type": "queued_command",
+                "prompt": prompt,
+                "source_uuid": f"source-{n}",
+                "commandMode": "prompt",
+                "origin": {"kind": origin},
+                **extra,
+            },
+        }
+
+    records = [
+        _record(1, "user", "First"),
+        _record(2, "assistant", [{"type": "text", "text": "Working"}]),
+        {"type": "queue-operation", "operation": "enqueue", "content": "Mid turn"},
+        {"type": "unknown", "content": "Ignored"},
+        attachment(3, "Mid turn", "human", humanTurn=True),
+        {
+            "type": "queue-operation",
+            "operation": "remove",
+            "reason": "absorbed_mid_turn",
+            "source_uuid": "source-3",
+        },
+        attachment(4, "Peer", "peer", isMeta=True),
+        attachment(5, "Task", "task-notification", isMeta=True),
+        attachment(6, "Meta human", "human", isMeta=True),
+        {"type": "queue-operation", "operation": "enqueue", "content": "Idle"},
+        {"type": "queue-operation", "operation": "dequeue", "content": "Idle"},
+        _record(7, "user", "Idle"),
+        _record(8, "assistant", [{"type": "text", "text": "Done"}]),
+    ]
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    result = entries(client)
+    assert [(entry["kind"], entry["html"]) for entry in result] == [
+        ("user", "<p>First</p>"),
+        ("assistant", "<p>Working</p>"),
+        ("user", "<p>Mid turn</p>"),
+        ("user", "<p>Idle</p>"),
+        ("assistant", "<p>Done</p>"),
+    ]
+    assert result[2]["timestamp"] == "2026-11-02T10:00:03Z"
+
+
 def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
     response = client.post(
         "/api/questions/render",
