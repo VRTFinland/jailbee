@@ -12,6 +12,7 @@ export type FileEntry = Metadata & (
     | {kind: "directory"; entries: DirectoryEntry[]; total: number; truncated: boolean}
     | {kind: "text"; text: string; lines: string[]}
     | {kind: "markdown"; text: string; lines: string[]; html: string}
-    | {kind: "image" | "pdf"}
+    | {kind: "image"}
+    | {kind: "pdf"}
     | {kind: "binary"; too_large?: boolean}
 )

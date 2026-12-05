@@ -51,20 +51,26 @@ def test_pdf_renders_in_chrome(
     content = tiny_pdf()
 
     class FileIncus:
-        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+        def exec_capped_bytes(
+            self, name: str, cmd: list[str], *, max_bytes: int, **kwargs: object
+        ) -> bytes:
             if cmd[3].endswith("# metadata"):
                 return f"ok\x00/a.pdf\x00file\x00{len(content)}\x001\x00".encode()
-            return content[: int(kwargs["max_bytes"])]
+            return content[:max_bytes]
 
     server = make_server(incus_factory=FileIncus, agent_chat=False)
     server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
     log_in_with_pin(page, server.url, server.pin.current)
-    page.goto(f"{server.url}/#/containers/alpha-c/files?file=%2Fa.pdf")
-    frame = page.locator("iframe.file-pdf")
-    expect(frame).to_be_visible()
-    # Chrome's PDF extension creates this native plugin only after accepting the PDF.
-    expect(
-        page.frame_locator("iframe.file-pdf").locator(
-            'embed[type="application/x-google-chrome-pdf"]'
-        )
-    ).to_be_visible()
+    # The PDF extension is a nested frame beneath the app's blob iframe.
+    with page.expect_event(
+        "framenavigated", predicate=lambda frame: frame.url.startswith("chrome-extension://")
+    ) as loaded:
+        page.goto(f"{server.url}/#/containers/alpha-c/files/a.pdf")
+    expect(page.locator("iframe.file-pdf")).to_be_visible()
+    viewer = loaded.value
+    # A plugin exists even for invalid bytes: require successful document loading
+    # and a laid-out page, not merely an embed element or the surrounding iframe.
+    pdf_viewer = viewer.locator("pdf-viewer")
+    expect(pdf_viewer).to_have_js_property("loadState_", "success")
+    assert pdf_viewer.evaluate("el => el.viewport.getPageScreenRect(0).height") > 0
+    expect(viewer.locator('embed[type="application/x-google-chrome-pdf"]')).to_be_visible()
