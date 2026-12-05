@@ -36,6 +36,7 @@ from jailbee.transcripts.base import (
     Compaction,
     Entry,
     ImageRef,
+    QueuedMessage,
     ReadResult,
     SessionFiles,
     SessionInfo,
@@ -49,6 +50,7 @@ from jailbee.transcripts.base import (
 from jailbee.transcripts.markup import (
     command_name,
     is_interruption,
+    is_meta_wrapper,
     prompt_text,
     split_trailing_reminders,
 )
@@ -330,12 +332,15 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
         metadata = metadata if isinstance(metadata, dict) else {}
         trigger = metadata.get("trigger")
         before, after = metadata.get("preTokens"), metadata.get("postTokens")
-        return [Compaction(
-            id=f"{record_id}:compact", timestamp=when,
-            trigger=trigger if isinstance(trigger, str) else None,
-            pre_tokens=before if type(before) is int and before >= 0 else None,
-            post_tokens=after if type(after) is int and after >= 0 else None,
-        )]
+        return [
+            Compaction(
+                id=f"{record_id}:compact",
+                timestamp=when,
+                trigger=trigger if isinstance(trigger, str) else None,
+                pre_tokens=before if type(before) is int and before >= 0 else None,
+                post_tokens=after if type(after) is int and after >= 0 else None,
+            )
+        ]
     if kind == "attachment":
         attachment = record.get("attachment")
         if not isinstance(attachment, dict) or record.get("isMeta") is True:
@@ -346,8 +351,11 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
             attachment.get("type") == "queued_command"
             and attachment.get("commandMode") == "prompt"
             and attachment.get("isMeta") is not True
-            and isinstance(origin, dict)
-            and origin.get("kind") == "human"
+            and (
+                origin.get("kind") == "human"
+                if isinstance(origin, dict)
+                else origin is None and attachment.get("humanTurn") is True
+            )
             and isinstance(prompt, str)
             and prompt
         ):
@@ -466,6 +474,79 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
         record_id = uuid if isinstance(uuid, str) and uuid else f"@{start}"
         found.extend(_entries(record, record_id, start))
     return found
+
+
+def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
+    pending: list[QueuedMessage] = []
+    absorbed: set[str] = set()
+    removed_commands: set[str] = set()
+    hidden: set[str] = set()
+    position = 0
+    for line in data.splitlines(keepends=True):
+        start = position
+        position += len(line)
+        if position > stop or not line.endswith(b"\n"):
+            break
+        if b"queue-operation" not in line and b"queued_command" not in line:
+            continue
+        record = _record(line)
+        if record is None:
+            continue
+        kind = record.get("type")
+        if kind == "attachment":
+            attachment = record.get("attachment")
+            if not isinstance(attachment, dict) or attachment.get("type") != "queued_command":
+                continue
+            source = attachment.get("source_uuid")
+            prompt = attachment.get("prompt")
+            if isinstance(source, str):
+                if source in removed_commands:
+                    removed_commands.remove(source)
+                    continue
+                absorbed.add(source)
+            if isinstance(prompt, str):
+                for index, item in enumerate(pending):
+                    if item.text == prompt:
+                        pending.pop(index)
+                        break
+        elif kind == "queue-operation":
+            operation = record.get("operation")
+            content = record.get("content")
+            if operation == "enqueue" and isinstance(content, str) and content:
+                item = QueuedMessage(
+                    id=f"queue:{start}", timestamp=_timestamp(record), text=content
+                )
+                pending.append(item)
+                origin = record.get("origin")
+                if record.get("isMeta") is True or (
+                    isinstance(origin, dict) and origin.get("kind") != "human"
+                ):
+                    hidden.add(item.id)
+            elif operation == "popAll":
+                pending.clear()
+            elif operation == "dequeue" and pending:
+                pending.pop(0)
+            elif operation == "remove":
+                source = record.get("commandUuid")
+                if isinstance(source, str) and source in absorbed:
+                    absorbed.remove(source)
+                    continue
+                if isinstance(source, str) and record.get("reason") == "absorbed_mid_turn":
+                    removed_commands.add(source)
+                if isinstance(content, str):
+                    for index, item in enumerate(pending):
+                        if item.text == content:
+                            pending.pop(index)
+                            break
+    return [item for item in pending if item.id not in hidden]
+
+
+def _visible_queue(items: list[QueuedMessage]) -> list[QueuedMessage]:
+    return [
+        item
+        for item in items
+        if not is_meta_wrapper(item.text) and not item.text.lstrip().startswith("<agent-message")
+    ]
 
 
 def _time_at(data: bytes, at: int) -> datetime | None:
@@ -787,7 +868,20 @@ class ClaudeSource:
             return ReadResult((), offset, offset)
         offset, data = read
         complete = data[: data.rfind(b"\n") + 1]
-        return ReadResult(tuple(_parse(complete, offset)), offset + len(complete), offset)
+        end = offset + len(complete)
+        try:
+            with path.open("rb") as stream:
+                history = stream.read(end)
+        except OSError:
+            history = b""
+        previous = _visible_queue(_queue_state(history, offset)) if offset else []
+        pending = _visible_queue(_queue_state(history, end))
+        current_ids = {item.id for item in pending}
+        removed = [replace(item, removed=True) for item in previous if item.id not in current_ids]
+        entries = _parse(complete, offset)
+        entries.extend(removed)
+        entries.extend(pending)
+        return ReadResult(tuple(entries), end, offset)
 
 
 register(ClaudeSource(), "claude-jb")

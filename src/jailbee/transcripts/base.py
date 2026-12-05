@@ -50,6 +50,15 @@ class UserMessage:
 
 
 @dataclass(frozen=True, kw_only=True)
+class QueuedMessage:
+    id: str
+    timestamp: datetime | None
+    text: str
+    removed: bool = False
+    kind: Literal["queued"] = "queued"
+
+
+@dataclass(frozen=True, kw_only=True)
 class AssistantText:
     """A text block the agent answered with, and the model that wrote it."""
 
@@ -136,7 +145,16 @@ class Compaction:
     kind: Literal["compaction"] = "compaction"
 
 
-Entry = UserMessage | AssistantText | Thinking | ToolCall | ToolResult | SubagentRef | Compaction
+Entry = (
+    QueuedMessage
+    | UserMessage
+    | AssistantText
+    | Thinking
+    | ToolCall
+    | ToolResult
+    | SubagentRef
+    | Compaction
+)
 
 
 @dataclass(frozen=True)
