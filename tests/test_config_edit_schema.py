@@ -318,7 +318,11 @@ def test_build_specs_covers_every_config_leaf():
     # `dashboard.prompt_cache_ttl` (a model-list leaf) makes 80.
     # The SSH and web credential_groups and repo_remove unlocks add four booleans.
     # The independent remote terminal notification switch adds one boolean.
-    assert len(specs) == 85
+    # Archive expiry adds one editable scalar union.
+    assert len(specs) == 86
+    archive_expiry = _by_path(specs, "dashboard.notifications.archive_expiry")
+    assert archive_expiry.kind == FieldKind.SCALAR_UNION
+    assert archive_expiry.default == "1h"
     remote_notifications = _by_path(specs, "dashboard.notifications.remote.enabled")
     assert remote_notifications.kind == FieldKind.BOOL
     assert remote_notifications.default is False

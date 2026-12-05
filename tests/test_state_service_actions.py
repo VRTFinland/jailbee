@@ -2678,9 +2678,8 @@ def test_running_action_is_interrupted_after_restart(runtime_dir, tmp_path):
         assert not leaked_tasks
 
 
-def test_connected_client_sees_finished_action_expire_without_new_commands(
-    runtime_dir, tmp_path, monkeypatch
-):
+def test_connected_client_sees_finished_action_expire_without_new_commands(runtime_dir, tmp_path):
+    from dataclasses import replace
     from datetime import UTC, datetime, timedelta
 
     from sqlalchemy import create_engine
@@ -2688,19 +2687,15 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
     from jailbee.db import _ensure_schema
     from jailbee.db.actions import save
     from jailbee.state_service import paths
-    from jailbee.state_service import server as server_module
     from jailbee.state_service.protocol import ActionEntry
 
     now = datetime.now(UTC)
     current = [now]
 
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return current[0]
-
-    monkeypatch.setattr(server_module, "datetime", Clock)
-    monkeypatch.setattr(server_module, "ACTION_PRUNE_INTERVAL_SECONDS", 0.1, raising=False)
+    class TimedGatherer(FakeGatherer):
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            return replace(snapshot, gathered_at=current[0]) if snapshot is not None else None
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
     _ensure_schema(engine)
     save(
@@ -2720,7 +2715,7 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
         ),
     )
     paths.ensure_runtime_dir()
-    server = StateServer(FakeGatherer(), version="v1", engine=engine)
+    server = StateServer(TimedGatherer(), version="v1", engine=engine, archive_expiry=timedelta(hours=1))
     thread = threading.Thread(
         target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
     )
@@ -2734,7 +2729,7 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
     try:
         client.wait_first_snapshot(3)
         _until(lambda: 123 in client.action_entries())
-        current[0] = now + timedelta(days=8)
+        current[0] = now + timedelta(hours=1, seconds=1)
         _until(lambda: 123 not in client.action_entries())
     finally:
         client.close()
