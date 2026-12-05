@@ -94,7 +94,7 @@ async function enter(label: string) {
     if (!entry) return
     path.value.push(entry)
     await nextTick()
-    panel.value?.querySelector<HTMLElement>('button:not([data-back])')?.focus()
+    panel.value?.querySelector<HTMLElement>(entry.childContainers ? '[data-container] .list-row-link' : 'button:not([data-back])')?.focus()
 }
 async function enterRepo(repo: RepoRow) {
     path.value.push({kind: "submenu", label: repo.prefix, items: [], repoPrefix: repo.prefix})

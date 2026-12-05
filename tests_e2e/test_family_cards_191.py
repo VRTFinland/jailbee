@@ -101,14 +101,25 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
             "button", name="parent", exact=True
         ).click()
         popup = logged_in.get_by_role("dialog", name="parent", exact=True)
-        popup.get_by_role("button", name="Child containers (1)", exact=True).click()
+        origin = popup.get_by_role("button", name="Child containers (1)", exact=True)
+        origin.click()
     else:
         logged_in.locator('[data-container="work-parent"]').first.get_by_role(
             "button", name="Actions for parent"
         ).click()
         popup = logged_in.get_by_role("menu")
-        popup.get_by_role("menuitem", name="Child containers (1)", exact=True).click()
-    popup.locator('[data-container="work-child"] .list-row-link').click()
+        origin = popup.get_by_role("menuitem", name="Child containers (1)", exact=True)
+        origin.click()
+    card = popup.locator('[data-container="work-child"]')
+    link = card.locator('.list-row-link')
+    expect(link).to_be_focused()
+    logged_in.keyboard.press("ArrowDown")
+    expect(card.get_by_role("button", name="Actions for child")).to_be_focused()
+    logged_in.keyboard.press("Escape")
+    expect(origin).to_be_focused()
+    logged_in.keyboard.press("Enter")
+    expect(link).to_be_focused()
+    logged_in.keyboard.press("Enter")
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
 
 
