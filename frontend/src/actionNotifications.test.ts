@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
+import {archiveNotification, notificationMenuRows, activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
@@ -12,6 +12,14 @@ const question = (entry_id: number, text: string): PendingCommandQuestion => ({
 })
 
 describe('action notifications', () => {
+    it('lists at most five important rows, preserving urgent queue order before newest failures', () => {
+        const rows = notificationRows([entry(1, 'done'), entry(2, 'failed', {timestamp: '2026-01-01'}), entry(3, 'failed', {timestamp: '2026-02-01'}), entry(4, 'running')], [question(10, 'First?'), question(11, 'Second?')], 'refused')
+        expect(notificationMenuRows(rows).map(row => row.key)).toEqual(['question:10:1', 'question:11:1', 'refusal', 'entry:3', 'entry:2'])
+        expect(rows.filter(archiveNotification).map(row => row.key)).toEqual(['entry:1'])
+        expect(notificationMenuRows(notificationRows([entry(1, 'done')], [], null))).toEqual([])
+        expect(notificationMenuRows(notificationRows([], Array.from({length: 7}, (_, i) => question(i + 20, `Question ${i}`)), null)).map(row => row.key)).toEqual(['question:20:1', 'question:21:1', 'question:22:1', 'question:23:1', 'question:24:1'])
+    })
+
     it('shows cancelled actions as neutral finished rows, including old records', () => {
         const rows = notificationRows([entry(1, 'cancelled'), entry(2, 'failed', {cancelled: true})], [], null)
         expect(rows.map(row => row.kind)).toEqual(['cancelled', 'cancelled'])
@@ -63,8 +71,12 @@ describe('action notifications', () => {
         expect(summary).toMatchObject({severity: null, running: 0, questions: 0, failed: 0, finished: 0, total: 0})
     })
 
-    it('marks finished work as info, a question as needing you and a failure as failed', () => {
-        expect(notificationSummary(notificationRows([entry(1, 'done')], [], null)).severity).toBe('info')
+    it('excludes archive entries from the badge and counts important entries', () => {
+        for (const state of ['done', 'cancelled']) {
+            const rows = notificationRows([entry(1, state)], [], null)
+            expect(notificationSummary(rows)).toMatchObject({severity: null, unread: 0})
+            expect(attentionCount(rows)).toBe(0)
+        }
         expect(notificationSummary(notificationRows([entry(1, 'done')], [question(7, 'Merge?')], null)).severity).toBe('attention')
         expect(notificationSummary(notificationRows([entry(1, 'done'), entry(2, 'failed')], [question(7, 'Merge?')], null)).severity).toBe('failed')
         expect(notificationSummary(notificationRows([entry(2, 'interrupted')], [], null)).severity).toBe('failed')
@@ -104,7 +116,7 @@ describe('action notifications', () => {
         // The same entry in a new state is news again.
         const rerun = notificationRows([entry(1, 'failed')], [], null)
         expect(notificationSummary(rerun, seen)).toMatchObject({severity: 'failed', unread: 1})
-        expect(notificationSummary(answered)).toMatchObject({severity: 'failed', unread: 2})
+        expect(notificationSummary(answered)).toMatchObject({severity: 'failed', unread: 1})
     })
 
     it('names the target of every row', () => {
@@ -155,7 +167,7 @@ describe('action notifications', () => {
             ['waiting', 'waiting'], ['restart box-1', 'running'], ['Action failed: stop x', 'failed'],
             ['restart box-2', 'done'], ['Build finished', 'message'], ['child done', 'message'],
         ])
-        expect(attentionCount(rows)).toBe(5)
+        expect(attentionCount(rows)).toBe(2)
         const summary = notificationSummary(rows)
         expect(summary).toMatchObject({waiting: 1, running: 1, failed: 1, finished: 1, messages: 2})
         expect(activityParts(summary)).toEqual(['1 waiting', '1 running', '1 failed', '1 finished', '2 messages'])
@@ -174,7 +186,8 @@ describe('action notifications', () => {
     it('keeps a waiting agent and an unread message as attention and information', () => {
         expect(notificationSummary(notificationRows([], [], null, [notice({type: 'waiting', session: 's1'})]))).toMatchObject({severity: 'attention', unread: 1})
         const message = notificationRows([], [], null, [notice({})])
-        expect(notificationSummary(message)).toMatchObject({severity: 'info', unread: 1})
+        expect(notificationSummary(message)).toMatchObject({severity: null, unread: 0})
+        expect(attentionCount(message)).toBe(0)
         expect(notificationSummary(message, new Set(message.map(seenKey)))).toMatchObject({severity: null, unread: 0})
     })
 
@@ -272,10 +285,10 @@ describe('row menu and dismissability', () => {
         const kept = entry({entry_id: 6, state: 'done', dismissable: false})
         const rows = notificationRows([kept, entry({entry_id: 7, state: 'done'}), entry({entry_id: 8, state: 'done', dismissable: true})], [], null)
         const keptRow = rows.find(row => row.entry?.entry_id === 6)!
-        expect(sweepable(keptRow)).toBe(true)
+        expect(sweepable(keptRow)).toBe(false)
         expect(dismissable(keptRow)).toBe(false)
         expect(rowActions(keptRow)).toEqual([])
-        expect(sweepPlan(rows).entryIds).toEqual([6, 7, 8])
+        expect(sweepPlan(rows).entryIds).toEqual([7, 8])
         // not an answer-needing row, so it is not counted as having stayed
         expect(sweepPlan(rows).remaining).toBe(0)
         const withOutput = notificationRows([entry({entry_id: 9, state: 'done', dismissable: false, output: 'x'})], [], null)[0]!

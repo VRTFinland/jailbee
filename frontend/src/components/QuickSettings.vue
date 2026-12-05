@@ -23,7 +23,7 @@ import AccountsView from './AccountsView.vue'
 import {actionMenuEntries, flatMenuItems, menuRows} from "./ui/menuTree"
 import MenuRowList from "./MenuRowList.vue"
 import MenuButton from "./ui/MenuButton.vue"
-import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
+import {activityParts, dashboardNotificationRows, notificationMenuRows, notificationSummary, questionsText, sweepable, sweepPlan, type NotificationFilter} from "../actionNotifications"
 import NotificationMark from "./ui/NotificationMark.vue"
 import NotificationTime from "./ui/NotificationTime.vue"
 import CompactQuota from './ui/CompactQuota.vue'
@@ -45,13 +45,14 @@ const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue supplies the trigger's dot/ring and summary rows.
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
-const newestNotifications = computed(() => [...notifications.value].sort((a, b) => {
-    // Preserve the queue's urgency order for ongoing work and unanswered prompts.
-    const ongoing = (row: typeof a) => ['question', 'waiting', 'running'].includes(row.kind) || row.key === 'refusal'
-    if (ongoing(a) || ongoing(b)) return Number(ongoing(b)) - Number(ongoing(a))
-    const time = (row: typeof a) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
-    return time(b) - time(a)
-}).slice(0, 3))
+const newestNotifications = computed(() => notificationMenuRows(notifications.value))
+const hasSweepable = computed(() => notifications.value.some(sweepable))
+function dismissAll() {
+    if (!dashboard || dashboard.state.clearingFinished) return
+    const plan = sweepPlan(notifications.value)
+    if (plan.refusal) dashboard.state.actionNotice = null
+    dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
+}
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
 function openNotifications(filter: NotificationFilter) {
@@ -300,7 +301,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? sessionRows.value : []]))
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? [newestNotifications.value.length, quotaRows.value.length, hasSweepable.value] : 0, view.value === "submenu" ? sessionRows.value : []]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
@@ -351,7 +352,7 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
     if (event.key === 'Escape' && statusHeader.value && view.value === 'submenu') { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .display-shortcuts button, .compact-context .list-row-link, .compact-context button') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .notification-heading button, .display-shortcuts button, .compact-context .list-row-link, .compact-context button') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -412,7 +413,10 @@ onBeforeUnmount(() => {
             </label>
             <ul v-if="(context === 'session' || context === 'container') && containerRow" class="compact-context menu-row session-divider"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
             <div role="group" aria-label="Notifications" class="session-divider">
-                <MenuRow heading class="menu-row">Notifications</MenuRow>
+                <div class="menu-row notification-heading">
+                    <MenuRow heading>Notifications</MenuRow>
+                    <Button v-if="hasSweepable" variant="text" :disabled="dashboard?.state.clearingFinished" @click="dismissAll">Dismiss all</Button>
+                </div>
                 <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotifications('all')">
                     <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
                     <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
@@ -472,6 +476,7 @@ onBeforeUnmount(() => {
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
+.notification-heading { display: flex; align-items: center; justify-content: space-between; }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

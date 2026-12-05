@@ -3,7 +3,7 @@
 import json
 import logging
 from dataclasses import asdict, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 from sqlalchemy.engine import Engine
@@ -15,16 +15,18 @@ from jailbee.state_service.protocol import ActionEntry
 log = logging.getLogger(__name__)
 _ADAPTER = TypeAdapter(ActionEntry)
 MAX_FINISHED_ACTIONS = 100
-MAX_FINISHED_AGE = timedelta(days=7)
 
 
 def prune_finished(
     entries: list[ActionEntry], *, now: datetime
 ) -> tuple[list[ActionEntry], set[int]]:
-    """Keep each repository's 100 newest finished actions from the last seven days."""
-    cutoff = now - MAX_FINISHED_AGE
+    """Bound informational history; failures stay until explicitly dismissed."""
     finished = sorted(
-        (entry for entry in entries if entry.finished),
+        (
+            entry
+            for entry in entries
+            if entry.finished and (entry.state not in ("failed", "interrupted") or entry.cancelled)
+        ),
         key=lambda entry: (entry.finished_at or datetime.min.replace(tzinfo=UTC), entry.entry_id),
         reverse=True,
     )
@@ -32,21 +34,21 @@ def prune_finished(
     keep = set()
     for entry in finished:
         count = counts.get(entry.repo_root, 0)
-        if (
-            count < MAX_FINISHED_ACTIONS
-            and entry.finished_at is not None
-            and entry.finished_at >= cutoff
-        ):
+        if count < MAX_FINISHED_ACTIONS:
             keep.add(entry.entry_id)
             counts[entry.repo_root] = count + 1
-    return [entry for entry in entries if not entry.finished or entry.entry_id in keep], {
-        entry.entry_id for entry in finished if entry.entry_id not in keep
-    }
+    return [
+        entry
+        for entry in entries
+        if not entry.finished
+        or (entry.state in ("failed", "interrupted") and not entry.cancelled)
+        or entry.entry_id in keep
+    ], {entry.entry_id for entry in finished if entry.entry_id not in keep}
 
 
 def _encode(entry: ActionEntry) -> str:
     payload = asdict(entry)
-    for name in ("started_at", "finished_at"):
+    for name in ("created_at", "started_at", "finished_at"):
         timestamp = getattr(entry, name)
         if timestamp is not None:
             payload[name] = timestamp.isoformat()

@@ -689,8 +689,9 @@ use an icon-only direct action with a tooltip and accessible name, or a menu
 for multiple actions; dismiss stays separate. File drawers show the last directory
 and bold file name in a full-width sticky header, with earlier folders in the
 Ancestor directories menu. The question title shows the question in the conversation; the footer offers
-discard, notes, previous and next controls. Last Next becomes primary Send; an
-expandable preview shows the entire outgoing text. There is no answer-page pagination.
+preview, discard, notes, previous and next controls. Last Next becomes primary Send.
+The **Preview message** eye button is pressed while the outgoing preview above the
+footer is open; closed, the preview takes no extra row. There is no answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;
@@ -769,8 +770,13 @@ banner, per-repository waiting/working/error counts and two columns on wide scre
 Click a card to open the container view directly (`#/containers/<container>`),
 on desktop and touch devices, without an intermediate side panel or hover popup.
 Reload and shared links retain that view; Back returns to the list. Exception
-links open its `?section=mounts` or `?section=exceptions` section. A session pill opens that session;
-"+N" opens a picker of the folded sessions. Details show session
+links open `?section=mounts`, `?section=attention` for network, or
+`?section=exceptions` for extra egress. A session pill opens that session;
+"+N" opens a picker of the folded sessions. **Details** is collapsed by default,
+with uptime, fresh tokens and an exception count in its summary. Attention (warnings,
+unread inbox and network state) stays outside it when present; Exceptions does not
+repeat network. Section links expand Details before jumping. **Children (N)** starts
+open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
 only while the container view is open; cards carry bounded downsampled samples without details
@@ -1568,9 +1574,9 @@ the originating dashboard applies the interaction-based deferral rule, while
 other dashboards leave them pending. Answering or aborting from an allowed
 dashboard settles the current question once; a modal answered elsewhere closes
 with a notice. `Later` remains local and does not answer the command. Neither
-questions nor their answers are persisted. Finished history retains the newest
-100 entries per repository for at most seven days; running and awaiting entries are never
-pruned. Closing a dashboard does not cancel its actions or questions and asks
+questions nor their answers are persisted. Finished informational history retains the
+newest 100 entries per repository and follows the configured archive expiry; failures
+remain until dismissed. Running and awaiting entries are never pruned. Closing a dashboard does not cancel its actions or questions and asks
 no quit confirmation. The service's idle timer starts only after no clients or
 live work remain. Remote start, answer, abort and dismissal requests are checked against
 the transport's host-side policy; a disallowed question is read-only with
@@ -1715,6 +1721,17 @@ repo groups live now, with its column order and row sort (in `state.sqlite`'s `v
 column keys are gone in 2.0 (see
 [Configuration](../../../config.md#ls--remembered-columns)).
 
+Archive entries expire one hour after creation by default. Set host-global
+`dashboard.notifications.archive_expiry` in `~/.config/jailbee/global.yaml` to
+a duration such as `30m` or `24h`, or `0` / `never` to disable expiry. Restart
+the state service to apply changes. Questions, waiting agents and failures do
+not expire; failures remain until dismissed. Resolved notices retain the existing
+seven-day / 100-entry limit; informational command history keeps its 100-entry cap. Archive
+entries never raise a badge. The web three-dot menu lists up to five important
+notifications; **Dismiss all** clears archive entries and dismissable failures,
+never unanswered questions, waiting agents or running work. The sheet keeps
+informational rows in a collapsed **Archive (N)** with **Clear archive**.
+
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
 (`waiting`, `questions`, `child`, `action_failed`, `agent` on by default;
@@ -1737,8 +1754,8 @@ OSC is sanitized, informational and cannot withdraw resolved notices. Notices
 present when the dashboard starts are not shown; reconnects do not repeat
 already delivered keys during a dashboard run. In the web dashboard, one-shot
 notices (agent messages, child reports, finished actions) clear when their
-session or container is opened or the notification is clicked, and expire
-unopened after seven days.
+session or container is opened or the notification is clicked. Informational
+archive notices follow the configured archive expiry; failures remain until dismissed.
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
 notification and exits 0 without waiting for delivery. Title/body limits are

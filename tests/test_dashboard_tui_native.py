@@ -2215,6 +2215,54 @@ def test_terminal_container_menu_separates_quick_actions_without_a_visible_quick
     assert any("────" in line for line in lines[outbox + 1 : agent]), screen
 
 
+@pytest.mark.parametrize("section", ["Agent", "Housekeeping", "Ancestors"])
+def test_menu_section_chrome_is_dim_but_its_action_is_not(mocker, tmp_path, monkeypatch, section):
+    from jailbee.dashboard.context_menu import MenuNode
+
+    monkeypatch.delenv("NO_COLOR")
+    seen = []
+    menu = tmenu.GlobalMenuState(
+        [],
+        tree=(
+            MenuNode("First action", "first", "f", section="Quick"),
+            MenuNode("Following action", "following", "a", section=section),
+        ),
+    )
+
+    def inspect(app):  # type: ignore[no-untyped-def]
+        # Read the composited terminal cells, not the Rich text builder's spans.
+        rows = []
+        region = app.frame.native_box.query_one(OverlayList).region
+        strips = app.screen._compositor.render_strips()
+        for strip in strips[region.y : region.bottom]:
+            plain = "".join(segment.text for segment in strip)
+            if "Following action" in plain or section in plain or "────" in plain:
+                rows.append((plain, strip))
+        seen.extend(rows)
+
+    drive(
+        mocker,
+        [lambda app: setattr(app.session, "overlay", menu), inspect],
+        [alpha_group(tmp_path)],
+        size=(100, 40),
+    )
+
+    def dim_at(needle):  # type: ignore[no-untyped-def]
+        plain, strip = next((plain, strip) for plain, strip in seen if needle in plain)
+        column = plain.index(needle)
+        at = 0
+        for segment in strip:
+            at += segment.cell_length
+            if at > column:
+                return bool(segment.style and segment.style.dim)
+        raise AssertionError(f"missing rendered cell: {needle}")
+
+    assert dim_at("────")
+    if section == "Agent":
+        assert dim_at("Agent")
+    assert not dim_at("Following action")
+
+
 def test_menu_box_aligns_key_and_chevron_columns():
     from jailbee.dashboard.context_menu import MenuNode
 

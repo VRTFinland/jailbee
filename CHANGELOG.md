@@ -97,8 +97,14 @@ before editing `## Unreleased`.
   Global ancestors; ordinary card and terminal context menus omit them.
   Web three-dot menus share one structure on every page: theme, scale and a
   Settings shortcut, content width, the current compact card where applicable,
-  up to three notifications (pending questions and ongoing work first, then the
-  newest completed events), All notifications and compact quota last.
+  up to five important notifications (questions, waiting agents and failures),
+  Dismiss all, All notifications and compact quota last. Informational done,
+  cancelled and message entries no longer count or colour the badge; the sheet
+  keeps them in a collapsed Archive with Clear archive. They expire after one
+  hour by default, configurable through the global
+  `dashboard.notifications.archive_expiry` duration (`0` or `never` disables it).
+  Failures stay until dismissed; questions and waiting agents never expire
+  ([#232](https://github.com/VRTFinland/jailbee/issues/232)).
   The title bar is always visible; the Show title bar preference is removed and
   previously saved hidden values are ignored, keeping every action reachable.
   Container actions live in breadcrumb/card menus, and session actions in
@@ -117,6 +123,12 @@ before editing `## Unreleased`.
   before actions and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
   intermediate side panel; old `?details=` links redirect to that container view.
+  Container Details starts collapsed with uptime, token and exception summaries;
+  attention stays visible, Children starts open when populated, and Browse files
+  joins the sessions toolbar. Answer previews use a pressed-state footer button
+  instead of a closed disclosure row. Terminal menu dividers and section headings
+  stay dim without dimming the following action
+  ([#233](https://github.com/VRTFinland/jailbee/issues/233)).
   Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
   one ordered action list, including Close from the breadcrumb and status pill;

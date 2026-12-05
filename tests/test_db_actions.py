@@ -69,3 +69,59 @@ def test_load_preserves_legacy_critical_action_history(db_engine, db_session, ve
             finished_at=finished_at,
         )
     ]
+
+
+def test_load_preserves_old_finished_archive_actions(db_engine):
+    from datetime import timedelta
+
+    old = datetime.now(UTC) - timedelta(days=8)
+    for i, state in enumerate(("done", "cancelled", "failed"), 1):
+        actions.save(
+            db_engine,
+            ActionEntry(
+                i,
+                ["test"],
+                "/",
+                "target",
+                "web",
+                "none",
+                "/repo",
+                "repo",
+                finished=True,
+                state=state,
+                created_at=old,
+                finished_at=old,
+            ),
+        )
+    assert {entry.entry_id for entry in actions.load(db_engine)} == {1, 2, 3}
+
+
+def test_prune_preserves_failed_and_interrupted_beyond_age_and_count():
+    from datetime import timedelta
+
+    now = datetime.now(UTC)
+
+    def entry(i, state, age):
+        return ActionEntry(
+            i,
+            ["test"],
+            "/",
+            "target",
+            "web",
+            "none",
+            "/repo",
+            "repo",
+            finished=True,
+            state=state,
+            finished_at=now - age,
+        )
+
+    entries = [entry(i, "done", timedelta(seconds=i)) for i in range(101)]
+    entries += [
+        entry(200, "failed", timedelta(days=8)),
+        entry(201, "interrupted", timedelta(days=8)),
+        entry(202, "done", timedelta(days=8)),
+    ]
+    kept, evicted = actions.prune_finished(entries, now=now)
+    assert {e.entry_id for e in kept} == set(range(100)) | {200, 201}
+    assert evicted == {100, 202}

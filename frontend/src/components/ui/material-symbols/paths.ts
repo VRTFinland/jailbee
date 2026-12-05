@@ -1,6 +1,7 @@
 // Material Symbols Outlined, optical size 24, weight 400, unfilled.
 // Copyright Google LLC. Apache-2.0; see material-symbols/NOTICE.md and LICENSE.
 export const ICON_PATHS = {
+    "visibility": "M480-280q83 0 141.5-58.5T680-480q0-83-58.5-141.5T480-680q-83 0-141.5 58.5T280-480q0 83 58.5 141.5T480-280Zm0-80q-50 0-85-35t-35-85q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35Zm0 200q-146 0-266-81T40-480q54-158 174-239t266-81q146 0 266 81t174 239q-54 158-174 239t-266 81Zm0-80q113 0 207.5-64.5T832-480q-50-111-144.5-175.5T480-720q-113 0-207.5 64.5T128-480q50 111 144.5 175.5T480-240Zm0-240Z",
     "home": "M240-200h120v-240h240v240h120v-360L480-740 240-560v360Zm-80 80v-480l320-240 320 240v480H520v-240h-80v240H160Zm320-350Z",
     // Simple in-house glyphs for display preferences, not Material Symbols.
     "theme-toggle": "M480-800a320 320 0 1 0 0 640a320 320 0 0 0 0-640Zm0 80a240 240 0 0 1 0 480v-480Z",

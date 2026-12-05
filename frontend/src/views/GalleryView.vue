@@ -69,6 +69,7 @@ import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
+import NotificationArchive from "../components/NotificationArchive.vue"
 import NotificationSettingsTable from "../components/NotificationSettingsTable.vue"
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
@@ -92,6 +93,8 @@ import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import OutboxGallery from "../components/OutboxGallery.vue"
 import TabStrip from "../components/ui/TabStrip.vue"
 const sampleTab = ref('pending')
+const detailSamples = reactive<Record<string, boolean>>({})
+const childSamples = reactive<Record<string, boolean>>({})
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
@@ -150,6 +153,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
 const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
+const archiveOpen = reactive<Record<string, boolean>>({})
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -378,7 +382,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Notification trigger</h3>
                         <div class="samples">
                             <MenuButton label="Menu, quiet" />
-                            <MenuButton label="Menu, 1 finished" severity="info" />
+                            <MenuButton label="Menu, 1 archived notification" />
                             <MenuButton label="Menu, 1 question waiting" severity="attention" />
                             <MenuButton label="Menu, 1 failed" severity="failed" />
                             <MenuButton label="Menu, 1 running" running />
@@ -411,6 +415,9 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
                             </ListRow>
+                        </ul>
+                        <NotificationArchive v-model:open="archiveOpen[`${palette.id}-${theme.id}-${profile.id}`]" :count="2">
+                        <ul class="notification-rows-sample">
                             <ListRow title="Build finished" secondary="A long notification detail that wraps across multiple lines and remains fully available in its tooltip when the row is clamped." clamp-secondary>
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
@@ -420,6 +427,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="git pull child-1" :items="[]" dismissable /></template>
                             </ListRow>
                         </ul>
+                        </NotificationArchive>
                     </div>
 
                     <div class="group">
@@ -581,6 +589,12 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
+                        <h4 class="sample-title">Container view disclosures</h4>
+                        <ContainerDetails :details="DETAILS_SAMPLE" part="attention" />
+                        <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="Uptime 2h · Tokens 124k · 2 exceptions" />
+                        <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
+                        <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
+                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
@@ -729,6 +743,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                    </div>
+                    <div class="group">
+                        <h3 class="group-title">Answer preview open</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="true" preview-text="Q1: a&#10;&#10;Deployment context." />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer progress and inline options</h3>

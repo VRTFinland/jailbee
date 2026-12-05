@@ -3080,7 +3080,7 @@ dashboard:
 With the mouse on, most terminals still select text with Shift-drag. `M` in
 the dashboard turns the mouse off or on for that session only.
 
-### `dashboard.notifications` - terminal desktop notifications
+### `dashboard.notifications` - archive expiry and terminal delivery
 
 Host-global only, in `~/.config/jailbee/global.yaml`. The terminal dashboard's
 **F2 / S > Notifications** tab edits these preferences immediately, without
@@ -3094,6 +3094,7 @@ Other running dashboards read new preferences when restarted.
 ```yaml
 dashboard:
   notifications:
+    archive_expiry: 1h # 0 or never disables archive expiry
     enabled: true      # local terminal dashboard
     remote:
       enabled: false   # independent remote SSH opt-in, shared across SSH sessions
@@ -3101,6 +3102,17 @@ dashboard:
     osc9: false        # false: OSC 777; true: OSC 9
     types: [waiting, questions, child, action_failed, agent]
 ```
+
+`archive_expiry` resolves informational messages and dismisses completed or cancelled
+actions after their creation age exceeds the duration (for example `30m`, `1h`,
+or `24h`). Questions, waiting sessions and failures are not expired. Set `0` or
+`never` to disable this expiry. Failures (including interrupted commands) stay
+until dismissed. Resolved notices retain the existing seven-day / 100-entry
+limit; finished command history retains at most 100 entries per repository. The state service reads the
+setting at startup; restart the service for changes. Archive entries never count
+in the dashboard badge. The web menu shows up to five important entries and
+**Dismiss all** clears archive entries and dismissable failures. The full sheet
+keeps informational entries in a collapsed **Archive** with **Clear archive**.
 
 `auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
 `DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.

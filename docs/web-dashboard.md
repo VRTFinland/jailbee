@@ -173,11 +173,17 @@ Click a card (its name or body) to open the container view directly on desktop
 and touch devices. Nothing opens on hover, and there is no intermediate details
 side panel. The address is `#/containers/<container>`; reload and shared links
 open the same view, and browser Back returns to the list. Exception links open
-that view at the relevant section (`?section=mounts` or `?section=exceptions`).
+that view at the relevant section (`?section=mounts`, `?section=attention` for
+network, or `?section=exceptions` for extra egress).
 Clicking a session pill opens that agent session; when some pills are folded into
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
+The container view opens with **Details** collapsed; its summary shows uptime,
+fresh tokens and the exception count. Warnings, unread inbox and network state
+remain outside Details whenever present; network is not repeated in Exceptions.
+**Children (N)** opens by default when children exist. **Browse files** sits beside
+**New session** in the sessions toolbar. Section links open Details before jumping.
 The container view shows each agent session's state, activity age and latest task,
 side-by-side CPU and memory history plots (stacked only at narrow widths), values
 and limits, git and PR state, inbox, uptime, base image and mode, plus exceptions
@@ -506,16 +512,21 @@ such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
 Action state lives on the ⋮ menu button: a spinning ring while any action runs,
-and a dot for the most severe unread state: blue for finished work, the primary
-colour for a question waiting for you, red for a failure (including a request
-the server refused). Opening the notification list marks what it shows as read
-in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
-is static and dashed, and in e-ink the dot is black. The opened menu includes
-summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waiting"
-(between them they open every row of the list, also when commands are disabled),
-and on the dashboard "N agents waiting for you", which opens the first waiting
-container. In the reader these summaries follow the compact container card. A summary row opens the notification
-list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
+and a dot for the most severe unread important state: the primary colour for a
+question or waiting agent, red for a failure (including a request the server
+refused). Done, cancelled and message entries never count in the browser title
+or colour the dot. Opening the notification list marks visible rows as read in
+that tab; a waiting question or agent stays unread until answered. Under reduced
+motion or the e-ink display profile the ring is static and dashed, and in e-ink
+the dot is black. The menu lists up to five important entries, questions and
+waiting agents first, then newest failures, followed by **All notifications (N)**.
+Running work stays on the cards and in the full sheet, not in this menu list.
+**Dismiss all** in the Notifications heading immediately clears archive entries
+and dismissable failures, without confirmation; questions, waiting agents and
+running work stay. When no important entries exist, only All notifications is
+listed beneath the heading. In the reader the group follows the compact
+container card. A row opens the notification list, a side sheet on a desktop and
+a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Notice rows show their creation time; action
 rows show their start time while running and completion time when finished.
 Times are relative through one day (for example, "2 min ago"), then a local date;
@@ -545,17 +556,22 @@ unanswered questions and agents still waiting cannot be dismissed. Dismissing is
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the request cannot be sent; a slow confirmation never
 restores it. Browser-local notices are dismissed permanently. Other open dashboards
-clear shared rows when the server confirms. The sweep
-button sends one batch for finished actions, notices and job rows: swept rows
-disappear immediately and the header shows **Clearing…** until confirmation.
-Rejected rows return with a reason; stale updates do not restore accepted rows.
-Rows that need an answer (a question, a waiting agent) stay, and a short notice
-says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
+clear shared rows when the server confirms. Informational done, cancelled and
+message rows live in a collapsed **Archive (N)** section below the active rows.
+Its **Clear archive** button clears only that section, leaving failures alone.
+The menu's Dismiss all also includes dismissable failures and failed job rows.
+Both send one batch: swept rows disappear immediately and **Clearing…** lasts
+until confirmation. Rejected rows return with a reason; stale updates do not
+restore accepted rows. Archive entries automatically expire one hour after
+creation, with the host-global
+[`dashboard.notifications.archive_expiry`](config.md#dashboardnotifications---archive-expiry-and-terminal-delivery)
+setting controlling the duration (`0` or `never` disables expiry). Important
+entries never expire; failures remain until dismissed. The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
 one row). A waiting agent clears when the agent stops waiting. The
-sweep button also clears agent messages and child reports, not question sets.
+archive includes agent messages and child reports, not question sets.
 Other running container actions show a ring on their menu button and a busy pill
 on the card, cleared on completion, rejection or the first question. With a
 container or transcript open, other containers in the same repository offer
@@ -705,8 +721,9 @@ question set is dropped once its container has been gone for a few minutes
 dismissed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
-notices that name no session, and clicking a notification clears that one. An
-unopened one-shot notice expires after seven days. Notifications that already
+notices that name no session, and clicking a notification clears that one. Informational
+archive notices follow the configured archive expiry; failures remain until dismissed.
+Notifications that already
 existed when the page loads are not shown again; only later ones are.
 
 Browser notifications and Web Push require **HTTPS or localhost**. Over plain
@@ -943,11 +960,12 @@ automatically and marks the icon active.
 The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
 in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge always reserves the session's context area (unknown usage shows an empty muted track and a dash, never zero percent, without moving the runner label) and shows its context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
-Footer controls are grouped: note and **Discard answers** on the left, **Previous**
+Footer controls are grouped: **Preview message**, note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
-question, the forward control becomes primary **Send**. The outgoing preview can be
-expanded without leaving the current question; its control stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
+question, the forward control becomes primary **Send**. The **Preview message** eye
+button toggles the outgoing preview above the footer, stays pressed while open and
+takes no extra row while closed; it stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
 line and the message draft, with any attachments. In message mode, automatic inclusion requires an edited answer or note, or explicitly opening the set since it arrived. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Newly arrived, unseen questions never join a free message automatically, even if an older answer was edited. Included answers have a remove control that excludes them without discarding them. With no message text, sending a complete answer set from message mode also requires two activations. If only some
 questions are answered, the first activation warns and the second sends; edits
 disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes the included source questions. There is no separate summary or answer-page

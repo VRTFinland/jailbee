@@ -82,12 +82,6 @@ const NOTICE_KINDS: Record<UserNotification['type'], NotificationKind> = {
     waiting: 'waiting', cache_cooling: 'message', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
 }
 
-/** A row that is listed but never asks for the user: a prompt-cache cooling
- *  notice is a hint, so it raises no tab count, unread mark or attention. */
-function quiet(row: NotificationRow): boolean {
-    return row.notice?.type === 'cache_cooling'
-}
-
 function sessionOf(notice: UserNotification): string {
     return JSON.stringify([notice.container, notice.session, notice.agent])
 }
@@ -162,17 +156,36 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
     return sortRows(all.map(row => ({...row, title: display(row, row.title), detail: [display(row, row.detail), state.dismissReasons?.[row.key]].filter(Boolean).join(' · ')})))
 }
 
-/** The tab count: every listed row still waiting for the user, i.e. all but
- *  running work and quiet hints. */
+/** Important rows require attention; running work and archive entries do not. */
+export function importantNotification(row: NotificationRow): boolean {
+    return row.kind === 'question' || row.kind === 'waiting' || row.kind === 'failed'
+}
+
+/** Informational rows retained in the archive. */
+export function archiveNotification(row: NotificationRow): boolean {
+    return row.kind === 'done' || row.kind === 'cancelled' || row.kind === 'message'
+}
+
+/** Urgent queue rows first, then failures by newest timestamp. */
+export function notificationMenuRows(rows: NotificationRow[]): NotificationRow[] {
+    const important = rows.filter(importantNotification)
+    const urgent = important.filter(row => row.kind !== 'failed' || row.key === 'refusal')
+    const failed = important.filter(row => row.kind === 'failed' && row.key !== 'refusal')
+    const time = (row: NotificationRow) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
+    return [...urgent, ...failed.sort((a, b) => time(b) - time(a))].slice(0, 5)
+}
+
+/** The tab count includes important rows whether or not they have been seen. */
 export function attentionCount(rows: NotificationRow[]): number {
-    return rows.filter(row => row.kind !== 'running' && !quiet(row)).length
+    return rows.filter(importantNotification).length
 }
 
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
-    if (row.notice) return !['waiting', 'questions'].includes(row.notice.type)
+    if (!archiveNotification(row) && row.kind !== 'failed') return false
+    if (row.notice) return true
     if (row.job) return row.kind === 'failed'
-    return !!row.entry?.finished || row.key === 'refusal'
+    return (!!row.entry?.finished && row.entry.dismissable !== false) || row.key === 'refusal'
 }
 
 /** What "Clear finished" does with the listed rows: the finished entries to dismiss, the
@@ -208,14 +221,13 @@ export function seenKey(row: NotificationRow): string {
     return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
 }
 
-/** Counts over all rows; the severity and `unread` over rows not in `seen`,
- *  never over quiet hints. */
+/** Counts over all rows; severity and `unread` cover important rows not in `seen`.
+ *  Questions and waiting agents always count until resolved. */
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
-    const unread = rows.filter(row => !quiet(row)).filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
+    const unread = rows.filter(importantNotification).filter(row => row.kind === 'question' || row.kind === 'waiting' || !seen.has(seenKey(row)))
     const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
-    const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention'
-        : count('done', unread) || count('message', unread) ? 'info' : null
+    const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention' : null
     return {severity, ...summary}
 }
 
