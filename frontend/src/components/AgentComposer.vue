@@ -146,8 +146,11 @@ function safeToFocusAnswers() {
 }
 const unseenQuestions = ref(false)
 function showIncomingAnswers() {
-    if (mode.value === 'message' && hasMessageDraft()) { unseenQuestions.value = true; return }
-    if (safeToFocusAnswers()) { excluded.value = false; openedAnswers.value = expanded.value; mode.value = 'answer' }
+    if ((mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
+    excluded.value = false
+    openedAnswers.value = expanded.value
+    unseenQuestions.value = !expanded.value
+    mode.value = 'answer'
 }
 watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
     if (current.some(key => !previous.includes(key))) { openedAnswers.value = false; showIncomingAnswers() }

@@ -45,6 +45,24 @@ it('requires two activations for a full answer set without a message draft', asy
     } finally { w.unmount() }
 })
 
+it.each(['outside', 'dialog'])('does not include a new unseen set blocked by %s focus', async guard => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}]}})
+    const outside = document.createElement('button')
+    if (guard === 'dialog') outside.setAttribute('role', 'dialog')
+    document.body.append(outside)
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        outside.focus()
+        await w.setProps({set: {questions: [question, {...question, number: '2', sourceId: 'new'}]}, answers: [{value: 'a', note: 'Reviewed'}, {value: 'a', note: ''}]})
+        outside.remove()
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount(); outside.remove() }
+})
+
 it('does not count a collapsed incoming panel as reviewed', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: false}})
