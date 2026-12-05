@@ -547,6 +547,23 @@ describe("page turns", () => {
         dialog.remove()
     })
 
+    it("turns behind a minimized dialog but not an active dialog", () => {
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 100})
+        mount(Harness, {attachTo: document.body})
+        const overlay = document.createElement("div")
+        overlay.innerHTML = '<div role="dialog" class="ui-dialog-minimized"></div><div role="dialog" data-size="minimized" data-state="closed"></div>'
+        document.body.append(overlay)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "m", cancelable: true}))
+        expect(scrollTo).toHaveBeenLastCalledWith(0, PAGE)
+        const active = document.createElement("div")
+        active.setAttribute("role", "dialog")
+        overlay.append(active)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "m", cancelable: true}))
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        overlay.remove()
+    })
+
     it("stops at the first and last page", async () => {
         fakeLayout(1750)
         updateSettings({displayProfile: "eink"})

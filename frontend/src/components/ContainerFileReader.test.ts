@@ -118,6 +118,18 @@ describe("ContainerFileReader", () => {
             scroller.remove()
         }
     })
+    it("reveals a cited line in the document viewport", async () => {
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const wrapper = mount(ContainerFileReader, {attachTo: document.body, props: {container: "c", path: "/a.md"}})
+        await flushPromises()
+        await wrapper.findAll("button").find(button => button.attributes("aria-label") === "Source")!.trigger("click")
+        vi.spyOn(wrapper.get('[data-line="2"]').element, "getBoundingClientRect").mockReturnValue({top: 1500} as DOMRect)
+        await wrapper.setProps({line: "2"})
+        await flushPromises()
+        expect(scroll).toHaveBeenCalled()
+        wrapper.unmount()
+        scroll.mockRestore()
+    })
     it("keeps cited source lines individually addressable across a range", async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.txt", kind: "text", lines: ["first", "long line", "last"]} as never)
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.txt", line: "2-3"}})

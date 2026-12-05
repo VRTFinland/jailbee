@@ -172,7 +172,8 @@ export function usePager(
         if (target instanceof Element && target.closest("input:not([type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])")) return
         const dialogs = [...document.querySelectorAll('[role="dialog"], dialog[open]')]
         const owner = container()?.closest('[role="dialog"], dialog[open]')
-        if (dialogs.some(dialog => dialog !== owner && !dialog.classList.contains("ui-dialog-minimized"))) return
+        if (dialogs.some(dialog => dialog !== owner && !dialog.classList.contains("ui-dialog-minimized") &&
+            !dialog.closest('[hidden], [data-state="closed"], [data-size="minimized"]'))) return
         event.preventDefault()
         if (container()) event.stopImmediatePropagation()
         measure()
@@ -204,11 +205,6 @@ export function usePager(
     // A session loads its composer asynchronously, so refresh targets on updates.
     onUpdated(() => {
         observeBoundaries()
-        const el = container()
-        if (el && observer && !boundaries.has(el)) {
-            observer.observe(el)
-            boundaries.add(el)
-        }
         measure()
     })
     onMounted(() => {

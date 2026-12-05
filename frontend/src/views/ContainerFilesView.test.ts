@@ -6,6 +6,21 @@ import {setToken} from "../api"
 import ContainerFilesView from "./ContainerFilesView.vue"
 
 describe("container file browser", () => {
+    it("highlights direct citations, leaving drawer citations to the drawer", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({path: "/a.txt", kind: "text", lines: ["one", "two", "three"]})))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/a.txt?line=2-3")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}})
+        await flushPromises()
+        expect(wrapper.findAll("main .file-line.selected")).toHaveLength(2)
+        await router.push("/containers/c/files/a.txt?file=%2Fb.txt&line=2")
+        await flushPromises()
+        expect(wrapper.findAll("main .file-line.selected")).toHaveLength(0)
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+
     it("opens ancestors of a resolved directory on the page", async () => {
         setToken("session")
         vi.stubGlobal("fetch", vi.fn(async input => String(input).includes("mode")
