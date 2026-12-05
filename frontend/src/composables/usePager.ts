@@ -119,6 +119,11 @@ export function usePager(
         page.value = currentPage()
     }
 
+    function onScroll(event: Event) {
+        if (event.target !== event.currentTarget && event.target !== document && event.target !== container()) return
+        syncFromScroll()
+    }
+
     watch([topInset, step], ([top, fraction], [previousTop, previousFraction]) => {
         const index = page.value
         // A sticky header can move up as a turn scrolls its outer padding away.
@@ -209,7 +214,7 @@ export function usePager(
     })
     onMounted(() => {
         measure()
-        window.addEventListener("scroll", syncFromScroll, {passive: true, capture: true})
+        window.addEventListener("scroll", onScroll, {passive: true, capture: true})
         window.addEventListener("resize", syncFromScroll)
         window.addEventListener("keydown", turnKey)
         if (typeof ResizeObserver !== "undefined") {
@@ -219,7 +224,7 @@ export function usePager(
         }
     })
     onBeforeUnmount(() => {
-        window.removeEventListener("scroll", syncFromScroll, true)
+        window.removeEventListener("scroll", onScroll, true)
         window.removeEventListener("resize", syncFromScroll)
         window.removeEventListener("keydown", turnKey)
         observer?.disconnect()
@@ -239,7 +244,9 @@ export function usePager(
         },
         goToElement: (el) => {
             measure()
-            const top = el.getBoundingClientRect().top + scrollY() - (container()?.getBoundingClientRect().top ?? 0)
+            const box = container()
+            const delta = el.getBoundingClientRect().top - (box?.getBoundingClientRect().top ?? 0)
+            const top = scrollY() + (box ? delta / rootZoom() : delta)
             goToPosition(top - topInset())
         },
         goToPosition,

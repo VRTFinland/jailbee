@@ -60,6 +60,67 @@ describe("page turns", () => {
     })
     afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
 
+    it.each(["window", "container"] as const)("ignores unrelated scrolls for the %s pager and tracks its own scroll", (mode) => {
+        fakeLayout(1750)
+        const element = document.createElement("div")
+        const unrelated = document.createElement("div")
+        document.body.append(element, unrelated)
+        Object.defineProperties(element, {clientHeight: {value: 400}, scrollHeight: {value: 1200}})
+        vi.spyOn(element, "getBoundingClientRect").mockReturnValue({top: 100, bottom: 500, height: 400} as DOMRect)
+        let current: HTMLElement | null = null
+        const inset = vi.fn(() => 0)
+        const ScrollHarness = defineComponent({
+            setup(_, {expose}) {
+                const pager = usePager(inset, () => 0, () => 1, () => current)
+                expose({pager})
+                return () => h(TestNav, {pager})
+            },
+        })
+        const wrapper = mount(ScrollHarness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        if (mode === "container") current = element
+        inset.mockClear()
+        unrelated.dispatchEvent(new Event("scroll"))
+        expect(inset).not.toHaveBeenCalled()
+        if (mode === "container") {
+            element.scrollTop = 500
+            element.dispatchEvent(new Event("scroll"))
+        } else {
+            vi.spyOn(window, "scrollY", "get").mockReturnValue(500)
+            document.dispatchEvent(new Event("scroll"))
+        }
+        expect(inset).toHaveBeenCalled()
+        if (mode === "container") expect(pager.page.value).toBe(1)
+        wrapper.unmount()
+        element.remove()
+        unrelated.remove()
+    })
+
+    it("jumps to an element in container coordinates at 125% zoom without changing window semantics", () => {
+        const windowScroll = fakeLayout(3000)
+        document.documentElement.style.zoom = "1.25"
+        const element = document.createElement("div")
+        Object.defineProperties(element, {clientHeight: {value: 400}, scrollHeight: {value: 2000}})
+        vi.spyOn(element, "getBoundingClientRect").mockReturnValue({top: 100, bottom: 600, height: 500} as DOMRect)
+        element.scrollTop = 200
+        const target = {getBoundingClientRect: () => ({top: 600}) as DOMRect} as Element
+        const ElementHarness = defineComponent({
+            setup(_, {expose}) {
+                const pager = usePager(() => 0, () => 0, () => 1, () => element)
+                expose({pager})
+                return () => h(TestNav, {pager})
+            },
+        })
+        const wrapper = mount(ElementHarness, {attachTo: document.body})
+        ;(wrapper.vm as unknown as {pager: Pager}).pager.goToElement(target)
+        expect(element.scrollTop).toBe(600)
+        expect(windowScroll).not.toHaveBeenCalled()
+        const windowWrapper = mount(Harness, {attachTo: document.body})
+        ;(windowWrapper.vm as unknown as {pager: Pager}).pager.goToElement(target)
+        expect(windowScroll).toHaveBeenLastCalledWith(0, 600)
+        document.documentElement.style.zoom = ""
+    })
+
     it("turns an element instead of the transcript window", () => {
         const windowScroll = fakeLayout(1750)
         updateSettings({displayProfile: "eink", pageStep: 50})
