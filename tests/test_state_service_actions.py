@@ -2696,6 +2696,7 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(runti
         def tick(self, **kwargs):
             snapshot = super().tick(**kwargs)
             return replace(snapshot, gathered_at=current[0]) if snapshot is not None else None
+
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
     _ensure_schema(engine)
     save(
@@ -2715,7 +2716,9 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(runti
         ),
     )
     paths.ensure_runtime_dir()
-    server = StateServer(TimedGatherer(), version="v1", engine=engine, archive_expiry=timedelta(hours=1))
+    server = StateServer(
+        TimedGatherer(), version="v1", engine=engine, archive_expiry=timedelta(hours=1)
+    )
     thread = threading.Thread(
         target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
     )
