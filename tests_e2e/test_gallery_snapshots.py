@@ -254,8 +254,8 @@ def test_gallery_snapshot(
         expected.add(reference)
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
-        if title == "Answer open":
-            preview = groups.nth(index).get_by_role("button", name="Preview message").nth(1)
+        if title == "Answer preview open":
+            preview = groups.nth(index).get_by_role("button", name="Preview message")
             preview.click()
             expect(preview).to_have_attribute("aria-pressed", "true")
             expect(groups.nth(index).get_by_role("region", name="Outgoing message preview")).to_be_visible()

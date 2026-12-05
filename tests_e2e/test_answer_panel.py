@@ -476,7 +476,7 @@ def test_compact_footer_fits_phone_width(
     open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     buttons = panel.locator("footer").get_by_role("button")
-    assert buttons.count() == 4
+    assert buttons.count() == 5
     bounds = [buttons.nth(i).bounding_box() for i in range(buttons.count())]
     assert all(box is not None for box in bounds)
     assert len({round(box["y"]) for box in bounds if box}) == 1
