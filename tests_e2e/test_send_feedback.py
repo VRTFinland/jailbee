@@ -39,7 +39,11 @@ def test_send_feedback_covers_paste_and_transcript_confirmation(
     else:
         panel.get_by_role("button", name="Send (Enter)", exact=True).click()
         panel.get_by_role("button", name="Press Enter again to send", exact=True).click()
-    sending = page.get_by_role("button", name="Send message: Sending…" if mode == "message" else "Send answers: Sending…", exact=True)
+    sending = page.get_by_role(
+        "button",
+        name="Send message: Sending…" if mode == "message" else "Send answers: Sending…",
+        exact=True,
+    )
     expect(sending).to_be_disabled()
     expect(sending.locator(".spinner")).to_be_visible()
     expect(sending.locator("svg")).to_have_count(0)
@@ -55,8 +59,13 @@ def test_send_feedback_covers_paste_and_transcript_confirmation(
     expect(waiting).to_be_disabled()
     expect(waiting.locator(".spinner")).to_be_visible()
     if profile == "eink":
-        assert waiting.locator(".spinner").evaluate("el => getComputedStyle(el).borderTopStyle") == "dashed"
-        assert waiting.evaluate("el => getComputedStyle(el).backgroundColor") != waiting.locator(".spinner").evaluate("el => getComputedStyle(el).borderTopColor")
+        assert (
+            waiting.locator(".spinner").evaluate("el => getComputedStyle(el).borderTopStyle")
+            == "dashed"
+        )
+        assert waiting.evaluate("el => getComputedStyle(el).backgroundColor") != waiting.locator(
+            ".spinner"
+        ).evaluate("el => getComputedStyle(el).borderTopColor")
     assert incus.exec_with_input.call_count == 1
     with transcript.open("a") as stream:
         stream.write(record(3, "user", incus.exec_with_input.call_args.args[2]))

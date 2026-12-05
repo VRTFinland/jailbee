@@ -378,7 +378,9 @@ def test_formatted_transcript_options_are_clickable(
 
 
 @pytest.mark.parametrize("code_text", ["deploy", "src/app.py"])
-@pytest.mark.parametrize("theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "eink"), ("dark", "eink")])
+@pytest.mark.parametrize(
+    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "eink"), ("dark", "eink")]
+)
 def test_selected_option_inline_code_contrast(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -389,7 +391,9 @@ def test_selected_option_inline_code_contrast(
     code_text: str,
 ) -> None:
     latest = f"❓ **Q1** - **Pick**: Choose.\n\na) Use `{code_text}`\nb) Skip"
-    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest, theme=theme, profile=profile)
+    open_questions(
+        page, make_server, tmp_path, monkeypatch, latest=latest, theme=theme, profile=profile
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("radio", name=f"a) Use `{code_text}`").check()
     code = page.locator(".question-highlight .question-option-selected code")

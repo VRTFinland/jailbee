@@ -37,7 +37,9 @@ def test_new_questions_open_after_answer_delivery(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    server, transcript, incus = open_questions(page, make_server, tmp_path, monkeypatch, latest=LATEST)
+    server, transcript, incus = open_questions(
+        page, make_server, tmp_path, monkeypatch, latest=LATEST
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Send (Enter)").click()
     panel.get_by_role("button", name="Press Enter again to send").click()
