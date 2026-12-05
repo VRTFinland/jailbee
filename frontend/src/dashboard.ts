@@ -319,7 +319,6 @@ export class Dashboard {
     private readonly pendingTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private readonly toastRequests = new Map<string, string>()
     private readonly toastEntries = new Map<number, string>()
-    private readonly toastTimers = new Map<number, ReturnType<typeof setTimeout>>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
@@ -439,8 +438,6 @@ export class Dashboard {
         this.pendingTimers.clear()
         this.state.pendingActions = []
         this.state.preparingAction = null
-        for (const timer of this.toastTimers.values()) clearTimeout(timer)
-        this.toastTimers.clear()
         this.toastRequests.clear()
         this.toastEntries.clear()
         this.toastStates.clear()
@@ -1185,9 +1182,6 @@ export class Dashboard {
     }
 
     dismissToast(entryId: number): void {
-        const timer = this.toastTimers.get(entryId)
-        if (timer) clearTimeout(timer)
-        this.toastTimers.delete(entryId)
         this.state.toasts = this.state.toasts.filter(toast => toast.entryId !== entryId)
     }
 
@@ -1207,19 +1201,14 @@ export class Dashboard {
 
     private updateToasts(): void {
         for (const entry of this.state.actionEntries) {
-            const waiting = this.actionRuns.has(entry.entry_id) && this.state.commandQuestions.some(q => q.entry_id === entry.entry_id && !q.show_now && this.state.activeQuestion?.entry_id !== entry.entry_id)
-            if (!waiting && this.state.toasts.some(toast => toast.entryId === entry.entry_id && toast.kind === 'question') && !this.toastEntries.has(entry.entry_id)) {
-                this.dismissToast(entry.entry_id)
-                continue
-            }
-            const label = this.toastEntries.get(entry.entry_id) ?? (waiting ? entry.argv.join(' ') : undefined)
-            if (!label) continue
-            if (!waiting && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id))) {
+            const label = this.toastEntries.get(entry.entry_id)
+            if (!label || !entry.finished) continue
+            if (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) {
                 this.dismissToast(entry.entry_id)
                 continue
             }
             if (entry.state === 'cancelled') { this.dismissToast(entry.entry_id); continue }
-            const kind = waiting ? 'question' : entry.finished ? (entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed') : 'running'
+            const kind = entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
             this.toastStates.set(entry.entry_id, kind)
@@ -1237,14 +1226,6 @@ export class Dashboard {
                 toast = {entryId: entry.entry_id, label, kind}
                 this.state.toasts.push(toast)
             } else toast.kind = kind
-            if (previousKind !== kind) {
-                const timer = this.toastTimers.get(entry.entry_id)
-                if (timer) clearTimeout(timer)
-                this.toastTimers.delete(entry.entry_id)
-            }
-            if (kind === 'done' && !this.toastTimers.has(entry.entry_id)) {
-                this.toastTimers.set(entry.entry_id, setTimeout(() => this.dismissToast(entry.entry_id), 6000))
-            }
         }
     }
 
