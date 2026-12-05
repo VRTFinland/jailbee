@@ -50,6 +50,21 @@ class UserMessage:
 
 
 @dataclass(frozen=True, kw_only=True)
+class QueuedMessage:
+    """A human prompt still waiting; incremental reads retire it with `removed`.
+
+    IDs use the enqueue's byte offset because Claude's enqueue has no UUID.
+    Whole reads contain only pending items, after the ordinary timeline entries.
+    """
+
+    id: str
+    timestamp: datetime | None
+    text: str
+    removed: bool = False
+    kind: Literal["queued"] = "queued"
+
+
+@dataclass(frozen=True, kw_only=True)
 class AssistantText:
     """A text block the agent answered with, and the model that wrote it."""
 
@@ -124,7 +139,28 @@ class SubagentRef:
     kind: Literal["subagent"] = "subagent"
 
 
-Entry = UserMessage | AssistantText | Thinking | ToolCall | ToolResult | SubagentRef
+@dataclass(frozen=True, kw_only=True)
+class Compaction:
+    """A context boundary, not the synthetic prompt that follows it."""
+
+    id: str
+    timestamp: datetime | None
+    trigger: str | None = None
+    pre_tokens: int | None = None
+    post_tokens: int | None = None
+    kind: Literal["compaction"] = "compaction"
+
+
+Entry = (
+    QueuedMessage
+    | UserMessage
+    | AssistantText
+    | Thinking
+    | ToolCall
+    | ToolResult
+    | SubagentRef
+    | Compaction
+)
 
 
 @dataclass(frozen=True)

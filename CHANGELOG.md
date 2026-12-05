@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Transcript reader fidelity
+  ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
+  mid-turn appear where Claude absorbs them, with a faded queued bubble while
+  waiting. Context compactions show divider rows with their trigger and recorded
+  token counts; synthetic summaries stay hidden. Pasted text previews its first
+  three lines before a counted expansion control and expands to the full text.
 - Dashboard layout and e-ink refinements
   ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
   precede stopped ones within repositories and orchestrator families in both

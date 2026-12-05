@@ -1,9 +1,9 @@
 <script setup lang="ts">
-withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan"; meta?: boolean}>(), {kind: "assistant", meta: false})
+withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan" | "queued"; meta?: boolean}>(), {kind: "assistant", meta: false})
 </script>
 
 <template>
-    <section class="entry" :class="[kind, {meta}]"><slot /></section>
+    <section class="entry" :class="[kind, {meta}]"><span v-if="kind === 'queued'" class="queued-label">queued</span><slot /></section>
 </template>
 
 <style scoped>
@@ -22,13 +22,16 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan"; m
 .entry :deep(table) {
     display: block;
 }
-.user {
+.user, .queued {
     padding: var(--md-space-8) var(--md-space-16);
     background: var(--md-primary-container);
     color: var(--md-on-primary-container);
     border: 1px solid var(--md-hairline);
     border-radius: var(--md-shape-medium);
 }
+.queued { opacity: var(--md-context-opacity); border-style: dashed; }
+.queued-label { display: block; font-size: var(--md-type-label-small-size); }
+[data-theme="eink"] .queued, [data-profile="eink"] .queued { opacity: 1; background: var(--md-surface); color: var(--md-on-surface); }
 .meta {
     background: transparent;
     color: var(--md-on-surface-variant);

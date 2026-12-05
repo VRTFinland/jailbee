@@ -661,8 +661,13 @@ Numbered questions open an answer sheet with one step per question. Question bod
 and option texts render as sanitised Markdown using the server's existing renderer;
 the browser requests rendering for combined question content, including questions
 assembled across transcript entries and stored drafts. Raw HTML is neutralised. Sent numbered
-answers render in the transcript as answer cards, including unanswered rows labelled `(no answer)`; a trailing free message renders as Markdown below the card. Other pasted messages retain
-their ordinary rendering. The first
+answers render in the transcript as answer cards, including unanswered rows labelled `(no answer)`; a trailing free message renders as Markdown below the card. Other pasted text previews three lines before a counted expansion control; expanding reveals the complete text, with Show less at its end. Short pastes have no control.
+Human mid-turn Claude messages appear at absorption, with a faded queued bubble
+at the end while pending; delivery or cancellation removes that bubble. Peer
+messages and task notifications never appear as human messages. Context compaction
+shows a divider with its trigger and recorded token counts, never a synthetic
+summary prompt. These timeline events follow the same live/e-ink buffering as
+ordinary entries. The first
 visible appearance of each set per page view shows its current question and pauses
 follow, including opening a session with pending questions. A collapsed composer
 waits until answers open; edits and merges to the same set do not repeat the jump.

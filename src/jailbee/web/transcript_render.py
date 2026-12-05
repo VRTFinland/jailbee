@@ -19,7 +19,9 @@ from datetime import datetime
 
 from jailbee.transcripts.base import (
     AssistantText,
+    Compaction,
     Entry,
+    QueuedMessage,
     SubagentRef,
     Thinking,
     ToolCall,
@@ -44,8 +46,10 @@ from jailbee.web.protocol import (
     MetaMode,
     PromptRef,
     RenderedAssistant,
+    RenderedCompaction,
     RenderedEntry,
     RenderedImage,
+    RenderedQueued,
     RenderedSubagent,
     RenderedThinking,
     RenderedToolCall,
@@ -194,17 +198,10 @@ def _thinking_html(entry: Thinking, cache: RenderCache, link_base: LinkBase | No
     )
 
 
-PASTE_PREVIEW_LINES = 20
-
-
 def _pasted_html(text: str) -> str:
-    """A pasted body verbatim: escaped, line breaks kept, the first lines only."""
-    lines = text.replace("\r\n", "\n").split("\n")
-    shown = "\n".join(lines[:PASTE_PREVIEW_LINES])
-    more = len(lines) - PASTE_PREVIEW_LINES
-    if more > 0:
-        shown += f"\n\u2026 {more} more line{'s' if more != 1 else ''}"
-    return f'<pre class="pasted-raw">{html.escape(shown)}</pre>'
+    """A pasted body verbatim: escaped with its line breaks preserved."""
+    normalized = text.replace("\r\n", "\n")
+    return f'<pre class="pasted-raw">{html.escape(normalized)}</pre>'
 
 
 def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | None) -> str:
@@ -283,6 +280,21 @@ def render_entry(
 
     ``raw`` adds a prompt's or an answer's raw ``text`` beside its HTML."""
     match entry:
+        case QueuedMessage():
+            return RenderedQueued(
+                id=entry.id,
+                timestamp=entry.timestamp,
+                html=render_markdown(entry.text, link_base=link_base, bold_headings=True),
+                removed=entry.removed,
+            )
+        case Compaction():
+            return RenderedCompaction(
+                id=entry.id,
+                timestamp=entry.timestamp,
+                trigger=entry.trigger,
+                pre_tokens=entry.pre_tokens,
+                post_tokens=entry.post_tokens,
+            )
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)

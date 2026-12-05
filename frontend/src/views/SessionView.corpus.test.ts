@@ -118,7 +118,7 @@ describe("the recorded corpus in the reader", () => {
 
     const NOTICES: Record<string, string> = {compaction: "This session is being continued", interrupted: "Request interrupted"}
     it.each(SESSIONS.filter(s => s.shapes.some(shape => shape in NOTICES)).map(s => [s.name, s] as const))(
-        "%s shows its compaction and interruption notices by the Agent context setting", async (_name, session) => {
+        "%s hides synthetic compaction summaries and keeps interruption metadata", async (_name, session) => {
             const shapes = Object.keys(NOTICES).filter(shape => session.shapes.includes(shape))
             const {wrapper} = await openFromList(session)
             expect(transcript(wrapper).find(".entry.user").exists()).toBe(true)
@@ -130,6 +130,6 @@ describe("the recorded corpus in the reader", () => {
             updateSettings({agentContext: "shown"})
             await flushPromises()
             const meta = transcript(wrapper).findAll(".entry.user.meta").map(entry => entry.text())
-            for (const shape of shapes) expect(meta.some(text => text.includes(NOTICES[shape]!)), shape).toBe(true)
+            for (const shape of shapes) expect(meta.some(text => text.includes(NOTICES[shape]!)), shape).toBe(shape === 'interrupted')
         })
 })

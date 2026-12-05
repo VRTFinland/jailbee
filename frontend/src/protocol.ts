@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 58
+export const PROTOCOL_VERSION = 59
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -485,6 +485,20 @@ export interface EntryContent {
     html: string
 }
 
+export interface RenderedQueued extends RenderedBase {
+    kind: "queued"
+    html: string
+    /** Incremental settlement of an earlier queued bubble, never displayed. */
+    removed: boolean
+}
+
+export interface RenderedCompaction extends RenderedBase {
+    kind: "compaction"
+    trigger: string | null
+    pre_tokens: number | null
+    post_tokens: number | null
+}
+
 export interface RenderedAssistant extends RenderedBase {
     kind: "assistant"
     html: string
@@ -529,6 +543,8 @@ export interface RenderedSubagent extends RenderedBase {
 
 export type RenderedEntry =
     | RenderedUser
+    | RenderedCompaction
+    | RenderedQueued
     | RenderedAssistant
     | RenderedThinking
     | RenderedToolCall

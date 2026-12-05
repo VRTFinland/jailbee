@@ -39,6 +39,8 @@ import AgentComposer from "../components/AgentComposer.vue"
 import IncomingComposerSample from "../components/IncomingComposerSample.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import CompactionDivider from "../components/ui/CompactionDivider.vue"
+import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
@@ -788,6 +790,10 @@ function typeStyle(token: string): Record<string, string> {
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                        <TranscriptEntry kind="queued">Check the phone layout too.</TranscriptEntry>
+                        <CompactionDivider trigger="auto" :pre-tokens="218000" :post-tokens="20000" />
+                        <CompactionDivider trigger="manual" />
+                        <TranscriptEntry kind="user"><PastedText :html="'<pre>First line\nSecond line\nThird line\nFourth line\nFifth line</pre>'" /><PastedText :html="'<pre>A short paste</pre>'" /><PastedText :html="'<pre>Expanded first line\nSecond line\nThird line\nLast line</pre>'" :open="true" /></TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry><p class="question-highlight"><span data-question-option="a" class="question-option-selected">a) Use <code>deploy</code> and <a href="#"><code>src/app.py</code></a></span></p></TranscriptEntry>

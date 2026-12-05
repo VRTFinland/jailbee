@@ -7,6 +7,7 @@ transcript; the home resolver is injected, so no host config is read.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -182,6 +183,391 @@ def of_kind(client: TestClient, kind: str) -> list[dict[str, object]]:
     return [e for e in entries(client) if e["kind"] == kind]
 
 
+def test_absorbed_human_queue_message_at_web_seam(client: TestClient, home: Path) -> None:
+    def attachment(n: int, prompt: str, origin: str, **extra: object) -> dict[str, object]:
+        return {
+            "type": "attachment",
+            "uuid": f"attachment-{n}",
+            "timestamp": f"2026-11-02T10:00:{n:02d}.000Z",
+            "sessionId": SESSION,
+            "attachment": {
+                "type": "queued_command",
+                "prompt": prompt,
+                "source_uuid": f"source-{n}",
+                "commandMode": "prompt",
+                "origin": {"kind": origin},
+                **extra,
+            },
+        }
+
+    records = [
+        _record(1, "user", "First"),
+        _record(2, "assistant", [{"type": "text", "text": "Working"}]),
+        {"type": "queue-operation", "operation": "enqueue", "content": "Mid turn"},
+        {"type": "unknown", "content": "Ignored"},
+        attachment(3, "Mid turn", "human", humanTurn=True),
+        {
+            "type": "queue-operation",
+            "operation": "remove",
+            "reason": "absorbed_mid_turn",
+            "source_uuid": "source-3",
+        },
+        attachment(4, "Peer", "peer", isMeta=True),
+        attachment(5, "Task", "task-notification", isMeta=True),
+        attachment(6, "Meta human", "human", isMeta=True),
+        {"type": "queue-operation", "operation": "enqueue", "content": "Idle"},
+        {"type": "queue-operation", "operation": "dequeue", "content": "Idle"},
+        _record(7, "user", "Idle"),
+        _record(8, "assistant", [{"type": "text", "text": "Done"}]),
+    ]
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    result = entries(client)
+    assert [(entry["kind"], entry["html"]) for entry in result] == [
+        ("user", "<p>First</p>"),
+        ("assistant", "<p>Working</p>"),
+        ("user", "<p>Mid turn</p>"),
+        ("user", "<p>Idle</p>"),
+        ("assistant", "<p>Done</p>"),
+    ]
+    assert result[2]["timestamp"] == "2026-11-02T10:00:03Z"
+
+
+def test_pending_queue_growth_and_settlement(client: TestClient, home: Path) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+
+    def append(*records: dict[str, object]) -> None:
+        with path.open("a") as stream:
+            for record in records:
+                stream.write(json.dumps(record) + "\n")
+
+    path.write_text("")
+    append(
+        {"type": "queue-operation", "operation": "enqueue", "content": "Hello"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "Hello"},
+    )
+    pending = entries(client)
+    assert [e["kind"] for e in pending] == ["queued", "queued"]
+    assert pending[0]["id"] != pending[1]["id"]
+    append(
+        {
+            "type": "attachment",
+            "uuid": "a",
+            "attachment": {
+                "type": "queued_command",
+                "commandMode": "prompt",
+                "origin": {"kind": "human"},
+                "prompt": "Hello",
+                "source_uuid": "cmd",
+            },
+        },
+        {
+            "type": "queue-operation",
+            "operation": "remove",
+            "content": "Hello",
+            "reason": "absorbed_mid_turn",
+            "commandUuid": "cmd",
+        },
+    )
+    result = entries(client)
+    assert [e["kind"] for e in result] == ["user", "queued"]
+    assert result[1]["id"] == pending[1]["id"]
+    append({"type": "queue-operation", "operation": "dequeue"}, _record(1, "user", "Hello"))
+    assert [e["kind"] for e in entries(client)] == ["user", "user"]
+
+
+def test_queue_remove_before_attachment_does_not_consume_identical_next(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {
+            "type": "queue-operation",
+            "operation": "remove",
+            "content": "same",
+            "commandUuid": "cmd",
+            "reason": "absorbed_mid_turn",
+        },
+        {
+            "type": "attachment",
+            "attachment": {
+                "type": "queued_command",
+                "commandMode": "prompt",
+                "origin": {"kind": "human"},
+                "prompt": "same",
+                "source_uuid": "cmd",
+            },
+        },
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [e["kind"] for e in entries(client)] == ["user", "queued"]
+
+
+def test_remove_before_human_attachment_settles_incrementally(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "same"}) + "\n"
+    )
+    assert [entry["kind"] for entry in entries(client)] == ["queued"]
+    with path.open("a") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "type": "queue-operation",
+                    "operation": "remove",
+                    "content": "same",
+                    "commandUuid": "cmd",
+                    "reason": "absorbed_mid_turn",
+                }
+            )
+            + "\n"
+        )
+    assert [entry["kind"] for entry in entries(client)] == ["queued"]
+    with path.open("a") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "queued_command",
+                        "commandMode": "prompt",
+                        "origin": {"kind": "human"},
+                        "prompt": "same",
+                        "source_uuid": "cmd",
+                    },
+                }
+            )
+            + "\n"
+        )
+    assert [entry["kind"] for entry in entries(client)] == ["user"]
+
+
+def test_peer_attachment_matches_origin_kind_before_fifo_dequeue(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "same",
+            "origin": {"kind": "peer"},
+        },
+        {"type": "queue-operation", "operation": "enqueue", "content": "human"},
+        {
+            "type": "attachment",
+            "attachment": {
+                "type": "queued_command",
+                "origin": {"kind": "peer", "agentId": "peer-1"},
+                "prompt": "same",
+                "source_uuid": "cmd",
+            },
+        },
+        {"type": "queue-operation", "operation": "dequeue"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert entries(client) == []
+
+
+@pytest.mark.parametrize("first", ["attachment", "remove"])
+def test_originless_internal_enqueue_settles_before_human_dequeue(
+    client: TestClient, home: Path, first: str
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    text = "<agent-message>peer text</agent-message>"
+    attachment = {
+        "type": "attachment",
+        "attachment": {
+            "type": "queued_command",
+            "origin": {"kind": "peer"},
+            "prompt": text,
+            "source_uuid": "cmd",
+        },
+    }
+    removal = {
+        "type": "queue-operation",
+        "operation": "remove",
+        "content": text,
+        "commandUuid": "cmd",
+        "reason": "absorbed_mid_turn",
+    }
+    events = [attachment, removal] if first == "attachment" else [removal, attachment]
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": text},
+        *events,
+        {"type": "queue-operation", "operation": "enqueue", "content": "human"},
+        {"type": "queue-operation", "operation": "dequeue"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert entries(client) == []
+
+
+@pytest.mark.parametrize("first", ["attachment", "remove"])
+def test_peer_absorption_preserves_identical_human_queue(
+    client: TestClient, home: Path, first: str
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    origin = {"kind": "peer"}
+    attachment = {
+        "type": "attachment",
+        "attachment": {
+            "type": "queued_command",
+            "commandMode": "prompt",
+            "origin": {"kind": "peer", "agentId": "peer-1"},
+            "prompt": "same",
+            "source_uuid": "peer-command",
+        },
+    }
+    removal = {
+        "type": "queue-operation",
+        "operation": "remove",
+        "content": "same",
+        "commandUuid": "peer-command",
+        "reason": "absorbed_mid_turn",
+    }
+    events = [attachment, removal] if first == "attachment" else [removal, attachment]
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": origin},
+        events[0],
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [(e["kind"], e["html"]) for e in entries(client)] == [("queued", "<p>same</p>")]
+    with path.open("a") as stream:
+        stream.write(json.dumps(events[1]) + "\n")
+    result = entries(client)
+    assert [(e["kind"], e["html"]) for e in result] == [("queued", "<p>same</p>")]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+    assert entries(client) == []
+
+
+def test_incremental_queue_snapshot_does_not_follow_replaced_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "session.jsonl"
+    original = (
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "safe"}) + "\n"
+    )
+    path.write_text(original)
+    offset = len(original.encode())
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+    secret = tmp_path / "secret"
+    secret.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "secret"}) + "\n"
+    )
+    real_open = os.open
+
+    def swap_after_open(name: object, flags: int, *args: object, **kwargs: object) -> int:
+        fd = real_open(name, flags, *args, **kwargs)
+        if name == path:
+            path.unlink()
+            path.symlink_to(secret)
+        return fd
+
+    monkeypatch.setattr(os, "open", swap_after_open)
+    result = ClaudeSource().read_from(path, offset)
+    assert [(entry.text, entry.removed) for entry in result.entries] == [("safe", True)]
+
+
+def test_ordinary_incremental_append_does_not_read_queue_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "pending"}) + "\n"
+    )
+    offset = path.stat().st_size
+    appended = (
+        json.dumps(_record(1, "assistant", [{"type": "text", "text": "working"}])) + "\n"
+    ).encode()
+    with path.open("ab") as stream:
+        stream.write(appended)
+    real_read = os.read
+    read_sizes: list[int] = []
+
+    def tracked_read(fd: int, size: int) -> bytes:
+        data = real_read(fd, size)
+        read_sizes.append(len(data))
+        return data
+
+    monkeypatch.setattr(os, "read", tracked_read)
+    result = ClaudeSource().read_from(path, offset)
+    assert sum(read_sizes) == len(appended)
+    assert len(result.entries) == 1
+    assert isinstance(result.entries[0], AssistantText)
+
+
+def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "<task-notification>done</task-notification>",
+        },
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "<agent-message>peer</agent-message>",
+        },
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "private",
+            "origin": {"kind": "peer"},
+        },
+        {"type": "queue-operation", "operation": "enqueue", "content": "cancel me"},
+        {"type": "unknown", "content": "ignored"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [e["html"] for e in entries(client)] == ["<p>cancel me</p>"]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+        stream.write(
+            json.dumps(
+                {
+                    "type": "queue-operation",
+                    "operation": "remove",
+                    "content": "cancel me",
+                    "reason": "cancelled",
+                }
+            )
+            + "\n"
+        )
+        stream.write('{"type": "queue-operation"')
+    assert entries(client) == []
+
+
+def test_human_turn_fallback_rejects_explicit_peer(client: TestClient, home: Path) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+
+    def attachment(prompt: str, **extra: object) -> dict[str, object]:
+        return {
+            "type": "attachment",
+            "attachment": {
+                "type": "queued_command",
+                "commandMode": "prompt",
+                "humanTurn": True,
+                "prompt": prompt,
+                **extra,
+            },
+        }
+
+    path.write_text(
+        "".join(
+            json.dumps(r) + "\n"
+            for r in [attachment("human"), attachment("peer", origin={"kind": "peer"})]
+        )
+    )
+    assert [e["html"] for e in entries(client)] == ["<p>human</p>"]
+
+
 def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
     response = client.post(
         "/api/questions/render",
@@ -317,6 +703,16 @@ def test_unsafe_link_schemes_lose_their_url(client: TestClient) -> None:
     good = re.search(r'<a href="https://example.com/page"[^>]*>good</a>', html)
     assert good and 'target="_blank"' in good.group(0) and "noopener" in good.group(0)
     assert "<a>bad</a>" in html
+
+
+def test_long_paste_is_complete_on_transcript_endpoint(client: TestClient, home: Path) -> None:
+    lines = "\n".join(f"line {i}" for i in range(100))
+    record = _record(1, "user", f'<pasted_content id="ab12">\n{lines}\n</pasted_content id="ab12">')
+    transcript = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    transcript.write_text(json.dumps(record) + "\n")
+    [body] = of_kind(client, "user")[0]["pasted"]
+    assert "line 99" in body
+    assert "80 more lines" not in body
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
@@ -586,36 +982,29 @@ def _compacted_session(home: Path) -> None:
     )
 
 
-def test_a_collapsed_compaction_summary_expands_through_the_entries_endpoint(
+def test_a_compaction_summary_cannot_be_fetched_through_the_entries_endpoint(
     client: TestClient, home: Path
 ) -> None:
     _compacted_session(home)
+    summary_id = f"{_compaction_summary()['uuid']}:0"
 
-    summarised, _ = client.get(URL, params={"meta": "collapsed"}).json()["entries"]
-    assert (summarised["label"], summarised["html"], summarised["expandable"]) == (
-        "Agent context",
-        "",
-        True,
-    )
-    res = client.get(f"{URL}/entries/{summarised['id']}")
+    res = client.get(f"{URL}/entries/{summary_id}")
 
-    assert res.status_code == 200
-    assert "This session is being continued" in res.json()["html"]
+    assert res.status_code == 404
 
 
-def test_a_compaction_summary_is_meta_and_cannot_supply_the_session_title(
-    client: TestClient, home: Path
+@pytest.mark.parametrize("mode", ["hidden", "collapsed", "shown"])
+def test_a_compaction_summary_cannot_supply_the_session_title(
+    client: TestClient, home: Path, mode: str
 ) -> None:
     _compacted_session(home)
 
-    body = client.get(URL, params={"meta": "shown"}).json()
+    body = client.get(URL, params={"meta": mode}).json()
 
     assert body["title"] == "Fix the title"
-    summarised, typed = body["entries"]
-    assert summarised["meta"] is True
-    assert '<pre class="meta">' in summarised["html"]
-    assert "This session is being continued" in summarised["html"]
+    (typed,) = body["entries"]
     assert typed["meta"] is False
+    assert "Fix the title" in typed["html"]
 
 
 @pytest.mark.parametrize(
@@ -1130,24 +1519,17 @@ def _compaction_summary() -> dict[str, object]:
     return summary
 
 
-def test_a_compaction_summary_follows_the_agent_context_setting(
-    client: TestClient, home: Path
+@pytest.mark.parametrize("mode", ["hidden", "collapsed", "shown"])
+def test_a_compaction_summary_is_hidden_in_every_agent_context_setting(
+    client: TestClient, home: Path, mode: str
 ) -> None:
     _write(home, _compaction_summary(), _record(2, "user", "Fix the title"))
-    hidden = client.get(URL, params={"meta": "hidden"})
-    assert "being continued" not in hidden.text
-    assert [e["meta"] for e in hidden.json()["entries"]] == [False]
-
-    collapsed = client.get(URL, params={"meta": "collapsed"})
-    assert "being continued" not in collapsed.text
-    summary = collapsed.json()["entries"][0]
-    assert (summary["meta"], summary["label"], summary["expandable"]) == (
-        True,
-        "Agent context",
-        True,
-    )
-    body = client.get(f"{URL}/entries/{summary['id']}").json()
-    assert "This session is being continued" in body["html"]
+    response = client.get(URL, params={"meta": mode})
+    assert response.status_code == 200
+    assert "being continued" not in response.text
+    (typed,) = response.json()["entries"]
+    assert typed["meta"] is False
+    assert "Fix the title" in typed["html"]
 
 
 @pytest.mark.parametrize("mode", ["hidden", "collapsed"])

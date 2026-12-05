@@ -1,20 +1,30 @@
 <script setup lang="ts">
-import Disclosure from "./Disclosure.vue"
+import {computed} from "vue"
+import Button from "./Button.vue"
 
-defineProps<{html: string}>()
+const props = defineProps<{html: string}>()
 const open = defineModel<boolean>("open", {default: false})
+const lines = computed(() => {
+    const document = new DOMParser().parseFromString(props.html, "text/html")
+    return (document.body.textContent ?? "").split("\n")
+})
+const remaining = computed(() => Math.max(0, lines.value.length - 3))
+const text = computed(() => (open.value ? lines.value : lines.value.slice(0, 3)).join("\n"))
 </script>
 
 <template>
-    <section class="pasted-text" :data-open="open || undefined">
-        <Disclosure v-model:open="open" label="Pasted text" />
-        <div class="pasted-body" v-html="html" />
+    <section class="pasted-text">
+        <div class="pasted-label">Pasted text</div>
+        <pre class="pasted-body" :class="{'pasted-preview': remaining > 0 && !open}">{{ text }}</pre>
+        <Button v-if="remaining" variant="text" :aria-expanded="open" @click="open = !open">
+            {{ open ? 'Show less' : `Show ${remaining} more ${remaining === 1 ? 'line' : 'lines'}` }}
+        </Button>
     </section>
 </template>
 
 <style scoped>
 .pasted-text { min-width: 0; max-width: 100%; margin-block: var(--md-space-8); }
-.pasted-body { overflow: hidden; overflow-wrap: anywhere; max-height: calc(4 * var(--md-type-body-medium-line-height)); padding: var(--md-space-8) var(--md-space-16) 0; color: var(--md-on-surface-variant); }
-.pasted-body :deep(pre) { margin: 0; white-space: pre-wrap; font: inherit; font-family: var(--md-font-mono); }
-.pasted-text[data-open] .pasted-body { max-height: none; }
+.pasted-label { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
+.pasted-body { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--md-on-surface-variant); font: inherit; font-family: var(--md-font-mono); }
+.pasted-preview { mask-image: linear-gradient(to bottom, var(--md-on-surface) 70%, transparent); }
 </style>
