@@ -745,6 +745,7 @@ function typeStyle(token: string): Record<string, string> {
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
+                        <TranscriptEntry><p class="question-highlight"><span data-question-option="a" class="question-option-selected">a) Use <code>deploy</code> and <a href="#"><code>src/app.py</code></a></span></p></TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
                         <TranscriptEntry kind="thinking">Considering the next step.</TranscriptEntry>
                         <TranscriptEntry kind="orphan">An unattached tool result.</TranscriptEntry>

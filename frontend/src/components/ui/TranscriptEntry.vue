@@ -43,6 +43,16 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan"; m
 }
 .entry :deep([data-question-option]) { display: block; }
 .entry :deep(.question-option-selected) { background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
+.entry :deep(.question-option-selected code) {
+    color: inherit;
+    background: color-mix(in srgb, currentColor var(--md-selected-code-tint), transparent);
+}
+.entry :deep(.question-option-selected a:has(code)) { color: inherit; }
+[data-theme="eink"] .entry :deep(.question-option-selected code),
+[data-profile="eink"] .entry :deep(.question-option-selected code) {
+    background: transparent;
+    outline: var(--md-selected-code-outline) solid currentColor;
+}
 .orphan { color: var(--md-on-surface-variant); }
 .thinking {
     padding-left: var(--md-space-16);
