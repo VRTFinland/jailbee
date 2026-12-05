@@ -103,6 +103,8 @@ def test_live_create_matches_running_and_active(phase: str) -> None:
     assert container_matches_filter(info, "running", now=START)
     assert container_matches_filter(info, "active", now=START)
     info.job_live = False
+    info.state = "Running"
+    info.agent_status = (AgentSummary("claude", "busy", START, None, 1),)
     assert not container_matches_filter(info, "running", now=START)
     assert not container_matches_filter(info, "active", now=START)
 
