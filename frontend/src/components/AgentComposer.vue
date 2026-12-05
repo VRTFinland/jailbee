@@ -12,7 +12,8 @@ import {focusUnlessCoarseText} from "./ui/focus"
 
 const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
-const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
+const sendError = computed(() => errorCleared.value || props.sending || props.awaiting ? '' : props.error || '')
+const busyLabel = computed(() => props.awaiting ? 'Waiting for transcript' : 'Sending…')
 const displayedAvailable = ref(props.checking ? true : props.available)
 const displayedReason = ref('')
 let availabilityTimer: ReturnType<typeof setTimeout> | undefined
@@ -228,7 +229,7 @@ function keydown(event: KeyboardEvent) {
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :error="unavailableReason || sendError"
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @blocked="blockedSend" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
@@ -246,7 +247,7 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl ref="sendControl" icon-only label="Send message" :error="unavailableReason || sendError" :busy="sending"
+                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : ''" :error="unavailableReason || sendError" :busy="sending || awaiting"
                     :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" @retry="send" />
             </div>
             <div v-if="!expanded" class="floating-button">

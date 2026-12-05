@@ -19,7 +19,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
 const emit = defineEmits<{send: [text: string]; blocked: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
@@ -141,6 +141,7 @@ const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
     !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
 const nextLabel = computed(() => {
+    if (props.busy && lastStep.value) return `Send answers: ${props.busyLabel || 'Sending…'}`
     const label = armed.value ? 'Press Enter again to send' : lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
     return nextReason.value && !props.error ? `${label}: ${nextReason.value}` : label
 })
@@ -243,7 +244,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" @retry="next(true)" />
+                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :description="busy ? busyLabel || 'Sending…' : ''" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" @retry="next(true)" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

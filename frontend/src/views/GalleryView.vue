@@ -407,7 +407,8 @@ function typeStyle(token: string): Record<string, string> {
                             <SendControl label="Send answers sample" />
                             <SendControl label="Press Enter again to send" icon-only armed />
                             <SendControl label="Retry answers sample" error="Agent terminal is busy" />
-                            <SendControl label="Sending answers sample" busy disabled />
+                            <SendControl label="Sending answers sample: Sending…" description="Sending…" icon-only busy disabled />
+                            <SendControl label="Sending message sample: Waiting for transcript" description="Waiting for transcript" icon-only busy disabled />
                             <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
                             <SendControl label="Unavailable message sample" icon-only disabled error="Not connected — reconnecting…" />
                         </div>
