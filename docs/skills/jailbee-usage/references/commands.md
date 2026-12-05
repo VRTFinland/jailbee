@@ -1569,8 +1569,9 @@ other dashboards leave them pending. Answering or aborting from an allowed
 dashboard settles the current question once; a modal answered elsewhere closes
 with a notice. `Later` remains local and does not answer the command. Neither
 questions nor their answers are persisted. Finished informational history retains the
-newest 100 entries per repository and follows the configured archive expiry; failures
-remain until dismissed. Running and awaiting entries are never pruned. Closing a dashboard does not cancel its actions or questions and asks
+newest 100 entries per repository and follows the configured archive expiry; failed
+and interrupted entries retain a separate newest 100 per repository with no age cutoff.
+Older failures can be evicted without dismissal. Running and awaiting entries are never pruned. Closing a dashboard does not cancel its actions or questions and asks
 no quit confirmation. The service's idle timer starts only after no clients or
 live work remain. Remote start, answer, abort and dismissal requests are checked against
 the transport's host-side policy; a disallowed question is read-only with

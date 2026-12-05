@@ -508,11 +508,12 @@ def test_service_storage_pool_unset_or_empty_is_none(tmp_path, body):
     assert cfg.service_storage_pool is None
 
 
-def test_archive_expiry_loads_nested_global_key(tmp_path):
+@pytest.mark.parametrize("value, seconds", [("30m", 1800), ("0m", None), ("7d", 604800)])
+def test_archive_expiry_loads_nested_global_key(tmp_path, value, seconds):
     path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  notifications:\n    archive_expiry: 30m\n")
+    path.write_text(f"dashboard:\n  notifications:\n    archive_expiry: {value}\n")
     config, _ = load_global_config(path)
-    assert config.dashboard.notifications.archive_expiry_seconds == 1800
+    assert config.dashboard.notifications.archive_expiry_seconds == seconds
 
 
 def test_archive_expiry_global_config():
