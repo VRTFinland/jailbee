@@ -2215,7 +2215,9 @@ def quota_cmd() -> None:
 
     from jailbee.accounts.models import account_display_labels
 
-    for account, label in zip(results, account_display_labels([row.account for row in results]), strict=True):
+    for account, label in zip(
+        results, account_display_labels([row.account for row in results]), strict=True
+    ):
         age = max(0, int((datetime.now(UTC) - account.observed_at).total_seconds()))
         typer.echo(
             f"{account.agent} {label} "

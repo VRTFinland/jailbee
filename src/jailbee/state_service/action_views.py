@@ -161,7 +161,9 @@ def quota_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
             )
     from jailbee.accounts.models import account_display_labels
 
-    for entry, label in zip(result, account_display_labels([entry["account"] for entry in result]), strict=True):
+    for entry, label in zip(
+        result, account_display_labels([entry["account"] for entry in result]), strict=True
+    ):
         entry["display_label"] = label
     return result
 

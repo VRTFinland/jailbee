@@ -98,10 +98,14 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     specs = visible_fields(now, containers, shown)
     from jailbee.accounts.models import account_display_labels
 
-    visible_quota = [row for row in snapshot.quota if any(
-        g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
-        for g in allowed
-    )]
+    visible_quota = [
+        row
+        for row in snapshot.quota
+        if any(
+            g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
+            for g in allowed
+        )
+    ]
     labels = account_display_labels([row.account for row in visible_quota])
     return FrontPageView(
         quota=[
