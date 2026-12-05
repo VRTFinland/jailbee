@@ -461,6 +461,7 @@ def test_message_send_keeps_unhandled_questions_open(
     page.get_by_role("button", name="Send message").click()
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\n\nContext"
+    page.get_by_role("button", name="Back to questions (1)").click()
     expect(panel.get_by_role("button", name=re.compile("Show Q12 in conversation"))).to_be_visible()
     page.reload()
     expect(page.get_by_role("complementary", name="Answer questions").get_by_role(
