@@ -139,12 +139,13 @@ function safeToFocusAnswers() {
 const unseenQuestions = ref(false)
 function showIncomingAnswers() {
     if (mode.value === 'message' && text.value) { unseenQuestions.value = true; return }
-    if (safeToFocusAnswers()) mode.value = 'answer'
+    if (safeToFocusAnswers()) { excluded.value = false; mode.value = 'answer' }
 }
 watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
     if (current.some(key => !previous.includes(key))) showIncomingAnswers()
 })
 watch(mode, value => { if (value === 'answer') unseenQuestions.value = false })
+watch(text, value => { if (!value && unseenQuestions.value && props.set) showIncomingAnswers() })
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) showIncomingAnswers() })
 watch(() => props.answerKey, () => { if (props.set) showIncomingAnswers() })
 watch(() => props.set, (set, old) => { if (set && !old) { localAnswers.value = initialAnswers(set); showIncomingAnswers() } if (!set) { mode.value = 'message'; excluded.value = false; unseenQuestions.value = false } })

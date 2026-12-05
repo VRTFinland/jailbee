@@ -361,6 +361,30 @@ it("allows an attachment-only message and removal", async () => {
     expect(w.emitted('update:attachments')?.[0]).toEqual([[]])
 })
 
+it('opens deferred questions after delivery clears the message draft', async () => {
+    const q = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [q]}, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    await w.setProps({sending: true, set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})
+    expect(w.find('.composer-controls').exists()).toBe(true)
+    await w.setProps({sending: false, awaiting: true, draft: ''})
+    expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+    w.unmount()
+})
+
+it('includes answers when a new question automatically reopens an excluded set', async () => {
+    const q = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [q]}}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    await w.get('[aria-label="Remove answers from message"]').trigger('click')
+    await w.setProps({set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})
+    await w.get('[aria-label="Next (Enter)"]').trigger('click')
+    await w.get('[aria-label="Send (Enter)"]').trigger('click')
+    await w.get('[aria-label="Press Enter again to send"]').trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\nQ2: a'])
+    w.unmount()
+})
+
 describe("incoming questions", () => {
     const question = {number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'one', older: false}
     it('keeps a draft and emphasizes incoming questions', async () => {
