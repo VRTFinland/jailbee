@@ -8,6 +8,7 @@ import {buildAnswerMessage, initialAnswers} from "../questions"
 import type {Answer, Question} from "../questions"
 import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
+import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
@@ -57,7 +58,9 @@ const localAnswers = ref<Answer[]>(props.set ? initialAnswers(props.set) : [])
 const currentAnswers = computed(() => props.answers ?? localAnswers.value)
 const excluded = ref(false)
 const answeredCount = computed(() => props.set?.questions.filter((_, i) => !!currentAnswers.value[i]?.value.trim()).length ?? 0)
-const included = computed(() => !!props.set && !excluded.value && answeredCount.value > 0)
+const openedAnswers = ref(false)
+const editedAnswers = computed(() => props.set ? initialAnswers(props.set).some((answer, i) => answer.value !== currentAnswers.value[i]?.value || answer.note !== currentAnswers.value[i]?.note) : false)
+const included = computed(() => !!props.set && !excluded.value && !unseenQuestions.value && answeredCount.value > 0 && (mode.value === 'answer' || openedAnswers.value || editedAnswers.value))
 const outgoing = computed(() => [included.value && props.set ? buildAnswerMessage(props.set, currentAnswers.value) : '', text.value].filter(Boolean).join('\n\n'))
 function editAnswers(value: Answer[]) { localAnswers.value = value; errorCleared.value = true; emit('update:answers', value) }
 const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; choose: [index: number, value: string]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
@@ -144,10 +147,10 @@ function safeToFocusAnswers() {
 const unseenQuestions = ref(false)
 function showIncomingAnswers() {
     if (mode.value === 'message' && hasMessageDraft()) { unseenQuestions.value = true; return }
-    if (safeToFocusAnswers()) { excluded.value = false; mode.value = 'answer' }
+    if (safeToFocusAnswers()) { excluded.value = false; openedAnswers.value = expanded.value; mode.value = 'answer' }
 }
 watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
-    if (current.some(key => !previous.includes(key))) showIncomingAnswers()
+    if (current.some(key => !previous.includes(key))) { openedAnswers.value = false; showIncomingAnswers() }
 })
 watch(mode, value => { if (value === 'answer') unseenQuestions.value = false })
 function openDeferredAnswers() {
@@ -208,6 +211,8 @@ async function focusMessageAfterDelivery() {
     await focusMessage()
 }
 async function openAnswers() {
+    openedAnswers.value = true
+    unseenQuestions.value = false
     excluded.value = false
     mode.value = 'answer'
     if (!expanded.value) await toggle(true)
@@ -226,7 +231,7 @@ async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
-    if (value && mode.value === 'answer') await answerPanel.value?.openAnswers()
+    if (value && mode.value === 'answer') { openedAnswers.value = true; await answerPanel.value?.openAnswers() }
     else if (value) focusField()
     else {
         focusWhenEnabled = false
@@ -247,7 +252,8 @@ const partialWarning = computed(() => included.value && props.set && answeredCou
 function send() {
     if (!props.available) { blockedSend(); return }
     if (props.sending || props.awaiting || validatingRequest.value || errors.value.some(Boolean) || requestTooLarge.value || (!outgoing.value.trim() && !files.value.length)) return
-    if (partialWarning.value && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: partialWarning.value}; return }
+    const confirmation = partialWarning.value || (mode.value === 'message' && included.value && !text.value.trim() ? 'Press Enter again to send' : '')
+    if (confirmation && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: confirmation}; return }
     disarmPartial()
     if (included.value) { emit('build-answers'); emit('send-answers', outgoing.value) }
     else emit('send', outgoing.value)
@@ -257,6 +263,8 @@ function keydown(event: KeyboardEvent) {
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && props.set) {
         event.preventDefault()
         excluded.value = false
+        openedAnswers.value = true
+        unseenQuestions.value = false
         mode.value = 'answer'
         void nextTick(() => answerPanel.value?.focusAnswer())
         return
@@ -290,6 +298,9 @@ function keydown(event: KeyboardEvent) {
                 <span>+ answers to {{ answeredCount }} {{ answeredCount === 1 ? 'question' : 'questions' }}</span>
                 <IconButton icon="close" label="Remove answers from message" @click="excluded = true" />
             </div>
+            <div v-if="expanded && mode === 'message' && set && !included" class="attachment-chip">
+                <Button variant="text" @click="openAnswers()">+ add answers to {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
+            </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
                 <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
@@ -299,7 +310,7 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" :variant="unseenQuestions ? 'attention' : 'tonal'" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning : ''" :armed="partialArmed" :error="unavailableReason || sendError" :busy="sending || awaiting"
+                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning || 'Press Enter again to send' : ''" :armed="partialArmed" :error="unavailableReason || sendError" :busy="sending || awaiting"
                     :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || requestTooLarge || (!outgoing.trim() && !files.length)" @click="send" @retry="send" />
             </div>
             <div v-if="!expanded" class="floating-button">

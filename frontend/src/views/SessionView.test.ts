@@ -405,7 +405,7 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Write message"]').trigger("click")
         await wrapper.get('textarea').setValue("My own reply")
-        await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')
+        expect(wrapper.text()).toContain('+ add answers to 1 question')
         await wrapper.get('textarea').trigger("keydown", {key: "Enter"})
         await flushPromises()
         const post = fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
@@ -631,6 +631,8 @@ describe("SessionView", () => {
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\n➡️ a: Safe'}]}
         const fetchMock = vi.fn<typeof fetch>(async (input, init) => jsonResponse(200, init?.method === 'POST' && String(input).endsWith('/messages') ? {code: 'delivered', message: ''} : view))
         const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('.composer-controls textarea').setValue('Why?')
         await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')

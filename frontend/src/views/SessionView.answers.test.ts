@@ -122,6 +122,8 @@ describe("answering", () => {
     it("delivers one combined message and clears both drafts", async () => {
         const {panel, posts} = await openAnswers("long_question")
         await user().click(getByRole(panel(), "button", {name: "Write message"}))
+        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
         await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
         await user().click(getByRole(document.body, "button", {name: "Send message"}))
         await flushPromises()
@@ -150,10 +152,12 @@ describe("answering", () => {
         let resolve!: (value: {code: string; message: string}) => void
         const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
         const {panel, append, posts} = await openAnswers('long_question', {}, pending)
+        await user().click(getByRole(panel(), 'button', {name: 'Optional note'}))
+        await user().type(getByRole(panel(), 'textbox', {name: 'Optional note'}), 'Reviewed')
         await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
         await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Context')
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
-        expect(posts).toEqual(['Q50: a\n\nContext'])
+        expect(posts).toEqual(['Q50: a – Reviewed\n\nContext'])
         const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
         await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
         resolve({code: 'delivered', message: 'Delivered'})

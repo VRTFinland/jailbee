@@ -8,9 +8,87 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('sends only the free message when recommendations have not been accepted', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+        expect(w.text()).toContain('+ add answers to 1 question')
+    } finally { w.unmount() }
+})
+
+it('never silently includes unseen recommendations arriving during a draft', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Why?'}})
+    try {
+        await w.setProps({set})
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+        expect(w.text()).toContain('+ add answers to 1 question')
+    } finally { w.unmount() }
+})
+
+it('requires two activations for a full answer set without a message draft', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, answers: [{value: 'a', note: 'Reviewed'}]}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').trigger('keydown', {key: 'Enter'})
+        expect(w.emitted('send-answers')).toBeUndefined()
+        await w.get('.composer-controls textarea').trigger('keydown', {key: 'Enter'})
+        expect(w.emitted('send-answers')).toEqual([['Q1: a – Reviewed']])
+    } finally { w.unmount() }
+})
+
+it('does not count a collapsed incoming panel as reviewed', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: false}})
+    try {
+        await w.setProps({set})
+        await w.vm.focusMessage()
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
+it('opts into untouched recommendations by opening answers from the add chip', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Context'}})
+    try {
+        await w.setProps({set})
+        await w.findAll('button').find(button => button.text() === '+ add answers to 1 question')!.trigger('click')
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(w.text()).toContain('+ answers to 1 question')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: a\n\nContext']])
+    } finally { w.unmount() }
+})
+
+it('includes edited notes but never a newer unseen recommendation alongside them', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}], draft: 'Why?'}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(w.text()).toContain('+ answers to 1 question')
+        await w.setProps({set: {questions: [question, {...question, number: '2', sourceId: 'new'}]}, answers: [{value: 'a', note: 'Reviewed'}, {value: 'a', note: ''}]})
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
 it('sends recommended answers and the message together from message mode', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     expect(w.text()).toContain('+ answers to 1 question')
     await w.get('[aria-label="Send message"]').trigger('click')
@@ -21,6 +99,7 @@ it('sends recommended answers and the message together from message mode', async
 it('excludes answers without discarding them when the chip is removed', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     await w.get('[aria-label="Remove answers from message"]').trigger('click')
     await w.get('[aria-label="Send message"]').trigger('click')
@@ -37,6 +116,7 @@ it('excludes answers without discarding them when the chip is removed', async ()
 it('restores excluded answers on Tab but not on a set rerender', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     await w.get('[aria-label="Remove answers from message"]').trigger('click')
     await w.setProps({set: {...set}})
@@ -53,6 +133,7 @@ it('requires a second activation for partial answers and disarms on message edit
         {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
     ]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     await w.get('[aria-label="Send message"]').trigger('click')
     expect(w.emitted('send-answers')).toBeUndefined()
@@ -87,6 +168,7 @@ it('ignores repeated Enter and Escape cancels the partial confirmation', async (
         {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
     ]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     const field = w.get('textarea')
     await field.trigger('keydown', {key: 'Enter'})
@@ -406,6 +488,7 @@ it('partial confirmation expires after five seconds', async () => {
     ]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
     try {
+        await w.vm.openAnswers()
         await w.get('[aria-label="Write message"]').trigger('click')
         await w.get('[aria-label="Send message"]').trigger('click')
         await vi.advanceTimersByTimeAsync(5000)
@@ -432,6 +515,7 @@ it('opens deferred questions after delivery clears the message draft', async () 
 it('includes answers when a new question automatically reopens an excluded set', async () => {
     const q = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [q]}}})
+    await w.vm.openAnswers()
     await w.get('[aria-label="Write message"]').trigger('click')
     await w.get('[aria-label="Remove answers from message"]').trigger('click')
     await w.setProps({set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})

@@ -943,8 +943,7 @@ and **Next** on the right. The discard icon uses the error colour and retains it
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
 question, the forward control becomes primary **Send**. The outgoing preview can be
 expanded without leaving the current question; its control stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
-line and the message draft, with any attachments. Message mode shows an answers
-chip; its remove control excludes answers without discarding them. If only some
+line and the message draft, with any attachments. In message mode, automatic inclusion requires an edited answer or note, or explicitly opening the set since it arrived. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Newly arrived, unseen questions never join a free message automatically, even if an older answer was edited. Included answers have a remove control that excludes them without discarding them. With no message text, sending a complete answer set from message mode also requires two activations. If only some
 questions are answered, the first activation warns and the second sends; edits
 disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes the included source questions. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on

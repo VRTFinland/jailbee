@@ -759,6 +759,7 @@ function typeStyle(token: string): Record<string, string> {
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
                         <IncomingComposerSample />
+                        <IncomingComposerSample reviewed />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" draft="Please include the deployment context." />
                         <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />

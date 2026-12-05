@@ -79,8 +79,9 @@ before editing `## Unreleased`.
   ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Selected inline code
   stays legible, new questions reopen answers from an empty message field, and
   Send shows delivery and transcript-confirmation phases. Answers and a free
-  message can be sent together, with removable answer inclusion and a two-press
-  warning for partial answers
+  message can be sent together, with removable answer inclusion only after editing
+  or opening the set; unseen recommendations stay opt-in. Partial answers and
+  answer-only sends from the message field require two presses
   ([#230](https://github.com/VRTFinland/jailbee/issues/230)). Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
