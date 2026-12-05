@@ -885,6 +885,12 @@ class RenderedUser(_Rendered):
     expandable: bool = False
 
 
+class RenderedQueued(_Rendered):
+    kind: Literal["queued"] = "queued"
+    html: str
+    removed: bool = False
+
+
 class RenderedCompaction(_Rendered):
     kind: Literal["compaction"] = "compaction"
     trigger: str | None = None
@@ -951,6 +957,7 @@ class RenderedSubagent(_Rendered):
 
 RenderedEntry = Annotated[
     RenderedUser
+    | RenderedQueued
     | RenderedCompaction
     | RenderedAssistant
     | RenderedThinking

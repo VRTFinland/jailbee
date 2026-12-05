@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from jailbee.transcripts.base import (
     Entry,
     ReadResult,
+    QueuedMessage,
     SessionFiles,
     SessionInfo,
     SessionInfoCache,
@@ -152,7 +153,17 @@ class TranscriptReads:
         elif cached is not None and stat.st_size > cached[2].offset:
             grown = source.read_from(path, cached[2].offset)
             if grown.start == cached[2].offset:
-                result = ReadResult(cached[2].entries + grown.entries, grown.offset, 0)
+                ordinary = [e for e in cached[2].entries if not isinstance(e, QueuedMessage)]
+                pending = {e.id: e for e in cached[2].entries if isinstance(e, QueuedMessage)}
+                for entry in grown.entries:
+                    if isinstance(entry, QueuedMessage):
+                        if entry.removed:
+                            pending.pop(entry.id, None)
+                        else:
+                            pending[entry.id] = entry
+                    else:
+                        ordinary.append(entry)
+                result = ReadResult(tuple(ordinary + list(pending.values())), grown.offset, 0)
             else:
                 # Replaced by a shorter file between the stat and the read: the
                 # source read it from the start, so those entries are the whole.
