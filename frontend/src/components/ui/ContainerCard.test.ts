@@ -48,6 +48,14 @@ it("shows the live creation phase with a busy indicator", () => {
     expect(card.find('[role="status"] .spinner').exists()).toBe(true)
 })
 
+it('keeps the creation phase visible while the create action is running', () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionEntries = [{entry_id: 1, argv: ['new', 'new'], target: 'alpha', origin: 'web', state: 'running', finished: false}]
+    const card = mount(ContainerCard, {props: {row: {...row, state: '—', phase: 'job', create_phase: 'cloning'}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.get('[role="status"]').text()).toBe('Creating · cloning')
+    card.unmount()
+})
+
 it("shows the shared busy pill for a pending container action", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha", asks: false, cancelRequested: false}]

@@ -109,6 +109,27 @@ def test_live_create_matches_running_and_active(phase: str) -> None:
     assert not container_matches_filter(info, "active", now=START)
 
 
+@pytest.mark.parametrize("phase,live", [("failed", False), ("cloning", None), ("unknown", True)])
+def test_failed_dead_or_unrecognized_create_is_not_active(phase: str, live: bool | None) -> None:
+    info = container(
+        "alpha-new",
+        state="Running",
+        job_kind="create",
+        job_phase=phase,
+        job_live=live,
+        agent_status=(AgentSummary("claude", "busy", START, None, 1),),
+    )
+    assert container_matches_filter(info, "all", now=START)
+    assert not container_matches_filter(info, "running", now=START)
+    assert not container_matches_filter(info, "active", now=START)
+
+
+def test_other_jobs_do_not_make_an_agentless_placeholder_active() -> None:
+    info = container("alpha-other", state="—", job_kind="boot", job_phase="starting", job_live=True)
+    assert not container_matches_filter(info, "running", now=START)
+    assert not container_matches_filter(info, "active", now=START)
+
+
 def test_filter_keeps_nonmatching_ancestors_as_dimmed_context_without_mutation() -> None:
     parent = container("alpha-parent", state="Stopped")
     middle = container(

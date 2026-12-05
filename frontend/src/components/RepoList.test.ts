@@ -130,6 +130,21 @@ describe("RepoList", () => {
         expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual(["other", "parent", "child"])
     })
 
+    it('keeps creating roots in the running partition and re-partitions failed creates', async () => {
+        const wrapper = mountList()
+        const base = view.repos[0].containers[0]
+        const creating = {...base, name: 'creating', state: '—', create_phase: 'cloning'}
+        const running = {...base, name: 'running', state: 'Running'}
+        const stopped = {...base, name: 'stopped', state: 'Stopped'}
+        const snapshot = (containers: FrontPageView['repos'][number]['containers']) => ({...view, repos: [{prefix: 'alpha', containers}]})
+        await wrapper.setProps({view: snapshot([running, stopped])})
+        await wrapper.setProps({view: snapshot([creating, running, stopped])})
+        const names = () => wrapper.findAll('[data-container]').map(row => row.attributes('data-container'))
+        expect(names()).toEqual(['creating', 'running', 'stopped'])
+        await wrapper.setProps({view: snapshot([{...creating, create_phase: null, phase: 'failed'}, running, stopped])})
+        expect(names()).toEqual(['running', 'creating', 'stopped'])
+    })
+
     it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]

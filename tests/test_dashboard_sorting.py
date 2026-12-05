@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from jailbee.agent_status import AgentSummary
 from jailbee.dashboard import sorting as ds
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
@@ -89,7 +90,11 @@ def test_running_first_inside_repositories_and_orchestrator_families(sort, stopp
 def test_live_create_sorts_as_running_and_active_now():
     creating = _c("p-create", state="—", job_kind="create", job_phase="cloning", job_live=True)
     stopped = _c("p-stopped", age_h=None, state="Stopped")
-    running = _c("p-running", age_h=3)
+    running = _c(
+        "p-running",
+        age_h=3,
+        agent_status=(AgentSummary("claude", "busy", NOW - timedelta(seconds=5), None, 1),),
+    )
     group = RepoGroup("p", "/r", None, [stopped, running, creating])
     assert _names(ds.sort_groups([group], ds.DEFAULT_SORT, ENABLED, now=NOW)) == [
         ["p-create", "p-running", "p-stopped"]

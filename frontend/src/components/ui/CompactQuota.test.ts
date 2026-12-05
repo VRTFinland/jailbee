@@ -14,7 +14,7 @@ describe('CompactQuota', () => {
         const other = mount(CompactQuota, {props: {row, now}})
         expect(other.find('[aria-current]').exists()).toBe(false)
     })
-    it.each([[95, 42], [42, 95], [42, 42]])('meters the weekly window and warns for either window (%s, %s)', (fiveHour, sevenDay) => {
+    it.each([[90, 42], [42, 90], [42, 42]])('meters the weekly window and warns for either window (%s, %s)', (fiveHour, sevenDay) => {
         const wrapper = mount(CompactQuota, {props: {row: {...row, windows: [{name: 'five_hour', used_percentage: fiveHour, resets_at: '2026-12-10T12:00:00Z'}, {name: 'seven_day', used_percentage: sevenDay, resets_at: '2026-12-10T12:00:00Z'}]}, now}})
         const meters = wrapper.findAll('[role="meter"]')
         expect(meters).toHaveLength(1)
