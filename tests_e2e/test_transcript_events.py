@@ -21,7 +21,7 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
     path = project / f"{session}.jsonl"
     paste = "\n".join(f"Pasted line {n}" for n in range(1, 26))
     records: list[dict[str, object]] = [
-        {"type": "user", "uuid": "start", "message": {"role": "user", "content": f"Inspect this\n<pasted_content>{paste}</pasted_content>"}},
+        {"type": "user", "uuid": "start", "message": {"role": "user", "content": f'Inspect this\n<pasted_content id="a1b2c3d4">{paste}</pasted_content id="a1b2c3d4">'}},
         {"type": "system", "subtype": "compact_boundary", "uuid": "boundary", "compactMetadata": {"trigger": "auto", "preTokens": 218000, "postTokens": 20000}},
         {"type": "user", "uuid": "summary", "isCompactSummary": True, "message": {"role": "user", "content": "Hidden summary"}},
         {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-12-05T10:00:00Z", "sessionId": session, "content": "Check phone layout too"},

@@ -142,6 +142,8 @@ describe("SessionView live follow", () => {
         await flushPromises()
         expect(wrapper.get('.entry.queued').text()).toContain('Later request')
         await append(sessionKey, [{...queued, removed: true}, {kind: 'user', id: 'absorbed:0', timestamp: null, html: queued.html, meta: false, label: null, expandable: false}])
+        expect(wrapper.get('.entry.queued').text()).toContain('Later request')
+        expect(wrapper.findAll('.entry.user').filter(entry => entry.text().includes('Later request'))).toHaveLength(0)
         await wrapper.get('header button[aria-label^="Jump to end"]').trigger('click')
         await flushPromises()
         expect(wrapper.find('.entry.queued').exists()).toBe(false)
