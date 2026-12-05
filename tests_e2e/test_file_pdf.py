@@ -1,0 +1,70 @@
+"""Exercise the browser's real built-in PDF viewer through the file reader."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from playwright.sync_api import expect
+
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import log_in_with_pin
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from playwright.sync_api import Page
+    from pytest import MonkeyPatch
+
+    from tests_e2e.server import E2EServer
+
+
+def tiny_pdf() -> bytes:
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length 44 >>\nstream\nBT /F1 20 Tf 30 150 Td (Hello PDF) Tj ET\nendstream",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode())
+    pdf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return bytes(pdf)
+
+
+def test_pdf_renders_in_chrome(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+    content = tiny_pdf()
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            if cmd[3].endswith("# metadata"):
+                return f"ok\x00/a.pdf\x00file\x00{len(content)}\x001\x00".encode()
+            return content[: int(kwargs["max_bytes"])]
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/alpha-c/files?file=%2Fa.pdf")
+    frame = page.locator("iframe.file-pdf")
+    expect(frame).to_be_visible()
+    # Chrome's PDF extension creates this native plugin only after accepting the PDF.
+    expect(
+        page.frame_locator("iframe.file-pdf").locator(
+            'embed[type="application/x-google-chrome-pdf"]'
+        )
+    ).to_be_visible()

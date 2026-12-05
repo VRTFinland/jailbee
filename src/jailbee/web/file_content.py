@@ -31,7 +31,13 @@ def image_type(path: str, content: bytes) -> str | None:
     return None
 
 
+def is_pdf(path: str, content: bytes) -> bool:
+    return PurePosixPath(path).suffix.lower() == ".pdf" and content.startswith(b"%PDF-")
+
+
 def render_file(path: str, content: bytes, container: str) -> dict[str, object]:
+    if is_pdf(path, content):
+        return {"kind": "pdf"}
     if image_type(path, content):
         return {"kind": "image"}
     try:

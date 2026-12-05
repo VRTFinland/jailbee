@@ -23,7 +23,7 @@ class FileIncus:
         assert (uid, gid, init_groups) == (1000, 1000, True)
         assert timeout == 10
         assert cmd[:2] == ["python3", "-I"]
-        return self.metadata if cmd[3].endswith("# metadata") else self.content
+        return self.metadata if cmd[3].endswith("# metadata") else self.content[:max_bytes]
 
 
 @pytest.fixture

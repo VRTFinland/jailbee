@@ -12,6 +12,7 @@ const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
 const image = ref("")
+const pdfViewerEnabled = navigator.pdfViewerEnabled
 const hidden = ref(false)
 const root = ref<HTMLElement | null>(null)
 let generation = 0
@@ -84,9 +85,9 @@ async function refresh() {
         if (current !== generation) return
         entry.value = data
         emit("entry", data)
-        if (data.kind === "image") {
+        if (data.kind === "image" || data.kind === "pdf") {
             const result = await blob(true)
-            if (current === generation) image.value = URL.createObjectURL(result)
+            if (current === generation) image.value = URL.createObjectURL(data.kind === "pdf" ? new Blob([result], {type: "application/pdf"}) : result)
         }
         await nextTick()
         scrollToLine()
@@ -139,6 +140,13 @@ defineExpose({refresh, download, source})
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
+        <template v-else-if="entry.kind === 'pdf'">
+            <iframe v-if="image && pdfViewerEnabled" :src="image" :title="entry.path" class="file-pdf" />
+            <div v-else-if="image" class="file-info">
+                <a :href="image" target="_blank" rel="noopener noreferrer">Open in new tab</a>
+                <Button variant="tonal" @click="download">Download</Button>
+            </div>
+        </template>
         <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source highlight" :style="{'--line-digits': `${String(entry.lines?.length || 1).length}ch`}">
             <div v-for="(lineHtml, index) in entry.lines" :key="index" :data-line="index + 1" :class="{selected: selected(index + 1)}" class="file-line"><span class="line-number">{{ index + 1 }}</span><code v-html="lineHtml || ' '" /></div>
         </div>
@@ -159,5 +167,6 @@ defineExpose({refresh, download, source})
 .file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
 .line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
 .file-image { max-width: 100%; height: auto; }
+.file-pdf { width: 100%; height: var(--md-layout-image-full-height); border: 0; }
 .file-info { padding: var(--md-space-16); }
 </style>
