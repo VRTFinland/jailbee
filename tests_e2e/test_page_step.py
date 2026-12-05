@@ -36,20 +36,23 @@ class ReadingArea(TypedDict):
     y: float
 
 
-def reading_area(page: Page) -> ReadingArea:
+def reading_area(page: Page, bottom_inset: int = 0) -> ReadingArea:
     return cast(
         ReadingArea,
-        page.evaluate("""() => ({
+        page.evaluate(
+            """bottomInset => ({
         top: Number.parseFloat(getComputedStyle(document.querySelector('.page'))
             .getPropertyValue('--session-readable-top')) *
             Number.parseFloat(getComputedStyle(document.documentElement).zoom),
         bottom: (() => {
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
             return composer.height > 0 ? composer.top :
-                document.querySelector('.bottom-guard').getBoundingClientRect().top;
+                innerHeight - bottomInset;
         })(),
         y: window.scrollY,
-    })"""),
+    })""",
+            bottom_inset,
+        ),
     )
 
 
@@ -89,14 +92,16 @@ def test_each_step_overlaps_without_skipping_readable_text(
     page.set_viewport_size({"width": size[0], "height": size[1]})
     open_paged_transcript(page, make_server, tmp_path, step)
     # A large safe-area inset exercises the short landscape readable area too.
-    page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 60}}
+    )
     wait_for_scroll_settled(page)
     for _ in range(4):
-        before = reading_area(page)
+        before = reading_area(page, 60)
         page.keyboard.press("m")
         page.wait_for_function("y => window.scrollY > y", arg=before["y"])
         wait_for_scroll_settled(page)
-        after = reading_area(page)
+        after = reading_area(page, 60)
         moved = after["y"] - before["y"]
         readable = before["bottom"] - before["top"]
         assert moved == pytest.approx(int(readable * step / 100), abs=1)
@@ -140,7 +145,7 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
     for turn in range(4):
         before = page.evaluate("""() => ({y: scrollY,
             top: document.querySelector('.title-bar').getBoundingClientRect().bottom,
-            bottom: document.querySelector('.bottom-guard').getBoundingClientRect().top})""")
+            bottom: innerHeight})""")
         page.keyboard.press("m")
         page.wait_for_function("y => scrollY > y", arg=before["y"])
         wait_for_scroll_settled(page)
@@ -188,7 +193,7 @@ def test_guides_follow_bottom_panel_changes_without_scrolling(
                 Number.parseFloat(getComputedStyle(document.documentElement).zoom);
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
             const bottom = composer.height > 0 ? composer.top :
-                document.querySelector('.bottom-guard').getBoundingClientRect().top;
+                innerHeight;
             const distance = Math.floor((bottom - top) * 0.75);
             const guides = [...document.querySelectorAll('.page-guide')];
             return guides.length === 2 &&

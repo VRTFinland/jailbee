@@ -66,11 +66,9 @@ const questionKey = (question: {sourceId: string; number: string}) => `${questio
 function measureComposer() {
     const previous = composerHeight.value
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    // The page already reserves the body's bottom guard under the fixed panel; the
-    // panel itself is flush with the screen edge, so only its excess height counts.
-    // The collapsed floating button sits above the guard.
-    const guard = parseFloat(getComputedStyle(document.body).paddingBottom) * rootZoom() || 0
-    composerHeight.value = composer?.height ? Math.max(0, composer.height - guard)
+    // Body padding already reserves the safe area beneath the fixed composer.
+    const bodyPadding = (parseFloat(getComputedStyle(document.body).paddingBottom) || 0) * rootZoom()
+    composerHeight.value = composer?.height ? Math.max(0, composer.height - bodyPadding)
         : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
     // A placed question ends at the composer's top edge; the composer can resize
     // after placement (the question's rendered body arrives later), so place it again.
@@ -668,7 +666,7 @@ function scrollToEnd() {
 
 async function onLiveAppend(entries: RenderedEntry[]) {
     if (transcript.value === null || entries.length === 0) return
-    // Read before the DOM grows: document padding and the bottom guard are not
+    // Read before the DOM grows: document padding is not
     // transcript content, so browser scrollHeight cannot determine follow mode.
     measureVisibility()
     const follow = autoFollow.value && following.value
@@ -1168,8 +1166,7 @@ watch(
     left: 0;
     right: 0;
     bottom: 0;
-    /* Above the page's bottom guard strip: the panel is flush with the screen
-       bottom (only the safe-area inset stays below its controls). */
+    /* The panel is flush with the screen bottom, including the safe-area inset. */
     z-index: var(--md-layer-panel);
 }
 .agent-composer.collapsed { bottom: 0; }

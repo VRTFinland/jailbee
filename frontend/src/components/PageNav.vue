@@ -30,7 +30,7 @@ defineProps<{pager: Pager}>()
 .tap-zone {
     position: fixed;
     top: 0;
-    bottom: var(--guard-bottom);
+    bottom: var(--safe-area-bottom);
     width: 8vw;
     z-index: auto;
     padding: 0;

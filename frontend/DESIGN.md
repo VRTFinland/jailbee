@@ -101,7 +101,7 @@ fields over the transcript WebSocket.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
-the hit area upwards to `--md-target-min`, never into the bottom guard. Leave
+the hit area upwards to `--md-target-min`. Leave
 that area clear of other targets; do not use this density for ordinary forms.
 `Button`'s `narrow` option removes wide pill insets for compact labels
 without shrinking the hit target. `Button`'s `truncate` option keeps prompt excerpts to one line with an ellipsis
@@ -155,7 +155,7 @@ control as a retry action; hover/focus exposes the reason, and a touch tap opens
 Below 600px, the footer content uses compact side padding and control gaps. Answer-panel headers and bodies use the same compact side
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
-the reader's safe-area guard; the reader measures its actual height for trailing
+the device safe-area inset; the reader measures its actual height for trailing
 transcript clearance. In both display profiles, explicit question jumps temporarily
 reserve alignment space only when needed to reach their destination. Explicit reply
 jumps reserve alignment space unconditionally. This space
@@ -228,7 +228,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 Only `--md-*` design tokens are supported; the migration aliases have been
 removed. `tokens.test.ts` rejects legacy declarations and references anywhere
 in the app sources. App metrics at the end of `tokens.css`
-(`--title-bar-height`, `--guard-bottom`, …) are layout values set by code,
+(`--title-bar-height`, `--safe-area-bottom`, …) are layout values set by code,
 not design tokens. Generated syntax highlighting uses semantic colour roles under `.highlight`, including the file source container. Names, attributes, operators and punctuation are mapped as well as keywords, strings and numbers; e-ink uses bold keywords and italic comments and strings. File source, transcript code and command output use `--font-size-code`.
 
 ### Spacing naming rule
@@ -367,7 +367,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   group is the reference. E-ink `PageNav` uses margin taps and keyboard shortcuts
   without side or bar controls. With page-step fraction `s` below 100%, two
   quiet hairlines stay fixed at `(1 - s)` and `s` of the readable area (below the
-  title and above the composer or bottom guard). At 50% they merge into one line;
+  title and above the composer or device safe area). At 50% they merge into one line;
   at 100% neither is drawn. PageDown brings text at the lower line to the readable
   top; PageUp brings text at the upper line to the readable bottom. Both directions
   use the same integer-pixel step, and the guides use that rounded distance too.

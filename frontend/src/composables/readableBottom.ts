@@ -1,4 +1,12 @@
-/** The top of the controls/guard, including the device's safe-area inset. */
+import {rootZoom} from "./rootZoom"
+
+/** Bottom safe area in viewport pixels, accounting for root CSS zoom. */
+export function safeAreaBottom(): number {
+    const value = getComputedStyle(document.documentElement).getPropertyValue("--safe-area-bottom")
+    return (parseFloat(value) || 0) * rootZoom()
+}
+
+/** The top of the controls or the device safe area. */
 export function readableBottom(): number {
     // Floating controls live in the side margin, not in the readable column.
     const panel = document.querySelector(".answer-panel-layout")
@@ -10,6 +18,5 @@ export function readableBottom(): number {
     }
     const composer = document.querySelector(".agent-composer")
     if (composer && composer.getBoundingClientRect().height > 0) return composer.getBoundingClientRect().top
-    const boundary = document.querySelector(".bottom-guard")
-    return boundary?.getBoundingClientRect().top ?? window.innerHeight
+    return window.innerHeight - safeAreaBottom()
 }
