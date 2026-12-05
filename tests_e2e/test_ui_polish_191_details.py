@@ -4,6 +4,7 @@ import re
 
 from playwright.sync_api import Page, expect
 
+from jailbee.web.card_settings import save
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
@@ -34,3 +35,21 @@ def test_container_view_route_survives_reload_and_browser_back(
     expect(details).to_have_attribute("aria-expanded", "false")
     details.click()
     expect(chart).to_be_visible()
+
+
+def test_loose_network_link_keeps_attention_visible_with_details_closed(
+    logged_in: Page, server: E2EServer
+) -> None:
+    save(server.engine, None, [])
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", network="loose"))))
+    page = logged_in
+    page.reload()
+    page.get_by_role("link", name="Network loose, no expiry", exact=True).click()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=attention")
+    expect(page.get_by_role("button", name=re.compile(r"^Details"))).to_have_attribute(
+        "aria-expanded", "false"
+    )
+    expect(page.get_by_role("region", name="Needs attention")).to_contain_text(
+        "Network: loose, no expiry"
+    )
+    expect(page.locator('[data-section="exceptions"]')).to_have_count(0)
