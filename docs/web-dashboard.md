@@ -179,9 +179,13 @@ Clicking a session pill opens that agent session; when some pills are folded int
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
-The container view opens with **Details** collapsed; its summary shows uptime,
-fresh tokens and the exception count. Warnings, unread inbox and network state
-remain outside Details whenever present; network is not repeated in Exceptions.
+The container view opens with **Details** collapsed; its summary puts the
+exception count first, followed by uptime and fresh tokens. The count covers
+attached mounts and extra egress, not loose network. Warnings, unread inbox and
+loose network remain outside Details whenever present; the baseline strict
+network is not an attention item, and network is not repeated in Exceptions.
+This attention region intentionally ignores Popup field choices so those choices
+cannot hide an active problem.
 **Children (N)** opens by default when children exist. **Browse files** sits beside
 **New session** in the sessions toolbar. Section links open Details before jumping.
 The container view shows each agent session's state, activity age and latest task,

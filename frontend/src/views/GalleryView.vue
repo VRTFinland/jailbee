@@ -591,7 +591,7 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <h4 class="sample-title">Container view disclosures</h4>
                         <ContainerDetails :details="DETAILS_SAMPLE" part="attention" />
-                        <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="Uptime 2h · Tokens 124k · 2 exceptions" />
+                        <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="2 exceptions · Uptime 2h · Tokens 124k" />
                         <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
                         <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
                         <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>

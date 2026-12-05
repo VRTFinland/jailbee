@@ -773,9 +773,10 @@ Reload and shared links retain that view; Back returns to the list. Exception
 links open `?section=mounts`, `?section=attention` for network, or
 `?section=exceptions` for extra egress. A session pill opens that session;
 "+N" opens a picker of the folded sessions. **Details** is collapsed by default,
-with uptime, fresh tokens and an exception count in its summary. Attention (warnings,
-unread inbox and network state) stays outside it when present; Exceptions does not
-repeat network. Section links expand Details before jumping. **Children (N)** starts
+with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
+Attention (warnings, unread inbox and loose network) stays outside it when present,
+regardless of Popup field preferences; strict network is baseline, not attention.
+Exceptions does not repeat network. Section links expand Details before jumping. **Children (N)** starts
 open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested

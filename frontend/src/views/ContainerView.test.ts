@@ -101,7 +101,7 @@ it('shows the container card and live details inline', async () => {
     expect(wrapper.find('[data-container="alpha-orch"]').exists()).toBe(true)
     const disclosure = wrapper.findAll('button').find(button => button.text().startsWith('Details'))!
     expect(disclosure.attributes('aria-expanded')).toBe('false')
-    expect(disclosure.text()).toContain('Uptime 1m · Tokens unknown · unknown exceptions')
+    expect(disclosure.text()).toContain('unknown exceptions · Uptime 1m · Tokens unknown')
     expect(wrapper.text()).not.toContain('CPU')
     expect(wrapper.text()).toContain('Conflict')
     await disclosure.trigger('click')
@@ -109,7 +109,7 @@ it('shows the container card and live details inline', async () => {
     expect(wrapper.text()).toContain('CPU')
     expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
     const body = () => wrapper.get('.page')
-    for (const text of ['Review migration', 'MEM', 'PR #42', 'Inbox: 2 unread', 'Conflict', 'Network: strict', 'Mode: clone', 'Base image: Ubuntu']) {
+    for (const text of ['Review migration', 'MEM', 'PR #42', 'Inbox: 2 unread', 'Conflict', 'Mode: clone', 'Base image: Ubuntu']) {
         expect(body().text()).toContain(text)
     }
     const requests = sent.filter(message => message.type === 'container_details').length
@@ -120,16 +120,16 @@ it('shows the container card and live details inline', async () => {
     expect(body().text()).not.toContain('CPU')
     expect(body().text()).toContain('Inbox: 2 unread')
     expect(body().text()).toContain('Conflict')
-    expect(body().text()).toContain('Network: strict')
+    expect(body().text()).not.toContain('Network: strict')
     await disclosure.trigger('click')
     expect(disclosure.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('[data-section="attention"]').text()).toContain('Network: strict')
-    expect(disclosure.text()).toContain('Tokens unknown · unknown exceptions')
+    expect(wrapper.get('[data-section="attention"]').text()).toContain('Conflict')
+    expect(disclosure.text()).toContain('unknown exceptions · Uptime 1m · Tokens unknown')
     await disclosure.trigger('click')
     handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
     await flushPromises()
     expect(body().text()).toContain('Review migration')
-    expect(body().text()).toContain('Network: strict')
+    expect(body().text()).not.toContain('Network: strict')
     expect(sent.filter(message => message.type === 'container_details')).toHaveLength(requests)
     wrapper.unmount()
     dashboard.stop()
@@ -435,6 +435,8 @@ describe("ContainerView", () => {
             {...b, name: 'other-b', child: {...b.child!, orchestrator: 'other-orch'}})
         dashboard.state.view = view
         const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch')
+        await wrapper.get('.children > button').trigger('click')
+        expect(wrapper.get('.children > button').attributes('aria-expanded')).toBe('false')
         await router.push('/containers/other-orch')
         await flushPromises()
         expect(wrapper.get('.children > button').attributes('aria-expanded')).toBe('true')
@@ -661,6 +663,39 @@ it("opens a requested section when the shared details are already cached", async
     } finally { Element.prototype.scrollIntoView = original; dashboard.stop() }
 })
 
+it('collapses Details when navigating directly to a child with loaded details', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = orchestrationView()
+    vi.spyOn(dashboard, 'containerDetails').mockImplementation((name, receive) => {
+        receive({name, card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: 90, base_image: null, mode: 'clone'})
+        return () => {}
+    })
+    const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch')
+    try {
+        const toggle = () => wrapper.findAll('button').find(button => button.text().startsWith('Details'))!
+        await toggle().trigger('click')
+        expect(toggle().attributes('aria-expanded')).toBe('true')
+        await router.push('/containers/alpha-task-a')
+        await flushPromises()
+        expect(toggle().attributes('aria-expanded')).toBe('false')
+    } finally { wrapper.unmount() }
+})
+
+it('counts only exceptions listed in Details and pluralizes one', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const value = {name: 'alpha-orch', card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}, exceptions: {loose: true, loose_seconds_left: 120, mounts: [], egress: [] as string[]}}, history: [], uptime_seconds: 90, base_image: null, mode: 'clone' as const}
+    vi.spyOn(dashboard, 'containerDetails').mockImplementation((_name, receive) => { receive(value); return () => {} })
+    const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch')
+    try {
+        const summary = wrapper.get('.disclosure-detail')
+        expect(summary.text()).toContain('0 exceptions')
+    } finally { wrapper.unmount() }
+    value.card.exceptions.egress.push('pypi.org')
+    const single = await mountContainer(serve(), dashboard, 'alpha-orch')
+    try { expect(single.wrapper.get('.disclosure-detail').text()).toContain('1 exception ·') }
+    finally { single.wrapper.unmount() }
+})
+
 it("scrolls to a requested details section once after loading and again after navigation", async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []
@@ -677,13 +712,13 @@ it("scrolls to a requested details section once after loading and again after na
         expect(scroll).not.toHaveBeenCalled()
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id, details})
         await flushPromises()
-        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('Uptime 1m · Tokens 12k · 2 exceptions')
+        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('1 exception · Uptime 1m · Tokens 12k')
         expect(scroll).toHaveBeenCalledTimes(1)
         expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
         // Refreshes must not pull the reader back to the requested section.
         dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
         await flushPromises()
-        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('Uptime 1m · Tokens 12k · 2 exceptions')
+        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('1 exception · Uptime 1m · Tokens 12k')
         expect(scroll).toHaveBeenCalledTimes(1)
         await router.push('/containers/alpha-orch?section=exceptions')
         await flushPromises()

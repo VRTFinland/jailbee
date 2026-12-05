@@ -72,8 +72,8 @@ const detailSummary = computed(() => {
     const seconds = value.uptime_seconds
     const uptime = seconds == null ? 'unknown' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
     const exceptions = value.card.exceptions
-    const count = exceptions ? Number(exceptions.loose) + exceptions.mounts.filter(m => m.attached).length + exceptions.egress.length : 'unknown'
-    return `Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)} · ${count} exceptions`
+    const count = exceptions ? exceptions.mounts.filter(m => m.attached).length + exceptions.egress.length : 'unknown'
+    return `${count} ${count === 1 ? 'exception' : 'exceptions'} · Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)}`
 })
 const detailsBody = ref<HTMLElement | null>(null)
 let scrolledSection: string | null = null

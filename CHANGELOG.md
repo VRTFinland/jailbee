@@ -123,11 +123,9 @@ before editing `## Unreleased`.
   before actions and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
   intermediate side panel; old `?details=` links redirect to that container view.
-  Container Details starts collapsed with uptime, token and exception summaries;
+  Container Details starts collapsed with exception, uptime and token summaries;
   attention stays visible, Children starts open when populated, and Browse files
-  joins the sessions toolbar. Answer previews use a pressed-state footer button
-  instead of a closed disclosure row. Terminal menu dividers and section headings
-  stay dim without dimming the following action
+  joins the sessions toolbar
   ([#233](https://github.com/VRTFinland/jailbee/issues/233)).
   Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
@@ -288,7 +286,9 @@ before editing `## Unreleased`.
   letter chips. Recommendation borders remain distinct from focus rings;
   e-ink selections invert to white on black, and busy chips show a disabled state.
   Recommended answers highlight immediately in the transcript; question jumps
-  leave a one-line gap above the panel.
+  leave a one-line gap above the panel. A pressed-state Preview message button in
+  the answer-actions footer opens the labelled outgoing preview and scrolls it
+  into view.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
   page turns work without animation on a device (such as a Boox) whose volume
   keys send PageUp/PageDown; under that profile only the light and e-ink themes

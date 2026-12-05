@@ -48,6 +48,12 @@ describe('container context details', () => {
 })
 
 describe('container attention', () => {
+    it('does not flag the baseline strict network as attention', () => {
+        const value = {...details, card: {...details.card, network: 'strict' as const, inbox_unread: 0, warnings: []}}
+        const view = mount(ContainerDetails, {props: {details: value, part: 'attention'}})
+        expect(view.find('[data-section="attention"]').exists()).toBe(false)
+        expect(view.find('[aria-label="Needs attention"]').exists()).toBe(false)
+    })
     it('omits empty attention and shows network only in attention', () => {
         const empty = mount(ContainerDetails, {props: {details, part: 'attention'}})
         expect(empty.find('[data-section="attention"]').exists()).toBe(false)
@@ -64,14 +70,14 @@ describe('container attention', () => {
 
 describe('container details sections', () => {
     it('gives each shown section an address to navigate to', () => {
-        const value = {...details, card: {...details.card, fresh_tokens: 10, network: 'strict' as const}}
+        const value = {...details, card: {...details.card, fresh_tokens: 10, network: 'loose' as const}}
         const view = mount(ContainerDetails, {props: {details: value}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         const sections = view.findAll('[data-section]').map(section => [section.attributes('data-section'), section.attributes('id')])
         expect(sections).toEqual([
             ['sessions', 'container-one-sessions'], ['activity', 'container-one-activity'], ['tokens', 'container-one-tokens'],
             ['git', 'container-one-git'], ['metadata', 'container-one-metadata'], ['attention', 'container-one-attention'],
         ])
-        expect(view.get('#container-one-attention').text()).toContain('Network: strict')
+        expect(view.get('#container-one-attention').text()).toContain('Network: loose')
         view.unmount()
         const narrow = mount(ContainerDetails, {props: {details: value, fields: ['git']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         expect(narrow.findAll('[data-section]').map(section => section.attributes('data-section'))).toEqual(['git'])

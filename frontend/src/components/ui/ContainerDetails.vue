@@ -9,7 +9,7 @@ import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
 import {looseLabel, mountLabel} from "./exceptions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; part?: 'attention' | 'details'}>()
-const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && !!props.details.card.network))
+const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && props.details.card.network === 'loose'))
 /** Each section is addressable (`data-section`, and an id per container), so a
  * container view can scroll to one. */
 function sectionId(section: string) { return `container-${props.details.name}-${section}` }
@@ -67,7 +67,7 @@ const rates = computed(() => tokenRates(props.details.history))
         <section v-if="part !== 'details' && attention" :id="sectionId('attention')" data-section="attention" role="region" aria-label="Needs attention">
             <p v-if="shows('inbox') && (details.card.inbox_unread ?? 0) > 0">Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
             <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
-            <p v-if="shows('network') && details.card.network">Network: {{ details.card.network }}<template v-if="details.card.exceptions?.loose">, {{ looseLabel(details.card.exceptions) }}</template></p>
+            <p v-if="shows('network') && details.card.network === 'loose'">Network: {{ details.card.network }}<template v-if="details.card.exceptions?.loose">, {{ looseLabel(details.card.exceptions) }}</template></p>
         </section>
     </div>
 </template>

@@ -121,6 +121,14 @@ async function chooseOther() {
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const previewOpen = ref(false)
+const previewRegion = ref<HTMLElement>()
+async function togglePreview() {
+    previewOpen.value = !previewOpen.value
+    if (previewOpen.value) {
+        await nextTick()
+        previewRegion.value?.scrollIntoView?.({block: 'nearest'})
+    }
+}
 const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 async function focusAnswer() {
@@ -236,7 +244,8 @@ function answerKey(event: KeyboardEvent) {
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" hide-label multiline placeholder="Type your answer…" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
-            <div v-if="previewOpen" class="send-preview" role="region" aria-label="Outgoing message preview">
+            <div v-if="previewOpen" ref="previewRegion" class="send-preview" role="region" aria-label="Outgoing message preview">
+                <div class="preview-title">Outgoing message preview</div>
                 <pre>{{ previewText ?? preview }}</pre>
                 <ul v-if="attachments?.length" aria-label="Attachments"><li v-for="(file, index) in attachments" :key="index">{{ file.name }} ({{ file.size }} bytes)</li></ul>
             </div>
@@ -248,7 +257,7 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <template v-else>
                     <div class="footer-group" role="group" aria-label="Answer actions">
-                        <IconButton icon="visibility" label="Preview message" :aria-pressed="previewOpen" :variant="previewOpen ? 'tonal' : 'text'" @click="previewOpen = !previewOpen" />
+                        <IconButton icon="visibility" label="Preview message" :aria-pressed="previewOpen" :variant="previewOpen ? 'tonal' : 'text'" @click="togglePreview" />
                         <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                         <IconButton icon="delete" variant="danger" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                     </div>
@@ -298,6 +307,8 @@ fieldset.inline { display: flex; flex-wrap: wrap; gap: var(--md-space-8); margin
 fieldset.inline .option { width: auto; margin-bottom: 0; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
 .panel-content { overflow: auto; padding: var(--md-space-4) var(--md-space-8); min-height: 0; }
+.send-preview { border-top: 1px solid var(--md-hairline); padding-top: var(--md-space-8); }
+.preview-title { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); font-weight: var(--md-type-label-small-weight); }
 .send-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
