@@ -231,6 +231,28 @@ def test_one_session_omits_even_a_known_title():
     }
 
 
+def test_waiting_activity_gap_does_not_republish_an_unresolved_notice():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", latest_task="Review deployment", **QUESTION)
+    snapshot = gathered.take()
+    producer = NotificationProducer()
+    assert producer.observe(snapshot)
+    original = dict(producer.entries)
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    mark = summary.sessions[0]
+    for task in (None, "Review deployment"):
+        container.agent_status = (
+            replace(summary, sessions=(replace(mark, latest_task=task, title=""),)),
+        )
+        assert producer.observe(snapshot) is False
+        assert producer.entries == original
+
+
 @pytest.mark.parametrize("initial_count", [1, 2])
 def test_unresolved_titles_remain_stable_when_session_count_changes(initial_count):
     from dataclasses import replace

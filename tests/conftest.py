@@ -626,6 +626,7 @@ def _isolate_remote_terminal_environment(monkeypatch):
         "SSH_TTY",
         "JAILBEE_REMOTE_SESSION",
         "JAILBEE_REMOTE_TRANSPORT",
+        "JAILBEE_REMOTE_RESTRICTED",
     ):
         monkeypatch.delenv(key, raising=False)
 

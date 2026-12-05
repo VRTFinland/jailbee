@@ -238,6 +238,9 @@ class NotificationProducer:
                             if pending is not None:
                                 self._hook_bodies[key] = pending[1]
                             active.add(key)
+                            task = session.latest_task
+                            if task is None and held is not None and not held.resolved:
+                                task = held.body  # A missed activity read is not a new notice.
                             changed |= self.publish(
                                 replace(
                                     template,
@@ -246,7 +249,7 @@ class NotificationProducer:
                                     title=_notice_title(
                                         container.name, "is waiting", session.title, session_count
                                     ),
-                                    body=self._hook_bodies.get(key, session.latest_task),
+                                    body=self._hook_bodies.get(key, task),
                                 )
                             )
                         reading = session_cache(session, snapshot.gathered_at)
