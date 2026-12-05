@@ -716,15 +716,19 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     captured = capture_overlay(page, overlay)
     box = overlay.bounding_box()
     assert box is not None
-    # The independent viewport screenshot must show the same pixels as the
-    # helper, not a document group at an equally sized but unrelated clip.
+    # Independently capture the visible viewport, not a document-space clip.
+    # Avoid Playwright's screenshot preparation: it can reset phone geometry
+    # after the beyond-viewport captures above (the separate anchor test guards it).
     gallery = page.locator(".gallery")
     opacity = gallery.evaluate("el => el.style.opacity")
     try:
         gallery.evaluate("el => el.style.opacity = '0'")
-        screenshot = page.screenshot(full_page=False, scale="css")
+        screenshot = base64.b64decode(gallery_cdp.send(
+            "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
+        )["data"])
     finally:
         gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
+    assert overlay.bounding_box() == box
     with Image.open(BytesIO(screenshot)) as viewport:
         x, y = round(box["x"]), round(box["y"])
         expected = viewport.crop((x, y, x + round(box["width"]), y + round(box["height"])))
