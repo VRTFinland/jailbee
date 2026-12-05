@@ -1055,6 +1055,7 @@ class QuotaWindowView(BaseModel):
 class AccountQuotaView(BaseModel):
     agent: str
     account: str
+    display_label: str
     group: str | None
     repos: list[str]
     containers: list[str]

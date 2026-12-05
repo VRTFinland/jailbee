@@ -1378,6 +1378,7 @@ def test_quota_payload_excludes_hidden_accounts_and_memberships() -> None:
         {
             "agent": "claude",
             "account": "shared-account",
+            "display_label": "shared-account",
             "group": None,
             "repos": ["public"],
             "containers": ["public-one"],
@@ -1394,3 +1395,29 @@ def test_quota_payload_excludes_hidden_accounts_and_memberships() -> None:
     wire = json.dumps(payload)
     for private in ("secret", "hidden-account", "unknown-one"):
         assert private not in wire
+
+
+def test_quota_payload_has_short_account_label() -> None:
+    from dataclasses import replace
+
+    from jailbee.quota import AccountQuota
+    from jailbee.web.view import front_page_view
+
+    row = AccountQuota("claude", "alex@example.com#12345678", None, ("public",), ("public-one",), START, ())
+    snapshot = replace(snapshot_of(repo_group("public", container("public-one"))), quota=[row])
+    quota = front_page_view(snapshot, RemoteRepoScope(frozenset()), START).model_dump()["quota"]
+    assert quota[0]["account"] == "alex@example.com#12345678"
+    assert quota[0]["display_label"] == "alex"
+
+
+def test_quota_payload_disambiguates_colliding_accounts() -> None:
+    from dataclasses import replace
+
+    from jailbee.quota import AccountQuota
+    from jailbee.web.view import front_page_view
+
+    accounts = ["alex@example.com#11111111", "alex@example.com#22222222", "alex@other.com#33333333", "jane@example.com", "unknown-slot"]
+    rows = [AccountQuota("claude", account, None, ("public",), ("public-one",), START, ()) for account in accounts]
+    snapshot = replace(snapshot_of(repo_group("public", container("public-one"))), quota=rows)
+    quota = front_page_view(snapshot, RemoteRepoScope(frozenset()), START).model_dump()["quota"]
+    assert [row["display_label"] for row in quota] == ["alex@example.com#11111111", "alex@example.com#22222222", "alex@other.com", "jane", "unknown-slot"]

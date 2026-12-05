@@ -16,7 +16,7 @@ const windows = computed(() => ['five_hour', 'seven_day'].flatMap(name => {
 
 <template>
     <component :is="action ? 'button' : 'div'" class="compact-quota" :class="{'ui-state-layer': action, 'ui-focus-ring': action}" :type="action ? 'button' : undefined" :aria-label="action ? `Quota for ${row.agent} ${row.account}` : undefined" :aria-describedby="action ? descriptionId : undefined" @click="action && emit('click')">
-        <span class="compact-heading">{{ row.agent }} · {{ row.account }}<template v-if="row.group"> · {{ row.group }}</template></span>
+        <span class="compact-heading">{{ row.agent }} · <span :title="row.account">{{ row.display_label ?? row.account }}</span><template v-if="row.group"> · {{ row.group }}</template></span>
         <span v-for="window in windows" :key="window.name" class="compact-window" :title="`Resets ${new Date(window.resets_at).toLocaleString()}`">
             <span class="compact-track" role="meter" :aria-label="`${window.label} quota`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="window.used_percentage" :aria-valuetext="`${window.used_percentage}% used${window.used_percentage >= 90 ? ', high usage' : ''}. Resets ${new Date(window.resets_at).toLocaleString()}`">
                 <span class="compact-fill" :data-high="window.used_percentage >= 90 || undefined" :style="{width: `${Math.min(100, Math.max(0, window.used_percentage))}%`}" />
