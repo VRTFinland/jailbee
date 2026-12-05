@@ -11,7 +11,7 @@ const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
-const image = ref("")
+const previewUrl = ref("")
 const pdfViewerEnabled = navigator.pdfViewerEnabled
 const hidden = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -58,9 +58,9 @@ async function blob(inline = false, path = props.path, requireImage = false) {
     if (requireImage && !/^image\//i.test(response.headers.get("Content-Type") ?? "")) throw new Error("Not a viewable image")
     return response.blob()
 }
-function clearImage() {
-    if (image.value) URL.revokeObjectURL(image.value)
-    image.value = ""
+function clearPreview() {
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = ""
 }
 async function download() {
     try {
@@ -74,7 +74,7 @@ async function download() {
 }
 async function refresh() {
     const current = ++generation
-    clearImage()
+    clearPreview()
     clearMarkdownImages()
     entry.value = null
     emit("entry", null)
@@ -87,7 +87,7 @@ async function refresh() {
         emit("entry", data)
         if (data.kind === "image" || data.kind === "pdf") {
             const result = await blob(true)
-            if (current === generation) image.value = URL.createObjectURL(data.kind === "pdf" ? new Blob([result], {type: "application/pdf"}) : result)
+            if (current === generation) previewUrl.value = URL.createObjectURL(data.kind === "pdf" ? new Blob([result], {type: "application/pdf"}) : result)
         }
         await nextTick()
         scrollToLine()
@@ -110,6 +110,8 @@ function scrollToLine() {
     if (parent && parent !== document.body && parent !== document.documentElement) {
         const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
         parent.scrollTop += (target.getBoundingClientRect().top - parent.getBoundingClientRect().top) / zoom - parent.clientHeight / 2
+    } else {
+        window.scrollTo(0, window.scrollY + target.getBoundingClientRect().top - window.innerHeight / 2)
     }
 }
 function navigate(event: MouseEvent) {
@@ -121,7 +123,7 @@ function navigate(event: MouseEvent) {
 watch(() => [props.container, props.path], () => { source.value = !!props.line; hidden.value = false; void refresh() }, {immediate: true})
 watch(() => props.line, () => { if (props.line) source.value = true; void nextTick(scrollToLine) })
 watch(source, () => { clearMarkdownImages(); void nextTick(() => { scrollToLine(); if (!source.value) void hydrateImages(generation) }) })
-onBeforeUnmount(() => { generation++; clearImage(); clearMarkdownImages() })
+onBeforeUnmount(() => { generation++; clearPreview(); clearMarkdownImages() })
 defineExpose({refresh, download, source})
 </script>
 
@@ -139,11 +141,11 @@ defineExpose({refresh, download, source})
         <p v-else-if="!entry" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
-        <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
+        <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image">
         <template v-else-if="entry.kind === 'pdf'">
-            <iframe v-if="image && pdfViewerEnabled" :src="image" :title="entry.path" class="file-pdf" />
-            <div v-else-if="image" class="file-info">
-                <a :href="image" target="_blank" rel="noopener noreferrer">Open in new tab</a>
+            <iframe v-if="previewUrl && pdfViewerEnabled" :src="previewUrl" :title="entry.path" class="file-pdf" />
+            <div v-else-if="previewUrl" class="file-info">
+                <a :href="previewUrl" target="_blank" rel="noopener noreferrer">Open in new tab</a>
                 <Button variant="tonal" @click="download">Download</Button>
             </div>
         </template>

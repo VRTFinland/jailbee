@@ -42,7 +42,7 @@ function navigate(next: string) {
     <div>
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
-            <ContainerFileReader :container="name" :path="path" :controls="false" @entry="entry = $event" @navigate="navigate" />
+            <ContainerFileReader :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" @entry="entry = $event" @navigate="navigate" />
         </main>
         <PageNav :pager="pager" />
         <FileDrawer :container="name" />
