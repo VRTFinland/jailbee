@@ -199,6 +199,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Scrim | `--md-scrim` | The dimming behind a modal: transparent in the e-ink theme, and overlays in the e-ink profile drop it too. |
 | Primary | `--md-primary`, `--md-on-primary`, `--md-primary-container`, `--md-on-primary-container` | Accent, primary buttons, selection, notices. |
 | Error | `--md-error`, `--md-on-error`, `--md-error-container`, `--md-on-error-container` | Failures, danger buttons, field errors. |
+| Selected code | `--md-selected-code-*` | On-colour tint strength and e-ink outline width for inline code in a selected question option. |
 | Phase colours | `--md-phase-*`, `--md-on-phase-*` (booting, autostart, job, failed: a colour, a `-container`, and `--md-on-phase-…-container` on it) | The terminal dashboard's phase hues. Reach them through `StatusChip`. |
 | Indicators | `--md-indicator-*` (`load-ok`, `load-mid`, `load-hi`, `git-ahead`, `git-behind`, `pr`, `network`, `info`) | Colour identifies a metric or load level, never decoration. Light/dark values deliberately depart from the theme palette and reach WCAG AA against `surface-container`. E-ink theme and profile map them to black; the profile supplies a neutral white indicator backing so dark theme combinations retain contrast. Keep icons, values and load words. Card bodies remain neutral. |
 | Fonts | `--md-font-body`, `--md-font-mono` | Inter, and the platform monospace stack. |
