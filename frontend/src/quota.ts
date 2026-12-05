@@ -11,7 +11,7 @@ function matches(row: QuotaRow, container: string | null, agent: string | null):
     return !!container && row.containers.includes(container) && (!agent || agentName(row.agent) === agentName(agent))
 }
 
-export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null, _repoContainers?: string[]): (QuotaRow & {current: boolean})[] {
+export function quotaForContext(rows: QuotaRow[], container: string | null, agent: string | null): (QuotaRow & {current: boolean})[] {
     return rows.map(row => ({...row, current: matches(row, container, agent)})).sort((a, b) => Number(b.current) - Number(a.current))
 }
 
