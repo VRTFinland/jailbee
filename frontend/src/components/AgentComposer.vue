@@ -59,11 +59,31 @@ const currentAnswers = computed(() => props.answers ?? localAnswers.value)
 const excluded = ref(false)
 const answeredCount = computed(() => props.set?.questions.filter((_, i) => !!currentAnswers.value[i]?.value.trim()).length ?? 0)
 const openedAnswers = ref(false)
-const editedAnswers = computed(() => props.set ? initialAnswers(props.set).some((answer, i) => answer.value !== currentAnswers.value[i]?.value || answer.note !== currentAnswers.value[i]?.note) : false)
-const included = computed(() => !!props.set && !excluded.value && !unseenQuestions.value && answeredCount.value > 0 && (mode.value === 'answer' || openedAnswers.value || editedAnswers.value))
-const outgoing = computed(() => [included.value && props.set ? buildAnswerMessage(props.set, currentAnswers.value) : '', text.value].filter(Boolean).join('\n\n'))
-function editAnswers(value: Answer[]) { localAnswers.value = value; errorCleared.value = true; emit('update:answers', value) }
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; choose: [index: number, value: string]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
+const locallyHandled = ref(new Set<string>())
+const questionKey = (question: Question & Partial<AnswerStep>) => `${question.sourceId ?? ''}:${question.number}`
+function markHandled(index: number) {
+    const question = props.set?.questions[index]
+    if (!question) return
+    locallyHandled.value = new Set([...locallyHandled.value, questionKey(question)])
+    emit('handled', index)
+}
+const selectedAnswers = computed(() => props.set?.questions.flatMap((question, index) => {
+    const answer = currentAnswers.value[index]
+    const changed = answer && (answer.value !== (question.recommendation ?? '') || !!answer.note || !!answer.other)
+    return answer?.value.trim() && (mode.value === 'answer' || question.handled || locallyHandled.value.has(questionKey(question)) || changed) ? [index] : []
+}) ?? [])
+const included = computed(() => !!props.set && !excluded.value && selectedAnswers.value.length > 0)
+const outgoing = computed(() => [included.value && props.set ? buildAnswerMessage(props.set, currentAnswers.value, selectedAnswers.value) : '', text.value].filter(Boolean).join('\n\n'))
+function editAnswers(value: Answer[]) {
+    value.forEach((answer, index) => {
+        const previous = currentAnswers.value[index]
+        if (previous && (answer.value !== previous.value || answer.note !== previous.note || answer.other !== previous.other)) markHandled(index)
+    })
+    localAnswers.value = value
+    errorCleared.value = true
+    emit('update:answers', value)
+}
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": [indices: number[]]; handled: [index: number]; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; choose: [index: number, value: string]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
 const text = defineModel<string>("draft", {default: ""})
 watch(text, () => { errorCleared.value = true; copyStatus.value = '' })
 const saved = readItem("jailbee.composerExpanded")
@@ -126,7 +146,7 @@ let partialTimer: ReturnType<typeof setTimeout> | undefined
 function disarmPartial() { partialArmed.value = false; clearTimeout(partialTimer) }
 onBeforeUnmount(disarmPartial)
 watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded, () => props.answerKey, expanded, mode, () => props.available, displayedAvailable, () => props.sending, () => props.awaiting], disarmPartial, {flush: 'sync'})
-watch(() => props.answerKey, () => { excluded.value = false; localAnswers.value = props.set ? initialAnswers(props.set) : [] })
+watch(() => props.answerKey, () => { excluded.value = false; locallyHandled.value = new Set(); localAnswers.value = props.set ? initialAnswers(props.set) : [] })
 watch(() => props.set?.questions.map(q => `${q.sourceId ?? ''}:${q.number}`) ?? [], (keys, previous) => {
     if (!props.set) return
     const old = localAnswers.value
@@ -251,14 +271,14 @@ function panelTab(event: KeyboardEvent) {
     event.preventDefault()
     void focusMessage()
 }
-const partialWarning = computed(() => included.value && props.set && answeredCount.value < props.set.questions.length ? `${answeredCount.value} of ${props.set.questions.length} answered — press again to send` : '')
+const partialWarning = computed(() => mode.value === 'answer' && included.value && props.set && answeredCount.value < props.set.questions.length ? `${answeredCount.value} of ${props.set.questions.length} answered — press again to send` : '')
 function send() {
     if (!props.available) { blockedSend(); return }
     if (props.sending || props.awaiting || validatingRequest.value || errors.value.some(Boolean) || requestTooLarge.value || (!outgoing.value.trim() && !files.value.length)) return
     const confirmation = partialWarning.value || (mode.value === 'message' && included.value && !text.value.trim() ? 'Press Enter again to send' : '')
     if (confirmation && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: confirmation}; return }
     disarmPartial()
-    if (included.value) { emit('build-answers'); emit('send-answers', outgoing.value) }
+    if (included.value) { emit('build-answers', selectedAnswers.value); emit('send-answers', outgoing.value) }
     else emit('send', outgoing.value)
 }
 function keydown(event: KeyboardEvent) {
@@ -289,7 +309,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :send-disabled-reason="attachmentReason" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
-                @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
+                @handled="markHandled" @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
@@ -298,7 +318,7 @@ function keydown(event: KeyboardEvent) {
                 <IconButton icon="close" :label="`Remove ${file.name}`" @click="emit('update:attachments', files.filter((_, i) => i !== index))" />
             </div>
             <div v-if="expanded && mode === 'message' && included" class="attachment-chip">
-                <span>+ answers to {{ answeredCount }} {{ answeredCount === 1 ? 'question' : 'questions' }}</span>
+                <span>+ answers to {{ selectedAnswers.length }} {{ selectedAnswers.length === 1 ? 'question' : 'questions' }}<template v-if="set && set.questions.length > selectedAnswers.length"> · {{ set.questions.length - selectedAnswers.length }} left open</template></span>
                 <IconButton icon="close" label="Remove answers from message" @click="excluded = true" />
             </div>
             <div v-if="expanded && mode === 'message' && set && !included" class="attachment-chip">

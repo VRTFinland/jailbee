@@ -567,6 +567,10 @@ function typeStyle(token: string): Record<string, string> {
                             <ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
                             <ContainerCard :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', phase: 'job', create_phase: 'cloning'}" />
                         </ul>
+                        <h4 class="sample-title">Selected in a family</h4>
+                        <div style="background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); padding: var(--md-space-8); border-radius: var(--md-shape-medium)">
+                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, orchestrator: true}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[1]!, orchestrator: false}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[2]!, orchestrator: false}" selecting /></ul>
+                        </div>
                         <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>

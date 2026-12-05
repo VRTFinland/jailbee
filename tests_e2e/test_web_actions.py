@@ -671,7 +671,8 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     first.click(modifiers=["Control"])
     second.click()
     bar = page.get_by_role("toolbar", name="Selected containers")
-    expect(bar).to_contain_text("2 selected")
+    expect(bar.get_by_role("status")).to_have_attribute("aria-label", "2 selected")
+    assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.url.split("#", 1)[-1] == "/"
     bar.get_by_role("button", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.batches))
@@ -706,6 +707,33 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     queue.get_by_role("button", name="Archive (2)", exact=True).click()
     expect(queue.get_by_text("done · one", exact=True)).to_be_visible()
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
+
+
+def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one", "alpha-two"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
+    page.locator('[data-container="alpha-one"] .list-row-link').click(modifiers=["Control"])
+    page.locator('[data-container="alpha-two"] .list-row-link').click()
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    expect(bar.get_by_role("button", name="More", exact=True)).to_be_visible()
+    expect(bar.get_by_role("button", name="Restart", exact=True)).to_be_visible()
+    expect(bar.get_by_role("button", name="Stop", exact=True)).to_be_visible()
+    assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert bar.evaluate("""el => {
+        const buttons = [...el.querySelectorAll('button')];
+        return new Set(buttons.map(b => Math.round(b.getBoundingClientRect().top))).size === 1;
+    }""")
+    bar.get_by_role("button", name="More", exact=True).click()
+    menu = page.get_by_role("menu", name="More selected container actions")
+    destroy = menu.get_by_role("menuitem").last
+    expect(destroy).to_contain_text("Destroy")
+    expect(destroy).to_have_attribute("data-variant", "danger")
+    assert len(server.snapshots.only.batches) == 0
 
 
 def test_phone_menu_button_marks_actions_and_stays_on_screen(

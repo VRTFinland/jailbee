@@ -18,12 +18,18 @@ before editing `## Unreleased`.
   three lines before a counted expansion control and expands to the full text,
   including in queued messages; queued pastes, answers and attachment chips use
   the same presentation as delivered prompts.
-- Container creation and delegation visibility
+- Container creation, delegation and selection
   ([#235](https://github.com/VRTFinland/jailbee/issues/235)): live create jobs
   match Running and Active and sort as current activity in the shared dashboard
   core. Web cards show the creation phase, active/total child counts with a state
   breakdown, and a Child containers submenu of compact cards in activity order.
   Compact quota meters the weekly window and warns when either window is high.
+  Selection and menus: shared actions stay
+  visible between meaningful selection updates and tolerate brief snapshot gaps.
+  Selected cards have check circles and primary outlines, including inside
+  orchestrator families. The selection bar shows two common lifecycle actions
+  and a More menu with Destroy last; quick-menu notification rows directly
+  answer questions, open sessions or show command logs.
 - Dashboard layout and e-ink refinements
   ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
   precede stopped ones within repositories and orchestrator families in both
@@ -93,10 +99,15 @@ before editing `## Unreleased`.
   ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Selected inline code
   stays legible, new questions reopen answers from an empty message field, and
   Send shows delivery and transcript-confirmation phases. Answers and a free
-  message can be sent together, with removable answer inclusion only after editing
-  or opening the set; unseen recommendations stay opt-in. Partial answers and
-  answer-only sends from the message field require two presses
-  ([#230](https://github.com/VRTFinland/jailbee/issues/230)). Commit and range Markdown links
+  message can be sent together. Handled answers stay included when questions arrive
+  during message typing, unless removed through the answer chip; untouched
+  recommendations stay opt-in. Message-side Send includes only handled questions,
+  with a count of questions left open and no partial warning. Answer-side Send
+  still accepts recommendations and warns for empty questions. Only sent questions
+  close; the rest retain drafts and source labels across turns and devices.
+  Answer-only sends from the message field require two presses
+  ([#230](https://github.com/VRTFinland/jailbee/issues/230),
+  [#234](https://github.com/VRTFinland/jailbee/issues/234)). Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
   demand. Review ranges are capped at 100 commits, undecodable paths are omitted

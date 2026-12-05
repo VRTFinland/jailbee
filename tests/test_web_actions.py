@@ -1585,6 +1585,50 @@ def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
         assert len(factory.only.batches) == 1
 
 
+def test_bulk_menu_keeps_previous_actions_for_missing_target_but_execution_rechecks():
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    initial = snapshot_of(repo_group("alpha", container("alpha-one"), container("alpha-two")))
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart", "stop"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        targets = ["alpha-one", "alpha-two"]
+        send(ws, "get_bulk_actions", request_id="initial", targets=targets)
+        actions = receive(ws, "bulk_actions")["actions"]
+        assert [item["verb"] for item in actions] == ["restart", "stop"]
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one")), seq=2))
+        receive(ws, "front_page")
+        send(ws, "get_bulk_actions", request_id="gap", targets=list(reversed(targets)))
+        assert receive(ws, "bulk_actions")["actions"] == actions
+        send(ws, "run_bulk_action", request_id="refuse-gap", verb="restart", targets=targets)
+        refused = receive(ws, ("action_rejected", "action_started"))
+        assert refused["type"] == "action_rejected"
+        assert refused["request_id"] == "refuse-gap"
+        assert not factory.only.batches
+        send(ws, "get_bulk_actions", request_id="changed", targets=["alpha-one", "missing"])
+        assert receive(ws, "bulk_actions")["actions"] == []
+        factory.only.push(
+            snapshot_of(
+                repo_group(
+                    "alpha", container("alpha-one"), container("alpha-two", state="Stopped")
+                ),
+                seq=3,
+            )
+        )
+        receive(ws, "front_page")
+        send(ws, "get_bulk_actions", request_id="settled", targets=targets)
+        assert receive(ws, "bulk_actions")["actions"] == []
+
+
 def test_menu_and_bulk_resolution_runs_off_the_event_loop(mocker):
     """Resolving menus policy-checks every leaf of every container: seconds of
     CPU on a large dashboard. It must not run on the event loop, where it

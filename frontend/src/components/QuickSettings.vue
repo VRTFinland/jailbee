@@ -23,7 +23,8 @@ import AccountsView from './AccountsView.vue'
 import {actionMenuEntries, flatMenuItems, menuRows} from "./ui/menuTree"
 import MenuRowList from "./MenuRowList.vue"
 import MenuButton from "./ui/MenuButton.vue"
-import {activityParts, dashboardNotificationRows, notificationMenuRows, notificationSummary, questionsText, sweepable, sweepPlan, type NotificationFilter} from "../actionNotifications"
+import {activityParts, dashboardNotificationRows, notificationMenuRows, notificationSummary, questionsText, rowActions, sweepable, sweepPlan, type NotificationFilter, type NotificationRow} from "../actionNotifications"
+import {notificationTarget} from '../browserNotifications'
 import NotificationMark from "./ui/NotificationMark.vue"
 import NotificationTime from "./ui/NotificationTime.vue"
 import CompactQuota from './ui/CompactQuota.vue'
@@ -63,6 +64,21 @@ function openNotifications(filter: NotificationFilter) {
     void close(false)
     dashboard.state.notificationFilter = filter
     dashboard.state.questionQueueOpen = true
+}
+function openNotification(row: NotificationRow) {
+    if (!dashboard) return
+    const action = rowActions(row).find(action => ['answer', 'open', 'log'].includes(action))
+    const jobLog = row.job?.items.find(item => item.job_action === 'log')
+    if (!action && !jobLog) { openNotifications('all'); return }
+    void close(false)
+    dashboard.state.questionQueueOpen = false
+    if (jobLog) dashboard.runMenuItem(jobLog.id)
+    else if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
+    else if (action === 'open' && row.notice) void router.push(notificationTarget(row.notice, dashboard.state.view))
+    else if (action === 'log' && row.entry) {
+        dashboard.state.expandedActions[row.entry.entry_id] = true
+        dashboard.state.activeAction = row.entry.entry_id
+    }
 }
 const itemBadges = computed<Record<string, string>>(() => {
     const badges: Record<string, string> = {}
@@ -420,7 +436,7 @@ onBeforeUnmount(() => {
                     <MenuRow heading>Notifications</MenuRow>
                     <IconButton v-if="hasSweepable" icon="delete-sweep" :label="`Dismiss all (${sweepCount})`" :disabled="dashboard?.state.clearingFinished" @click="dismissAll" />
                 </div>
-                <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotifications('all')">
+                <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotification(row)">
                     <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
                     <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
                     <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />

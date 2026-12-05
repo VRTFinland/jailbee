@@ -1,17 +1,53 @@
-import {mount} from '@vue/test-utils'
-import {expect, it} from 'vitest'
+import {flushPromises, mount} from '@vue/test-utils'
+import {getAllByRole, getByRole} from '@testing-library/dom'
+import userEvent from '@testing-library/user-event'
+import {afterEach, expect, it} from 'vitest'
 import SelectionBar from './SelectionBar.vue'
 
-it('shows count, server verbs and emits selection or close without adding confirmations', async () => {
-    const wrapper = mount(SelectionBar, {props: {count: 2, actions: [{verb: 'stop', label: 'Stop'}, {verb: 'destroy', label: 'Destroy…', danger: true}]}})
-    expect(wrapper.get('[role="toolbar"]').attributes('aria-label')).toBe('Selected containers')
-    expect(wrapper.text()).toContain('2 selected')
-    await wrapper.get('button[data-variant="danger"]').trigger('click')
-    expect(wrapper.emitted('select')).toEqual([['destroy']])
+const mounted: ReturnType<typeof mount>[] = []
+afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = '' })
+function render(actions: {verb: string; label: string; danger?: boolean}[]) {
+    const wrapper = mount(SelectionBar, {props: {count: 2, actions}, attachTo: document.body})
+    mounted.push(wrapper)
+    return wrapper
+}
+
+it('shows up to two primary verbs by Start, Restart, Stop priority and keeps other actions in More', async () => {
+    const wrapper = render([
+        {verb: 'destroy', label: 'Destroy…', danger: true},
+        {verb: 'stop', label: 'Stop'},
+        {verb: 'git pull', label: 'Send commits to host'},
+        {verb: 'restart', label: 'Restart'},
+        {verb: 'start', label: 'Start'},
+        {verb: 'snapshot', label: 'Snapshot'},
+    ])
+    const toolbar = getByRole(document.body, 'toolbar', {name: 'Selected containers'})
+    expect(toolbar.textContent).toContain('2 selected')
+    expect(getAllByRole(toolbar, 'button').map(button => button.textContent?.trim())).toEqual(['Start', 'Restart', 'More', ''])
     await wrapper.get('button[aria-label="Close selection"]').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
-    await wrapper.setProps({count: 0, actions: []})
-    expect(wrapper.text()).toContain('0 selected')
+    const user = userEvent.setup()
+    getByRole(toolbar, 'button', {name: 'More'}).focus()
+    await user.keyboard('{Enter}')
+    await flushPromises()
+    const menu = getByRole(document.body, 'menu', {name: 'More selected container actions'})
+    expect(getAllByRole(menu, 'menuitem').map(item => item.textContent?.trim())).toEqual(['Stop', 'Send commits to host', 'Snapshot', 'Destroy…'])
+    const destroy = getByRole(menu, 'menuitem', {name: 'Destroy…'})
+    expect(destroy.getAttribute('data-variant')).toBe('danger')
+    await user.click(destroy)
+    expect(wrapper.emitted('select')).toEqual([['destroy']])
+})
+
+it('emits primary selections and keeps Destroy in More even without common verbs', async () => {
+    const wrapper = render([{verb: 'stop', label: 'Stop'}, {verb: 'destroy', label: 'Destroy…', danger: true}])
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['stop']])
+    await wrapper.setProps({actions: [{verb: 'destroy', label: 'Destroy…', danger: true}, {verb: 'snapshot', label: 'Snapshot'}]})
+    expect(getAllByRole(wrapper.element, 'button').map(button => button.textContent?.trim())).toEqual(['More', ''])
+})
+
+it('shows an explicit settled empty intersection without a More control', () => {
+    const wrapper = render([])
     expect(wrapper.text()).toContain('No shared actions')
-    wrapper.unmount()
+    expect(wrapper.find('[aria-haspopup="menu"]').exists()).toBe(false)
 })
