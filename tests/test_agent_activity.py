@@ -152,6 +152,36 @@ def test_known_title_is_not_read_again_when_transcript_grows(
     assert calls == [transcript]
 
 
+def test_known_title_survives_transcript_stat_failure(
+    adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from jailbee.transcripts import base as transcripts
+
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("{}\n")
+
+    class Source:
+        def session_info(self, session_id: str, path: Path) -> Any:
+            return SimpleNamespace(title="Review deployment")
+
+    monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(), 1)
+    assert first is not None and first.session_title == "Review deployment"
+    original_stat = Path.stat
+
+    def failing_stat(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if path == transcript:
+            raise OSError("temporarily unavailable")
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", failing_stat)
+    second = lookup("c", _session(), 1)
+    assert second is not None and second.session_title == "Review deployment"
+
+
 def test_the_shell_count_is_the_session_processs_shell_children(adapter: _Adapter) -> None:
     reader = aa.ActivityReader()
     procs = {

@@ -140,19 +140,21 @@ class ActivityReader:
         if activity is not None:
             from jailbee.transcripts.base import get_source
 
-            try:
-                stat = paths.transcript.stat()
-                stamp = (paths.transcript, stat.st_size, stat.st_mtime_ns)
-                title_entry = self._titles.get(key)
-                if title_entry is None or title_entry[0] != paths.transcript or (
-                    not title_entry[3] and title_entry[:3] != stamp
-                ):
-                    info = get_source(session.agent).session_info(key[1], paths.transcript)
-                    title_entry = (*stamp, info.title if info else "")
-                    self._titles[key] = title_entry
+            title_entry = self._titles.get(key)
+            if title_entry is not None and title_entry[0] != paths.transcript:
+                title_entry = None
+            if title_entry is None or not title_entry[3]:
+                try:
+                    stat = paths.transcript.stat()
+                    stamp = (paths.transcript, stat.st_size, stat.st_mtime_ns)
+                    if title_entry is None or title_entry[:3] != stamp:
+                        info = get_source(session.agent).session_info(key[1], paths.transcript)
+                        title_entry = (*stamp, info.title if info else "")
+                        self._titles[key] = title_entry
+                except Exception:
+                    log.debug("reading %s session title failed", session.agent, exc_info=True)
+            if title_entry is not None:
                 activity = replace(activity, session_title=title_entry[3])
-            except Exception:
-                log.debug("reading %s session title failed", session.agent, exc_info=True)
         return activity
 
 
