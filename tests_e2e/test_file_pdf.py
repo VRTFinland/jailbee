@@ -70,9 +70,7 @@ def test_pdf_renders_in_chrome(
     viewer = loaded.value
     # A plugin exists even for invalid bytes: require successful document loading
     # and a laid-out page, not merely an embed element or the surrounding iframe.
-    viewer.wait_for_function("""() => {
-        const viewer = document.querySelector('pdf-viewer');
-        return viewer?.loadState_ === 'success'
-            && viewer.viewport.getPageScreenRect(0).height > 0;
-    }""")
+    pdf_viewer = viewer.locator("pdf-viewer")
+    expect(pdf_viewer).to_have_js_property("loadState_", "success")
+    assert pdf_viewer.evaluate("el => el.viewport.getPageScreenRect(0).height") > 0
     expect(viewer.locator('embed[type="application/x-google-chrome-pdf"]')).to_be_visible()
