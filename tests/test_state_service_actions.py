@@ -2247,6 +2247,7 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
                 finished_at=timestamp,
             ),
         )
+
     class CurrentGatherer(FakeGatherer):
         def tick(self, **kwargs):
             snapshot = super().tick(**kwargs)
