@@ -212,7 +212,6 @@ describe("Notification state on the menu button", () => {
     })
 
     it.each([
-        ['info', [doneEntry], [], 'Quick settings, 1 finished'],
         ['attention', [], [mergeQuestion], 'Quick settings, 1 question waiting'],
         ['failed', [doneEntry, failedEntry], [mergeQuestion], 'Quick settings, 1 failed, 1 finished, 1 question waiting'],
     ] as const)("shows a %s dot named in the trigger label", async (severity, entries, questions, label) => {
@@ -246,13 +245,43 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
+    it('hides dismissal when nothing is safe and disables it while busy', async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, {...doneEntry, dismissable: false}]
+            dashboard.state.commandQuestions = [mergeQuestion]
+        })
+        expect(wrapper.text()).not.toContain('Dismiss all')
+        dashboard.state.actionEntries = [doneEntry]
+        dashboard.state.clearingFinished = true
+        await flushPromises()
+        const button = wrapper.findAll('button').find(button => button.text() === 'Dismiss all')!
+        expect(button.attributes('disabled')).toBeDefined()
+    })
+
+    it('dismisses only safe notifications and keeps the button in keyboard order', async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, failedEntry, doneEntry, {...doneEntry, entry_id: 7, dismissable: false}]
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.actionNotice = 'refused'
+        })
+        const clear = vi.spyOn(dashboard, 'clearFinished').mockImplementation(() => {})
+        const panel = wrapper.get('[role="dialog"]')
+        ;(wrapper.get('button[aria-label="Settings"]').element as HTMLElement).focus()
+        await panel.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement?.textContent).toContain('Dismiss all')
+        await (document.activeElement as HTMLElement).click()
+        expect(clear).toHaveBeenCalledWith([failedEntry.entry_id, doneEntry.entry_id], [], [])
+        expect(dashboard.state.actionNotice).toBeNull()
+        expect(dashboard.state.commandQuestions).toHaveLength(1)
+    })
+
     it('keeps unanswered questions ahead of newer completed notifications', async () => {
         const {wrapper} = await globalMenu('containers', dashboard => {
             dashboard.state.commandQuestions = [mergeQuestion]
             dashboard.state.actionEntries = [1, 2, 3].map(entry_id => ({...doneEntry, entry_id, timestamp: `2026-12-04T10:0${entry_id}:00Z`}))
         })
         expect(wrapper.findAll('.summary-row').map(row => row.get('.summary-text > span').text())).toEqual([
-            'Merge child-3?', 'git pull child-1', 'git pull child-1',
+            'Merge child-3?',
         ])
     })
 
@@ -262,9 +291,9 @@ describe("Notification state on the menu button", () => {
             if (source === 'refusal') dashboard.state.actionNotice = 'Not permitted'
             else dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'Update from base · running', failed: false}}]}]} as never
         })
-        const first = wrapper.findAll('.summary-row')[0]!
-        expect(first.text()).toContain(source === 'job' ? 'Update from base · running' : 'Not permitted')
-        expect(wrapper.findAll('.summary-row')).toHaveLength(3)
+        const rows = wrapper.findAll('.summary-row')
+        expect(rows).toHaveLength(source === 'job' ? 0 : 1)
+        if (source === 'refusal') expect(rows[0]!.text()).toContain('Not permitted')
     })
 
     it("shows the three newest notifications after display controls and opens the full list", async () => {
@@ -277,10 +306,10 @@ describe("Notification state on the menu button", () => {
             ]
         })
         const summaries = wrapper.findAll('.summary-row')
-        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['destroy feat-x', 'fork review-2', 'git pull child-1'])
+        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['fork review-2'])
         expect(summaries.every(row => row.find('time').exists())).toBe(true)
         const detail = summaries[0]!.get('small')
-        expect(detail.attributes('title')).toBe('running · feat-x')
+        expect(detail.attributes('title')).toBe('failed · review-2')
         expect(detail.classes()).toContain('ui-clamp-secondary')
         const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
         expect(panelRows.indexOf(summaries[0]!.element)).toBeGreaterThan(panelRows.indexOf(wrapper.get('.content-width').element))

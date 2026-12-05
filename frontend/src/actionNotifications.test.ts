@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
+import {archiveNotification, notificationMenuRows, activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
@@ -12,6 +12,14 @@ const question = (entry_id: number, text: string): PendingCommandQuestion => ({
 })
 
 describe('action notifications', () => {
+    it('lists at most five important rows, preserving urgent queue order before newest failures', () => {
+        const rows = notificationRows([entry(1, 'done'), entry(2, 'failed', {timestamp: '2026-01-01'}), entry(3, 'failed', {timestamp: '2026-02-01'}), entry(4, 'running')], [question(10, 'First?'), question(11, 'Second?')], 'refused')
+        expect(notificationMenuRows(rows).map(row => row.key)).toEqual(['question:10:1', 'question:11:1', 'refusal', 'entry:3', 'entry:2'])
+        expect(rows.filter(archiveNotification).map(row => row.key)).toEqual(['entry:1'])
+        expect(notificationMenuRows(notificationRows([entry(1, 'done')], [], null))).toEqual([])
+        expect(notificationMenuRows(notificationRows([], Array.from({length: 7}, (_, i) => question(i + 20, `Question ${i}`)), null)).map(row => row.key)).toEqual(['question:20:1', 'question:21:1', 'question:22:1', 'question:23:1', 'question:24:1'])
+    })
+
     it('shows cancelled actions as neutral finished rows, including old records', () => {
         const rows = notificationRows([entry(1, 'cancelled'), entry(2, 'failed', {cancelled: true})], [], null)
         expect(rows.map(row => row.kind)).toEqual(['cancelled', 'cancelled'])
@@ -277,10 +285,10 @@ describe('row menu and dismissability', () => {
         const kept = entry({entry_id: 6, state: 'done', dismissable: false})
         const rows = notificationRows([kept, entry({entry_id: 7, state: 'done'}), entry({entry_id: 8, state: 'done', dismissable: true})], [], null)
         const keptRow = rows.find(row => row.entry?.entry_id === 6)!
-        expect(sweepable(keptRow)).toBe(true)
+        expect(sweepable(keptRow)).toBe(false)
         expect(dismissable(keptRow)).toBe(false)
         expect(rowActions(keptRow)).toEqual([])
-        expect(sweepPlan(rows).entryIds).toEqual([6, 7, 8])
+        expect(sweepPlan(rows).entryIds).toEqual([7, 8])
         // not an answer-needing row, so it is not counted as having stayed
         expect(sweepPlan(rows).remaining).toBe(0)
         const withOutput = notificationRows([entry({entry_id: 9, state: 'done', dismissable: false, output: 'x'})], [], null)[0]!
