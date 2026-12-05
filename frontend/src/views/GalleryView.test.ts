@@ -76,7 +76,9 @@ describe("GalleryView", {timeout: 30_000}, () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             expect(panel.get('button[aria-label="Send answers sample"]').attributes('disabled')).toBeUndefined()
-            expect(panel.get('button[aria-label="Sending answers sample"]').attributes('aria-busy')).toBe('true')
+            expect(panel.get('button[aria-label="Sending answers sample: Sending…"]').attributes('aria-busy')).toBe('true')
+            expect(panel.find('button[aria-label="Sending answers sample: Sending…"] .spinner').exists()).toBe(true)
+            expect(panel.find('button[aria-label="Sending message sample: Waiting for transcript"] .spinner').exists()).toBe(true)
             for (const label of ['Retry answers sample', 'Retry message sample']) {
                 const button = panel.get(`button[aria-label="${label}"]`)
                 const tooltip = panel.get(`[id="${button.attributes('aria-describedby')}"]`)
@@ -200,7 +202,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = buttonGroup.findAll('.icon-button')
-            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Discard answers", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)"])
+            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Discard answers", "Menu (tonal)", "Back to questions (attention)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)"])
             const actionGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Actions')!
             expect(actionGroup.findAll('.icon-button').map((b) => b.attributes('aria-label')))
                 .toEqual(['Close selection', 'Close selection', 'Actions for sample'])

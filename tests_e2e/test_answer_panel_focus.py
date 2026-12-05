@@ -24,6 +24,8 @@ def test_tab_reaches_answer_actions(
     panel = page.get_by_role("complementary", name="Answer questions")
     expect(panel.get_by_role("radio", name=re.compile("Canary"))).to_be_focused()
     page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Outgoing message preview")).to_be_focused()
+    page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Optional note")).to_be_focused()
     page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Discard answers")).to_be_focused()

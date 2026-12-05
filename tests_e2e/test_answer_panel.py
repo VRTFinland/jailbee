@@ -166,6 +166,8 @@ def test_keyboard_focus_on_open_and_tab_cycle(
     page.keyboard.press("b")
     expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_checked()
     page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Outgoing message preview")).to_be_focused()
+    page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Optional note")).to_be_focused()
     page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Discard answers")).to_be_focused()
