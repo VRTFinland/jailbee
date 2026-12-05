@@ -282,6 +282,66 @@ def test_gallery_snapshot(
                 failures.append(str(error))
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
+    if selected is None or "repository-menus" in selected:
+        page.set_viewport_size({"width": width, "height": 844})
+        breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
+        logo_trigger = breadcrumb_group.get_by_role("button", name="Logo breadcrumb", exact=True)
+        logo_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+        logo_trigger.click()
+        logo_popup = page.get_by_role("dialog", name="Logo breadcrumb", exact=True)
+        expect(logo_popup).to_be_visible()
+        reference = references / f"{stem}-open-breadcrumb-logo.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, logo_popup),
+                reference=reference,
+                output=Path(output_path) / "open-breadcrumb-logo",
+                update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        repo = logo_popup.get_by_role("button", name="sample", exact=True)
+        repo.click()
+        submenu = logo_popup.locator("[data-container]").first
+        expect(submenu).to_be_visible()
+        reference = references / f"{stem}-open-breadcrumb-repository-submenu.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, logo_popup),
+                reference=reference,
+                output=Path(output_path) / "open-breadcrumb-repository-submenu",
+                update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        page.keyboard.press("Escape")
+        expect(logo_popup).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(logo_popup).not_to_be_visible()
+        if selected is not None and "overlays" not in selected:
+            repo_trigger = breadcrumb_group.get_by_role(
+                "button", name="Repository breadcrumb", exact=True
+            )
+            repo_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            repo_trigger.click()
+            repo_popup = page.get_by_role("dialog", name="Repository breadcrumb", exact=True)
+            expect(repo_popup).to_be_visible()
+            reference = references / f"{stem}-open-breadcrumb-repository.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, repo_popup),
+                    reference=reference,
+                    output=Path(output_path) / "open-breadcrumb-repository",
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
+            expect(repo_popup).not_to_be_visible()
+
     if selected is None or "overlays" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         # Open real portalled primitives rather than imitating them in gallery markup.

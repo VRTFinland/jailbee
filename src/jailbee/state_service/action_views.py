@@ -136,7 +136,7 @@ def quota_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
 
     prefixes = {group.prefix for group in groups}
     containers = {c.name for group in groups for c in group.containers}
-    result = []
+    result: list[dict[str, Any]] = []
     for row in _collect_quota(groups, incus, probe_codex=True):
         repos = sorted(set(row.repos) & prefixes)
         names = sorted(set(row.containers) & containers)
@@ -159,6 +159,12 @@ def quota_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
                     ],
                 }
             )
+    from jailbee.accounts.models import account_display_labels
+
+    for entry, label in zip(
+        result, account_display_labels([entry["account"] for entry in result]), strict=True
+    ):
+        entry["display_label"] = label
     return result
 
 

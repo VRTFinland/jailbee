@@ -103,7 +103,8 @@ from jailbee.state_service.protocol import UserNotification
 # 56 (#227/08) removes the unused sessions tree and ActionMenus.sessions field.
 # 57 (#230 review) renders a leading answer block as answers and only its trailing
 #    content as html/pasted; old clients hide that remainder when answers exist.
-PROTOCOL_VERSION = 57
+# 58 (#233) adds display_label to account quota rows; account retains the full identity.
+PROTOCOL_VERSION = 58
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1055,6 +1056,7 @@ class QuotaWindowView(BaseModel):
 class AccountQuotaView(BaseModel):
     agent: str
     account: str
+    display_label: str
     group: str | None
     repos: list[str]
     containers: list[str]

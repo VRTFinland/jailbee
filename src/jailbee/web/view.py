@@ -96,11 +96,23 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     parent_repos = {c.name: g.prefix for g in snapshot.groups for c in g.containers}
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
     specs = visible_fields(now, containers, shown)
+    from jailbee.accounts.models import account_display_labels
+
+    visible_quota = [
+        row
+        for row in snapshot.quota
+        if any(
+            g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
+            for g in allowed
+        )
+    ]
+    labels = account_display_labels([row.account for row in visible_quota])
     return FrontPageView(
         quota=[
             AccountQuotaView(
                 agent=row.agent,
                 account=row.account,
+                display_label=label,
                 group=row.group,
                 repos=[prefix for prefix in row.repos if scope.allows(prefix)],
                 containers=[
@@ -120,11 +132,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     if w.resets_at > now
                 ],
             )
-            for row in snapshot.quota
-            if any(
-                g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
-                for g in allowed
-            )
+            for row, label in zip(visible_quota, labels, strict=True)
         ],
         repository_activity_order=[
             prefix for prefix in snapshot.repository_activity_order if scope.allows(prefix)

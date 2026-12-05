@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 57
+export const PROTOCOL_VERSION = 58
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -303,7 +303,7 @@ export interface HostStatus {
 }
 
 export interface QuotaWindow {name: string; used_percentage: number; resets_at: string}
-export interface QuotaRow {agent: string; account: string; group: string | null; repos: string[]; containers: string[]; observed_at: string; windows: QuotaWindow[]}
+export interface QuotaRow {agent: string; account: string; display_label?: string; current?: boolean; group: string | null; repos: string[]; containers: string[]; observed_at: string; windows: QuotaWindow[]}
 
 export interface FrontPageView {
     seq: number

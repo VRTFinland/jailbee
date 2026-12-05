@@ -471,9 +471,9 @@ Prune) and Build base image; the Network and Diagnostics submenus match the
 terminal dashboard's repository menu. Repository **Network → Egress…** opens a
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
-then **Settings** (Settings, Accounts, Global config, Lock now when configured,
-Keyboard shortcuts), **Actions** (Stop all, Resume), Help and a **Repositories**
-heading. Global config is unavailable on the web: its tooltip directs you to a
+then a **Repositories** list in activity order, marking the current repository,
+and then **Settings** (Settings, Accounts, Global config, Lock now when configured,
+Keyboard shortcuts), **Actions** (Stop all, Resume) and Help. Global config is unavailable on the web: its tooltip directs you to a
 local terminal. Notifications stays in the three-dot menu, not the logo
 menu. Global actions remain available in the logo menu under the same policy;
 Resume appears only when recovery candidates exist. The front-page filter is in
@@ -1416,14 +1416,18 @@ notifications (questions and ongoing work first, then the newest completed items
 is **Settings · F2** and opens the existing Settings overlay. There are no inline
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
-The final compact quota block shows only reported, unexpired 5h/7d windows,
-with reset tooltips and **updated <relative time>**; select an account to open
-Accounts, whose detailed quota rows are unchanged. In the transcript reader,
+The final compact quota block lists every visible Claude and codex account on
+one line each: agent, short account label, a 5h bar and 7d percentage. The current
+context's account comes first and is highlighted. Labels use the email local
+part, adding the domain and organisation prefix only to disambiguate; truncated
+labels retain the full identifier in a tooltip. Missing or expired windows remain
+unknown. Select an account to open Accounts, whose detailed quota rows are unchanged. In the transcript reader,
 hover, focus or tap the underlined runner label (for example **claude · opus**)
 to see cached quota immediately while an updating spinner marks its on-demand
 refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
-or leaving the runner and tooltip closes it. Values belong to accounts used by
-the session's container and native/proxy agent, not to the displayed model.
+or leaving the runner and tooltip closes it. The tooltip lists all accounts too,
+with the session container's native/proxy account first and highlighted. Values
+belong to accounts, not to the displayed model.
 In the transcript reader, the session status menu contains up to three other live sessions most
 recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
@@ -1627,13 +1631,17 @@ The compact title bar keeps every breadcrumb level. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
 popup then shows the current container's compact card before that level's actions
 without ancestors and its siblings. Category headings across menus use the same
-style as the logo menu. The repository
-popup lists three recently active repositories, always including and marking the
-current one; **More** holds the rest in activity order. The container popup shows
+style as the logo menu. The repository popup lists every other repository in
+activity order after **Open repository view**, then the repository actions. The
+logo lists Dashboard, all repositories (marking the current one), then global
+actions. Neither list has a recent-repository cap or a More row. A repository row
+opens an in-place submenu with **Open repository view**, all its containers as
+compact cards in activity order and **New container…**. Back or Escape returns to
+the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
-menus and live links. Logo and session popups also put actions before siblings.
-Escape or an outside press closes a popup. Activity ordering comes from shared
-dashboard state, not frontend gathering.
+menus and live links. Session popups put actions before siblings.
+An outside press closes a popup. Activity ordering comes from shared dashboard
+state, not frontend gathering.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's
