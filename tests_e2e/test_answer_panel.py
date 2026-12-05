@@ -166,7 +166,7 @@ def test_keyboard_focus_on_open_and_tab_cycle(
     page.keyboard.press("b")
     expect(panel.get_by_role("radio", name=re.compile("All at once"))).to_be_checked()
     page.keyboard.press("Tab")
-    expect(panel.get_by_role("button", name="Outgoing message preview")).to_be_focused()
+    expect(panel.get_by_role("button", name="Preview message")).to_be_focused()
     page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Optional note")).to_be_focused()
     page.keyboard.press("Tab")
@@ -476,7 +476,7 @@ def test_compact_footer_fits_phone_width(
     open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     buttons = panel.locator("footer").get_by_role("button")
-    assert buttons.count() == 4
+    assert buttons.count() == 5
     bounds = [buttons.nth(i).bounding_box() for i in range(buttons.count())]
     assert all(box is not None for box in bounds)
     assert len({round(box["y"]) for box in bounds if box}) == 1

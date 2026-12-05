@@ -121,6 +121,12 @@ before editing `## Unreleased`.
   and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
   intermediate side panel; old `?details=` links redirect to that container view.
+  Container Details starts collapsed with uptime, token and exception summaries;
+  attention stays visible, Children starts open when populated, and Browse files
+  joins the sessions toolbar. Answer previews use a pressed-state footer button
+  instead of a closed disclosure row. Terminal menu dividers and section headings
+  stay dim without dimming the following action
+  ([#233](https://github.com/VRTFinland/jailbee/issues/233)).
   Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
   one ordered action list, including Close from the breadcrumb and status pill;

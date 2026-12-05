@@ -3,6 +3,8 @@ import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import Disclosure from "../components/ui/Disclosure.vue"
+import {compactNumber} from "../components/ui/context"
 import {isNavigationFailure, NavigationFailureType, useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -61,15 +63,28 @@ const shownDetails = computed(() => {
     const history = [...fetched.history, ...newer].slice(-Math.max(fetched.history.length, card.history?.length ?? 0))
     return {...fetched, card, history}
 })
-const detailsBody = ref<{$el: HTMLElement} | null>(null)
+const detailsOpen = ref(false)
+const childrenOpen = ref(false)
+watch(name, () => { detailsOpen.value = false; childrenOpen.value = children.value.length > 0 })
+const detailSummary = computed(() => {
+    const value = shownDetails.value
+    if (!value) return ''
+    const seconds = value.uptime_seconds
+    const uptime = seconds == null ? 'unknown' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
+    const exceptions = value.card.exceptions
+    const count = exceptions ? Number(exceptions.loose) + exceptions.mounts.filter(m => m.attached).length + exceptions.egress.length : 'unknown'
+    return `Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)} · ${count} exceptions`
+})
+const detailsBody = ref<HTMLElement | null>(null)
 let scrolledSection: string | null = null
 async function scrollSection(repeat = false) {
     const section = route.query.section
     const key = details.value && typeof section === 'string' ? `${name.value}/${section}` : null
     if (!key) { scrolledSection = null; return }
     if (!repeat && scrolledSection === key) return
+    if (section !== 'attention') detailsOpen.value = true
     await nextTick()
-    const target = [...(detailsBody.value?.$el.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
+    const target = [...(detailsBody.value?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
         .find(element => element.dataset.section === section)
     if (target) {
         scrolledSection = key
@@ -90,6 +105,9 @@ function openFiles() {
     void router.push({name: "container-files", params: {name: name.value, path: fileRoot.value.path.split("/").filter(Boolean)}})
 }
 const children = computed(() => rows.value.filter(row => row.child?.orchestrator === name.value))
+watch(() => children.value.length, (count, previous) => {
+    if (count && !previous) childrenOpen.value = true
+}, {immediate: true})
 const live = ref<ContainerSessionList | null>(null)
 const history = ref<ContainerSessionHistory | null>(null)
 const repoPrefix = computed(() => live.value?.repo ?? history.value?.repo ?? dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === name.value))?.prefix)
@@ -226,27 +244,31 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
         <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
-            <ContainerDetails v-if="shownDetails" ref="detailsBody" :details="shownDetails" :fields="fields" />
+            <div v-if="shownDetails" ref="detailsBody">
+                <ContainerDetails :details="shownDetails" part="attention" />
+                <Disclosure v-model:open="detailsOpen" label="Details" :detail="detailSummary" />
+                <ContainerDetails v-if="detailsOpen" :details="shownDetails" :fields="fields" part="details" />
+            </div>
             <p v-else-if="dashboard" role="status">{{ detailsError ?? 'Loading details…' }}</p>
-            <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">
                 Child of <router-link v-if="info.child.orchestrator" :to="{name: 'container', params: {name: info.child.orchestrator}}">{{ info.child.orchestrator_short_name }}</router-link><span v-else>{{ info.child.orchestrator_short_name }}</span>
                 · {{ info.child.state }}<template v-if="info.child.runner"> · {{ info.child.runner }}</template>
                 <template v-if="!rows.some(row => row.name === info?.child?.orchestrator)"> · orchestrator not listed</template>
             </p>
             <section v-if="info?.orchestrator || children.length" class="children" aria-label="Children">
-                <h2>Children ({{ children.length }})</h2>
-                <p v-if="!children.length" class="muted">No children.</p>
-                <ul v-else>
+                <Disclosure v-model:open="childrenOpen" :label="`Children (${children.length})`" />
+                <p v-if="childrenOpen && !children.length" class="muted">No children.</p>
+                <ul v-else-if="childrenOpen">
                     <ContainerCard v-for="child in children" :key="child.name" :row="child" :runner="child.child?.runner" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact />
                 </ul>
             </section>
             <h2>Sessions</h2>
-            <div v-if="newSession" class="new-session">
-                <Button variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" @click="openSession()">New session</Button>
+            <div v-if="newSession || fileRoot" class="new-session">
+                <Button v-if="newSession" variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" @click="openSession()">New session</Button>
                 <Menu v-if="otherAgents.length" label="New session with another agent" :items="otherAgents" @select="openSession($event)">
                     <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" /></template>
                 </Menu>
+                <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
                 <span v-if="starting" class="muted" role="status">Starting the agent…</span>
             </div>
             <label class="session-filter">

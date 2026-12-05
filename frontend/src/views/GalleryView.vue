@@ -93,6 +93,8 @@ import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import OutboxGallery from "../components/OutboxGallery.vue"
 import TabStrip from "../components/ui/TabStrip.vue"
 const sampleTab = ref('pending')
+const detailSamples = reactive<Record<string, boolean>>({})
+const childSamples = reactive<Record<string, boolean>>({})
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
@@ -587,6 +589,12 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
+                        <h4 class="sample-title">Container view disclosures</h4>
+                        <ContainerDetails :details="DETAILS_SAMPLE" part="attention" />
+                        <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="Uptime 2h · Tokens 124k · 2 exceptions" />
+                        <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
+                        <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
+                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
@@ -735,6 +743,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                    </div>
+                    <div class="group">
+                        <h3 class="group-title">Answer preview open</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="true" preview-text="Q1: a&#10;&#10;Deployment context." />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer progress and inline options</h3>

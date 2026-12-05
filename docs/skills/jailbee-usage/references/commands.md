@@ -689,8 +689,9 @@ use an icon-only direct action with a tooltip and accessible name, or a menu
 for multiple actions; dismiss stays separate. File drawers show the last directory
 and bold file name in a full-width sticky header, with earlier folders in the
 Ancestor directories menu. The question title shows the question in the conversation; the footer offers
-discard, notes, previous and next controls. Last Next becomes primary Send; an
-expandable preview shows the entire outgoing text. There is no answer-page pagination.
+preview, discard, notes, previous and next controls. Last Next becomes primary Send.
+The **Preview message** eye button is pressed while the outgoing preview above the
+footer is open; closed, the preview takes no extra row. There is no answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;
@@ -769,8 +770,13 @@ banner, per-repository waiting/working/error counts and two columns on wide scre
 Click a card to open the container view directly (`#/containers/<container>`),
 on desktop and touch devices, without an intermediate side panel or hover popup.
 Reload and shared links retain that view; Back returns to the list. Exception
-links open its `?section=mounts` or `?section=exceptions` section. A session pill opens that session;
-"+N" opens a picker of the folded sessions. Details show session
+links open `?section=mounts`, `?section=attention` for network, or
+`?section=exceptions` for extra egress. A session pill opens that session;
+"+N" opens a picker of the folded sessions. **Details** is collapsed by default,
+with uptime, fresh tokens and an exception count in its summary. Attention (warnings,
+unread inbox and network state) stays outside it when present; Exceptions does not
+repeat network. Section links expand Details before jumping. **Children (N)** starts
+open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
 only while the container view is open; cards carry bounded downsampled samples without details

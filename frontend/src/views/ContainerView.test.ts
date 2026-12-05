@@ -77,6 +77,7 @@ describe("ContainerView files", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.fileRoots = [{name: "alpha-1", path: "/home/dev/repo", state: "Running"}]
         const {wrapper, router} = await mountContainer(serve(), dashboard)
+        expect(wrapper.find('.new-session button[title="Browse files"]').exists()).toBe(true)
         await wrapper.get('button[title="Browse files"]').trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.path).toBe("/containers/alpha-1/files/home/dev/repo")
@@ -98,10 +99,16 @@ it('shows the container card and live details inline', async () => {
         details: {name: 'alpha-orch', card: {sessions: [{agent: 'claude', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review migration'}], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}, pr: {number: 42, state: 'open'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}], network: 'strict'}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
     await flushPromises()
     expect(wrapper.find('[data-container="alpha-orch"]').exists()).toBe(true)
+    const disclosure = wrapper.findAll('button').find(button => button.text().startsWith('Details'))!
+    expect(disclosure.attributes('aria-expanded')).toBe('false')
+    expect(disclosure.text()).toContain('Uptime 1m · Tokens unknown · unknown exceptions')
+    expect(wrapper.text()).not.toContain('CPU')
+    expect(wrapper.text()).toContain('Conflict')
+    await disclosure.trigger('click')
     expect(wrapper.text()).toContain('PR #42')
     expect(wrapper.text()).toContain('CPU')
     expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
-    const body = () => wrapper.get('.container-details')
+    const body = () => wrapper.get('.page')
     for (const text of ['Review migration', 'MEM', 'PR #42', 'Inbox: 2 unread', 'Conflict', 'Network: strict', 'Mode: clone', 'Base image: Ubuntu']) {
         expect(body().text()).toContain(text)
     }
@@ -111,7 +118,14 @@ it('shows the container card and live details inline', async () => {
     expect(body().text()).toContain('Ubuntu')
     expect(body().text()).not.toContain('Agent sessions')
     expect(body().text()).not.toContain('CPU')
-    expect(body().text()).not.toContain('Network:')
+    expect(body().text()).toContain('Inbox: 2 unread')
+    expect(body().text()).toContain('Conflict')
+    expect(body().text()).toContain('Network: strict')
+    await disclosure.trigger('click')
+    expect(disclosure.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-section="attention"]').text()).toContain('Network: strict')
+    expect(disclosure.text()).toContain('Tokens unknown · unknown exceptions')
+    await disclosure.trigger('click')
     handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
     await flushPromises()
     expect(body().text()).toContain('Review migration')
@@ -399,7 +413,8 @@ describe("ContainerView", () => {
         dashboard.state.view = orchestrationView()
         dashboard.state.actionMenus = {'alpha-task-a': [{id: 'files', label: 'Files', section: '', danger: false}]}
         const {wrapper} = await mountContainer(serve(), dashboard, "alpha-orch")
-        expect(wrapper.get(".children h2").text()).toBe("Children (2)")
+        expect(wrapper.get(".children > button").text()).toBe("Children (2)")
+        expect(wrapper.get(".children > button").attributes('aria-expanded')).toBe('true')
         const cards = wrapper.findAll('.children [data-container]')
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
@@ -409,6 +424,22 @@ describe("ContainerView", () => {
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)
+    })
+
+    it("opens children when navigating between parents with equal child counts", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        const [parent, a, b] = view.repos[0].containers
+        view.repos[0].containers.push({...parent, name: 'other-orch'},
+            {...a, name: 'other-a', child: {...a.child!, orchestrator: 'other-orch'}},
+            {...b, name: 'other-b', child: {...b.child!, orchestrator: 'other-orch'}})
+        dashboard.state.view = view
+        const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch')
+        await router.push('/containers/other-orch')
+        await flushPromises()
+        expect(wrapper.get('.children > button').attributes('aria-expanded')).toBe('true')
+        expect(wrapper.findAll('.children [data-container]').map(card => card.attributes('data-container'))).toEqual(['other-a', 'other-b'])
+        wrapper.unmount()
     })
 
     it("links a child back to its orchestrator, even when that row is absent", async () => {
@@ -431,7 +462,7 @@ describe("ContainerView", () => {
         view.repos = [{prefix: "alpha", containers: [orch]}, {prefix: "beta", containers: [taskA]}]
         dashboard.state.view = view
         const parent = (await mountContainer(serve(), dashboard, "alpha-orch")).wrapper
-        expect(parent.get(".children h2").text()).toBe("Children (1)")
+        expect(parent.get(".children > button").text()).toBe("Children (1)")
         expect(parent.get(".children a").attributes("href")).toBe("/containers/beta-task")
         const child = (await mountContainer(serve(), dashboard, "beta-task")).wrapper
         expect(child.get(".parent a").attributes("href")).toBe("/containers/alpha-orch")
@@ -642,15 +673,17 @@ it("scrolls to a requested details section once after loading and again after na
     try {
         await router.push('/containers/alpha-orch?section=mounts')
         const request = sent.find(m => m.type === 'container_details')!
-        const details = {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: 1, behind: 0}, exceptions: {loose: true, loose_seconds_left: 120, mounts: [], egress: ['pypi.org']}}, history: [], uptime_seconds: 90, base_image: 'Shared image', mode: 'clone' as const}
+        const details = {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: 1, behind: 0}, fresh_tokens: 12345, exceptions: {loose: true, loose_seconds_left: 120, mounts: [], egress: ['pypi.org']}}, history: [], uptime_seconds: 90, base_image: 'Shared image', mode: 'clone' as const}
         expect(scroll).not.toHaveBeenCalled()
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id, details})
         await flushPromises()
+        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('Uptime 1m · Tokens 12k · 2 exceptions')
         expect(scroll).toHaveBeenCalledTimes(1)
         expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
         // Refreshes must not pull the reader back to the requested section.
         dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
         await flushPromises()
+        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('Uptime 1m · Tokens 12k · 2 exceptions')
         expect(scroll).toHaveBeenCalledTimes(1)
         await router.push('/containers/alpha-orch?section=exceptions')
         await flushPromises()
@@ -685,7 +718,8 @@ it("shows the live card from the front page over the fetched details", async () 
     handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
         details: {name: 'alpha-orch', card: card('Fetched task'), history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
     await flushPromises()
-    const body = () => wrapper.get('.container-details').text()
+    await wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.trigger('click')
+    const body = () => wrapper.get('.page').text()
     expect(body()).toContain('Live task one')
     const next = orchestrationView()
     next.repos.flatMap(repo => repo.containers).find(item => item.name === 'alpha-orch')!.card = card('Live task two')

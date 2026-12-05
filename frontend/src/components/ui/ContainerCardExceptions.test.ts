@@ -105,12 +105,12 @@ describe("Exception links open their container view section", () => {
         expect(card.emitted("navigate")).toHaveLength(1)
         card.unmount()
     })
-    it.each([["work-loose", "loose"], ["work-egress", "egress"]])("%s opens exceptions", async (name, kind) => {
+    it.each([["work-loose", "loose", "attention"], ["work-egress", "egress", "exceptions"]])("%s opens its section", async (name, kind, section) => {
         const {card, router} = await render(sample(name))
         await card.get(`[data-exception="${kind}"]`).trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.path).toBe(`/containers/${name}`)
-        expect(router.currentRoute.value.query).toEqual({section: "exceptions"})
+        expect(router.currentRoute.value.query).toEqual({section})
         card.unmount()
     })
 })
@@ -128,10 +128,9 @@ describe("Container details exceptions section", () => {
         expect(section.findAll('[data-section="mounts"] li').map(li => li.text())).toEqual([
             "D docs — attached, 42 min left", "S ssh — off", "N npm — attached, 5 min left",
             "K kube — attached, 2h left", "G gh — attached, 5h left", "L legacy — attached, no expiry (not in the repo config)"])
-        expect(section.text()).toContain("Network: strict")
         expect(section.text()).toContain("Extra egress: none")
         const loose = await details("work-loose")
-        expect(loose.get('[data-section="exceptions"]').text()).toContain("Network: loose, 42 min left")
+        expect(loose.find('[data-section="exceptions"]').text()).not.toContain("Network:")
         expect(loose.get('[data-section="exceptions"]').text()).toContain("Mounts: none")
         const egress = await details("work-egress")
         expect(egress.findAll('[data-section="exceptions"] [data-egress] li').map(li => li.text())).toEqual(["pypi.org", "registry.npmjs.org"])
