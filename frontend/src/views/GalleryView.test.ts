@@ -121,6 +121,19 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows real file readers with wrapped highlighted source and markdown in every panel", async () => {
+        const wrapper = mountGallery()
+        await flushPromises()
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            const group = panel.findAll('.group').find(g => g.get('.group-title').text() === 'File reader')!
+            expect(group).toBeDefined()
+            expect(group.findAll('.file-reader')).toHaveLength(2)
+            expect(group.get('[data-line="2"] code').text()).toContain('return')
+            expect(group.get('[data-line="2"] .k').text()).toBe('return')
+            expect(group.get('.markdown').text()).toContain('Readable file')
+        }
+    })
+
     it("uses the real commit reviewer in every theme with independent deferred controls", async () => {
         const wrapper = mountGallery()
         const ids: string[] = []

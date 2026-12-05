@@ -5,8 +5,8 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean}>(), {controls: true, line: ""})
 import type {FileEntry} from "../fileTypes"
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
 const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]}>()
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
@@ -54,7 +54,7 @@ function rawUrl(inline = false, path = props.path) {
 async function blob(inline = false, path = props.path, requireImage = false) {
     const token = getToken()
     const response = await fetch(rawUrl(inline, path), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
-    if (!response.ok) throw new Error(`Download failed (${response.status})`)
+    if (!response.ok) throw new Error(response.status === 413 ? '{"code":"too_large"}' : `Download failed (${response.status})`)
     if (requireImage && !/^image\//i.test(response.headers.get("Content-Type") ?? "")) throw new Error("Not a viewable image")
     return response.blob()
 }
@@ -81,7 +81,9 @@ async function refresh() {
     error.value = ""
     try {
         const query = new URLSearchParams({path: props.path, show_hidden: String(hidden.value)})
-        const data = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
+        const data = await (props.fetchEntry
+            ? props.fetchEntry(props.path, hidden.value)
+            : apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`))
         if (current !== generation) return
         entry.value = data
         emit("entry", data)
@@ -138,7 +140,7 @@ defineExpose({refresh, download, source})
             <IconButton v-if="entry.kind !== 'directory'" icon="download" label="Download" @click="download" />
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-else-if="!entry" role="status">Loading file...</p>
+        <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image">

@@ -56,12 +56,14 @@ watch([path, line], () => {
 })
 const header = ref<HTMLElement | null>(null)
 const scroller = () => header.value?.closest<HTMLElement>('[role="dialog"]') ?? null
+const paging = computed(() => !!path.value && size.value !== "minimized" && !!scroller()
+    && metadata.value?.kind !== "pdf" && metadata.value?.kind !== "image")
 const pager = usePager(
     () => header.value?.getBoundingClientRect().height ?? 0,
     () => 0,
     () => settings.pageStep / 100,
     scroller,
-    () => !!path.value && size.value !== "minimized" && !!scroller(),
+    () => paging.value,
 )
 const open = computed({
     get: () => !!path.value,
@@ -117,7 +119,7 @@ function action(value: string) {
                 </div>
             </div>
         </header>
-        <PageNav :pager="pager" file />
+        <PageNav v-if="paging" :pager="pager" file />
         <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>

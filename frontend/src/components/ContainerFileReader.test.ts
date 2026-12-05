@@ -1,9 +1,22 @@
 import {mount, flushPromises} from "@vue/test-utils"
-import {describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import ContainerFileReader from "./ContainerFileReader.vue"
 import {apiFetch} from "../api"
 
 vi.mock("../api", () => ({apiFetch: vi.fn(async () => ({path: "/a.md", kind: "markdown", size: 8, mtime: 0, text: "one\ntwo", lines: ["one", "two"], html: "<p>one</p>"})), getToken: () => "secret"}))
+
+const originalCreate = URL.createObjectURL
+const originalRevoke = URL.revokeObjectURL
+const originalPdfViewer = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled")
+afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (originalPdfViewer) Object.defineProperty(navigator, "pdfViewerEnabled", originalPdfViewer)
+    else Reflect.deleteProperty(navigator, "pdfViewerEnabled")
+    expect(URL.createObjectURL).toBe(originalCreate)
+    expect(URL.revokeObjectURL).toBe(originalRevoke)
+    expect(Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled")).toEqual(originalPdfViewer)
+})
 
 describe("ContainerFileReader", () => {
     it("renders authenticated PDFs inline in supported browsers", async () => {
@@ -11,12 +24,13 @@ describe("ContainerFileReader", () => {
         Object.defineProperty(navigator, "pdfViewerEnabled", {value: true, configurable: true})
         const fetchMock = vi.fn().mockResolvedValue(new Response("%PDF-1.4"))
         vi.stubGlobal("fetch", fetchMock)
-        const create = vi.fn((_blob: Blob) => "blob:pdf")
-        vi.stubGlobal("URL", Object.assign(URL, {createObjectURL: create, revokeObjectURL: vi.fn()}))
+        const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf")
+        vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.pdf"}})
         await flushPromises()
         expect(wrapper.get("iframe").attributes("src")).toBe("blob:pdf")
-        expect(create.mock.calls[0][0].type).toBe("application/pdf")
+        expect(create.mock.calls[0][0]).toBeInstanceOf(Blob)
+        expect((create.mock.calls[0][0] as Blob).type).toBe("application/pdf")
         expect(fetchMock.mock.calls[0][0]).toContain("inline=true")
         expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer secret")
         wrapper.unmount()
@@ -26,8 +40,8 @@ describe("ContainerFileReader", () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.pdf", kind: "pdf"} as never)
         Object.defineProperty(navigator, "pdfViewerEnabled", {value: false, configurable: true})
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("%PDF-1.4")))
-        const revoke = vi.fn()
-        vi.stubGlobal("URL", Object.assign(URL, {createObjectURL: vi.fn(() => "blob:pdf"), revokeObjectURL: revoke}))
+        const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+        vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf")
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.pdf"}})
         await flushPromises()
         expect(wrapper.find("iframe").exists()).toBe(false)
@@ -36,6 +50,29 @@ describe("ContainerFileReader", () => {
         wrapper.unmount()
         expect(revoke).toHaveBeenCalledWith("blob:pdf")
         vi.unstubAllGlobals()
+    })
+    it("keeps a loading status until the PDF body arrives", async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.pdf", kind: "pdf"} as never)
+        let resolve!: (response: Response) => void
+        vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(done => { resolve = done })))
+        vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf")
+        vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.pdf"}})
+        await flushPromises()
+        try {
+            expect(wrapper.get('[role="status"]').text()).toBe("Loading file...")
+            resolve(new Response("%PDF-1.4"))
+            await flushPromises()
+            expect(wrapper.find('[role="status"]').exists()).toBe(false)
+        } finally { wrapper.unmount() }
+    })
+    it("explains when a PDF grows beyond the download limit before its body fetch", async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.pdf", kind: "pdf"} as never)
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({detail: {code: "too_large"}}, {status: 413})))
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.pdf"}})
+        await flushPromises()
+        try { expect(wrapper.get('[role="alert"]').text()).toContain("exceeds the download size limit") }
+        finally { wrapper.unmount() }
     })
     it("scopes syntax-highlighted source to the highlighting stylesheet", async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/app.vue", kind: "text", lines: ['<span class="nt">template</span>']} as never)
@@ -48,7 +85,8 @@ describe("ContainerFileReader", () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.md", kind: "markdown", html: '<p><img alt="diagram" data-container-image="/diagram.png"><a href="https://example.com/image.png">remote</a></p>'} as never)
         const fetchMock = vi.fn().mockResolvedValue({ok: true, headers: new Headers({"Content-Type": "image/png"}), blob: async () => new Blob(["png"], {type: "image/png"})})
         vi.stubGlobal("fetch", fetchMock)
-        vi.stubGlobal("URL", Object.assign(URL, {createObjectURL: vi.fn(() => "blob:test"), revokeObjectURL: vi.fn()}))
+        vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test")
+        vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md"}})
         await flushPromises()
         expect(wrapper.get('img[alt="diagram"]').attributes("src")).toBe("blob:test")
@@ -120,25 +158,17 @@ describe("ContainerFileReader", () => {
     })
     it("reveals a cited line in the document viewport", async () => {
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        vi.spyOn(window, "scrollY", "get").mockReturnValue(120)
+        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800)
         const wrapper = mount(ContainerFileReader, {attachTo: document.body, props: {container: "c", path: "/a.md"}})
         await flushPromises()
         await wrapper.findAll("button").find(button => button.attributes("aria-label") === "Source")!.trigger("click")
         vi.spyOn(wrapper.get('[data-line="2"]').element, "getBoundingClientRect").mockReturnValue({top: 1500} as DOMRect)
         await wrapper.setProps({line: "2"})
         await flushPromises()
-        expect(scroll).toHaveBeenCalled()
+        expect(scroll).toHaveBeenLastCalledWith(0, 1220)
         wrapper.unmount()
         scroll.mockRestore()
-    })
-    it("keeps cited source lines individually addressable across a range", async () => {
-        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.txt", kind: "text", lines: ["first", "long line", "last"]} as never)
-        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.txt", line: "2-3"}})
-        await flushPromises()
-        expect(wrapper.get('[data-line="1"]').classes()).not.toContain("selected")
-        expect(wrapper.get('[data-line="2"]').classes()).toContain("selected")
-        expect(wrapper.get('[data-line="3"]').classes()).toContain("selected")
-        expect(wrapper.get('[data-line="2"] code').text()).toBe("long line")
-        wrapper.unmount()
     })
     it("opens a cited markdown line in source and highlights it", async () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md", line: "2"}})

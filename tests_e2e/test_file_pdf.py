@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
@@ -76,3 +77,43 @@ def test_pdf_renders_in_chrome(
     expect(pdf_viewer).to_have_js_property("loadState_", "success")
     assert pdf_viewer.evaluate("el => el.viewport.getPageScreenRect(0).height") > 0
     expect(viewer.locator('embed[type="application/x-google-chrome-pdf"]')).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
+def test_eink_drawer_leaves_pdf_viewer_edges_interactive(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch, width: int
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+    content = tiny_pdf()
+
+    class FileIncus:
+        def exec_capped_bytes(
+            self, name: str, cmd: list[str], *, max_bytes: int, **kwargs: object
+        ) -> bytes:
+            if cmd[3].endswith("# metadata"):
+                return f"ok\x00/a.pdf\x00file\x00{len(content)}\x001\x00".encode()
+            return content[:max_bytes]
+
+    page.add_init_script("if (window === window.top) localStorage.setItem('jailbee.displayProfile', 'eink')")
+    page.set_viewport_size({"width": width, "height": 844})
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/alpha-c/files/a.pdf?file=/a.pdf")
+    dialog = page.get_by_role("dialog")
+    iframe = dialog.locator("iframe.file-pdf")
+    expect(iframe).to_be_visible()
+    assert iframe.evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        return document.elementFromPoint(box.right - 2, box.top + 10) === el;
+    }""")
+    expect(dialog.get_by_role("button", name="Next file page")).to_have_count(0)
+    # The pager must not intercept keys either; the native viewer owns navigation.
+    assert not dialog.evaluate("""el => {
+        const key = new KeyboardEvent('keydown', {key: 'm', bubbles: true, cancelable: true});
+        el.dispatchEvent(key);
+        return key.defaultPrevented;
+    }""")
