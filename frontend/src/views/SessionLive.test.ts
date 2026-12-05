@@ -118,6 +118,15 @@ afterEach(() => {
 })
 
 describe("SessionView live follow", () => {
+    it.each([
+        ['auto', 218000, 20000, 'Context compacted · auto · 218k → 20k tokens'],
+        ['manual', null, null, 'Context compacted · manual'],
+        ['auto', 180000, null, 'Context compacted · auto · 180k tokens before'],
+    ] as const)('shows a compaction divider (%s)', async (trigger, pre_tokens, post_tokens, label) => {
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        await append(sessionKey, [{kind: 'compaction', id: 'compact', timestamp: null, trigger, pre_tokens, post_tokens}])
+        expect(wrapper.get('[role="separator"]').text()).toBe(label)
+    })
     it("shows a newly arrived question once while answers are visible", async () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         setPageGeometry(5000, 100)

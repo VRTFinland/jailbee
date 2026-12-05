@@ -19,6 +19,7 @@ from datetime import datetime
 
 from jailbee.transcripts.base import (
     AssistantText,
+    Compaction,
     Entry,
     SubagentRef,
     Thinking,
@@ -44,6 +45,7 @@ from jailbee.web.protocol import (
     MetaMode,
     PromptRef,
     RenderedAssistant,
+    RenderedCompaction,
     RenderedEntry,
     RenderedImage,
     RenderedSubagent,
@@ -283,6 +285,9 @@ def render_entry(
 
     ``raw`` adds a prompt's or an answer's raw ``text`` beside its HTML."""
     match entry:
+        case Compaction():
+            return RenderedCompaction(id=entry.id, timestamp=entry.timestamp,
+                trigger=entry.trigger, pre_tokens=entry.pre_tokens, post_tokens=entry.post_tokens)
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)

@@ -10,6 +10,7 @@ import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import CompactionDivider from "../components/ui/CompactionDivider.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
@@ -1043,8 +1044,9 @@ watch(
                 </div>
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="e in shown" :key="e.id">
+                        <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
                         <TranscriptEntry
-                            v-if="e.kind === 'user'"
+                            v-else-if="e.kind === 'user'"
                             :id="entryDomId(e.id)"
                             kind="user"
                             :meta="e.meta"

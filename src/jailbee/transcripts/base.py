@@ -124,7 +124,19 @@ class SubagentRef:
     kind: Literal["subagent"] = "subagent"
 
 
-Entry = UserMessage | AssistantText | Thinking | ToolCall | ToolResult | SubagentRef
+@dataclass(frozen=True, kw_only=True)
+class Compaction:
+    """A context boundary, not the synthetic prompt that follows it."""
+
+    id: str
+    timestamp: datetime | None
+    trigger: str | None = None
+    pre_tokens: int | None = None
+    post_tokens: int | None = None
+    kind: Literal["compaction"] = "compaction"
+
+
+Entry = UserMessage | AssistantText | Thinking | ToolCall | ToolResult | SubagentRef | Compaction
 
 
 @dataclass(frozen=True)

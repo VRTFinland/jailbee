@@ -33,6 +33,7 @@ from jailbee.accounts.adapters.claude_activity import (
 )
 from jailbee.transcripts.base import (
     AssistantText,
+    Compaction,
     Entry,
     ImageRef,
     ReadResult,
@@ -324,6 +325,17 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
     """The normalised entries of one JSONL record."""
     kind = record.get("type")
     when = _timestamp(record)
+    if kind == "system" and record.get("subtype") == "compact_boundary":
+        metadata = record.get("compactMetadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
+        trigger = metadata.get("trigger")
+        before, after = metadata.get("preTokens"), metadata.get("postTokens")
+        return [Compaction(
+            id=f"{record_id}:compact", timestamp=when,
+            trigger=trigger if isinstance(trigger, str) else None,
+            pre_tokens=before if type(before) is int and before >= 0 else None,
+            post_tokens=after if type(after) is int and after >= 0 else None,
+        )]
     if kind == "attachment":
         attachment = record.get("attachment")
         if not isinstance(attachment, dict) or record.get("isMeta") is True:
@@ -347,7 +359,7 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
     content = message.get("content")
     found: list[Entry] = []
     if kind == "user":
-        if record.get("isMeta") is True:
+        if record.get("isMeta") is True or record.get("isCompactSummary") is True:
             return []
         meta = record.get("isCompactSummary") is True
         if isinstance(content, str):
