@@ -66,7 +66,9 @@ remote:
       max_dir_entries: 2000
 ```
 
-Limits are positive integers; `max_download_mib >= max_view_mib`. Reads run as
+Limits are positive integers; `max_download_mib >= max_view_mib`. Text and image
+previews use `max_view_mib`; PDF previews and downloads use `max_download_mib`.
+Reads run as
 the configured `container_user`, never root, and require the web session's
 repository scope. Disabled endpoints return 404 and transcript paths stay inert.
 

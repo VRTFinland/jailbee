@@ -3799,8 +3799,8 @@ Server keys:
 | `uploads.max_files` | `10` | Maximum number of files per message. |
 | `uploads.max_request_mib` | `50` | Maximum multipart request size in MiB, including form overhead. |
 | `files.enabled` | `true` | Allow read-only access to running containers' files as the container user. Disabled endpoints return 404 and transcript paths are not linked. |
-| `files.max_view_mib` | `2` | Maximum file size displayed in the reader, in MiB. |
-| `files.max_download_mib` | `50` | Maximum download size in MiB; must be at least `max_view_mib`. |
+| `files.max_view_mib` | `2` | Maximum text or image preview size in MiB; PDF previews use `max_download_mib`. |
+| `files.max_download_mib` | `50` | Maximum download or PDF preview size in MiB; must be at least `max_view_mib`. |
 | `files.max_dir_entries` | `2000` | Maximum folder entries returned by the file browser. |
 
 File limits must be positive integers. Restart the web server after changing them.
