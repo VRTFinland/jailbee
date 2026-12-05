@@ -55,6 +55,15 @@ it('reports a blocked answer attempt during availability checking', async () => 
     wrapper.unmount()
 })
 
+it.each([{busy: true, displayedAvailable: true}, {busy: false, displayedAvailable: false}])('does not allow partial sends while busy or unavailable: %o', async state => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1')]}, available: true, partialWarning: 'Partial answers', ...state}})
+    const button = wrapper.get('button[aria-label^="Send"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    await wrapper.get('textarea').trigger('keydown', {key: 'Enter'})
+    expect(wrapper.emitted('send')).toBeUndefined()
+    wrapper.unmount()
+})
+
 it('ignores repeated Enter while holding the key', async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
     const input = wrapper.get('input[value="a"]')

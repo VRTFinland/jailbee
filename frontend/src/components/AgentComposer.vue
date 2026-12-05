@@ -121,7 +121,7 @@ const partialArmed = ref(false)
 let partialTimer: ReturnType<typeof setTimeout> | undefined
 function disarmPartial() { partialArmed.value = false; clearTimeout(partialTimer) }
 onBeforeUnmount(disarmPartial)
-watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded, () => props.answerKey], disarmPartial, {flush: 'sync'})
+watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded, () => props.answerKey, expanded, mode, () => props.available, displayedAvailable, () => props.sending, () => props.awaiting], disarmPartial, {flush: 'sync'})
 watch(() => props.answerKey, () => { excluded.value = false; localAnswers.value = props.set ? initialAnswers(props.set) : [] })
 watch(() => props.set?.questions.map(q => `${q.sourceId ?? ''}:${q.number}`) ?? [], (keys, previous) => {
     if (!props.set) return
@@ -193,7 +193,14 @@ async function focusMessage() {
     await nextTick()
     focusField()
 }
+async function focusMessageAfterDelivery() {
+    const active = document.activeElement
+    if (document.querySelector('[role="dialog"], dialog[open]')) return
+    if (active && active !== document.body && !root.value?.contains(active)) return
+    await focusMessage()
+}
 async function openAnswers() {
+    excluded.value = false
     mode.value = 'answer'
     if (!expanded.value) await toggle(true)
     await nextTick()
@@ -203,7 +210,7 @@ function resetExclusion() { excluded.value = false }
 function chooseTranscriptOption(index: number, value: string) {
     if (visibleQuestion() !== null) answerPanel.value?.chooseAt(index, value)
 }
-defineExpose({focusMessage, openAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption})
+defineExpose({focusMessage, focusMessageAfterDelivery, openAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption})
 async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
@@ -238,18 +245,20 @@ function keydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && props.set) {
         event.preventDefault()
+        excluded.value = false
         mode.value = 'answer'
         void nextTick(() => answerPanel.value?.focusAnswer())
         return
     }
     if (event.key === "Escape") {
         event.preventDefault()
+        disarmPartial()
         root.value?.querySelector<HTMLButtonElement>('.composer-controls [aria-label="Hide composer"]')?.focus()
         return
     }
     if (event.key !== "Enter" || event.shiftKey) return
     event.preventDefault()
-    send()
+    if (!event.repeat) send()
 }
 </script>
 
@@ -258,7 +267,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
-                @blocked="blockedSend" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
+                @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">

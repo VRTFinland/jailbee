@@ -378,7 +378,7 @@ async function sendAnswers(text: string) {
         }
         await nextTick()
         await jump("end")
-        await composerEl.value?.focusMessage()
+        if (!answerSet.value) await composerEl.value?.focusMessageAfterDelivery()
     }
 }
 let queuedQuestion: number | null = null

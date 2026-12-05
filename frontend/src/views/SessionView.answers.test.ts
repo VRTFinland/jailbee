@@ -25,7 +25,7 @@ interface Answers extends MountedApp {
     append(entries: RenderedEntry[]): Promise<void>
 }
 
-async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}, result = {code: "delivered", message: "Delivered"}): Promise<Answers> {
+async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}, result: {code: string; message: string} | Promise<{code: string; message: string}> = {code: "delivered", message: "Delivered"}): Promise<Answers> {
     // The server reports a live session the composer can deliver to.
     const view = {...samples.answers[scenario], chat: CHAT_AVAILABLE} as TranscriptView
     const path = `/repos/work/sessions/claude/${view.session_id}`
@@ -132,13 +132,36 @@ describe("answering", () => {
 
     it("retains both drafts when a combined send fails", async () => {
         const {panel, posts} = await openAnswers("long_question", {}, {code: "refused", message: "Unavailable"})
+        await user().click(getByRole(panel(), "radio", {name: /b\)/}))
+        await user().click(getByRole(panel(), "button", {name: "Optional note"}))
+        await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "Edited note")
         await user().click(getByRole(panel(), "button", {name: "Write message"}))
         await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
         await user().click(getByRole(document.body, "button", {name: "Send message"}))
         await flushPromises()
-        expect(posts).toEqual(["Q50: a\n\nContext"])
+        expect(posts).toEqual(["Q50: b – Edited note\n\nContext"])
         expect((getByRole(document.body, "textbox", {name: "Message agent"}) as HTMLTextAreaElement).value).toBe("Context")
-        expect(getByRole(document.body, "button", {name: "Back to questions (1)"})).toBeTruthy()
+        await user().click(getByRole(document.body, "button", {name: "Back to questions (1)"}))
+        expect((getByRole(panel(), "radio", {name: /b\)/}) as HTMLInputElement).checked).toBe(true)
+        expect((getByRole(panel(), "textbox", {name: "Optional note"}) as HTMLTextAreaElement).value).toBe("Edited note")
+    })
+
+    it("keeps new questions visible when a pending answer delivery completes", async () => {
+        let resolve!: (value: {code: string; message: string}) => void
+        const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
+        const {panel, append, posts} = await openAnswers("long_question", {}, pending)
+        await user().click(getByRole(panel(), "button", {name: "Write message"}))
+        await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
+        await user().click(getByRole(document.body, "button", {name: "Back to questions (1)"}))
+        await user().click(getByRole(panel(), "button", {name: "Send (Enter)"}))
+        await user().click(getByRole(panel(), "button", {name: "Press Enter again to send"}))
+        expect(posts).toEqual(["Q50: a\n\nContext"])
+        const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        resolve({code: 'delivered', message: 'Delivered'})
+        await flushPromises()
+        expect(panel()).toBeTruthy()
+        expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
     })
 
     it("cannot send an unanswered question, and Shift+Enter keeps focus in the answers", async () => {

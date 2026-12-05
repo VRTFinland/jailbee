@@ -28,6 +28,22 @@ it('excludes answers without discarding them when the chip is removed', async ()
     expect(w.emitted('send-answers')).toBeUndefined()
     await w.get('[aria-label="Back to questions (1)"]').trigger('click')
     expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
+    await w.get('[aria-label="Send (Enter)"]').trigger('click')
+    await w.get('[aria-label="Press Enter again to send"]').trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\n\nContext'])
+    w.unmount()
+})
+
+it('restores excluded answers on Tab but not on a set rerender', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    await w.get('[aria-label="Remove answers from message"]').trigger('click')
+    await w.setProps({set: {...set}})
+    expect(w.find('[aria-label="Remove answers from message"]').exists()).toBe(false)
+    await w.get('textarea').trigger('keydown', {key: 'Tab'})
+    await w.get('button[aria-expanded="false"]').trigger('click')
+    expect(w.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('Q1: a\n\nContext')
     w.unmount()
 })
 
@@ -56,11 +72,52 @@ it('previews and sends a combined partial answer from the answer panel', async (
     ]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
     await w.get('[aria-label="Next (Enter)"]').trigger('click')
-    expect(w.get('details pre').text()).toBe('Q1: a\nQ2: \n\nContext')
+    await w.get('button[aria-expanded="false"]').trigger('click')
+    expect(w.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('Q1: a\nQ2: \n\nContext')
     await w.get('[aria-label="Send (Enter): Answer this question first"]').trigger('click')
     expect(w.emitted('send-answers')).toBeUndefined()
     await w.get('[aria-label="1 of 2 answered — press again to send"]').trigger('click')
     expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\nQ2: \n\nContext'])
+    w.unmount()
+})
+
+it('ignores repeated Enter and Escape cancels the partial confirmation', async () => {
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Write message"]').trigger('click')
+    const field = w.get('textarea')
+    await field.trigger('keydown', {key: 'Enter'})
+    await field.trigger('keydown', {key: 'Enter', repeat: true})
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await field.trigger('keydown', {key: 'Escape'})
+    await field.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await field.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send-answers')).toHaveLength(1)
+    w.unmount()
+})
+
+it('disarms partial confirmation in the answer panel on Escape and busy changes', async () => {
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Next (Enter)"]').trigger('click')
+    const field = w.get('textarea')
+    await field.trigger('keydown', {key: 'Enter'})
+    await field.trigger('keydown', {key: 'Escape'})
+    await field.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await w.setProps({sending: true})
+    await w.setProps({sending: false})
+    await field.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await field.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('send-answers')).toHaveLength(1)
     w.unmount()
 })
 
