@@ -309,13 +309,40 @@ def test_remove_before_human_attachment_settles_incrementally(
     client: TestClient, home: Path
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
-    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "same"}) + "\n")
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "same"}) + "\n"
+    )
     assert [entry["kind"] for entry in entries(client)] == ["queued"]
     with path.open("a") as stream:
-        stream.write(json.dumps({"type": "queue-operation", "operation": "remove", "content": "same", "commandUuid": "cmd", "reason": "absorbed_mid_turn"}) + "\n")
+        stream.write(
+            json.dumps(
+                {
+                    "type": "queue-operation",
+                    "operation": "remove",
+                    "content": "same",
+                    "commandUuid": "cmd",
+                    "reason": "absorbed_mid_turn",
+                }
+            )
+            + "\n"
+        )
     assert [entry["kind"] for entry in entries(client)] == ["queued"]
     with path.open("a") as stream:
-        stream.write(json.dumps({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": "same", "source_uuid": "cmd"}}) + "\n")
+        stream.write(
+            json.dumps(
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "queued_command",
+                        "commandMode": "prompt",
+                        "origin": {"kind": "human"},
+                        "prompt": "same",
+                        "source_uuid": "cmd",
+                    },
+                }
+            )
+            + "\n"
+        )
     assert [entry["kind"] for entry in entries(client)] == ["user"]
 
 
@@ -324,9 +351,41 @@ def test_peer_attachment_matches_origin_kind_before_fifo_dequeue(
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     records = [
-        {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": {"kind": "peer"}},
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "same",
+            "origin": {"kind": "peer"},
+        },
         {"type": "queue-operation", "operation": "enqueue", "content": "human"},
-        {"type": "attachment", "attachment": {"type": "queued_command", "origin": {"kind": "peer", "agentId": "peer-1"}, "prompt": "same", "source_uuid": "cmd"}},
+        {
+            "type": "attachment",
+            "attachment": {
+                "type": "queued_command",
+                "origin": {"kind": "peer", "agentId": "peer-1"},
+                "prompt": "same",
+                "source_uuid": "cmd",
+            },
+        },
+        {"type": "queue-operation", "operation": "dequeue"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert entries(client) == []
+
+
+@pytest.mark.parametrize("first", ["attachment", "remove"])
+def test_originless_internal_enqueue_settles_before_human_dequeue(
+    client: TestClient, home: Path, first: str
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    text = "<agent-message>peer text</agent-message>"
+    attachment = {"type": "attachment", "attachment": {"type": "queued_command", "origin": {"kind": "peer"}, "prompt": text, "source_uuid": "cmd"}}
+    removal = {"type": "queue-operation", "operation": "remove", "content": text, "commandUuid": "cmd", "reason": "absorbed_mid_turn"}
+    events = [attachment, removal] if first == "attachment" else [removal, attachment]
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": text},
+        *events,
+        {"type": "queue-operation", "operation": "enqueue", "content": "human"},
         {"type": "queue-operation", "operation": "dequeue"},
     ]
     path.write_text("".join(json.dumps(r) + "\n" for r in records))

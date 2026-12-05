@@ -493,6 +493,10 @@ def _origin_kind(record: dict[str, object]) -> object:
     return origin.get("kind") if isinstance(origin, dict) else "human"
 
 
+def _queue_origin_matches(queued: object, origin: object) -> bool:
+    return queued == origin or (queued == "internal-wrapper" and origin != "human")
+
+
 def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     pending: list[QueuedMessage] = []
     absorbed: set[str] = set()
@@ -536,7 +540,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 absorbed.add(source)
             if isinstance(prompt, str):
                 for index, item in enumerate(pending):
-                    if item.text == prompt and origins[item.id] == _origin_kind(attachment):
+                    if item.text == prompt and _queue_origin_matches(
+                        origins[item.id], _origin_kind(attachment)
+                    ):
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
@@ -548,7 +554,12 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 )
                 pending.append(item)
                 origin = record.get("origin")
-                origins[item.id] = _origin_kind(record)
+                origins[item.id] = (
+                    "internal-wrapper"
+                    if origin is None
+                    and (is_meta_wrapper(content) or content.lstrip().startswith("<agent-message"))
+                    else _origin_kind(record)
+                )
                 if record.get("isMeta") is True or (
                     isinstance(origin, dict) and origin.get("kind") != "human"
                 ):
@@ -570,7 +581,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                     removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
-                        if item.text == content and origins[item.id] == origin:
+                        if item.text == content and _queue_origin_matches(origins[item.id], origin):
                             pending.pop(index)
                             break
     return [item for item in pending if item.id not in hidden]
