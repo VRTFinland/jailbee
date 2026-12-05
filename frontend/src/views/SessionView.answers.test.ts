@@ -122,6 +122,8 @@ describe("answering", () => {
     it("delivers one combined message and clears both drafts", async () => {
         const {panel, posts} = await openAnswers("long_question")
         await user().click(getByRole(panel(), "button", {name: "Write message"}))
+        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
         await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
         await user().click(getByRole(document.body, "button", {name: "Send message"}))
         await flushPromises()
@@ -144,6 +146,42 @@ describe("answering", () => {
         await user().click(getByRole(document.body, "button", {name: "Back to questions (1)"}))
         expect((getByRole(panel(), "radio", {name: /b\)/}) as HTMLInputElement).checked).toBe(true)
         expect((getByRole(panel(), "textbox", {name: "Optional note"}) as HTMLTextAreaElement).value).toBe("Edited note")
+    })
+
+    it("opens deferred questions after a combined message-mode delivery", async () => {
+        let resolve!: (value: {code: string; message: string}) => void
+        const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
+        const {panel, append, posts} = await openAnswers('long_question', {}, pending)
+        await user().click(getByRole(panel(), 'button', {name: 'Optional note'}))
+        await user().type(getByRole(panel(), 'textbox', {name: 'Optional note'}), 'Reviewed')
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Context')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        expect(posts).toEqual(['Q50: a – Reviewed\n\nContext'])
+        const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        resolve({code: 'delivered', message: 'Delivered'})
+        await flushPromises()
+        expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
+    })
+
+    it('focuses a surviving answer once its transcript echo enables the panel', async () => {
+        let resolve!: (value: {code: string; message: string}) => void
+        const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
+        const {panel, append} = await openAnswers('long_question', {}, pending)
+        await user().click(getByRole(panel(), 'button', {name: 'Send (Enter)'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Press Enter again to send'}))
+        const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        resolve({code: 'delivered', message: 'Delivered'})
+        await flushPromises()
+        const answer = getByRole(panel(), 'radio', {name: 'a) Canary'}) as HTMLInputElement
+        expect(answer.disabled).toBe(true)
+        await append([{kind: 'user', id: 'entry-21:0', timestamp: null, html: '', text: 'Q50: a', meta: false, label: null, expandable: false}])
+        await vi.waitFor(() => {
+            expect(answer.disabled).toBe(false)
+            expect(document.activeElement).toBe(answer)
+        })
     })
 
     it("keeps new questions visible when a pending answer delivery completes", async () => {

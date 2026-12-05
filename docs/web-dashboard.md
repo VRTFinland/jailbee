@@ -834,7 +834,7 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The card shows either the answer sheet or the message field,
 never both. **Write message** switches to the field without losing answers;
-the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch.
+the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft, including a word still being composed by an input method, keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch. Clearing the draft by hand keeps message mode. A successful delivery can open deferred questions.
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
@@ -873,7 +873,7 @@ use a collapse-content icon for **Hide composer**; hiding keeps the draft. On ph
 the composer reaches the safe-area edges with tighter inner padding and gaps to
 leave more room for the message; touch targets stay at least 48px. E-ink retains
 its page-turn margins, and tablet/desktop spacing is unchanged. Hiding the
-card focuses its floating button; sending answers focuses the message field.
+card focuses its floating button; sending answers focuses the message field, or a remaining question's answer if new or edited questions survive delivery. Neither moves focus from an open dialog or a control outside the composer.
 Page shortcuts work while an option has focus, including `/` on layouts that
 require Shift. `/` and `.` leave the key alone when their target is absent or
 disabled. In e-ink, `n`/`m` and PageUp/PageDown turn pages, including with focus
@@ -945,11 +945,10 @@ Footer controls are grouped: note and **Discard answers** on the left, **Previou
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
 question, the forward control becomes primary **Send**. The outgoing preview can be
-expanded without leaving the current question; its control stays in place across steps. Sending from either mode combines the answer lines, a blank
-line and the message draft, with any attachments. Message mode shows an answers
-chip; its remove control excludes answers without discarding them. If only some
+expanded without leaving the current question; its control stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
+line and the message draft, with any attachments. In message mode, automatic inclusion requires an edited answer or note, or explicitly opening the set since it arrived. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Newly arrived, unseen questions never join a free message automatically, even if an older answer was edited. Included answers have a remove control that excludes them without discarding them. With no message text, sending a complete answer set from message mode also requires two activations. If only some
 questions are answered, the first activation warns and the second sends; edits
-disarm the warning. A delivered send completes the included source questions. There is no separate summary or answer-page
+disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes the included source questions. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on
 the Send control.
 
@@ -969,7 +968,7 @@ falls back to an in-memory draft.
 Questionless follow-up replies never hide unanswered questions. Sending a user
 message, including from the terminal, ends the preceding question sets. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
-transcript as an answer card; other pasted messages remain unchanged. A newer parsed
+transcript as an answer card. Unanswered rows read **(no answer)**; a free message after the answer block renders as Markdown below the card. Other pasted messages remain unchanged. A newer parsed
 question set merges with every older set and edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include

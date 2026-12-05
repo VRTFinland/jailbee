@@ -20,7 +20,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean; attachments?: File[]}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean; sendDisabledReason?: string; attachments?: File[]}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
 const emit = defineEmits<{send: [text: string]; blocked: []; disarm: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
@@ -141,7 +141,7 @@ const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute(
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
-    !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
+    !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : props.sendDisabledReason || (unanswered.value === step.value ? 'Answer this question first' : ''))
 const blockedNext = computed(() => !!nextReason.value && !(lastStep.value && props.partialWarning && nextReason.value === 'Answer this question first'))
 const nextLabel = computed(() => {
     if (props.busy && lastStep.value) return `Send answers: ${props.busyLabel || 'Sending…'}`
@@ -239,7 +239,10 @@ function answerKey(event: KeyboardEvent) {
             </template>
             <div class="send-preview">
                 <Disclosure v-model:open="previewOpen" label="Outgoing message preview" />
-                <pre v-if="previewOpen" role="region" aria-label="Outgoing message preview">{{ previewText ?? preview }}</pre>
+                <div v-if="previewOpen" role="region" aria-label="Outgoing message preview">
+                    <pre>{{ previewText ?? preview }}</pre>
+                    <ul v-if="attachments?.length" aria-label="Attachments"><li v-for="(file, index) in attachments" :key="index">{{ file.name }} ({{ file.size }} bytes)</li></ul>
+                </div>
             </div>
         </div>
             <footer>
@@ -254,7 +257,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed || partialArmed" :label="partialArmed ? partialWarning! : nextLabel" :description="busy ? busyLabel || 'Sending…' : partialArmed ? partialWarning : ''" :error="error" :busy="busy" :disabled="sendDisabled || blockedNext" @click="next()" @retry="next(true)" />
+                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed || partialArmed" :label="partialArmed ? partialWarning! : nextLabel" :description="busy ? busyLabel || 'Sending…' : sendDisabledReason || (partialArmed ? partialWarning : '')" :error="error" :busy="busy" :disabled="sendDisabled || blockedNext" @click="next()" @retry="next(true)" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

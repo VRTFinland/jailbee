@@ -352,6 +352,7 @@ async function sendFreeMessage(text: string) {
         if (attachments.value === files) attachments.value = []
         composerEl.value?.resetExclusion()
         await nextTick()
+        composerEl.value?.openDeferredAnswers()
         await jump("end")
     }
 }
@@ -375,8 +376,10 @@ async function sendAnswers(text: string) {
             builtAnswers = null
         }
         await nextTick()
+        composerEl.value?.openDeferredAnswers()
         await jump("end")
-        if (!answerSet.value) await composerEl.value?.focusMessageAfterDelivery()
+        if (answerSet.value) await composerEl.value?.focusAnswersAfterDelivery()
+        else await composerEl.value?.focusMessageAfterDelivery()
     }
 }
 let queuedQuestion: number | null = null
@@ -1066,9 +1069,11 @@ watch(
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
                                 <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
-                                <AnswerCard v-else-if="e.answers?.length" :answers="e.answers" />
-                                <TranscriptAttachments v-else-if="e.html" :html="e.html" :text="e.text" />
-                                <template v-if="!e.meta && !e.answers?.length">
+                                <template v-else>
+                                    <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
+                                    <TranscriptAttachments v-if="e.html" :html="e.html" :text="e.text" />
+                                </template>
+                                <template v-if="!e.meta">
                                     <PastedText v-for="(block, index) in (e.pasted ?? [])" :key="index" :html="block" />
                                 </template>
                                 <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />

@@ -16,7 +16,9 @@ const focused = ref(false)
 const pinned = ref(false)
 defineExpose({showReason: () => { pinned.value = true }})
 function explain(event: PointerEvent) {
-    if (event.pointerType === 'touch' && explainable.value) pinned.value = !pinned.value
+    if (event.pointerType !== 'touch') return
+    if (explainable.value) pinned.value = !pinned.value
+    else if (props.armed && props.description) pinned.value = true
 }
 function dismiss(event: Event) {
     if (event instanceof KeyboardEvent && event.key !== 'Escape') return
@@ -45,10 +47,11 @@ function activate() {
 function retry() { dialogOpen.value = false; if (!props.disabled) emit('retry') }
 watch(() => props.disabled, () => { dialogOpen.value = false; pinned.value = false })
 watch(() => props.error, () => { dialogOpen.value = false })
+watch(() => props.armed, armed => { pinned.value = !!armed && !!props.description })
 </script>
 <template>
     <span ref="root" class="send-control" :class="{armed: armed && !busy, unavailable: disabled && !!error && !busy, explainable}" :tabindex="explainable ? 0 : undefined" :role="explainable ? 'group' : undefined" :aria-label="explainable ? (busy ? label : `Unavailable: ${label}`) : undefined" :aria-describedby="explainable ? id : undefined" @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focused = true" @focusout="focused = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
-        <IconButton v-if="iconOnly" :icon="armed ? 'success' : 'page-up'" target="phone-row" :label="label" :busy="busy" :variant="error && !busy ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate" />
+        <IconButton v-if="iconOnly" :icon="armed ? 'success' : 'page-up'" target="phone-row" :label="label" :busy="busy" inherit-spinner-color :variant="error && !busy ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate" />
         <Button v-else :variant="error && !busy ? 'error' : 'primary'" :aria-label="label" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate"><Spinner v-if="busy" inherit-color /><span v-else>Send</span></Button>
         <span v-if="error && !busy" class="error-badge" aria-hidden="true">!</span>
         <span v-if="feedback" :id="id" class="send-error" :class="{'is-open': hovered || focused || pinned}" role="tooltip">{{ feedback }}</span>
@@ -65,13 +68,13 @@ watch(() => props.error, () => { dialogOpen.value = false })
 .send-control.explainable :deep(button:disabled) { pointer-events: none; }
 .send-control.unavailable :deep(button:disabled) { color: var(--md-on-error-container); }
 [data-theme="eink"] .send-control.unavailable :deep(button:disabled),
-[data-profile="eink"] .send-control.unavailable :deep(button:disabled) { color: var(--md-indicator-load-ok); }
+[data-profile="eink"] .send-control.unavailable :deep(button:disabled) { color: var(--md-on-surface); background: var(--md-surface); }
 .send-control.armed :deep(.icon-button:not(:disabled)) { border-radius: var(--md-shape-small); background: var(--md-primary); color: var(--md-on-primary); }
 /* The busy button is the only send-state indicator, so e-ink keeps it drawn. */
 .send-control :deep(.icon-button[aria-busy="true"]:disabled) { visibility: visible; }
 /* The pending send stays visible on e-ink, in solid ink rather than the dimmed disabled colour. */
 [data-theme="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled),
-[data-profile="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled) { color: var(--md-indicator-load-ok); }
+[data-profile="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled) { color: var(--md-on-surface); background: var(--md-surface); }
 .error-badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-error); color: var(--md-on-error); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .send-error { position: absolute; bottom: var(--md-target-min); right: 0; width: max-content; max-width: min(80vw, var(--md-layout-content-max)); padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); visibility: hidden; z-index: var(--md-layer-popover); }
 .send-error.is-open { visibility: visible; }

@@ -94,7 +94,7 @@ it('preserves repeated Shift+Enter newlines but prevents repeated send activatio
     } finally { wrapper.unmount() }
 })
 
-it.each(['escape', 'edit', 'external', 'timer', 'hidden', 'busy', 'unavailable'])('disarms on %s before allowing a send', async trigger => {
+it.each(['escape', 'edit', 'external', 'timer', 'hidden', 'busy', 'unavailable', 'preview', 'attachments', 'send-disabled'])('disarms on %s before allowing a send', async trigger => {
     vi.useFakeTimers()
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First', 'Second'], {recommendation: 'a'})]}, available: true}})
     try {
@@ -102,6 +102,9 @@ it.each(['escape', 'edit', 'external', 'timer', 'hidden', 'busy', 'unavailable']
         if (trigger === 'escape') await wrapper.get('input[value="a"]').trigger('keydown', {key: 'Escape'})
         if (trigger === 'edit') await wrapper.get('input[value="b"]').setValue()
         if (trigger === 'external') await wrapper.setProps({answers: [{value: 'b', note: ''}]})
+        if (trigger === 'preview') await wrapper.setProps({previewText: 'A draft from another device'})
+        if (trigger === 'attachments') await wrapper.setProps({attachments: [new File(['x'], 'notes.txt')]})
+        if (trigger === 'send-disabled') { await wrapper.setProps({sendDisabled: true}); await wrapper.setProps({sendDisabled: false}) }
         if (trigger === 'timer') { vi.advanceTimersByTime(5000); await wrapper.vm.$nextTick() }
         if (trigger === 'hidden') { await wrapper.setProps({visible: false}); await wrapper.setProps({visible: true}) }
         if (trigger === 'busy') { await wrapper.setProps({busy: true}); await wrapper.setProps({busy: false}) }

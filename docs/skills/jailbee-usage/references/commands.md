@@ -623,8 +623,8 @@ preserves its draft when hidden. The answer sheet and message field are exclusiv
 modes in the same card. Write message switches to the field; the pending-question
 button switches back, retaining drafts. Sending from either mode combines included
 answers first, then a blank line and the message draft, with attachments. The
-answers chip removes them from that send without discarding the answer draft.
-Partial answers require a second activation after a warning; edits disarm it.
+answers chip removes them from that send without discarding the answer draft. Message mode includes only edited answers/notes or a set explicitly opened since arrival; unseen questions never join automatically. Untouched recommendations show **+ add answers to N questions**, opening answers for review. Sending only answers with an empty message field requires two activations.
+Partial answers require a second activation after a warning, visible on touch without focus; edits or five seconds disarm it. The answer preview lists attachment names and sizes; disabled Send explains validation and size failures. An active input-method composition counts as a draft. Clearing a deferred draft by hand keeps message mode; successful delivery can reveal deferred questions. After an answer delivery, a surviving set focuses its answer; otherwise the message field takes focus, unless a dialog or outside control owns it.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -656,7 +656,7 @@ Numbered questions open an answer sheet with one step per question. Question bod
 and option texts render as sanitised Markdown using the server's existing renderer;
 the browser requests rendering for combined question content, including questions
 assembled across transcript entries and stored drafts. Raw HTML is neutralised. Sent numbered
-answers render in the transcript as answer cards, while other pasted messages retain
+answers render in the transcript as answer cards, including unanswered rows labelled `(no answer)`; a trailing free message renders as Markdown below the card. Other pasted messages retain
 their ordinary rendering. The first
 visible appearance of each set per page view shows its current question and pauses
 follow, including opening a session with pending questions. A collapsed composer

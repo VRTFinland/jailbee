@@ -15,6 +15,7 @@ withDefaults(defineProps<{
     target?: "min" | "row" | "phone-row"
     disabled?: boolean
     busy?: boolean
+    inheritSpinnerColor?: boolean
     variant?: "text" | "tonal" | "danger" | "error" | "attention"
 }>(), {compact: false, disabled: false, variant: "text"})
 defineEmits<{click: [event: MouseEvent]}>()
@@ -23,7 +24,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
-        <Spinner v-if="busy" inherit-color />
+        <Spinner v-if="busy" :inherit-color="inheritSpinnerColor" />
         <Icon v-else :name="icon" />
         <slot />
     </button>

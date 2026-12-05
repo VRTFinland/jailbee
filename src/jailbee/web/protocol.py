@@ -101,7 +101,9 @@ from jailbee.state_service.protocol import UserNotification
 # 54 identifies lifecycle job incarnations so a new job survives an old dismissal.
 # 55 (#228/06) adds shared merge targets and originating request IDs to action entries.
 # 56 (#227/08) removes the unused sessions tree and ActionMenus.sessions field.
-PROTOCOL_VERSION = 56
+# 57 (#230 review) renders a leading answer block as answers and only its trailing
+#    content as html/pasted; old clients hide that remainder when answers exist.
+PROTOCOL_VERSION = 57
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -872,6 +874,7 @@ class RenderedUser(_Rendered):
     prompt (answer parsing, send confirmation), live appends, and a prompt
     with attachment lines."""
     image: RenderedImage | None = None
+    # With answers, html/pasted carry only the trailing free message (since v57).
     answers: list[RenderedAnswer] | None = None
     pasted: list[str] | None = None
     """Rendered HTML of each pasted block, split off ``html`` with its wrapper

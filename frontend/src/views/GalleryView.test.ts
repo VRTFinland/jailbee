@@ -123,6 +123,21 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows real deferred opt-in and reviewed included answers in every panel", async () => {
+        const wrapper = mountGallery()
+        await flushPromises()
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            const group = panel.findAll('.group').find(g => g.get('.group-title').text() === 'Reader')!
+            const incoming = group.get('[data-incoming-composer]')
+            expect(incoming.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+            expect(incoming.text()).toContain('+ add answers to 1 question')
+            const reviewed = group.get('[data-incoming-composer][data-reviewed]')
+            expect(reviewed.text()).toContain('+ answers to 1 question')
+            expect(reviewed.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('tonal')
+            expect(incoming.get<HTMLTextAreaElement>('.composer-controls textarea').element.value).toBe('An in-progress message while questions arrive.')
+        }
+    })
+
     it("shows real file readers with syntax-highlighted source and markdown in every panel", async () => {
         const wrapper = mountGallery()
         await flushPromises()

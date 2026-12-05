@@ -36,6 +36,7 @@ async function sampleDiff(file: FileChange): Promise<FileChange> {
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
 import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
+import IncomingComposerSample from "../components/IncomingComposerSample.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
@@ -757,6 +758,8 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
+                        <IncomingComposerSample />
+                        <IncomingComposerSample reviewed />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" draft="Please include the deployment context." />
                         <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
