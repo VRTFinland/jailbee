@@ -419,6 +419,7 @@ class BrowserActions:
 
         groups = self.view_groups()
         shared: dict[str, Any] = dict(
+            all_groups=groups,
             policy=self.ctx.deps.action_policy.policy,
             transport="web",
             frontend="web",

@@ -70,6 +70,38 @@ def test_child_submenu_is_first_and_orders_children_by_activity():
         assert not any("child_containers" in item for item in menus[key]["alpha-other"])
 
 
+def test_child_submenu_includes_only_visible_cross_repository_children():
+    from jailbee.orchestration.view import ChildView
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    child = ChildView("alpha-parent", "working", (), False, ())
+    factory = FakeSourceFactory(
+        initial=snapshot_of(
+            repo_group("alpha", container("alpha-parent")),
+            repo_group("beta", container("beta-child", repo="beta", child=child)),
+            repo_group("secret", container("secret-child", repo="secret", child=child)),
+        )
+    )
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, excluded_repos=["secret"]),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+    for key in ("containers", "card_containers"):
+        entry = menus[key]["alpha-parent"][0]
+        assert entry["label"] == "Child containers (1)"
+        assert entry["child_containers"] == ["beta-child"]
+    assert "secret-child" not in str(menus)
+
+
 @pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
 @pytest.mark.parametrize(
     "mode,allow,excluded,unlocked,reason",

@@ -16,11 +16,11 @@ const ownActions = useContextActions()
 const parentActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
 const actions = props.includeAncestors && parentActions ? parentActions : ownActions
 const emit = defineEmits<{select: []}>()
-const repo = computed(() => dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.name)))
 function children(names: string[] = []) {
     return names.flatMap(name => {
-        const row = repo.value?.containers.find(container => container.name === name)
-        return row ? [row] : []
+        const repo = dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === name))
+        const row = repo?.containers.find(container => container.name === name)
+        return row && repo ? [{row, prefix: repo.prefix}] : []
     })
 }
 function select(id: string) {
@@ -35,7 +35,7 @@ function select(id: string) {
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
         :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
         <template #children="{names, close}">
-            <ContainerCard v-for="child in children(names)" :key="child.name" :row="child" :prefix="repo?.prefix" compact @navigate="close" />
+            <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
         </template>
     </ActionMenu>
     <ContextActionViews v-if="actions === ownActions" :actions="ownActions" />

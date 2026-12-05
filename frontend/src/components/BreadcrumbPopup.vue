@@ -49,8 +49,9 @@ const visibleRepos = computed(() => props.level === 'repository' ? props.repos.f
 const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
 const childNames = computed(() => path.value.at(-1)?.childContainers)
 const childCards = computed(() => (childNames.value ?? []).flatMap(name => {
-    const child = props.repo?.containers.find(container => container.name === name)
-    return child ? [child] : []
+    const repo = props.repos.find(repo => repo.containers.some(container => container.name === name))
+    const child = repo?.containers.find(container => container.name === name)
+    return child && repo ? [{row: child, prefix: repo.prefix}] : []
 }))
 const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
@@ -131,7 +132,7 @@ function select(id: string) {
                     <ContainerCard v-for="container in repoContainers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
                     <MenuRowList :rows="newContainerRows" @select="selectNewContainer" />
                 </template>
-                <ContainerCard v-for="child in childCards" :key="child.name" :row="child" :prefix="repo?.prefix" compact @navigate="close" />
+                <ContainerCard v-for="child in childCards" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
                 <MenuRowList v-if="!selectedRepo && !childNames && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
                 <MenuRowList v-if="!path.length && !selectedRepo && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
                 <template v-if="!path.length && !selectedRepo">

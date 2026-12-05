@@ -43,7 +43,7 @@ describe('breadcrumb sibling switcher', () => {
     it('opens the server child submenu as compact cards and navigates to a child', async () => {
         const {wrapper, dialog, user, router} = await popup('container')
         const child = {...repo.containers[1]!, name: 'child-one', short_name: 'child-one'}
-        await wrapper.setProps({repo: {...repo, containers: [row, child]}, items: [
+        await wrapper.setProps({repo: {...repo, containers: [row]}, repos: [{...repo, containers: [row]}, {...repo, prefix: 'other', containers: [child]}], items: [
             {label: 'Child containers (1)', items: [], child_containers: ['child-one']},
         ]})
         await user.click(getByRole(dialog, 'button', {name: 'Child containers (1)'}))

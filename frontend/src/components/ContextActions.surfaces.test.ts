@@ -60,7 +60,7 @@ it('opens a child card from a container action submenu', async () => {
     const parent = view.repos[0]!.containers[0]!
     const child = {...parent, name: 'child', short_name: 'child'}
     const child2 = {...parent, name: 'child2', short_name: 'child2'}
-    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child, child2]}]}
+    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent]}, {prefix: 'beta', containers: [child, child2]}]}
     dashboard.state.cardActionMenus.box = [{label: 'Child containers (2)', items: [], child_containers: ['child', 'child2']}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')

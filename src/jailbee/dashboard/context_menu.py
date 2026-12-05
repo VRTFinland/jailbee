@@ -631,7 +631,8 @@ def context_menu_tree(
 
         children = [
             child
-            for child in group.containers
+            for visible_group in (all_groups or (group,))
+            for child in visible_group.containers
             if child.child is not None
             and child.child.orchestrator == row.name
             and child.name != row.name
