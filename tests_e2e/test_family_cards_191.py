@@ -38,7 +38,7 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     )
     logged_in.goto(f"{server.url}/#/containers/work-parent")
     children = logged_in.get_by_role("region", name="Children")
-    expect(children.get_by_role("heading", name="Children (2)")).to_be_visible()
+    expect(children.get_by_role("button", name="Children (2)")).to_be_visible()
     live = children.locator('[data-container="work-child"]')
     stopped = children.locator('[data-container="work-child-b"]')
     expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()

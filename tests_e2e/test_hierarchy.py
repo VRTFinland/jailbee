@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -45,13 +47,16 @@ def test_hierarchy_links_counts_and_live_renesting(
     rows.nth(1).locator(".name").click()
     expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
     expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
+    details = page.get_by_role("button", name=re.compile(r"^Details"))
+    expect(details).to_have_attribute("aria-expanded", "false")
+    details.click()
     expect(page.locator('[data-section="sessions"]')).to_be_visible()
     expect(page.locator('[data-section="activity"]')).to_be_visible()
     expect(page.locator('[data-section="git"]')).to_be_visible()
     expect(page.locator("[data-container-panel]")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator(".parent").get_by_role("link", name="orch", exact=True).click()
-    expect(page.get_by_role("heading", name="Children (2)")).to_be_visible()
+    expect(page.get_by_role("button", name="Children (2)")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     children_region = page.get_by_role("region", name="Children")
     first_row = children_region.get_by_role("listitem").filter(
@@ -155,7 +160,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     server.push(snapshot_of(repo_group("work", parent, *children, *grandchildren)))
     page.reload()
     page.locator('[data-container="work-orch"] .name').click()
-    expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
+    expect(page.get_by_role("button", name="Children (40)")).to_be_visible()
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") > 0
@@ -164,7 +169,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     ).click()
     expect(page.get_by_role("heading", name="task-20", exact=True)).to_have_count(1)
     page.wait_for_function("window.scrollY === 0")
-    expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
+    expect(page.get_by_role("button", name="Children (40)")).to_be_visible()
     page.locator(".parent a").click()
     expect(page.get_by_role("heading", name="orch", exact=True)).to_be_visible()
     page.wait_for_function("window.scrollY === 0")
