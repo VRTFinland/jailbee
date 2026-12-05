@@ -292,12 +292,11 @@ def test_a_snapshot_without_an_update_notice_decodes_to_none():
 
 def test_action_entry_carries_its_start_time():
     entry = protocol.ActionEntry(
-        1, ["ls"], "/repo", "repo", "Phone", "web", "/repo", "repo", started_at=T0, created_at=T0
+        1, ["ls"], "/repo", "repo", "Phone", "web", "/repo", "repo", started_at=T0
     )
     restored = decode(encode(entry))
     assert isinstance(restored, protocol.ActionEntry)
     assert restored.started_at == T0
-    assert restored.created_at == T0
 
 
 def test_snapshot_preserves_mount_ttl_defaults():
