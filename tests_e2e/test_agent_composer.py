@@ -32,6 +32,8 @@ def test_combined_answers_and_message_reach_agent_once(
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Write message").click()
+    page.get_by_role("button", name="Back to questions (2)").click()
+    panel.get_by_role("button", name="Write message").click()
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("Please proceed carefully.")
     send = page.get_by_role("button", name="Send message", exact=True)

@@ -148,14 +148,12 @@ const unseenQuestions = ref(false)
 function showIncomingAnswers() {
     if ((mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
     excluded.value = false
-    openedAnswers.value = expanded.value
     unseenQuestions.value = !expanded.value
     mode.value = 'answer'
 }
-watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
+watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number, q.title, q.body, q.options, q.recommendation])) ?? [], (current, previous) => {
     if (current.some(key => !previous.includes(key))) { openedAnswers.value = false; showIncomingAnswers() }
 })
-watch(mode, value => { if (value === 'answer') unseenQuestions.value = false })
 function openDeferredAnswers() {
     if (!text.value && unseenQuestions.value && props.set) showIncomingAnswers()
 }
@@ -234,7 +232,7 @@ async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
-    if (value && mode.value === 'answer') { openedAnswers.value = true; await answerPanel.value?.openAnswers() }
+    if (value && mode.value === 'answer') { openedAnswers.value = true; unseenQuestions.value = false; await answerPanel.value?.openAnswers() }
     else if (value) focusField()
     else {
         focusWhenEnabled = false

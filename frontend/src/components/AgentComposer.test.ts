@@ -63,6 +63,47 @@ it.each(['outside', 'dialog'])('does not include a new unseen set blocked by %s 
     } finally { w.unmount(); outside.remove() }
 })
 
+it('does not accept recommendations through an automatic live opening', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true}})
+    try {
+        await w.setProps({set: {questions: [question]}})
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
+it('keeps new questions unseen when a hidden composer has older edited answers', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}]}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('[aria-label="Hide composer"]').trigger('click')
+        await w.setProps({set: {questions: [question, {...question, number: '2', sourceId: 'new'}]}, answers: [{value: 'a', note: 'Reviewed'}, {value: 'a', note: ''}]})
+        await w.vm.focusMessage()
+        await w.get('.composer-controls textarea').setValue('Why?')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
+it('requires renewed review when question content changes under the same identity', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, draft: 'Why?'}})
+    try {
+        await w.vm.openAnswers()
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [{...question, title: 'A different choice', options: [{letter: 'b', text: 'Beta'}], recommendation: 'b'}]}, answers: [{value: 'b', note: ''}]})
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')).toEqual([['Why?']])
+        expect(w.emitted('send-answers')).toBeUndefined()
+    } finally { w.unmount() }
+})
+
 it('does not count a collapsed incoming panel as reviewed', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: false}})
