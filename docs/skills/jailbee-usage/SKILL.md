@@ -1019,8 +1019,10 @@ Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
 `auth.enabled: false`, unset commands and orchestration default off instead);
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
 server-built from that policy. The ⋮ menu button shows running actions (ring)
-and unread state (dot); its summary rows open the shared notification sheet
-(filters, Answer, Log); command questions use a dialog, with Cancel to abort and Later to leave
+and unread state (dot); summary rows directly answer a question, open a waiting
+session or notice, or show a command/job log. All notifications and rows without a
+primary action open the shared notification sheet (filters, Answer, Log);
+command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.

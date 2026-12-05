@@ -532,8 +532,11 @@ confirmation; N is the number of rows to be cleared and is included in its acces
 name. Questions, waiting agents and running work stay. When no important entries exist, only All notifications is
 listed beneath the heading. The count in Dismiss all (N) reflects every row in the
 sweep, including failures and failed job rows that are not among the five shown. In the reader the group follows the compact
-container card. A row opens the notification list, a side sheet on a desktop and
-a bottom sheet on a phone, with filter chips
+container card. A summary row performs its primary action directly: answer a command
+question, open a waiting session or notice, or show a command's log. Failed job
+rows open their server-offered log. Rows without a primary action and
+**All notifications (N)** open the notification list, a side sheet on a desktop
+and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Notice rows show their creation time; action
 rows show their start time while running and completion time when finished.
 Times are relative through one day (for example, "2 min ago"), then a local date;
@@ -605,8 +608,13 @@ Closing the browser never aborts a running action or answers its question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
-the bottom bar. Only actions allowed for every selected container appear.
-Git actions run sequentially once per repository; parallel lifecycle actions
+the bottom bar. Selected cards have a filled check circle and a primary outline,
+including inside orchestrator families; unselected cards have empty circles while
+selecting. The bar shows the count and up to two common actions (Start, Restart,
+Stop, in that priority); **More** contains the rest, with **Destroy** last and
+marked as dangerous. Only actions allowed for every selected container appear.
+Shared actions stay visible while the next selection or state change is resolved;
+ordinary snapshot updates do not refetch them. Git actions run sequentially once per repository; parallel lifecycle actions
 launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
 

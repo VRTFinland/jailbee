@@ -10,6 +10,13 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard selection and menus
+  ([#235](https://github.com/VRTFinland/jailbee/issues/235)): shared actions stay
+  visible between meaningful selection updates and tolerate brief snapshot gaps.
+  Selected cards have check circles and primary outlines, including inside
+  orchestrator families. The selection bar shows two common lifecycle actions
+  and a More menu with Destroy last; quick-menu notification rows directly
+  answer questions, open sessions or show command logs.
 - Dashboard layout and e-ink refinements
   ([#212](https://github.com/VRTFinland/jailbee/issues/212)): running containers
   precede stopped ones within repositories and orchestrator families in both
