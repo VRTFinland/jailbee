@@ -464,9 +464,11 @@ def test_message_send_keeps_unhandled_questions_open(
     page.get_by_role("button", name="Back to questions (1)").click()
     expect(panel.get_by_role("button", name=re.compile("Show Q12 in conversation"))).to_be_visible()
     page.reload()
-    expect(page.get_by_role("complementary", name="Answer questions").get_by_role(
-        "button", name=re.compile("Show Q12 in conversation")
-    )).to_be_visible()
+    expect(
+        page.get_by_role("complementary", name="Answer questions").get_by_role(
+            "button", name=re.compile("Show Q12 in conversation")
+        )
+    ).to_be_visible()
 
 
 def test_keyboard_answers_send_full_round(
