@@ -231,7 +231,8 @@ def test_one_session_omits_even_a_known_title():
     }
 
 
-def test_unresolved_titles_remain_stable_when_session_count_changes():
+@pytest.mark.parametrize("initial_count", [1, 2])
+def test_unresolved_titles_remain_stable_when_session_count_changes(initial_count):
     from dataclasses import replace
 
     from jailbee.state_service.notifications import NotificationProducer
@@ -239,15 +240,19 @@ def test_unresolved_titles_remain_stable_when_session_count_changes():
     gathered = Gathered()
     gathered.push("waiting", **QUESTION)
     snapshot = gathered.take()
-    producer = NotificationProducer()
-    assert producer.observe(snapshot)
-    original = dict(producer.entries)
     container = snapshot.groups[0].containers[0]
     summary = container.agent_status[0]
     mark = replace(summary.sessions[0], title="Review deployment")
-    container.agent_status = (replace(summary, count=2, sessions=(mark,)),)
-    assert producer.observe(snapshot) is False
-    assert producer.entries == original
+    container.agent_status = (replace(summary, count=initial_count, sessions=(mark,)),)
+    producer = NotificationProducer()
+    assert producer.observe(snapshot)
+    original = dict(producer.entries)
+    for count, title in ((2, "Review deployment"), (2, ""), (2, "New activity"), (1, "")):
+        container.agent_status = (
+            replace(summary, count=count, sessions=(replace(mark, title=title),)),
+        )
+        assert producer.observe(snapshot) is False
+        assert producer.entries == original
 
 
 def test_multiple_sessions_use_short_titles_without_changing_identity():
