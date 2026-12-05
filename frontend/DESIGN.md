@@ -133,7 +133,7 @@ reconnect and reopens the existing pending action on a repeated click.
 ### Message composer
 
 The composer card shows one explicit mode at a time: the answer sheet or the message
-field. A new active question source selects answer mode. The sheet's Write message
+field. New questions select answer mode when the message draft is empty, including while its field is focused; dialogs and focus outside the composer still block the switch. With a draft, message mode stays and Back to questions uses the static attention variant until answers are opened. The sheet's Write message
 icon and the field's pending-question chip switch modes without losing drafts.
 Both modes use the `collapse-content` icon for **Hide composer**; hiding preserves drafts. The pending-question mode switch is a question icon with a count badge and the accessible name **Back to questions (N)**. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,

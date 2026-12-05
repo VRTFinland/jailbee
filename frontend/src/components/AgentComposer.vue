@@ -116,12 +116,21 @@ function safeToFocusAnswers() {
     if (document.querySelector('[role="dialog"], dialog[open]')) return false
     if (!active || active === document.body) return true
     if (!(active instanceof HTMLElement) || !root.value?.contains(active)) return false
+    if (active === root.value.querySelector('.composer-controls textarea')) return !text.value
     return !active.isContentEditable && !active.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], dialog')
 }
-function showIncomingAnswers() { if (safeToFocusAnswers()) mode.value = 'answer' }
+const unseenQuestions = ref(false)
+function showIncomingAnswers() {
+    if (mode.value === 'message' && text.value) { unseenQuestions.value = true; return }
+    if (safeToFocusAnswers()) mode.value = 'answer'
+}
+watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
+    if (current.some(key => !previous.includes(key))) showIncomingAnswers()
+})
+watch(mode, value => { if (value === 'answer') unseenQuestions.value = false })
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) showIncomingAnswers() })
 watch(() => props.answerKey, () => { if (props.set) { showIncomingAnswers(); pendingAnswer.value = false } })
-watch(() => props.set, (set, old) => { if (set && !old) showIncomingAnswers(); if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
+watch(() => props.set, (set, old) => { if (set && !old) showIncomingAnswers(); if (!set) { mode.value = 'message'; pendingAnswer.value = false; unseenQuestions.value = false } })
 const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
 function visibleQuestion(): number | null {
     return expanded.value && mode.value === 'answer' && props.set && answerPanel.value ? answerPanel.value.currentStep() : null
@@ -245,7 +254,7 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="!available" class="copy-draft" icon="content-copy" target="phone-row" label="Copy message" :disabled="!text" @click="copyDraft" />
                 <span v-if="!available && copyStatus" class="copy-status ui-notice" role="status">{{ copyStatus }}</span>
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
-                <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
+                <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" :variant="unseenQuestions ? 'attention' : 'tonal'" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
                 <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : ''" :error="unavailableReason || sendError" :busy="sending || awaiting"
                     :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" @retry="send" />

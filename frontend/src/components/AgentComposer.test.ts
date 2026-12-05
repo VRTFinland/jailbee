@@ -237,6 +237,47 @@ it("allows an attachment-only message and removal", async () => {
     expect(w.emitted('update:attachments')?.[0]).toEqual([[]])
 })
 
+describe("incoming questions", () => {
+    const question = {number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'one', older: false}
+    it('keeps a draft and emphasizes incoming questions', async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'Draft'}})
+        w.get('textarea').element.focus()
+        await w.setProps({set: {questions: [question]}})
+        expect(w.get('textarea').element.value).toBe('Draft')
+        expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+        await w.get('[aria-label="Back to questions (1)"]').trigger('click')
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).not.toBe('attention')
+        w.unmount()
+    })
+    it.each(['dialog', 'outside'])('does not switch with %s focus guard', async guard => {
+        const outside = document.createElement(guard === 'dialog' ? 'div' : 'button')
+        if (guard === 'dialog') outside.setAttribute('role', 'dialog')
+        document.body.append(outside)
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true}})
+        if (guard === 'outside') outside.focus()
+        else w.get('textarea').element.focus()
+        await w.setProps({set: {questions: [question]}})
+        expect(w.find('textarea').exists()).toBe(true)
+        w.unmount()
+        outside.remove()
+    })
+    it('opens when a question joins the same source while writing', async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answerKey: 'stable'}})
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [question, {...question, number: '2', title: 'Second'}]}})
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        w.unmount()
+    })
+    it('opens answers when the empty message field is focused', async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true}})
+        w.get('textarea').element.focus()
+        await w.setProps({set: {questions: [question]}})
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        w.unmount()
+    })
+})
+
 describe("agent composer", () => {
     it.each(['message', 'answer'])("uses the collapse symbol to hide %s mode without losing the draft", async mode => {
         const set = mode === 'answer' ? {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]} : undefined

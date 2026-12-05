@@ -29,6 +29,32 @@ def test_tab_reaches_answer_actions(
     expect(panel.get_by_role("button", name="Discard answers")).to_be_focused()
 
 
+def test_new_questions_open_after_answer_delivery(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, transcript, incus = open_questions(page, make_server, tmp_path, monkeypatch, latest=LATEST)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Send (Enter)").click()
+    panel.get_by_role("button", name="Press Enter again to send").click()
+    composer = page.get_by_role("textbox", name="Message agent")
+    expect(composer).to_be_focused()
+    assert incus.exec_with_input.call_count == 1
+    message = incus.exec_with_input.call_args.args[2]
+    with transcript.open("a") as stream:
+        stream.write(record(3, "user", message))
+    server.watches.open[-1].fire()
+    expect(composer).to_be_editable()
+    expect(composer).to_have_value("")
+    with transcript.open("a") as stream:
+        stream.write(record(4, "assistant", "❓ **Q4** - **New**: Choose.\n\na) One\nb) Two"))
+    server.watches.open[-1].fire()
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text("New")
+
+
 def test_new_source_focuses_when_body_active(
     page: Page,
     make_server: Callable[..., E2EServer],

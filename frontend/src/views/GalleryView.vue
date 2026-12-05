@@ -335,6 +335,7 @@ function typeStyle(token: string): Record<string, string> {
                             <IconButton icon="close" label="Close" />
                             <IconButton icon="delete" label="Discard answers" variant="danger" />
                             <IconButton icon="menu" label="Menu (tonal)" variant="tonal" />
+                            <IconButton icon="question" label="Back to questions (attention)" variant="attention" />
                             <IconButton icon="settings" label="Settings (tonal, disabled)" variant="tonal" disabled />
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
                             <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
