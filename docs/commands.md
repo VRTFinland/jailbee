@@ -774,7 +774,7 @@ click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
 notifications are informational and cannot be closed on resolution. Notices
 that already exist when the dashboard starts are not shown, and a reconnect to
 the state service does not replay delivered notifications in the same run.
-See [notification configuration](config.md#dashboardnotifications---terminal-desktop-notifications).
+See [notification configuration](config.md#dashboardnotifications---archive-expiry-and-terminal-delivery).
 
 ### `jailbee notify` (inside a container)
 
