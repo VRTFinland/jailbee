@@ -98,10 +98,16 @@ it('shows the container card and live details inline', async () => {
         details: {name: 'alpha-orch', card: {sessions: [{agent: 'claude', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review migration'}], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}, pr: {number: 42, state: 'open'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}], network: 'strict'}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
     await flushPromises()
     expect(wrapper.find('[data-container="alpha-orch"]').exists()).toBe(true)
+    const disclosure = wrapper.findAll('button').find(button => button.text().startsWith('Details'))!
+    expect(disclosure.attributes('aria-expanded')).toBe('false')
+    expect(disclosure.text()).toContain('1m')
+    expect(wrapper.text()).not.toContain('CPU')
+    expect(wrapper.text()).toContain('Conflict')
+    await disclosure.trigger('click')
     expect(wrapper.text()).toContain('PR #42')
     expect(wrapper.text()).toContain('CPU')
     expect(wrapper.find('[data-container-panel]').exists()).toBe(false)
-    const body = () => wrapper.get('.container-details')
+    const body = () => wrapper.get('.page')
     for (const text of ['Review migration', 'MEM', 'PR #42', 'Inbox: 2 unread', 'Conflict', 'Network: strict', 'Mode: clone', 'Base image: Ubuntu']) {
         expect(body().text()).toContain(text)
     }
@@ -399,7 +405,8 @@ describe("ContainerView", () => {
         dashboard.state.view = orchestrationView()
         dashboard.state.actionMenus = {'alpha-task-a': [{id: 'files', label: 'Files', section: '', danger: false}]}
         const {wrapper} = await mountContainer(serve(), dashboard, "alpha-orch")
-        expect(wrapper.get(".children h2").text()).toBe("Children (2)")
+        expect(wrapper.get(".children > button").text()).toBe("Children (2)")
+        expect(wrapper.get(".children > button").attributes('aria-expanded')).toBe('true')
         const cards = wrapper.findAll('.children [data-container]')
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
@@ -431,7 +438,7 @@ describe("ContainerView", () => {
         view.repos = [{prefix: "alpha", containers: [orch]}, {prefix: "beta", containers: [taskA]}]
         dashboard.state.view = view
         const parent = (await mountContainer(serve(), dashboard, "alpha-orch")).wrapper
-        expect(parent.get(".children h2").text()).toBe("Children (1)")
+        expect(parent.get(".children > button").text()).toBe("Children (1)")
         expect(parent.get(".children a").attributes("href")).toBe("/containers/beta-task")
         const child = (await mountContainer(serve(), dashboard, "beta-task")).wrapper
         expect(child.get(".parent a").attributes("href")).toBe("/containers/alpha-orch")
@@ -685,7 +692,8 @@ it("shows the live card from the front page over the fetched details", async () 
     handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
         details: {name: 'alpha-orch', card: card('Fetched task'), history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
     await flushPromises()
-    const body = () => wrapper.get('.container-details').text()
+    await wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.trigger('click')
+    const body = () => wrapper.get('.page').text()
     expect(body()).toContain('Live task one')
     const next = orchestrationView()
     next.repos.flatMap(repo => repo.containers).find(item => item.name === 'alpha-orch')!.card = card('Live task two')

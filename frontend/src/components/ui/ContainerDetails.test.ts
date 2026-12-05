@@ -47,6 +47,21 @@ describe('container context details', () => {
     })
 })
 
+describe('container attention', () => {
+    it('omits empty attention and shows network only in attention', () => {
+        const empty = mount(ContainerDetails, {props: {details, part: 'attention'}})
+        expect(empty.find('[data-section="attention"]').exists()).toBe(false)
+        const value = {...details, card: {...details.card, network: 'loose' as const, inbox_unread: 2,
+            exceptions: {loose: true, loose_seconds_left: null, mounts: [], egress: ['example.com']}}}
+        const attention = mount(ContainerDetails, {props: {details: value, part: 'attention'}})
+        const body = mount(ContainerDetails, {props: {details: value, part: 'details'}})
+        expect(attention.text()).toContain('Network: loose')
+        expect(attention.text()).toContain('Inbox: 2 unread')
+        expect(body.text()).not.toContain('Network:')
+        expect(body.text()).toContain('example.com')
+    })
+})
+
 describe('container details sections', () => {
     it('gives each shown section an address to navigate to', () => {
         const value = {...details, card: {...details.card, fresh_tokens: 10, network: 'strict' as const}}
@@ -54,7 +69,7 @@ describe('container details sections', () => {
         const sections = view.findAll('[data-section]').map(section => [section.attributes('data-section'), section.attributes('id')])
         expect(sections).toEqual([
             ['sessions', 'container-one-sessions'], ['activity', 'container-one-activity'], ['tokens', 'container-one-tokens'],
-            ['git', 'container-one-git'], ['attention', 'container-one-attention'], ['metadata', 'container-one-metadata'],
+            ['git', 'container-one-git'], ['metadata', 'container-one-metadata'], ['attention', 'container-one-attention'],
         ])
         expect(view.get('#container-one-attention').text()).toContain('Network: strict')
         view.unmount()

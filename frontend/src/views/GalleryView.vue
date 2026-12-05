@@ -580,6 +580,10 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
+                        <h4>Container view disclosures</h4>
+                        <ContainerDetails :details="DETAILS_SAMPLE" part="attention" />
+                        <Disclosure label="Details" detail="Uptime 2h · Tokens 124k · 2 exceptions" />
+                        <Disclosure label="Children (2)" :open="true" />
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
