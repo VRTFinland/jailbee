@@ -527,9 +527,10 @@ quoted commands and paths keep their literal identities.
 Notification details are clamped to two lines with the full tooltip. New
 attention notifications (questions, waiting/done agents, failures and explicit
 agent messages, not successful action notifications) toast once, sharing the
-action stack (at most three) on the web. Attention and failure toasts stay until
-dismissed, acted on or displaced by the stack limit; only a running action's own
-successful completion expires after about six seconds. Open navigates to the target. An open notification sheet or
+action stack (at most three) on the web. Every toast expires after five seconds,
+pausing while hovered or focused and resuming with its remaining time. Actions
+show their final result, not a running or pending-question toast. Open navigates
+to the target. An open notification sheet or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
 do not replay on connection. Compact cards keep live PR,
