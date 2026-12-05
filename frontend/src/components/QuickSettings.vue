@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
-import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
-import {CONTAINER_FILTERS as filters} from "../containerFilters"
-import {useContainerViews} from "../composables/containerViews"
+import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
@@ -15,21 +13,14 @@ import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {sessionLock} from "../sessionLock"
 import {CONTENT_WIDTH_RANGE, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
-import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
-import type {MenuSection} from "../protocol"
-import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, menuRows} from "./ui/menuTree"
 import MenuRowList from "./MenuRowList.vue"
-import EgressPanel from './EgressPanel.vue'
-import OrchestrationDialog from './OrchestrationDialog.vue'
-import OutboxDialog from './OutboxDialog.vue'
-import MountsDialog from './MountsDialog.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark from "./ui/NotificationMark.vue"
@@ -45,24 +36,18 @@ function stepScale(direction: -1 | 1) {
     const scale = INTERFACE_SCALES[scaleIndex.value + direction]
     if (scale !== undefined) updateSettings({interfaceScale: scale})
 }
-const actionView = ref<'accounts' | 'help' | null>(null)
-const shortcutsOpen = ref(false)
-function globalAction(id: string) {
-    const item = globalItems.value.find(entry => entry.id === id)
-    if (!item) return
-    void close(false)
-    if (item.view === 'notifications') openNotifications('all')
-    else if (item.view === 'accounts' || item.view === 'help') actionView.value = item.view
-    else dashboard?.runMenuItem(item.id)
-}
+const accountsOpen = ref(false)
 
 const displayContainer = (name: string) => containerName(dashboard?.state.view, name, true)
-const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue supplies the trigger's dot/ring and summary rows.
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const newestNotifications = computed(() => [...notifications.value].sort((a, b) => {
+    // Preserve the queue's urgency order for ongoing work and unanswered prompts.
+    const ongoing = (row: typeof a) => ['question', 'waiting', 'running'].includes(row.kind) || row.key === 'refusal'
+    if (ongoing(a) || ongoing(b)) return Number(ongoing(b)) - Number(ongoing(a))
     const time = (row: typeof a) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
     return time(b) - time(a)
 }).slice(0, 3))
@@ -76,19 +61,17 @@ function openNotifications(filter: NotificationFilter) {
 }
 const itemBadges = computed<Record<string, string>>(() => {
     const badges: Record<string, string> = {}
-    const sessions = flatMenuItems(contextItems.value).find(item => item.view === 'more-sessions')
+    const sessions = flatMenuItems(ownSessionItems.value).find(item => item.view === 'more-sessions')
     const waiting = live.value.filter(session => session.state === 'waiting').length
     if (sessions && waiting) badges[sessions.id] = `${waiting} waiting`
     return badges
 })
-const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
-const triggerLabel = computed(() => [baseTriggerLabel.value, notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
+const triggerLabel = computed(() => ['Quick settings', notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
 const compactActions = useContextActions()
 provide('compact-context-actions', compactActions)
-const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
 const quotaAgent = computed(() => {
@@ -117,64 +100,19 @@ watch([quotaRows, quotaClock], () => {
         quotaTimer = setTimeout(() => { quotaClock.value = Date.now() }, delay)
     }
 }, {immediate: true})
-function openAccounts() { void close(false); actionView.value = 'accounts' }
-const mountsOpen = ref(false)
-const mountsTarget = ref('')
-const outboxOpen = ref(false)
-// A container name or a bare repository prefix (the repository Outbox).
-const outboxTarget = ref('')
-const egressOpen = ref(false)
-const egressTarget = ref('')
-const orchestrationOpen = ref(false)
-const {openView} = useContainerViews()
+function openAccounts() { void close(false); accountsOpen.value = true }
 const {restart} = useAgentSessionStart(() => props.container || '')
-// View items (Files, Sessions) open even when commands are disabled; the
-// server then sends nothing else for a container.
-function containerAction(id: string) {
-    const item = flatMenuItems(contextItems.value).find(entry => entry.id === id)
-    if (!dashboard || !item) return
-    void close(false)
-    if (item.view === 'mounts') { mountsTarget.value = item.target || props.container!; mountsOpen.value = true }
-    else if (item.view === 'outbox') { outboxTarget.value = (item.target || props.container!).replace(/^repo:/, ''); outboxOpen.value = true }
-    else if (item.view === 'egress') egressOpen.value = true
-    else if (item.view === 'orchestration') orchestrationOpen.value = true
-    else if (!openView(props.container!, item)) {
-        if (dashboard.state.actionsDisabled) dashboard.reportActionNotice('Actions are unavailable.')
-        else dashboard.runMenuItem(item.id)
-    }
-}
-// The System group (Stop all, Resume) belongs to the front page only.
-const globalItems = computed(() => flatMenuItems(dashboard?.state.globalActions ?? []))
 const repositoryPrefix = computed(() => String(route.params.prefix ?? dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.container))?.prefix ?? ''))
-const contextItems = computed(() => props.context === 'session'
-    ? dashboard?.state.ownSessionMenus?.[props.container || `repo:${repositoryPrefix.value}`] ?? []
-    : props.context === 'container' ? containerItems.value
-    : route.name === 'repo' ? dashboard?.state.repositoryMenus[repositoryPrefix.value] ?? []
-    : dashboard?.state.globalActions ?? [])
-// "System" and "Settings" are the global menu's server sections that hold
-// local rows too; described here as well so those rows keep their groups
-// before the first menus message (or when commands are disabled).
-const SYSTEM_SECTION: MenuSection = {path: "System", label: "System", icon: "stop-all", kind: "group"}
-const SETTINGS_SECTION: MenuSection = {path: "Settings", label: "", icon: "settings", kind: "group"}
-const sections = computed(() => {
-    const known = dashboard?.state.menuSections ?? []
-    return [...known, ...[SYSTEM_SECTION, SETTINGS_SECTION].filter(local => !known.some(section => section.path === local.path))]
-})
-// Panel rows that are not server items: their values cannot collide with the
-// server's opaque ids (URL-safe tokens never contain ":").
-// Lock now (#206) only while this session has a lock: the store's word, not a guess.
-const hasLock = computed(() => sessionLock.state.available && (sessionLock.state.status?.state ?? "none") !== "none")
 const ownSessionItems = computed(() => dashboard?.state.ownSessionMenus?.[props.container || `repo:${repositoryPrefix.value}`] ?? [])
-const selectableItems = computed(() => flatMenuItems([...ownSessionItems.value, ...contextItems.value]))
+const selectableItems = computed(() => flatMenuItems(ownSessionItems.value))
 const recentEntries = computed(() => recent.value.map(session => ({value: `recent:${session.prefix}:${session.agent}:${session.id}`, label: session.title})))
 function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): import('./ui/menuTree').MenuEntry[] {
     return entries.flatMap<import('./ui/menuTree').MenuEntry>(entry => {
         if (entry.kind === 'group' || entry.kind === 'submenu') {
             const children = decorateSessionEntries(entry.items)
-            return [{...entry, items: entry.kind === 'submenu' && entry.label === 'Session' ? [...children, ...recentEntries.value] : children}]
+            return [{...entry, items: children}]
         }
         const item = selectableItems.value.find(item => item.id === entry.value)
-        if (item?.view === 'lock' && !hasLock.value) return []
         if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
         if (item?.view === 'jump-end') {
             return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
@@ -182,51 +120,29 @@ function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): i
         return [entry]
     })
 }
-const contextEntries = computed(() => decorateSessionEntries(actionMenuEntries(contextItems.value, sections.value)))
 const sessionEntries = computed(() => [
-    ...decorateSessionEntries(actionMenuEntries(ownSessionItems.value, sections.value)),
+    ...decorateSessionEntries(actionMenuEntries(ownSessionItems.value, dashboard?.state.menuSections ?? [])),
     ...recentEntries.value,
 ])
 const localAttrs = computed<Record<string, Record<string, string>>>(() => {
     const result: Record<string, Record<string, string>> = {}
     for (const item of selectableItems.value) {
         const attrs: Record<string, string> = {}
-        if (item.view === 'settings') attrs.class = 'settings-action'
-        const action = ({'more-sessions': 'sessions', 'close-session': 'close-session', jump: 'jump', lock: 'lock-now'} as Record<string, string>)[item.view ?? '']
+        const action = ({'more-sessions': 'sessions', 'close-session': 'close-session', jump: 'jump'} as Record<string, string>)[item.view ?? '']
         if (action) attrs['data-action'] = action
         result[item.id] = attrs
     }
     return result
 })
-function selectFilter(value: typeof filters[number]["value"]) {
-    updateSettings({containerFilter: value})
-    void setView("main")
-}
-// The read view's Container › and Actions › submenus drill in place; `path`
-// names the nested submenus entered below the root.
-const submenu = ref<{root: "container" | "global"; path: string[]}>({root: "container", path: []})
-const submenuRoot = computed(() => ({label: 'Context', entries: contextEntries.value}))
 const sessionMenu = ref(false)
-const submenuLevel = computed(() => {
-    if (sessionMenu.value) return {label: 'Session', rows: menuRows(sessionEntries.value)}
-    let level = submenuRoot.value
-    for (const label of submenu.value.path) {
-        const next = level.entries.flatMap(function find(entry): MenuSubmenu[] {
-            return entry.kind === "submenu" ? (entry.label === label ? [entry] : []) : entry.kind === "group" ? entry.items.flatMap(find) : []
-        })[0]
-        if (!next) break
-        level = {label: next.label, entries: next.items}
-    }
-    return {label: level.label, rows: menuRows(level.entries)}
-})
-defineExpose({selectContext, openContext})
+const sessionRows = computed(() => menuRows(sessionEntries.value))
+defineExpose({openContext})
 async function openContext(value: string) {
     sessionMenu.value = true
     open.value = true
     await nextTick()
     selectContext(value)
 }
-function selectSubmenu(value: string) { selectContext(value) }
 function selectContext(value: string) {
     if (value.startsWith('recent:')) {
         const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
@@ -240,48 +156,16 @@ function selectContext(value: string) {
     if (item.view === 'jump') { showJump(); return }
     if (item.view === 'restart-session') {
         const target = closable.value
-        if (item.context !== 'container' && !target) {
+        if (!target) {
             if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
             return
         }
         void close(false)
-        void restart(item.context === 'container' ? {menuId: item.id} : {sessionId: target!.id})
+        void restart({sessionId: target!.id})
         return
     }
     if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
     if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
-    if (item.view === 'settings') { showSettings(); return }
-    if (item.view === 'shortcuts') { showShortcuts(); return }
-    if (item.view === 'lock') { if (hasLock.value) lockNow(); else dashboard?.reportActionNotice('Locking is unavailable.'); return }
-    if (item.view === 'session-history') { void close(false); void router.push({name: 'repo-sessions', params: {prefix: item.target?.replace(/^repo:/, '') || repositoryPrefix.value}}); return }
-    if (item.view === 'egress') { egressTarget.value = item.target || props.container || ''; void close(false); egressOpen.value = true; return }
-    if (item.view === 'outbox') { outboxTarget.value = (item.target || props.container || '').replace(/^repo:/, ''); void close(false); outboxOpen.value = true; return }
-    if (item.view === 'mounts') { mountsTarget.value = item.target || props.container || ''; void close(false); mountsOpen.value = true; return }
-    if (item.context === 'global') { globalAction(value); return }
-    if (item.context === 'repository') { void close(false); dashboard?.runMenuItem(value); return }
-    containerAction(value)
-}
-async function enterSubmenu(label: string) {
-    submenu.value.path.push(label)
-    await refreshView('[data-action="back"]')
-}
-async function leaveSubmenu() {
-    const label = submenu.value.path.pop()
-    if (!submenu.value.path.length) {
-        await setView('main')
-        const origin = panel()?.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(label ?? '')}"]`)
-        const originPage = pages.findIndex(rows => origin && rows.includes(origin))
-        if (originPage >= 0) { page.value = originPage; showPage() }
-        origin?.focus()
-        return
-    }
-    await refreshView(`[data-submenu="${CSS.escape(label ?? '')}"]`)
-}
-async function refreshView(selector: string) {
-    page.value = 0
-    await nextTick()
-    paginate()
-    panel()?.querySelector<HTMLElement>(selector)?.focus()
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
@@ -299,7 +183,6 @@ function openStatus(origin: HTMLElement | null, header: string) {
     openingOrigin = origin
     statusHeader.value = header
     sessionMenu.value = true
-    submenu.value = {root: 'container', path: []}
     view.value = 'submenu'
     open.value = true
 }
@@ -325,12 +208,12 @@ async function closeSession() {
     if ("reason" in reply) closeNotice.value = reply.reason
     else void close()
 }
-type View = "main" | "jump" | "sessions" | "filter" | "submenu" | "close"
+type View = "main" | "jump" | "sessions" | "submenu" | "close"
 const view = ref<View>("main")
 const prompts = computed(() => view.value === "jump" ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
 const RETURN_TO: Record<View, string> = {
-    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', filter: '[data-action="filter"]', submenu: "", close: '[data-action="close-session"]',
+    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', submenu: "", close: '[data-action="close-session"]',
 }
 async function setView(next: View) {
     const returning = view.value
@@ -340,7 +223,7 @@ async function setView(next: View) {
     page.value = 0
     await nextTick()
     paginate()
-    const origin = returning === "submenu" ? `[data-action="${submenu.value.root === "container" ? "container-actions" : "global-actions"}"]` : RETURN_TO[returning]
+    const origin = RETURN_TO[returning]
     const target = panel()?.querySelector<HTMLElement>(sessionReturn ? RETURN_TO[returning] : next !== "main" ? '[data-action="back"]' : origin)
     if ((next === "main" || sessionReturn) && target) {
         const originPage = pages.findIndex(rows => rows.includes(target))
@@ -356,17 +239,6 @@ function openJumpView(origin: HTMLElement | null) {
     openingOrigin = origin
     view.value = "jump"
     open.value = true
-}
-const openShortcuts = inject<(origin: HTMLElement | null) => void>("open-shortcuts", () => {})
-function showShortcuts() {
-    void close(false)
-    openShortcuts(trigger.value)
-}
-// The same path as Settings' Lock now: the store flips to locked and the app's
-// lock binding routes to /locked. A failure leaves the dashboard as it was.
-function lockNow() {
-    void close(false)
-    void sessionLock.lockNow()
 }
 function showJump() {
     void setView("jump")
@@ -384,7 +256,7 @@ let pages: HTMLElement[][] = []
 function paginate() {
     const element = panel()
     if (!element) return
-    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row, .ui-menu-quick-actions"))
+    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
     const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
@@ -431,10 +303,10 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows : [], containerItems.value.length, globalItems.value.length]))
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? newestNotifications.value.length + quotaRows.value.length : 0, view.value === "submenu" ? sessionRows.value : []]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
-watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
+watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
 watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
@@ -456,7 +328,7 @@ function returnFocus(event: Event) {
 let cancelQuotaRefresh: (() => void) | undefined
 watch(open, async value => {
     cancelQuotaRefresh?.(); cancelQuotaRefresh = undefined
-    if (!value) { view.value = "main"; statusHeader.value = ''; sessionMenu.value = false; submenu.value.path = []; return }
+    if (!value) { view.value = "main"; statusHeader.value = ''; sessionMenu.value = false; return }
     cancelQuotaRefresh = dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
@@ -482,7 +354,7 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
     if (event.key === 'Escape' && statusHeader.value && view.value === 'submenu') { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .display-shortcuts button, .ui-menu-quick-chip') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
+    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .display-shortcuts button, .compact-context .list-row-link, .compact-context button') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -494,7 +366,7 @@ function onKey(event: KeyboardEvent) {
     if (event.key === "Escape" && view.value !== "main") {
         event.preventDefault()
         event.stopImmediatePropagation()
-        void (view.value === "submenu" ? leaveSubmenu() : setView("main"))
+        void setView("main")
         return
     }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
@@ -526,7 +398,7 @@ onBeforeUnmount(() => {
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0 || !!(dashboard && container && busyContainer(dashboard.state, container))"
-            :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
+            variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
@@ -570,17 +442,9 @@ onBeforeUnmount(() => {
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
             <template v-else-if="view === 'submenu'">
-                <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
+                <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Session</MenuRow>
                 <MenuRow v-else class="menu-row" heading>{{ statusHeader }}</MenuRow>
-                <MenuRowList :rows="submenuLevel.rows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectSubmenu" @open="enterSubmenu" />
-            </template>
-            <template v-else-if="view === 'filter'">
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Show</MenuRow>
-                <div role="group" aria-label="Container filter">
-                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :icon="filter.icon" :selected="settings.containerFilter === filter.value"
-                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
-                        @click="selectFilter(filter.value)">{{ filter.label }}</MenuRow>
-                </div>
+                <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectContext" />
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
@@ -597,21 +461,9 @@ onBeforeUnmount(() => {
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
-        <Dialog :open="actionView !== null" :title="actionView === 'accounts' ? 'Accounts' : 'Help'" :close-label="actionView === 'accounts' ? 'Close Accounts' : 'Close Help'" :aria-label="actionView === 'accounts' ? 'Accounts' : 'Help'" @update:open="value => { if (!value) actionView = null }">
-            <AccountsView v-if="actionView === 'accounts'" />
-            <template v-else>
-                <MenuRow action type="button" @click="actionView = null; shortcutsOpen = true">Keyboard shortcuts</MenuRow>
-                <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
-            </template>
+        <Dialog v-model:open="accountsOpen" title="Accounts" close-label="Close Accounts" aria-label="Accounts">
+            <AccountsView v-if="accountsOpen" />
         </Dialog>
-        <Dialog v-model:open="egressOpen" :title="`Egress for ${egressTarget}`" :aria-label="`Egress for ${egressTarget}`" close-label="Close egress" placement="drawer">
-            <EgressPanel v-if="egressOpen" :name="egressTarget" @launched="egressOpen = false" />
-        </Dialog>
-        <MountsDialog v-model:open="mountsOpen" :name="mountsTarget" />
-        <OutboxDialog v-model:open="outboxOpen" :name="outboxTarget" />
-        <OrchestrationDialog v-if="container" v-model:open="orchestrationOpen" :name="container" />
-        <ReaderShortcuts v-model:open="shortcutsOpen" />
-        <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
 </template>
 
@@ -620,18 +472,12 @@ onBeforeUnmount(() => {
 .compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
-.quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
-.follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
-.follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
-.context-start { border-bottom: 1px solid var(--md-outline-variant); }
 .content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.waiting-badge { margin-left: auto; padding: var(--md-space-4) var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: var(--md-type-label-small-size); white-space: nowrap; }
-.submenu-label { flex: 1; min-width: 0; }
 .summary-row { gap: var(--md-space-12); }
 .summary-text { flex: 1; min-width: 0; }
 .summary-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

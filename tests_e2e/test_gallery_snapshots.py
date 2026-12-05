@@ -87,20 +87,24 @@ def capture_group(page: Page, group: Locator) -> bytes:
     page.evaluate("document.activeElement?.blur()")
     expect(page.get_by_role("dialog")).not_to_be_visible()
     group_title = group.locator(".group-title").inner_text()
+    # Gallery groups are stable for the whole capture. Resolve this expensive
+    # region/role locator once instead of rescanning every theme panel per read.
+    element = group.element_handle()
+    assert element is not None
     # Playwright scrolls an element into view before capture. For a group
     # taller than the viewport, scrolling changes after it computes the clip,
     # so the PNG can contain the following group instead. Pin its top first.
-    group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+    element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
     page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
         requestAnimationFrame(resolve)))""")
-    box = group.bounding_box()
+    box = element.bounding_box()
     assert box is not None and box["y"] >= -1, (group_title, box)
     # Capturing beyond the viewport can change layout (notably auto-grow
     # fields in previously unseen panels). Capture again after each shift;
     # never accept an image whose measured document geometry moved.
     cdp = page.context.new_cdp_session(page)
     for _attempt in range(5):
-        group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+        element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
         clip = page.evaluate(
@@ -109,12 +113,12 @@ def capture_group(page: Page, group: Locator) -> bytes:
             return {x: rect.left + scrollX, y: rect.top + scrollY,
                 width: rect.width, height: rect.height};
         }""",
-            group.element_handle(),
+            element,
         )
         # This transform makes the group a containing block for fixed children;
         # popovers are teleported outside it, so their placement is unaffected.
-        original_style = group.evaluate("el => el.style.transform")
-        aligned = group.evaluate(
+        original_style = element.evaluate("el => el.style.transform")
+        aligned = element.evaluate(
             """(el, clip) => {
                 // Floor keeps the capture origin fixed across a half-pixel boundary.
                 const x = Math.floor(clip.x), y = Math.floor(clip.y);
@@ -134,7 +138,7 @@ def capture_group(page: Page, group: Locator) -> bytes:
                 },
             )
         finally:
-            group.evaluate(
+            element.evaluate(
                 "(el, value) => el.style.transform = value",
                 original_style,
             )
@@ -144,7 +148,7 @@ def capture_group(page: Page, group: Locator) -> bytes:
             return {x: rect.left + scrollX, y: rect.top + scrollY,
                 width: rect.width, height: rect.height};
         }""",
-            group.element_handle(),
+            element,
         )
         if all(abs(clip[key] - after[key]) < 1 for key in clip):
             break

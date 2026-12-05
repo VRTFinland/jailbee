@@ -184,8 +184,8 @@ describe("FrontPage", () => {
         vi.useRealTimers()
     })
 
-    it.each([true, false])("reserves the title bar and banner on page turns (title visible: %s)", async (visible) => {
-        updateSettings({displayProfile: "eink", showTitleBar: visible, pageStep: 100})
+    it("reserves the title bar and banner on page turns", async () => {
+        updateSettings({displayProfile: "eink", pageStep: 100})
         vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
             const bottom = this.classList.contains("title-bar") ? 74 : this.classList.contains("outdated") ? 30 : 0
             return {top: 0, bottom, height: bottom, width: 0, left: 0, right: 0, x: 0, y: 0, toJSON() {}}
@@ -203,12 +203,11 @@ describe("FrontPage", () => {
             expect(wrapper.findAll(".tap-zone")).toHaveLength(2)
             expect(wrapper.find('nav[aria-label="Pages"]').exists()).toBe(false)
             window.dispatchEvent(new KeyboardEvent("keydown", {key: "m"}))
-            expect(scroll).toHaveBeenLastCalledWith(0, visible ? 726 : 770)
+            expect(scroll).toHaveBeenLastCalledWith(0, 726)
         } finally {
             wrapper.unmount()
             banner.remove()
             vi.restoreAllMocks()
-            updateSettings({showTitleBar: true})
         }
     })
 

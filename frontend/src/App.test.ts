@@ -456,24 +456,21 @@ describe("App", () => {
         expect(router.currentRoute.value.name).toBe("front")
     })
 
-    it("returns focus to the current menu after the title bar is toggled in settings", async () => {
+    it("keeps the title bar and returns focus after settings closes", async () => {
         reloadSettings()
-        settings.showTitleBar = true
         setToken("tok")
         history.replaceState({}, "")
         const {wrapper} = await mountAt("/")
         await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger("click")
         await wrapper.get('button[title="Settings · F2"]').trigger("click")
         await flushPromises()
-        const toggle = wrapper.get('[role="switch"][aria-label="Show title bar"]')
-        await toggle.trigger("click")
+        expect(wrapper.find('[role="switch"][aria-label="Show title bar"]').exists()).toBe(false)
         const closed = new Promise(resolve => window.addEventListener("popstate", resolve, {once: true}))
         await wrapper.get('[aria-label="Close settings"]').trigger("click")
         await closed
         await flushPromises()
-        expect(wrapper.find('.title-bar').exists()).toBe(false)
+        expect(wrapper.find('.title-bar').exists()).toBe(true)
         expect(document.activeElement).toBe(wrapper.get('[aria-label="Quick settings"][aria-haspopup]').element)
-        settings.showTitleBar = true
     })
 
     it.each(['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)('answers a command %s prompt through its own controls', async kind => {

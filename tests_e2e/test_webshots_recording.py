@@ -557,8 +557,9 @@ def test_production_story_pacing_survives_slow_capture(
         stats = json.loads((output / "recording.json").read_text())
         assert stats["capture_count"] == round(stats["playback_duration"] * 5)
         assert stats["logical_duration"] == pytest.approx(
-            # One visible cursor move (18 frames of 20 ms) per click target.
-            8.88826828515032 if story == "phone" else 8.52826828515032
+            # Answer send now has separate arm and confirm clicks, each with
+            # one visible cursor move (18 frames of 20 ms).
+            9.24826828515032 if story == "phone" else 8.88826828515032
         )
     assert results[0].marks == results[1].marks
     assert snapshots[0] == snapshots[1]

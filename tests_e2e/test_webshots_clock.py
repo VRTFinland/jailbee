@@ -61,8 +61,8 @@ def test_ready_waits_for_delayed_server_replies(
             if kind == "goto" and reply in {"card_settings", "action_menus"}:
                 assert delivered.is_set(), f"ready returned before {reply}"
                 if reply == "action_menus":
-                    # Hello and the first front page each request a menu snapshot.
-                    assert deliveries == 2
+                    assert deliveries == 1
+                    assert page.evaluate("__webshotsClock.ready(1)") is True
             if kind == "record_start" and reply == "container_details_error":
                 page.evaluate(
                     """version => {
@@ -366,6 +366,32 @@ def test_failed_capture_keeps_original_error_when_clock_close_fails(
             Failure(tmp_path / "clip.mp4", fps=10),
         )
     assert browser.contexts == []
+
+
+def test_clock_waits_for_coalesced_menu_reply(browser: Browser) -> None:
+    page = browser.new_page()
+    try:
+        page.evaluate("""() => {
+            window.WebSocket = class extends EventTarget { send() {} };
+        }""")
+        clock = FrameClock(page, 1000)
+        page.evaluate("""() => {
+            window.menuSocket = new WebSocket();
+            menuSocket.dispatchEvent(new MessageEvent('message', {
+                data: JSON.stringify({type: 'hello'})
+            }));
+            for (let i = 0; i < 2; i++) menuSocket.send(JSON.stringify({
+                type: 'get_action_menus', context_container: null
+            }));
+        }""")
+        assert page.evaluate("__webshotsClock.ready(-1)") is False
+        page.evaluate("""() => menuSocket.dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({type: 'action_menus'})
+        }))""")
+        assert page.evaluate("__webshotsClock.ready(-1)") is True
+    finally:
+        clock.close()
+        page.close()
 
 
 def test_clock_can_settle_before_dashboard_navigation(browser: Browser) -> None:

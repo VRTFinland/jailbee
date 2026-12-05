@@ -170,14 +170,6 @@ describe("settings", () => {
         expect(settings.liveSessionsOnly).toBe(true)
     })
 
-    it("shows the title bar by default and remembers hiding it", () => {
-        expect(settings.showTitleBar).toBe(true)
-        updateSettings({showTitleBar: false})
-        reloadSettings()
-        expect(settings.showTitleBar).toBe(false)
-        expect(readItem("jailbee.showTitleBar")).toBe("0")
-    })
-
     it("keeps e-ink follow off by default and remembers opting in", () => {
         expect(settings.einkFollow).toBe(false)
         updateSettings({einkFollow: true})

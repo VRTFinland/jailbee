@@ -8,6 +8,7 @@ import ReaderShortcuts from './ReaderShortcuts.vue'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import type {FrontPageView} from '../protocol'
 import {createAppRouter} from '../router'
+import {setToken} from '../api'
 import {reloadSettings} from '../settings'
 import {sessionLock, type LockStatus} from '../sessionLock'
 import {containerMenuItems, repositoryMenuItems, seedContextMenus} from '../test-data/contextMenus'
@@ -52,6 +53,50 @@ async function openGlobal(surface: 'card' | 'repository') {
     await flushPromises()
     return {user, dashboard}
 }
+
+it('restarts the open session in its container and follows the replacement', async () => {
+    setToken('session')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({mode: 'dashboard'})))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    dashboard.state.view = { ...view, repos: [{...view.repos[0]!, containers: [{...view.repos[0]!.containers[0]!, card: {sessions: [{agent: 'claude', state: 'idle', session_id: 'old', activity_age_seconds: 1}], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}}]}]}
+    const restart = vi.spyOn(dashboard, 'restartAgentSession').mockResolvedValue({entryId: 7})
+    const menu = vi.spyOn(dashboard, 'runMenuItemTracked')
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    vi.useFakeTimers()
+    const wrapper = mount(defineComponent({setup: () => useContextActions(), template: '<div />'}), {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'restart', label: 'Restart session', section: '', danger: false, view: 'restart-session'}, 'box')
+    expect(restart).toHaveBeenCalledWith('box', 'old')
+    expect(menu).not.toHaveBeenCalled()
+    const id = '11111111-1111-4111-8111-111111111111'
+    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'box', origin: '', state: 'done', finished: true, status: 0, output: JSON.stringify({jailbee_agent_restart: {container: 'box', session_id: id}})}]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: id, live: true}]}), {status: 200})))
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(router.currentRoute.value.params.sessionId).toBe(id)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+})
+
+it('keeps the container menu restart for another container', async () => {
+    setToken('session')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({mode: 'dashboard'})))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = view
+    const menu = vi.spyOn(dashboard, 'runMenuItemTracked').mockResolvedValue({reason: 'Cancelled'})
+    const restart = vi.spyOn(dashboard, 'restartAgentSession')
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/repos/alpha/sessions/claude/old')
+    const wrapper = mount(defineComponent({setup: () => useContextActions(), template: '<div />'}), {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    wrapper.vm.select({id: 'restart', label: 'Restart session', section: '', danger: false, view: 'restart-session'}, 'other')
+    expect(menu).toHaveBeenCalledWith('restart')
+    expect(restart).not.toHaveBeenCalled()
+    await flushPromises()
+    vi.unstubAllGlobals()
+})
 
 it('reports a restart without its container target', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

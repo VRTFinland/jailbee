@@ -3,6 +3,16 @@ import {createMemoryHistory} from "vue-router"
 import {clearToken, setToken} from "./api"
 import {createAppRouter, takeResumePath} from "./router"
 
+it('redirects legacy details bookmarks to the container section', async () => {
+    setToken('session')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({mode: 'dashboard'})))
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/?details=alpha&section=mounts')
+    expect(router.currentRoute.value.name).toBe('container')
+    expect(router.currentRoute.value.params.name).toBe('alpha')
+    expect(router.currentRoute.value.query).toEqual({section: 'mounts'})
+})
+
 describe("container file routing", () => {
     it("preserves absolute path segments on a deep link", async () => {
         setToken("session")

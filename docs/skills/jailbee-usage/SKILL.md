@@ -1178,9 +1178,8 @@ Its other daily rows are **Jump to**, **Keyboard shortcuts** and **Settings**;
 container-list filters stay. Normal menus scroll; e-ink menus/submenus page.
 Back or Escape returns from a submenu; Escape in the main view closes it.
 Font sizes, theme, follow, thinking, agent context, device name and log out live
-only in Settings. With the title bar hidden, the floating Quick settings trigger
-carries the follow highlight/count and the menu additionally offers **Jump to end**
-with the count; no separate floating jump control is added.
+only in Settings. The title bar is always visible; its former visibility
+preference has been removed. No separate floating jump control is added.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
@@ -1193,8 +1192,9 @@ default on both surfaces; timeline and tokens default to Panel only. Family card
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
-Its menu puts icon-only quick chips (label and shortcut in tooltips) before quick
-settings, the compact container card, notifications summary and remaining actions.
+Its quick menu shows display settings, the compact container card, notifications
+and quota. Questions and ongoing work take priority, followed by the newest
+completed items, up to three in total.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
 (default off). The logo menu starts with **Dashboard**, then Settings (including

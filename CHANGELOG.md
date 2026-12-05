@@ -86,7 +86,10 @@ before editing `## Unreleased`.
   Global ancestors; ordinary card and terminal context menus omit them.
   Web three-dot menus share one structure on every page: theme, scale and a
   Settings shortcut, content width, the current compact card where applicable,
-  three timestamped notifications, All notifications and compact quota last.
+  up to three notifications (pending questions and ongoing work first, then the
+  newest completed events), All notifications and compact quota last.
+  The title bar is always visible; the Show title bar preference is removed and
+  previously saved hidden values are ignored, keeping every action reachable.
   Container actions live in breadcrumb/card menus, and session actions in
   session breadcrumb/status menus. Repository Egress opens its
   rules panel and Credential group uses the command's policy-checked picker,
@@ -100,11 +103,13 @@ before editing `## Unreleased`.
   plus More, and container popups show their own compact card before actions
   and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
-  intermediate side panel. Menu category headings share one style
+  intermediate side panel; old `?details=` links redirect to that container view.
+  Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
   one ordered action list, including Close from the breadcrumb and status pill;
   session menu titles clamp to two lines with full tooltips. Container-level
-  Restart uses the same session restart path.
+  Restart uses the same session restart path, targeting the open session when
+  invoked from that container's reader, or the CLI's session picker elsewhere.
   Quick-menu digits 1–4 open available breadcrumb popups, Sessions has key `e`,
   and the web repository menu offers the command's confirmed Remove repo action.
   Remote repository removal requires the new `remote.ssh.repo_remove` or

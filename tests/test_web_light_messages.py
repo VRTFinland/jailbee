@@ -322,9 +322,11 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
     and resyncs, as before the lanes."""
     from starlette.websockets import WebSocketDisconnect
 
+    from jailbee.web.actions import BrowserActions
     from jailbee.web.app import WebDeps, create_app
 
-    mocker.patch("jailbee.web.routes.ws_routes.open_agent_session", side_effect=error)
+    # Session routes have their own refusal guard; bulk menu resolution does not.
+    mocker.patch.object(BrowserActions, "bulk_menu", side_effect=error)
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
         engine=get_engine(),
@@ -336,7 +338,7 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         assert ws.receive_json()["type"] == "hello"
-        send(ws, "open_agent_session", request_id="open", container="alpha-one")
+        send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
         with pytest.raises(WebSocketDisconnect) as closed:
             for _ in range(200):
                 time.sleep(0.01)

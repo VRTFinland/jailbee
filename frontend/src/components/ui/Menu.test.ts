@@ -108,9 +108,15 @@ describe("Menu", () => {
         await open(ENTRIES)
         const menu = getByRole(document.body, "menu", {name: "Actions"})
         expect(getAllByRole(menu, "separator")).toHaveLength(2)
-        expect(getByRole(menu, 'group', {name: 'Git'}).contains(getByRole(menu, 'heading', {name: 'Git'}))).toBe(true)
-        expect(getByRole(menu, 'heading', {name: 'Git'}).classList.contains('ui-menu-row-heading')).toBe(true)
-        const order = [...menu.querySelectorAll('[role="separator"], [role="menuitem"], [role="heading"]')]
+        expect(menu.querySelector('[role="heading"]')).toBeNull()
+        const group = getByRole(menu, 'group', {name: 'Git'})
+        const label = document.getElementById(group.getAttribute('aria-labelledby')!)!
+        expect(label).not.toBeNull()
+        expect(group.contains(label)).toBe(true)
+        expect(label.textContent).toBe('Git')
+        expect(label.classList.contains('ui-menu-row-heading')).toBe(true)
+        expect(label.hasAttribute('aria-level')).toBe(false)
+        const order = [...menu.querySelectorAll('[role="separator"], [role="menuitem"], .ui-menu-row-heading')]
             .map(element => element.getAttribute("role") === "separator" ? "|" : element.textContent?.trim())
         expect(order).toEqual(["Files", "More", "|", "Git", "Send commits to host", "|", "Stop", "Destroy", "No icon"])
     })

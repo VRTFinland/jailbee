@@ -492,7 +492,7 @@ Panels fill the viewport height except for a visible reader composer.
 One shared context tree groups container actions under Agent, Git & PR, Network
 and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
 title-bar and compact-card nested menus retain Repository and Global below a
-separator, and the reader adds Session. Repository menus end with Global.
+separator; the reader has a separate session action list without ancestors. Repository menus end with Global.
 Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
 stay above the hierarchy; the reader includes a compact container card there.
 Repository Egress opens a read-only scoped rules panel. Repository Configure →
@@ -505,7 +505,8 @@ Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, an
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
 suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
-container popups start with Open view; the container popup then shows its current
+container popups start with Open view; legacy `?details=<name>` links redirect
+to the container view, preserving the section when supplied; the container popup then shows its current
 compact card before actions and the Other containers heading and sibling cards.
 Menu category headings share the logo menu's heading style. Repository
 recents contain three entries including the current repository, with the rest
@@ -513,7 +514,8 @@ under More; Other containers are compact cards excluding the current one. Logo
 and session popups also put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More
 sessions. Close from the breadcrumb or status pill uses the same confirmation;
-container-level Restart uses the session restart path. Titles in session menus
+container-level Restart targets the current session in a reader for the same
+container; otherwise the CLI resolves or prompts for the session. Titles in session menus
 and More sessions clamp to two lines and keep their full tooltip. Inside the quick menu,
 1–4 open the logo, repository, container and session popups when present; outside
 it digits are unbound. Sessions has key `e`. Remove repo… in the web repository
@@ -721,10 +723,9 @@ side or bar buttons. Page step offers 100, 90, 75, 66 or 50 percent, with an ove
 marker on forward turns; the bottom guard remains. Jump to… or `j` lists prompts
 and links to Start, Latest answer and End. A title-bar page indicator also opens
 the quick menu directly at that submenu on screens at least 600 px wide, hidden
-on narrower screens. Reading positions are not remembered. Show title bar hides
-the bar while leaving a floating ⋮ available. That trigger then carries the follow
-highlight and unseen-count badge; only with the bar hidden does the menu offer
-Jump to end, including its count. No separate floating jump control is shown.
+on narrower screens. Reading positions are not remembered. The title bar is always
+visible; its former visibility preference has been removed. No separate floating
+jump control is shown.
 Both dashboards order running containers before stopped ones within repositories
 and orchestrator families; a family follows its orchestrator's state. Front-page
 and repository container cards show a title row (icon-only phase with tooltip and
@@ -804,8 +805,7 @@ The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
-With the title bar hidden, change the container filter in Settings; the same
-control works on e-ink. The Settings overlay also shows the device name and
+The filter control also works on e-ink. The Settings overlay shows the device name and
 Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
@@ -815,8 +815,9 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Three-dot menus share theme, scale and Settings
-controls, content width, the current compact card where applicable, the three
-newest notifications with All notifications, and compact quota last. Container
+controls, content width, the current compact card where applicable, up to three
+notifications with All notifications, and compact quota last. Questions and
+ongoing work take priority, followed by the newest completed items. Container
 and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
@@ -2958,8 +2959,8 @@ accounts in use globally, after notifications. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
 content width and the current compact container card outside the dashboard.
 Container and session actions stay in breadcrumb/card and session-status menus,
-not inline in Quick settings. The three newest notifications precede an All
-notifications link. The final compact quota block shows only reported, unexpired
+not inline in Quick settings. Up to three notifications precede an All
+notifications link: questions and ongoing work first, then newest completed items. The final compact quota block shows only reported, unexpired
 5-hour/7-day percentages, reset tooltips and `updated <relative time>`; click an
 account for the unchanged full Accounts view. A current-context window at least
 90% marks the trigger. In the reader, hover, focus or tap the underlined runner

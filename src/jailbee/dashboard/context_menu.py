@@ -387,6 +387,8 @@ def context_menu_tree(
     Files and Lock are feature-gated. Resume candidates must already respect
     the caller's repository scope, as with the existing global builder.
     """
+    if kind == "session" and include_ancestors:
+        raise ValueError("session context does not support ancestors")
     allowed, refused = (
         global_actions_and_refusals(
             policy,
@@ -506,29 +508,8 @@ def context_menu_tree(
         raise ValueError(f"Unsupported context: {kind}")
     row = next((row for row in group.containers if row.name == container), None)
     if row is None and kind == "session" and frontend == "web":
-        if not include_ancestors:
-            return _scoped(
-                _session_nodes(session_items, None, policy, transport, frontend=frontend), "session"
-            )
-        return (
-            MenuNode(
-                "Session ▸",
-                "context:session",
-                None,
-                section="Ancestors",
-                web_only=True,
-                children=_session_nodes(session_items, None, policy, transport, frontend=frontend),
-                context="session",
-            ),
-            MenuNode(
-                "Repository ▸",
-                "context:repository",
-                ",",
-                section="Ancestors",
-                children=repository,
-                context="repository",
-            ),
-            replace(global_parent, section="Ancestors"),
+        return _scoped(
+            _session_nodes(session_items, None, policy, transport, frontend=frontend), "session"
         )
     if row is None:
         raise ValueError("Container context requires a container in its repository group")
@@ -652,32 +633,10 @@ def context_menu_tree(
             if kind == "session"
             else nodes
         )
-    ancestors = []
-    if kind == "session":
-        session = _session_nodes(
-            session_items,
-            row.name,
-            policy,
-            transport,
-            live=row.state == "Running" and any(a.session_ids for a in row.agent_status),
-            frontend=frontend,
-        )
-        ancestors.append(
-            MenuNode(
-                "Session ▸",
-                "context:session",
-                None,
-                web_only=True,
-                children=_scoped(session, "session"),
-                context="session",
-            )
-        )
-    ancestors.extend(
-        (
-            MenuNode(
-                "Repository ▸", "context:repository", ",", children=repository, context="repository"
-            ),
-            global_parent,
-        )
+    ancestors = (
+        MenuNode(
+            "Repository ▸", "context:repository", ",", children=repository, context="repository"
+        ),
+        global_parent,
     )
     return (*nodes, *(replace(node, section="Ancestors") for node in ancestors))

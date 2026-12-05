@@ -5,12 +5,11 @@ import Icon from "./ui/Icon.vue"
 import HostBar from "./ui/HostBar.vue"
 import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
-import {settings} from "../settings"
 import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
-const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 // The host status comes from the shared dashboard state, so every view shows it.
 const dashboard = useDashboard()
@@ -65,7 +64,7 @@ const currentPopup = computed(() => {
 })
 const popupOpen = reactive<Record<string, boolean>>({})
 provide('open-breadcrumb', (level: string) => {
-    if (!settings.showTitleBar || (level !== 'global' && ![...trail.value.map(crumb => crumb.popup), currentPopup.value].some(popup => popup?.level === level))) return false
+    if (level !== 'global' && ![...trail.value.map(crumb => crumb.popup), currentPopup.value].some(popup => popup?.level === level)) return false
     void nextTick(() => { popupOpen[level] = true })
     return true
 })
@@ -89,7 +88,7 @@ onMounted(() => {
     window.addEventListener("resize", publishReadableTop)
     window.addEventListener("orientationchange", publishReadableTop)
 })
-watch(() => [props.title, props.crumbs, settings.showTitleBar], () => nextTick(() => {
+watch(() => [props.title, props.crumbs], () => nextTick(() => {
     if (bar.value) observer?.observe(bar.value)
     publishReadableTop()
 }), {deep: true})
@@ -103,7 +102,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <header v-if="settings.showTitleBar" ref="bar" class="title-bar">
+    <header ref="bar" class="title-bar">
         <div class="title-row">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
             <span class="logo-wrap"><BreadcrumbPopup v-model:open="popupOpen.global" label="JailBee" level="global" :repos="recentRepos" :repo="activeRepo" :items="dashboard?.state.globalActions" :sections="dashboard?.state.menuSections">
@@ -125,17 +124,13 @@ onBeforeUnmount(() => {
             </template>
         </nav>
         <slot :icon-only-status="context === 'session'" />
-        <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
+        <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" @jump-to-end="emit('jump-to-end')" />
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />
     </header>
-    <div v-else-if="host" ref="bar" class="host-only"><HostBar :host="host" class="title-host" /></div>
-    <QuickSettings v-if="!settings.showTitleBar" :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
 </template>
 
 <style scoped>
-/* With the title bar off the host row stays as a thin sticky strip; the floating quick-settings trigger keeps its corner. */
-.host-only { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); box-sizing: border-box; background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); padding-inline-end: calc(var(--quick-trigger-size) + var(--md-space-8)); }
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; flex-direction: column; box-sizing: border-box; height: var(--title-bar-height); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .title-row { display: flex; align-items: center; flex: none; box-sizing: border-box; height: var(--title-row-height); padding-inline: var(--md-space-12) var(--md-space-4); min-width: 0; }
 .title-host { flex: none; }

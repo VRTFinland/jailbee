@@ -697,6 +697,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
+                            <!-- The headed dropdown uses MenuRow's label-only semantics, unlike preferences headings. -->
                             <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
                             </Menu>

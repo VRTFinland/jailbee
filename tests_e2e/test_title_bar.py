@@ -96,7 +96,7 @@ def test_title_bar_on_every_signed_in_view(
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_hidden_title_bar_menu_and_breadcrumb_navigation(
+def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
     page: Page, chrome_server: E2EServer
 ) -> None:
     chrome_server.push(
@@ -119,7 +119,7 @@ def test_hidden_title_bar_menu_and_breadcrumb_navigation(
     ]:
         page.goto(f"{chrome_server.url}/#{path}")
         page.reload()
-        expect(page.locator(".title-bar")).to_have_count(0)
+        expect(page.locator(".title-bar")).to_be_visible()
         trigger = page.get_by_role("button", name="Quick settings")
         expect(trigger).to_be_visible()
         box = trigger.bounding_box()
@@ -133,7 +133,7 @@ def test_hidden_title_bar_menu_and_breadcrumb_navigation(
         page.get_by_role("button", name="Quick settings").click()
         expect(page.get_by_role("link", name=f"Back to {label}")).to_have_count(0)
         open_settings_overlay(page)
-        page.get_by_role("switch", name="Show title bar").check()
+        expect(page.get_by_role("switch", name="Show title bar")).to_have_count(0)
         page.get_by_role("button", name="Close settings").click()
         breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
         if label == "work":

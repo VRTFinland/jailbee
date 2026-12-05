@@ -222,6 +222,14 @@ describe("ContainerCard navigation", () => {
         expect(panel()).toBeNull()
         card.unmount()
     })
+    it("opens the container from a plain status chip", async () => {
+        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped'}})
+        await card.get('[data-status-gesture]').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container')
+        expect(router.currentRoute.value.params).toEqual({name: 'alpha'})
+        card.unmount()
+    })
     it("does not navigate for a click that selects", async () => {
         const {card, router} = await mountAt('/')
         await card.setProps({selectionEnabled: true, selecting: true})

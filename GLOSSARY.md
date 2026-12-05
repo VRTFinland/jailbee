@@ -95,8 +95,8 @@ _Avoid_: web UI, web app, web GUI
 **Context menu**:
 The shared-core action tree for a session, container, repository or global
 context. Container actions are grouped into Agent, Git & PR, Network and
-Lifecycle after a quick-access group. Each surface explicitly chooses whether
-to include Session, Repository and Global ancestor submenus. Both dashboards
+Lifecycle after a quick-access group. Container and repository surfaces choose whether to include Repository and
+Global ancestor submenus; session contexts do not support ancestors. Both dashboards
 draw its per-level hotkeys, section headings and disabled-action reasons.
 
 **Theme**:

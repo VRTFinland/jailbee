@@ -23,8 +23,8 @@ function key(entry: MenuEntry, index: number) {
                 <div :aria-describedby="(item.kind === 'item' || !item.kind) && item.disabled && item.hint ? `${id}-quick-${index}-${item.value}` : undefined" :aria-disabled="(item.kind === 'item' || !item.kind) && item.disabled || undefined" :data-disabled="(item.kind === 'item' || !item.kind) && item.disabled ? '' : undefined"><template v-if="item.kind === 'item' || !item.kind"><Icon v-if="item.icon" :name="item.icon" size="small" /><span v-if="item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ item.label.match(/\((\d+) pending\)/)?.[1] }}</span><span v-if="item.disabled && item.hint" :id="`${id}-quick-${index}-${item.value}`" hidden>{{ item.hint }}</span></template></div>
             </DropdownMenuItem>
         </DropdownMenuGroup>
-        <DropdownMenuGroup v-else-if="entry.kind === 'group'">
-            <DropdownMenuLabel v-if="entry.heading" as-child><MenuRow heading>{{ entry.heading }}</MenuRow></DropdownMenuLabel>
+        <DropdownMenuGroup v-else-if="entry.kind === 'group'" :aria-labelledby="entry.heading ? `${id}-group-${index}` : undefined">
+            <DropdownMenuLabel v-if="entry.heading" :id="`${id}-group-${index}`" as-child><MenuRow heading :heading-semantics="false">{{ entry.heading }}</MenuRow></DropdownMenuLabel>
             <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" @enter="emit('enter', $event)" />
         </DropdownMenuGroup>
         <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" @select.prevent="emit('enter', entry)">

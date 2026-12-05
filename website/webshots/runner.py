@@ -459,11 +459,20 @@ class _Steps:
         elif kind == "send":
             panel = page.get_by_role("complementary", name="Answer questions")
             target = panel.get_by_role("button", name="Send (Enter)", exact=True)
-            if not target.is_visible():
+            if target.is_visible():
+                if self.cursor:
+                    self.cursor.before_target(target, "click", self.visible)
+                expect(target).to_be_enabled()
+                target.click(force=self.frame_clock is not None)
+                target = panel.get_by_role("button", name="Press Enter again to send", exact=True)
+            else:
                 target = page.get_by_role("button", name="Send message", exact=True)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
             entries = page.locator("section.entry.user, section.entry.assistant")
+            # Send has no session argument; derive the visible reader from its
+            # route so the step also waits for the transcript echo, not just HTTP.
+            viewing_session = "/sessions/" in page.url
             previous_entries = entries.count() if viewing_session else 0
             with page.expect_response(
                 lambda response: (

@@ -95,7 +95,6 @@ export interface DashboardState {
     actionMenus: Record<string, ActionMenuEntry[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
-    sessionMenus: Record<string, ActionMenuEntry[]>
     ownRepositoryMenus: Record<string, ActionMenuEntry[]>
     ownSessionMenus: Record<string, ActionMenuEntry[]>
     /** Server descriptors for the item `section` paths of every menu above. */
@@ -198,7 +197,6 @@ function emptyState(): DashboardState {
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
-        sessionMenus: {},
         ownRepositoryMenus: {},
         ownSessionMenus: {},
         menuSections: [],
@@ -1357,7 +1355,6 @@ export class Dashboard {
                 this.state.cardActionMenus = message.card_containers ?? message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
-                this.state.sessionMenus = message.sessions ?? {}
                 this.state.ownRepositoryMenus = message.own_repositories ?? {}
                 this.state.ownSessionMenus = message.own_sessions ?? {}
                 this.state.menuSections = message.sections ?? []

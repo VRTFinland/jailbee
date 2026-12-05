@@ -947,7 +947,7 @@ def container_prompt_commands(
         add(AGENT_WINDOW, "Open a new agent window now", agent_window_argv(name))
         add(AGENT_CLOSE, "Close an agent session…", agent_close_argv(name))
         if any(a.session_ids for a in container.agent_status):
-            add(AGENT_RESTART, "Restart session…", agent_restart_argv(name))
+            add(AGENT_RESTART, "Restart session", agent_restart_argv(name))
     # Keep this candidate even when refused, so the shared menu can show its reason.
     commands["credential-group"] = (
         "Credential group…",

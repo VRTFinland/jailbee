@@ -34,6 +34,16 @@ async function titleBar() {
     return {wrapper, router}
 }
 
+it('shows the title bar despite a legacy hidden preference', async () => {
+    localStorage.setItem('jailbee.showTitleBar', '0')
+    reloadSettings()
+    const {wrapper} = await titleBar()
+    expect(wrapper.find('header.title-bar').exists()).toBe(true)
+    expect(wrapper.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true)
+    localStorage.removeItem('jailbee.showTitleBar')
+    reloadSettings()
+})
+
 describe("TitleBar host row", () => {
     const host = samples.front_pages.host_bar.host as HostStatus
     const provide = (value: HostStatus | null) => ({[DASHBOARD as symbol]: {state: {view: {host: value}}} as unknown as Dashboard})
@@ -52,26 +62,8 @@ describe("TitleBar host row", () => {
     })
 })
 
-describe("TitleBar host row with the title bar off, and without host data", () => {
+describe("TitleBar host row height", () => {
     const host = samples.front_pages.host_bar.host as HostStatus
-    const provide = (value: HostStatus | null) => ({[DASHBOARD as symbol]: {state: {view: {host: value}}} as unknown as Dashboard})
-    afterEach(() => { updateSettings({showTitleBar: true}) })
-    it("keeps the host row when the title bar is off", () => {
-        reloadSettings()
-        updateSettings({showTitleBar: false})
-        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true, BreadcrumbPopup: true}, provide: provide(host)}})
-        mounted.push(wrapper)
-        expect(wrapper.find("header.title-bar").exists()).toBe(false)
-        expect(wrapper.get(".host-only .host-bar").findAll(".host-segment")).toHaveLength(5)
-        expect(wrapper.findComponent({name: "QuickSettings"}).exists()).toBe(true)
-    })
-    it("renders no strip with the title bar off and no host data", () => {
-        reloadSettings()
-        updateSettings({showTitleBar: false})
-        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true, BreadcrumbPopup: true}, provide: provide(null)}})
-        mounted.push(wrapper)
-        expect(wrapper.find(".host-only").exists()).toBe(false)
-    })
     it("collapses the host row's height token while there is no host data and restores it with data", async () => {
         reloadSettings()
         const view = reactive({host: null as HostStatus | null})
@@ -284,29 +276,6 @@ describe("TitleBar breadcrumbs", () => {
         expect(status.attributes("title")).toBe("waiting for you")
         expect(status.text()).toBe("")
     })
-    it("indicates paused following even without unseen messages", async () => {
-        reloadSettings()
-        updateSettings({showTitleBar: false})
-        const {wrapper} = await titleBar()
-        await wrapper.setProps({context: "session", followCount: 0, followAttention: false, canJumpToEnd: true})
-        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(false)
-        await wrapper.setProps({followAttention: true})
-        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(true)
-        expect(wrapper.get('[aria-label="Quick settings, following paused"]').attributes("aria-expanded")).toBe("false")
-        updateSettings({showTitleBar: true})
-    })
-    it("keeps unseen messages on the hidden-title trigger without session actions in quick settings", async () => {
-        reloadSettings()
-        updateSettings({showTitleBar: false})
-        const {wrapper} = await titleBar()
-        await wrapper.setProps({container: "box", context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
-        const trigger = wrapper.get('button[aria-label="Quick settings, 2 new messages"]')
-        expect(wrapper.text()).toContain("2")
-        await trigger.trigger("click")
-        expect(wrapper.find('[data-submenu="Session"]').exists()).toBe(false)
-        expect(wrapper.find('button[title="Settings · F2"]').exists()).toBe(true)
-        updateSettings({showTitleBar: true})
-    })
     it("shows an icon and current filter only in the front-page slot and persists a menu choice", async () => {
         reloadSettings()
         updateSettings({containerFilter: "active"})
@@ -348,16 +317,6 @@ describe("TitleBar breadcrumbs", () => {
         expect(logo.get("img").attributes("src")).toMatch(/jailbee-mark.*\.png$|^data:image\/png/)
         await wrapper.setProps({title: "Updated subagent"})
         expect(wrapper.findAll("h1").map(heading => heading.text())).toEqual(["Updated subagent"])
-    })
-    it("keeps the lean menu when the bar is hidden", async () => {
-        reloadSettings()
-        updateSettings({showTitleBar: false})
-        const {wrapper} = await titleBar()
-        expect(wrapper.find("header").exists()).toBe(false)
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(wrapper.get('[role="dialog"]').find('button[aria-label="Settings"]').exists()).toBe(true)
-        expect(wrapper.find("a").exists()).toBe(false)
-        updateSettings({showTitleBar: true})
     })
     it("links each named ancestor to its route and updates the current title", async () => {
         const {wrapper, router} = await titleBar()

@@ -223,11 +223,6 @@ function number(event: Event): number {
                     @update:model-value="updateSettings({hideUnavailableMenuItems: $event})" />
             </label>
             <label class="switch-row">
-                <span>Show title bar</span>
-                <Switch label="Show title bar" :model-value="settings.showTitleBar"
-                    @update:model-value="updateSettings({showTitleBar: $event})" />
-            </label>
-            <label class="switch-row">
                 <span>Follow new messages on e-ink</span>
                 <Switch label="Follow new messages on e-ink" :model-value="settings.einkFollow"
                     @update:model-value="updateSettings({einkFollow: $event})" />

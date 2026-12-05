@@ -199,12 +199,10 @@ def test_settings_drawer_reaches_bottom_on_container(
     assert abs(dialog.evaluate("e => e.getBoundingClientRect().bottom") - 800) <= 1
 
 
-def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
+def test_settings_scrim_covers_title_bar_trigger_even_if_later_in_dom(
     logged_in: Page,
 ) -> None:
     page = logged_in
-    page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
-    page.reload()
     open_settings_overlay(page)
     trigger = page.get_by_role("button", name="Quick settings", exact=True, include_hidden=True)
     page.evaluate("""() => {
@@ -278,9 +276,10 @@ def test_settings_preserves_reader_and_live_updates(
     expect(dialog).to_have_count(0)
     assert page.url == url
     assert page.evaluate("window.scrollY") == position
+    expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_focused()
     expect(
-        page.get_by_role("button", name="Quick settings, 1 new message", exact=True)
-    ).to_be_focused()
+        page.get_by_role("button", name="Jump to end, following paused, 1 new message", exact=True)
+    ).to_be_visible()
     open_settings_overlay(page)
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)

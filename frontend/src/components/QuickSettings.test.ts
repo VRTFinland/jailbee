@@ -81,56 +81,31 @@ async function globalMenu(context: "containers" | "container" | "session", setup
     return {wrapper, dashboard, router}
 }
 
-it('reports stale and disabled context selections through shared feedback', async () => {
-    const {wrapper, dashboard} = await globalMenu('container', dashboard => {
-        dashboard.state.actionMenus.box = [{id: 'disabled', label: 'Denied', section: '', danger: false, disabled: true, reason: 'Not permitted'}]
-    })
-    wrapper.vm.selectContext('missing')
+it('reports stale breadcrumb session selections through shared feedback', async () => {
+    const {wrapper, dashboard} = await globalMenu('session')
+    await wrapper.vm.openContext('missing')
     expect(dashboard.state.actionNotice).toBe('This action is unavailable.')
     dashboard.state.actionNotice = null
-    wrapper.vm.selectContext('disabled')
-    expect(dashboard.state.actionNotice).toBe('Not permitted')
-    dashboard.state.actionNotice = null
-    wrapper.vm.selectContext('recent:missing')
+    await wrapper.vm.openContext('recent:missing')
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
-it('reports a stale lock selection when locking is unavailable', async () => {
-    const {wrapper, dashboard, router} = await globalMenu('container', dashboard => {
-        dashboard.state.actionMenus.box = [{id: 'lock', label: 'Lock now', section: '', danger: false, context: 'container', view: 'lock'}]
+it('reports a disabled session action from the status menu', async () => {
+    const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
+        dashboard.state.ownSessionMenus.box = [{id: 'jump-denied', label: 'Jump to…', section: '', danger: false, context: 'session', view: 'jump', disabled: true, reason: 'Not permitted'}]
     })
     const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(toasts)
-    wrapper.vm.selectContext('lock')
-    await flushPromises()
-    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Locking is unavailable.')
-    await toasts.get('button[aria-label="Close notification"]').trigger('click')
-})
-
-it('reports when a selected command becomes disabled', async () => {
-    const {wrapper, dashboard, router} = await globalMenu('container', dashboard => {
-        dashboard.state.actionMenus.box = [{id: 'command', label: 'Command', section: '', danger: false, context: 'container'}]
-    })
-    const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-    mounted.push(toasts)
-    const run = vi.spyOn(dashboard, 'runMenuItem')
-    dashboard.state.actionsDisabled = true
-    wrapper.vm.selectContext('command')
-    await flushPromises()
-    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
-    await toasts.get('[aria-label="Close notification"]').trigger('click')
-    expect(toasts.get('[aria-label="Action feedback"]').text()).not.toContain('Actions are unavailable.')
-    wrapper.vm.selectContext('command')
-    await flushPromises()
-    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Actions are unavailable.')
-    await toasts.get('[aria-label="Close notification"]').trigger('click')
-    expect(run).not.toHaveBeenCalled()
+    await openSessionActions()
+    await wrapper.get('[data-action="jump"]').trigger('keydown', {key: 'Enter'})
+    expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Not permitted')
+    expect(wrapper.text()).not.toContain('Latest answer')
 })
 
 it('reports a restart whose live session is missing', async () => {
     const {wrapper, dashboard} = await globalMenu('session')
     dashboard.state.ownSessionMenus.box = [{id: 'restart-missing', label: 'Restart', section: '', danger: false, context: 'session', view: 'restart-session'}]
-    wrapper.vm.selectContext('restart-missing')
+    await wrapper.vm.openContext('restart-missing')
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 it.each(['containers', 'container', 'session'] as const)('shows display controls and notifications without action menus in %s', async context => {
@@ -191,6 +166,19 @@ describe("Settings and notifications menu", () => {
         expect(document.activeElement?.textContent).toContain('All notifications (0)')
         await panel.trigger('keydown', {key: 'ArrowUp'})
         expect(document.activeElement?.getAttribute('aria-label')).toBe('Settings')
+    })
+    it.each(['container', 'session'] as const)('includes the compact card in %s arrow navigation', async context => {
+        const {wrapper} = await globalMenu(context, dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box']}]}]} as never
+        })
+        const panel = wrapper.get('[role="dialog"]')
+        ;(wrapper.get('button[aria-label="Settings"]').element as HTMLElement).focus()
+        await panel.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(wrapper.get('.compact-context .list-row-link').element)
+        await panel.trigger('keydown', {key: 'ArrowDown'})
+        expect(document.activeElement).toBe(wrapper.get('button[aria-label="Actions for box"]').element)
+        await panel.trigger('keydown', {key: 'ArrowUp'})
+        expect(document.activeElement).toBe(wrapper.get('.compact-context .list-row-link').element)
     })
     it('does not consume hotkeys from the focused content width input', async () => {
         const {wrapper} = await globalMenu('session')
@@ -258,6 +246,27 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
+    it('keeps unanswered questions ahead of newer completed notifications', async () => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.actionEntries = [1, 2, 3].map(entry_id => ({...doneEntry, entry_id, timestamp: `2026-12-04T10:0${entry_id}:00Z`}))
+        })
+        expect(wrapper.findAll('.summary-row').map(row => row.get('.summary-text > span').text())).toEqual([
+            'Merge child-3?', 'git pull child-1', 'git pull child-1',
+        ])
+    })
+
+    it.each(['job', 'refusal'] as const)('keeps an untimestamped %s ahead of completed notifications', async source => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [1, 2, 3].map(entry_id => ({...doneEntry, entry_id, timestamp: `2026-12-04T10:0${entry_id}:00Z`}))
+            if (source === 'refusal') dashboard.state.actionNotice = 'Not permitted'
+            else dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'Update from base · running', failed: false}}]}]} as never
+        })
+        const first = wrapper.findAll('.summary-row')[0]!
+        expect(first.text()).toContain(source === 'job' ? 'Update from base · running' : 'Not permitted')
+        expect(wrapper.findAll('.summary-row')).toHaveLength(3)
+    })
+
     it("shows the three newest notifications after display controls and opens the full list", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [
@@ -268,10 +277,10 @@ describe("Notification state on the menu button", () => {
             ]
         })
         const summaries = wrapper.findAll('.summary-row')
-        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['fork review-2', 'git pull child-1', 'old-command'])
+        expect(summaries.map(row => row.get('.summary-text > span').text())).toEqual(['destroy feat-x', 'fork review-2', 'git pull child-1'])
         expect(summaries.every(row => row.find('time').exists())).toBe(true)
         const detail = summaries[0]!.get('small')
-        expect(detail.attributes('title')).toBe('failed · review-2')
+        expect(detail.attributes('title')).toBe('running · feat-x')
         expect(detail.classes()).toContain('ui-clamp-secondary')
         const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
         expect(panelRows.indexOf(summaries[0]!.element)).toBeGreaterThan(panelRows.indexOf(wrapper.get('.content-width').element))
@@ -357,10 +366,9 @@ describe("Quick settings", () => {
         expect(wrapper.find('[data-action="container-actions"]').exists()).toBe(false)
     })
 
-    it.each([true, false])("omits device, parent and filter rows with title bar %s", async showTitleBar => {
-        settings.showTitleBar = showTitleBar
+    it("omits device, parent and filter rows", async () => {
         const wrapper = await menu("containers")
-        await wrapper.setProps({parent: {label: "work", to: "/"}, session: {agent: "codex", models: [], id: "123"}} as never)
+        await wrapper.setProps({session: {agent: "codex", models: [], id: "123"}})
         expect(wrapper.text()).not.toContain("Back to work")
         expect(wrapper.find('[aria-label="This device"]').exists()).toBe(false)
         expect(wrapper.find('[data-action="filter"]').exists()).toBe(false)
@@ -605,11 +613,10 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Latest answer")
     })
 
-    it.each([true, false])("offers the shared jump to end action with title bar %s", async showTitleBar => {
+    it("offers the shared jump to end action in the session menu", async () => {
         const wrapper = await menu("session")
         await openSessionActions()
-        await wrapper.setProps({canJumpToEnd: true, followCount: 2})
-        settings.showTitleBar = showTitleBar
+        await wrapper.setProps({followCount: 2})
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
         await flushPromises()
@@ -644,10 +651,8 @@ describe("Quick settings", () => {
         })
         try {
             settings.displayProfile = "eink"
-            settings.showTitleBar = false
             const wrapper = await menu("session")
             await openSessionActions()
-            await wrapper.setProps({canJumpToEnd: true})
             await flushPromises()
             expect((wrapper.findAll('button').find(button => menuLabel(button.element) === 'Jump to end')!.element as HTMLElement).hidden).toBe(true)
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
