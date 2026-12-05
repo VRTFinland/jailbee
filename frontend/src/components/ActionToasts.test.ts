@@ -1,5 +1,5 @@
 import {flushPromises, mount} from '@vue/test-utils'
-import {expect, it} from 'vitest'
+import {expect, it, vi} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import ActionToasts from './ActionToasts.vue'
@@ -20,6 +20,52 @@ it('shows neutral action information without labelling it unavailable', async ()
         expect(dashboard.state.actionNotice).toBeFalsy()
         await wrapper.get('button[aria-label="Close notification"]').trigger('click')
     } finally { wrapper.unmount() }
+})
+
+it('expires feedback after five seconds, pausing for pointer and focus together', async () => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        dashboard.reportActionNotice('Actions are unavailable.')
+        await wrapper.vm.$nextTick()
+        const toast = wrapper.get('.toast')
+        vi.advanceTimersByTime(2000)
+        await toast.trigger('mouseenter')
+        await toast.trigger('focusin')
+        vi.advanceTimersByTime(10000)
+        await toast.trigger('mouseleave')
+        vi.advanceTimersByTime(10000)
+        expect(wrapper.text()).toContain('Actions are unavailable.')
+        await toast.trigger('focusout', {relatedTarget: null})
+        vi.advanceTimersByTime(2999)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('Actions are unavailable.')
+        vi.advanceTimersByTime(1)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).not.toContain('Actions are unavailable.')
+    } finally { wrapper.unmount(); vi.useRealTimers() }
+})
+
+it.each(['questions', 'waiting', 'action_failed', 'agent'] as const)('expires %s notifications without deleting their history', async type => {
+    vi.useFakeTimers()
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        const notice = {key: type, type, container: 'alpha', session: null, prefix: 'alpha', agent: null, source: null, repo_root: null, title: 'Notice', body: 'Details', created_at: '2026-12-03T00:00:00Z', resolved: false}
+        dashboard.addNotificationToast(notice, notice.title)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('Notice')
+        vi.advanceTimersByTime(5000)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).not.toContain('Notice')
+        dashboard.addNotificationToast(notice, notice.title)
+        expect(dashboard.state.toasts).toEqual([])
+    } finally { wrapper.unmount(); vi.useRealTimers() }
 })
 
 it('shows action refusals visibly in the shared toast stack', async () => {

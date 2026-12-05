@@ -1,14 +1,40 @@
 <script setup lang="ts">
+import {onMounted, onUnmounted, watch} from 'vue'
 import Button from './Button.vue'
 import IconButton from './IconButton.vue'
 import NotificationMark from './NotificationMark.vue'
 
-defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'info'; detail?: string; notification?: boolean}>()
-defineEmits<{open: []; close: []}>()
+const props = defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'info'; detail?: string; notification?: boolean; expire?: boolean}>()
+const emit = defineEmits<{open: []; close: []}>()
+let remaining = 5000
+let started = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+let hovered = false
+let focused = false
+function pause() {
+    if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+        remaining = Math.max(0, remaining - (Date.now() - started))
+    }
+}
+function resume() {
+    if (!props.expire || hovered || focused || timer !== undefined) return
+    started = Date.now()
+    timer = setTimeout(() => { timer = undefined; emit('close') }, remaining)
+}
+function leaveFocus(event: FocusEvent) {
+    if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+    focused = false
+    resume()
+}
+onMounted(resume)
+onUnmounted(pause)
+watch(() => [props.label, props.detail], () => { pause(); remaining = 5000; resume() })
 </script>
 
 <template>
-    <div class="toast" :data-kind="kind">
+    <div class="toast" :data-kind="kind" @mouseenter="hovered = true; pause()" @mouseleave="hovered = false; resume()" @focusin="focused = true; pause()" @focusout="leaveFocus">
         <NotificationMark v-if="kind !== 'info'" :kind="kind" />
         <div class="toast-text"><strong>{{ label }}</strong><span>{{ detail || (kind === 'running' ? 'Running…' : kind === 'done' ? 'Done' : kind === 'question' ? 'Waits for an answer' : 'Failed') }}</span></div>
         <Button v-if="kind !== 'info'" variant="text" @click="$emit('open')">{{ kind === 'question' && !notification ? 'Answer' : 'Open' }}</Button>

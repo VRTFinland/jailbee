@@ -16,8 +16,8 @@ function open(entryId: number) {
 
 <template>
     <div class="toast-stack" role="status" aria-live="polite" aria-label="Action feedback">
-        <Toast v-if="menuFeedback" kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
-        <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
+        <Toast v-if="menuFeedback" expire kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
+        <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" expire :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
             @open="open(toast.entryId)" @close="dashboard?.dismissToast(toast.entryId)" />
     </div>
 </template>
