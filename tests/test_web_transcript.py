@@ -232,30 +232,48 @@ def test_absorbed_human_queue_message_at_web_seam(client: TestClient, home: Path
     assert result[2]["timestamp"] == "2026-11-02T10:00:03Z"
 
 
-
 def test_pending_queue_growth_and_settlement(client: TestClient, home: Path) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+
     def append(*records: dict[str, object]) -> None:
         with path.open("a") as stream:
             for record in records:
                 stream.write(json.dumps(record) + "\n")
 
     path.write_text("")
-    append({"type": "queue-operation", "operation": "enqueue", "content": "Hello"},
-           {"type": "queue-operation", "operation": "enqueue", "content": "Hello"})
+    append(
+        {"type": "queue-operation", "operation": "enqueue", "content": "Hello"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "Hello"},
+    )
     pending = entries(client)
     assert [e["kind"] for e in pending] == ["queued", "queued"]
     assert pending[0]["id"] != pending[1]["id"]
-    append({"type": "attachment", "uuid": "a", "attachment": {
-        "type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"},
-        "prompt": "Hello", "source_uuid": "cmd"}},
-        {"type": "queue-operation", "operation": "remove", "content": "Hello",
-         "reason": "absorbed_mid_turn", "commandUuid": "cmd"})
+    append(
+        {
+            "type": "attachment",
+            "uuid": "a",
+            "attachment": {
+                "type": "queued_command",
+                "commandMode": "prompt",
+                "origin": {"kind": "human"},
+                "prompt": "Hello",
+                "source_uuid": "cmd",
+            },
+        },
+        {
+            "type": "queue-operation",
+            "operation": "remove",
+            "content": "Hello",
+            "reason": "absorbed_mid_turn",
+            "commandUuid": "cmd",
+        },
+    )
     result = entries(client)
     assert [e["kind"] for e in result] == ["user", "queued"]
     assert result[1]["id"] == pending[1]["id"]
     append({"type": "queue-operation", "operation": "dequeue"}, _record(1, "user", "Hello"))
     assert [e["kind"] for e in entries(client)] == ["user", "user"]
+
 
 def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
     response = client.post(

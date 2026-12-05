@@ -145,7 +145,16 @@ class Compaction:
     kind: Literal["compaction"] = "compaction"
 
 
-Entry = QueuedMessage | UserMessage | AssistantText | Thinking | ToolCall | ToolResult | SubagentRef | Compaction
+Entry = (
+    QueuedMessage
+    | UserMessage
+    | AssistantText
+    | Thinking
+    | ToolCall
+    | ToolResult
+    | SubagentRef
+    | Compaction
+)
 
 
 @dataclass(frozen=True)

@@ -20,8 +20,8 @@ from datetime import datetime
 from jailbee.transcripts.base import (
     AssistantText,
     Compaction,
-    QueuedMessage,
     Entry,
+    QueuedMessage,
     SubagentRef,
     Thinking,
     ToolCall,
@@ -47,9 +47,9 @@ from jailbee.web.protocol import (
     PromptRef,
     RenderedAssistant,
     RenderedCompaction,
-    RenderedQueued,
     RenderedEntry,
     RenderedImage,
+    RenderedQueued,
     RenderedSubagent,
     RenderedThinking,
     RenderedToolCall,
@@ -281,12 +281,20 @@ def render_entry(
     ``raw`` adds a prompt's or an answer's raw ``text`` beside its HTML."""
     match entry:
         case QueuedMessage():
-            return RenderedQueued(id=entry.id, timestamp=entry.timestamp,
+            return RenderedQueued(
+                id=entry.id,
+                timestamp=entry.timestamp,
                 html=render_markdown(entry.text, link_base=link_base, bold_headings=True),
-                removed=entry.removed)
+                removed=entry.removed,
+            )
         case Compaction():
-            return RenderedCompaction(id=entry.id, timestamp=entry.timestamp,
-                trigger=entry.trigger, pre_tokens=entry.pre_tokens, post_tokens=entry.post_tokens)
+            return RenderedCompaction(
+                id=entry.id,
+                timestamp=entry.timestamp,
+                trigger=entry.trigger,
+                pre_tokens=entry.pre_tokens,
+                post_tokens=entry.post_tokens,
+            )
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)

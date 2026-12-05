@@ -332,12 +332,15 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
         metadata = metadata if isinstance(metadata, dict) else {}
         trigger = metadata.get("trigger")
         before, after = metadata.get("preTokens"), metadata.get("postTokens")
-        return [Compaction(
-            id=f"{record_id}:compact", timestamp=when,
-            trigger=trigger if isinstance(trigger, str) else None,
-            pre_tokens=before if type(before) is int and before >= 0 else None,
-            post_tokens=after if type(after) is int and after >= 0 else None,
-        )]
+        return [
+            Compaction(
+                id=f"{record_id}:compact",
+                timestamp=when,
+                trigger=trigger if isinstance(trigger, str) else None,
+                pre_tokens=before if type(before) is int and before >= 0 else None,
+                post_tokens=after if type(after) is int and after >= 0 else None,
+            )
+        ]
     if kind == "attachment":
         attachment = record.get("attachment")
         if not isinstance(attachment, dict) or record.get("isMeta") is True:
@@ -480,7 +483,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
         position += len(line)
         if position > stop or not line.endswith(b"\n"):
             break
-        if b'queue-operation' not in line and b'queued_command' not in line:
+        if b"queue-operation" not in line and b"queued_command" not in line:
             continue
         record = _record(line)
         if record is None:
@@ -503,10 +506,14 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
             operation = record.get("operation")
             content = record.get("content")
             if operation == "enqueue" and isinstance(content, str) and content:
-                item = QueuedMessage(id=f"queue:{start}", timestamp=_timestamp(record), text=content)
+                item = QueuedMessage(
+                    id=f"queue:{start}", timestamp=_timestamp(record), text=content
+                )
                 pending.append(item)
                 origin = record.get("origin")
-                if record.get("isMeta") is True or (isinstance(origin, dict) and origin.get("kind") != "human"):
+                if record.get("isMeta") is True or (
+                    isinstance(origin, dict) and origin.get("kind") != "human"
+                ):
                     hidden.add(item.id)
             elif operation == "popAll":
                 pending.clear()
@@ -526,7 +533,11 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
 
 
 def _visible_queue(items: list[QueuedMessage]) -> list[QueuedMessage]:
-    return [item for item in items if not is_meta_wrapper(item.text) and not item.text.lstrip().startswith("<agent-message")]
+    return [
+        item
+        for item in items
+        if not is_meta_wrapper(item.text) and not item.text.lstrip().startswith("<agent-message")
+    ]
 
 
 def _time_at(data: bytes, at: int) -> datetime | None:

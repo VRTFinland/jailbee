@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 from jailbee.transcripts.base import (
     Entry,
-    ReadResult,
     QueuedMessage,
+    ReadResult,
     SessionFiles,
     SessionInfo,
     SessionInfoCache,
