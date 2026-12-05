@@ -12,6 +12,7 @@ import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import {presentContextActions, useContextActions} from "../composables/contextActions"
+import {useDashboard} from "../dashboard"
 
 const props = withDefaults(defineProps<{
     label: string; level: 'global' | 'repository' | 'container' | 'session'
@@ -23,22 +24,26 @@ const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
 const actions = useContextActions()
+const dashboard = useDashboard()
+type PathEntry = MenuSubmenu & {repo?: RepoRow}
+const path = ref<PathEntry[]>([])
+const selectedRepo = computed(() => path.value.at(-1)?.repo)
+const newContainer = computed(() => flatMenuItems(dashboard?.state.repositoryMenus[selectedRepo.value?.prefix ?? ''] ?? []).find(item => item.label === 'New container…'))
 provide('compact-context-actions', actions)
 const siblings = computed(() => (props.repo?.containers ?? []).filter(container => container.name !== props.row?.name))
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
-const path = ref<MenuSubmenu[]>([])
 const visibleRepos = computed(() => props.level === 'repository' ? props.repos.filter(r => r.prefix !== props.repo?.prefix) : props.repos)
 const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
 const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
-watch(open, value => { if (!value) path.value = [] })
+watch(open, value => { if (!value) { path.value = [] } })
 function navigate(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
     const hotkey = Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-hotkey]:not(:disabled):not([aria-disabled="true"])') ?? [])
         .find(row => row.dataset.hotkey === event.key && !row.closest('[hidden]'))
     if (hotkey) { event.preventDefault(); event.stopPropagation(); hotkey.click(); return }
-    if (event.key === 'Escape' && path.value.length) {
+    if (event.key === 'Escape' && (path.value.length || selectedRepo.value)) {
         event.preventDefault(); event.stopPropagation(); void back(); return
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
@@ -67,6 +72,11 @@ async function enter(label: string) {
     await nextTick()
     panel.value?.querySelector<HTMLElement>('button:not([data-back])')?.focus()
 }
+async function enterRepo(repo: RepoRow) {
+    path.value.push({kind: "submenu", label: repo.prefix, items: [], repo})
+    await nextTick()
+    panel.value?.querySelector<HTMLElement>('a[href]')?.focus()
+}
 async function back() {
     const origin = path.value.pop()
     await nextTick()
@@ -87,18 +97,23 @@ function select(id: string) {
         <template #trigger><slot /></template>
         <template #default="{close}">
             <div ref="panel">
-                <MenuRow v-if="!path.length && level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
-                <MenuRow v-if="!path.length && level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
-                <MenuRow v-if="!path.length && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
-                <ContainerCard v-if="!path.length && level === 'container' && row" :row="row" :prefix="repo?.prefix" compact @navigate="close" />
-                <MenuRow v-if="path.length" action data-back icon="back" @click="back">Back</MenuRow>
-                <MenuRowList v-if="path.length || (level !== 'global' && level !== 'repository')" :rows="rows" :leading-divider="!path.length && level === 'container'" @select="select" @open="enter" />
-                <template v-if="!path.length">
+                <MenuRow v-if="!path.length && !selectedRepo && level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
+                <MenuRow v-if="!path.length && !selectedRepo && level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
+                <MenuRow v-if="!path.length && !selectedRepo && level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
+                <ContainerCard v-if="!path.length && !selectedRepo && level === 'container' && row" :row="row" :prefix="repo?.prefix" compact @navigate="close" />
+                <MenuRow v-if="path.length || selectedRepo" action data-back icon="back" @click="back">Back</MenuRow>
+                <template v-if="selectedRepo">
+                    <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
+                    <ContainerCard v-for="container in selectedRepo.containers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
+                    <MenuRow v-if="newContainer" action :aria-disabled="newContainer.disabled || undefined" @click="!newContainer.disabled && (close(), actions.select(newContainer))">{{ newContainer.label }}</MenuRow>
+                </template>
+                <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
+                <template v-if="!path.length && !selectedRepo">
                     <template v-if="level === 'global' || level === 'repository'">
                         <MenuRow heading section-start>Repositories</MenuRow>
                         <MenuRow v-for="sibling in visibleRepos" :key="sibling.prefix"
-                            :to="{name: 'repo', params: {prefix: sibling.prefix}}" icon="folder"
-                            :current="repo?.prefix === sibling.prefix" @click="close">{{ sibling.prefix }}</MenuRow>
+                            :data-submenu="sibling.prefix" action icon="folder"
+                            :current="repo?.prefix === sibling.prefix" @click="enterRepo(sibling)">{{ sibling.prefix }}</MenuRow>
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
@@ -118,7 +133,7 @@ function select(id: string) {
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>
-                <MenuRowList v-if="!path.length && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
+                <MenuRowList v-if="!path.length && !selectedRepo && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
             </div>
         </template>
     </Dialog>
