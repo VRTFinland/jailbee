@@ -286,7 +286,9 @@ def render_entry(
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)
-            answers, remainder = split_answer_message(entry.text) if not entry.image else (None, entry.text)
+            answers, remainder = (
+                split_answer_message(entry.text) if not entry.image else (None, entry.text)
+            )
             typed, pastes = split_pastes(remainder if answers else entry.text)
             return RenderedUser(
                 id=entry.id,
