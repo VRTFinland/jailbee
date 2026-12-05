@@ -1093,7 +1093,7 @@ the default web and SSH policies); explicit true or false overrides this.
 `remote.ssh.agent_chat` separately gates the command over SSH. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer sheet, with
-recommendations and browser-local drafts per source message. It shows either the
+recommendations and shared drafts per source message (also retained in browser storage). It shows either the
 sheet or the message field: **Write message** switches to text and the **Back to
 questions (N)** question icon with its count badge switches back. Note/discard controls
 group on the left, navigation on the right; last Next becomes Send and requires
@@ -1102,11 +1102,18 @@ New questions merge with edited drafts into one number-ordered sequence; the tit
 marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
 qualified with message labels in the outgoing text. A merge preserves the section's
-open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
-restores the merged drafts. Questionless follow-ups never displace unanswered
-questions; newer question sets keep older ones, marked earlier. Sending a free
-message, or a later user message, leaves the questions answerable; only Discard, an
-answer send or a newer set (which marks the older one *earlier*) retires a set.
+open state, current question and input focus. Message-side Send includes only handled
+questions (a choice, an edited answer/note or explicit confirmation), unless removed
+through the answer chip. The chip counts included answers and questions left open;
+incoming questions never remove handled answers from the message. Untouched
+recommendations remain opt-in on the message side, but answer-side Send accepts
+them. Message-side partial sends need no warning; answer-side Send warns for empty
+questions and sends only questions with values if confirmed. Only sent unchanged
+questions close, with the remaining drafts and handled state shared across devices.
+A source ends when its last open question is sent; confirmed Discard dismisses the
+whole sequence. Reload restores the merged drafts. Questionless follow-ups and
+user messages never displace unanswered questions; newer sets keep older ones,
+marked earlier.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
 button. The phone keyboard Enter key is labelled Send. Sending appears on the Send control; a failure turns it into a retry button whose
