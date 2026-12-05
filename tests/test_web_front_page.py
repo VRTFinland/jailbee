@@ -46,6 +46,32 @@ def agent(state: str) -> AgentSummary:
     )
 
 
+def test_live_create_row_exposes_its_phase() -> None:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-new", state="—", job_kind="create", job_phase="cloning", job_live=True)
+    row = front_page_view(snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START).repos[0].containers[0]
+    assert row.model_dump()["create_phase"] == "cloning"
+
+
+def test_child_counts_include_live_creates_and_orchestration_states() -> None:
+    from jailbee.orchestration.view import ChildView
+    from jailbee.web.view import front_page_view
+
+    def child(name: str, child_state: str, **kwargs: Any):
+        return container(name, child=ChildView("alpha-parent", child_state, (), False, ()), **kwargs)
+
+    group = repo_group("alpha", container("alpha-parent"),
+        child("alpha-active", "working", agent_status=(agent("busy"),)),
+        child("alpha-creating", "working", state="—", job_kind="create", job_phase="cloning", job_live=True),
+        child("alpha-done", "done"), child("alpha-imported", "imported"))
+    rows = front_page_view(snapshot_of(group), RemoteRepoScope(frozenset()), START).repos[0].containers
+    parent = next(row for row in rows if row.name == "alpha-parent").model_dump()
+    assert parent["child_count"] == 4
+    assert parent["active_child_count"] == 2
+    assert parent["child_states"] == {"working": 2, "done": 1, "imported": 1}
+
+
 def test_container_rows_expose_short_names_with_aliases() -> None:
     from jailbee.web.view import front_page_view
 

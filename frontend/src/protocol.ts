@@ -258,11 +258,14 @@ export interface ContainerRow {
     state: string
     /** Non-normal row phase from the dashboard core: booting, autostart, job, failed. */
     phase: string | null
+    create_phase?: string | null
     cells: string[]
     card?: ContainerCardData
     depth: number
     orchestrator: boolean
     child_count: number
+    active_child_count?: number
+    child_states?: Record<string, number>
     /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
     job?: {label: string; failed: boolean; identity?: string | null} | null
     child: {

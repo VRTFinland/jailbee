@@ -250,7 +250,9 @@ The right-edge **⋮** (Quick settings) menu's **Show:** row (under **Containers
 naming the current choice) filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
 agent marker in the terminal dashboard: busy, waiting, shell, API errors, or
-idle with a real event less than 30 minutes old). Recent-idle membership is
+idle with a real event less than 30 minutes old). A live container creation also
+matches both Running and Active; its card and container view show the current
+creation phase. Failed or dead creations no longer count as active. Recent-idle membership is
 independent of session count or cell width; a bold `idle 5m` label explains its
 freshness in both normal and e-ink profiles. The server refreshes ages and filter
 membership as time passes, even without a new state snapshot. Tooltips and accessible labels
@@ -278,7 +280,9 @@ labelled family group with an equal-width grid of cards. The orchestrator comes
 first; the header names it and counts children. Unlisted parents leave ordinary
 cards with a child badge. Names have no terminal tree glyphs. Child counts and container
 pages include children across all visible repositories; excluded repositories
-never contribute to counts. Each child shows its state and runner when known.
+never contribute to counts. The orchestrator card shows active / total children,
+using the Active filter predicate; its tooltip breaks down orchestration states.
+Each child shows its state and runner when known.
 A `Child of` label links to the orchestrator even across repositories;
 `orchestrator not listed` means it is absent from the entire visible snapshot,
 not just the current repository. An orchestrator's repository and short name

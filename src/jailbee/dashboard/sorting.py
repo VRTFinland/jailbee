@@ -26,6 +26,7 @@ from datetime import datetime
 from jailbee import table_format
 from jailbee.dashboard.fork_tree import tree_order
 from jailbee.dashboard.model import RepoGroup
+from jailbee.dashboard.visibility import live_create
 from jailbee.lifecycle import ContainerInfo, ls_field_specs
 
 
@@ -72,14 +73,17 @@ def sort_groups(
     for group in groups:
         rows = sorted(group.containers, key=default_order_key)
         if key is not None:
-            keyed = [(key(c), c) for c in rows]
+            keyed = [
+                ((-1, -now.timestamp()) if live_create(c) and sort.field in {"agent", "agent_compact"} else key(c), c)
+                for c in rows
+            ]
             present = [(k, c) for k, c in keyed if k is not None]
             # Python's sort is stable under reverse=True too: ties keep the default order.
             present.sort(key=lambda kc: kc[0], reverse=sort.desc)
             rows = [c for _, c in present] + [c for k, c in keyed if k is None]
         # Partition before the tree walk: roots and siblings are running-first,
         # but every child still follows its own orchestrator, regardless of state.
-        rows.sort(key=lambda c: c.state != "Running")
+        rows.sort(key=lambda c: c.state != "Running" and not live_create(c))
         out.append(replace(group, containers=tree_order(rows)))
     return out
 

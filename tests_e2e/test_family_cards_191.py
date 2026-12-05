@@ -6,9 +6,19 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
-from jailbee.orchestration.view import ChildView
+from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
 from tests_e2e.server import E2EServer
+
+
+def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Page) -> None:
+    parent = container("work-parent", "work", grant=GrantView(4, (), (), False, ()))
+    active = container("work-active", "work", child=ChildView(parent.name, "working", (), False, ()), agent_status=(AgentSummary("claude", "busy", START, None, 1),))
+    done = container("work-done", "work", child=ChildView(parent.name, "done", (), False, ()))
+    server.push(snapshot_of(repo_group("work", parent, active, done)))
+    chip = logged_in.locator('[data-container="work-parent"] [data-child-count]')
+    expect(chip).to_have_text("⎈ 1/2")
+    expect(chip).to_have_attribute("title", "1 active · 1 working · 1 done")
 
 
 def test_container_page_children_are_live_compact_cards_with_menus(
