@@ -23,7 +23,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
-        <Spinner v-if="busy" />
+        <Spinner v-if="busy" inherit-color />
         <Icon v-else :name="icon" />
         <slot />
     </button>

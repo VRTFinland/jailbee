@@ -49,7 +49,7 @@ watch(() => props.error, () => { dialogOpen.value = false })
 <template>
     <span ref="root" class="send-control" :class="{armed: armed && !busy, unavailable: disabled && !!error && !busy, explainable}" :tabindex="explainable ? 0 : undefined" :role="explainable ? 'group' : undefined" :aria-label="explainable ? (busy ? label : `Unavailable: ${label}`) : undefined" :aria-describedby="explainable ? id : undefined" @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focused = true" @focusout="focused = false; pinned = false" @pointerdown="track" @pointerup="explain" @keydown.esc="dismiss">
         <IconButton v-if="iconOnly" :icon="armed ? 'success' : 'page-up'" target="phone-row" :label="label" :busy="busy" :variant="error && !busy ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate" />
-        <Button v-else :variant="error && !busy ? 'error' : 'primary'" :aria-label="label" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate"><Spinner v-if="busy" /><span v-else>Send</span></Button>
+        <Button v-else :variant="error && !busy ? 'error' : 'primary'" :aria-label="label" :aria-busy="busy || undefined" :aria-describedby="feedback ? id : undefined" :disabled="disabled" :title="feedback ? undefined : label" @click="activate"><Spinner v-if="busy" inherit-color /><span v-else>Send</span></Button>
         <span v-if="error && !busy" class="error-badge" aria-hidden="true">!</span>
         <span v-if="feedback" :id="id" class="send-error" :class="{'is-open': hovered || focused || pinned}" role="tooltip">{{ feedback }}</span>
         <Dialog v-model:open="dialogOpen" title="Send failed" :description="error" close-label="Close dialog">
@@ -71,7 +71,7 @@ watch(() => props.error, () => { dialogOpen.value = false })
 .send-control :deep(.icon-button[aria-busy="true"]:disabled) { visibility: visible; }
 /* The pending send stays visible on e-ink, in solid ink rather than the dimmed disabled colour. */
 [data-theme="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled),
-[data-profile="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled) { color: var(--md-on-surface); }
+[data-profile="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled) { color: var(--md-indicator-load-ok); }
 .error-badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-error); color: var(--md-on-error); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .send-error { position: absolute; bottom: var(--md-target-min); right: 0; width: max-content; max-width: min(80vw, var(--md-layout-content-max)); padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); visibility: hidden; z-index: var(--md-layer-popover); }
 .send-error.is-open { visibility: visible; }

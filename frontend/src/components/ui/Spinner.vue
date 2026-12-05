@@ -3,11 +3,11 @@
 // primary arc turns once per seven motion durations. Reduced motion and e-ink
 // stop it and draw the whole ring dashed instead. Decorative unless `label`
 // names it.
-defineProps<{label?: string}>()
+defineProps<{label?: string; inheritColor?: boolean}>()
 </script>
 
 <template>
-    <span class="spinner" :role="label ? 'img' : undefined" :aria-label="label || undefined" :aria-hidden="label ? undefined : true" />
+    <span class="spinner" :class="{'inherit-color': inheritColor}" :role="label ? 'img' : undefined" :aria-label="label || undefined" :aria-hidden="label ? undefined : true" />
 </template>
 
 <style scoped>
@@ -29,4 +29,7 @@ defineProps<{label?: string}>()
 }
 [data-theme="eink"] .spinner,
 [data-profile="eink"] .spinner { border-style: dashed; border-color: var(--md-on-surface); }
+.spinner.inherit-color { border-top-color: currentColor; }
+[data-theme="eink"] .spinner.inherit-color,
+[data-profile="eink"] .spinner.inherit-color { border-color: currentColor; }
 </style>
