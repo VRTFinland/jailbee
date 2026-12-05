@@ -27,12 +27,14 @@ def test_overlay_capture_crops_visible_viewport_at_large_document_scroll(mocker)
     overlay.bounding_box.return_value = {"x": 20, "y": 600, "width": 350, "height": 200}
     page.evaluate.return_value = {"x": 0, "y": 40000}
     page.viewport_size = {"width": 390, "height": 844}
-    page.screenshot.return_value = png("blue", (390, 844))
-    # Beyond-viewport CDP capture can crop the underlying document rather than
-    # the fixed portal even when the locator's box has not changed.
-    page.context.new_cdp_session.return_value.send.return_value = {
-        "data": base64.b64encode(png("red", (350, 200))).decode()
-    }
+    def screenshot(method, params):
+        assert method == "Page.captureScreenshot"
+        assert params["format"] == "png"
+        # Document-space captures see the gallery rather than the fixed portal.
+        colour = "red" if params.get("captureBeyondViewport", True) or "clip" in params else "blue"
+        return {"data": base64.b64encode(png(colour, (390, 844))).decode("ascii")}
+
+    page.context.new_cdp_session.return_value.send.side_effect = screenshot
 
     with Image.open(BytesIO(capture_overlay(page, overlay))) as image:
         assert image.size == (350, 200)
@@ -43,12 +45,16 @@ def test_overlay_capture_retries_unpainted_frame_and_never_accepts_blank(mocker)
     page, overlay = mocker.MagicMock(), mocker.MagicMock()
     overlay.bounding_box.return_value = {"x": 20, "y": 600, "width": 350, "height": 200}
     page.viewport_size = {"width": 390, "height": 844}
-    blank = png("white", (390, 844), ink=False)
-    page.screenshot.side_effect = [blank, png("blue", (390, 844))]
+    blank = {"data": base64.b64encode(png("white", (390, 844), ink=False)).decode("ascii")}
+    screenshot = page.context.new_cdp_session.return_value.send
+    screenshot.side_effect = [
+        blank,
+        {"data": base64.b64encode(png("blue", (390, 844))).decode("ascii")},
+    ]
     with Image.open(BytesIO(capture_overlay(page, overlay))) as image:
         assert image.getpixel((175, 100)) == (0, 0, 255)
-    page.screenshot.side_effect = None
-    page.screenshot.return_value = blank
+    screenshot.side_effect = None
+    screenshot.return_value = blank
     with pytest.raises(pytest.fail.Exception, match="paint"):
         capture_overlay(page, overlay)
 
@@ -60,10 +66,10 @@ def test_overlay_capture_retries_when_placement_changes_during_capture(mocker):
     overlay.bounding_box.side_effect = [before, after, after, after]
     page.evaluate.return_value = {"x": 0, "y": 40000}
     page.viewport_size = {"width": 390, "height": 844}
-    page.screenshot.side_effect = [png("red", (390, 844)), png("blue", (390, 844))]
-    page.context.new_cdp_session.return_value.send.return_value = {
-        "data": base64.b64encode(png("red", (350, 200))).decode()
-    }
+    page.context.new_cdp_session.return_value.send.side_effect = [
+        {"data": base64.b64encode(png(colour, (390, 844))).decode("ascii")}
+        for colour in ("red", "blue")
+    ]
 
     with Image.open(BytesIO(capture_overlay(page, overlay))) as image:
         assert image.size == (350, 200)
