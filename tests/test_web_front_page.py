@@ -87,6 +87,20 @@ def test_action_fingerprint_changes_with_shared_action_policy_inputs(change: dic
     assert fingerprint() == settled
 
 
+def test_action_fingerprint_changes_when_repository_becomes_view_only() -> None:
+    from dataclasses import replace
+
+    from jailbee.web.view import front_page_view
+
+    group = repo_group("alpha", container("alpha-one"))
+    scope = RemoteRepoScope(frozenset())
+    before = front_page_view(snapshot_of(group), scope, START).repos[0].containers[0].actions_key
+    after = front_page_view(
+        snapshot_of(replace(group, repo_root=None)), scope, START
+    ).repos[0].containers[0].actions_key
+    assert before != after
+
+
 def test_live_create_row_exposes_its_phase() -> None:
     from jailbee.web.view import front_page_view
 

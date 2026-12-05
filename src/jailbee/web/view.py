@@ -174,6 +174,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     scope,
                     now,
                     snapshot,
+                    addressable=group.repo_root is not None,
                 ),
             )
             for group in groups
@@ -495,6 +496,8 @@ def _rows(
     scope: RemoteRepoScope,
     now: datetime,
     snapshot: Snapshot,
+    *,
+    addressable: bool,
 ) -> list[ContainerRow]:
     layout = fork_layout(containers)
     return [
@@ -515,6 +518,7 @@ def _rows(
             state=info.state,
             actions_key=json.dumps(
                 [
+                    addressable,
                     info.state,
                     info.alias,
                     info.network,

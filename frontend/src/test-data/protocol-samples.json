@@ -2330,7 +2330,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -2456,7 +2456,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "busy",
        "agent_recent_idle": null,
@@ -2541,7 +2541,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "error:quota",
        "agent_recent_idle": "4m",
@@ -2755,7 +2755,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": "waiting",
        "agent_recent_idle": null,
@@ -2971,7 +2971,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3058,7 +3058,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3128,7 +3128,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3198,7 +3198,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3317,7 +3317,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3451,7 +3451,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"1\"]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"1\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3522,7 +3522,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"?\"]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"?\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3752,7 +3752,7 @@
     {
      "containers": [
       {
-       "actions_key": "[\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
@@ -3820,7 +3820,7 @@
        "state": "Running"
       },
       {
-       "actions_key": "[\"Stopped\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Stopped\",null,\"strict\",\"clone\",null,null,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
