@@ -1423,7 +1423,7 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
         "alex@example.com#11111111-bbbb-4444-8888-222222222222",
         "alex@other.com#33333333-aaaa-4444-8888-333333333333",
         "jane@example.com",
-        "unknown-slot",
+        "unknown-slot#nightly",
     ]
     rows = [
         AccountQuota("claude", account, None, ("public",), ("public-one",), START, ())
@@ -1436,5 +1436,5 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
         "alex@example.com#11111111-b",
         "alex@other.com",
         "jane",
-        "unknown-slot",
+        "unknown-slot#nightly",
     ]

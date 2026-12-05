@@ -377,7 +377,7 @@ class PoolChange:
 
 def account_display_labels(accounts: list[str]) -> list[str]:
     """Shorten account identifiers while disambiguating the visible listing."""
-    emails = [account.partition("#")[0] for account in accounts]
+    emails = [account.partition("#")[0] if "@" in account else account for account in accounts]
     local = [email.partition("@")[0] if "@" in email else email for email in emails]
     labels = []
     for account, email, label in zip(accounts, emails, local, strict=True):
