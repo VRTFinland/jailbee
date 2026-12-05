@@ -124,11 +124,15 @@ def test_toast_expires_after_five_seconds_paused_during_interaction(
 
 
 @pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("scale", [80, 120])
 def test_repository_toast_is_above_safe_area_without_a_bottom_guard(
-    make_server: Callable[..., E2EServer], page: Page, width: int
+    make_server: Callable[..., E2EServer], page: Page, width: int, scale: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
-    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.add_init_script(f"localStorage.setItem('jailbee.interfaceScale', '{scale}')")
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
+    )
     server = make_server()
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     log_in_with_pin(page, server.url, server.pin.current)
@@ -153,7 +157,7 @@ def test_repository_toast_is_above_safe_area_without_a_bottom_guard(
     box = toast.bounding_box()
     assert box is not None
     assert box["y"] >= 0
-    assert box["y"] + box["height"] <= 844 - 16
+    assert box["y"] + box["height"] <= 844 - 34 - 16 * scale / 100 + 1
     assert box["x"] >= 0
     assert box["x"] + box["width"] <= width
 
