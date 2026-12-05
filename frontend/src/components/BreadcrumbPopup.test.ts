@@ -108,6 +108,19 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.textContent).not.toContain('More')
         expect(dialog.textContent!.indexOf('d')).toBeLessThan(dialog.textContent!.indexOf('Own action'))
     })
+    it('orders repository cards by most recent session without changing the supplied order', async () => {
+        const {wrapper, dialog, user} = await popup('global')
+        const base = structuredClone(repo.containers[0]!)
+        const make = (name: string, ages: (number | null)[]) => ({...structuredClone(base), name, card: {...base.card!, sessions: ages.map(age => ({...base.card!.sessions[0]!, activity_age_seconds: age}))}})
+        const containers = [make('old', [800]), make('unknown', [null]), make('recent', [500, 10]), make('unknown-two', [])]
+        const source = {...repo, containers}
+        await wrapper.setProps({repos: [source]})
+        const origin = getByRole(dialog, 'button', {name: repo.prefix})
+        expect(origin.querySelector('.ui-menu-chevron svg')).not.toBeNull()
+        await user.click(origin)
+        expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container'))).toEqual(['recent', 'old', 'unknown', 'unknown-two'])
+        expect(containers.map(container => container.name)).toEqual(['old', 'unknown', 'recent', 'unknown-two'])
+    })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')
         const origin = getByRole(dialog, 'button', {name: repo.prefix})

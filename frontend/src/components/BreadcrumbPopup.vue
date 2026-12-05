@@ -4,6 +4,7 @@ import {useRoute} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
 import MenuRow from "./ui/MenuRow.vue"
+import Icon from "./ui/Icon.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
@@ -28,6 +29,10 @@ const dashboard = useDashboard()
 type PathEntry = MenuSubmenu & {repo?: RepoRow}
 const path = ref<PathEntry[]>([])
 const selectedRepo = computed(() => path.value.at(-1)?.repo)
+const repoContainers = computed(() => {
+    const age = (container: ContainerRow) => Math.min(...(container.card?.sessions ?? []).flatMap(session => session.activity_age_seconds == null ? [] : [session.activity_age_seconds]))
+    return [...(selectedRepo.value?.containers ?? [])].sort((a, b) => age(a) - age(b))
+})
 const newContainer = computed(() => flatMenuItems(dashboard?.state.repositoryMenus[selectedRepo.value?.prefix ?? ''] ?? []).find(item => item.label === 'New container…'))
 const newContainerRows = computed(() => menuRows(actionMenuEntries(presentContextActions(newContainer.value ? [{...newContainer.value, section: ''}] : []), [])))
 function selectNewContainer(id: string) {
@@ -111,7 +116,7 @@ function select(id: string) {
                 <MenuRow v-if="path.length || selectedRepo" action data-back icon="back" @click="back">Back</MenuRow>
                 <template v-if="selectedRepo">
                     <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
-                    <ContainerCard v-for="container in selectedRepo.containers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
+                    <ContainerCard v-for="container in repoContainers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
                     <MenuRowList :rows="newContainerRows" @select="selectNewContainer" />
                 </template>
                 <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
@@ -120,7 +125,7 @@ function select(id: string) {
                         <MenuRow heading section-start>Repositories</MenuRow>
                         <MenuRow v-for="sibling in visibleRepos" :key="sibling.prefix"
                             :data-submenu="sibling.prefix" action icon="folder"
-                            :current="repo?.prefix === sibling.prefix" @click="enterRepo(sibling)">{{ sibling.prefix }}</MenuRow>
+                            :current="repo?.prefix === sibling.prefix" @click="enterRepo(sibling)"><span class="ui-menu-label">{{ sibling.prefix }}</span><span class="ui-menu-key" /><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span></MenuRow>
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
