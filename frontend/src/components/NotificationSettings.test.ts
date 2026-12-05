@@ -47,6 +47,23 @@ it('keeps toast controls usable outside a secure context', async () => {
     expect(Notification.requestPermission).not.toHaveBeenCalled()
     wrapper.unmount()
 })
+it.each(['insecure', 'unsupported', 'master off'] as const)('saves Toast choices independently when Desktop is %s', async mode => {
+    if (mode === 'insecure') vi.stubGlobal('isSecureContext', false)
+    if (mode === 'unsupported') vi.stubGlobal('Notification', undefined)
+    const {wrapper} = panel()
+    await flushPromises()
+    expect(wrapper.get('[aria-label="Agent messages Desktop"]').attributes('disabled')).toBeDefined()
+    const toast = wrapper.get('[aria-label="Child reports Toast"]')
+    expect(toast.attributes('aria-checked')).toBe('false')
+    await toast.trigger('click')
+    await flushPromises()
+    expect(toast.attributes('aria-checked')).toBe('true')
+    const puts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(puts.at(-1)![1]!.body as string)).toEqual({browser_enabled: false,
+        enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed'],
+        toast_types: ['waiting', 'questions', 'agent', 'child', 'action_failed']})
+    wrapper.unmount()
+})
 it('explains denied permission and does not falsely enable notifications', async () => {
     vi.mocked(Notification.requestPermission).mockResolvedValue('denied')
     const {wrapper} = panel()
