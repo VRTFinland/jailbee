@@ -128,6 +128,7 @@ def test_repository_toast_is_above_safe_area_without_a_bottom_guard(
     make_server: Callable[..., E2EServer], page: Page, width: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     server = make_server()
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     log_in_with_pin(page, server.url, server.pin.current)
@@ -195,7 +196,8 @@ def test_toast_type_choice_persists_without_enabling_desktop_notifications(
     sheet = open_notifications(page)
     expect(sheet.locator(".notification-row").filter(has_text=notice.title)).to_be_visible()
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
-    sheet.get_by_role("button", name="Close", exact=True).click()
+    page.keyboard.press("Escape")
+    expect(sheet).not_to_be_visible()
     page.goto(f"{server.url}/#/settings")
     page.get_by_role("switch", name="Agent messages Toast", exact=True).click()
     expect(page.get_by_role("switch", name="Agent messages Toast", exact=True)).to_have_attribute(

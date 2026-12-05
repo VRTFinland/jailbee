@@ -607,7 +607,10 @@ describe("Dashboard", () => {
     })
 
     it.each(['done', 'failed'] as const)('honours the Toast choice for %s action results independently of Desktop', state => {
-        const {dashboard, socket} = connected()
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
         const type = state === 'done' ? 'action_succeeded' : 'action_failed'
         dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: [type], toast_types: []}
         socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
