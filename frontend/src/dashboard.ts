@@ -1187,13 +1187,6 @@ export class Dashboard {
     }
 
     openToast(entryId: number): void {
-        const question = this.state.toasts.find(toast => toast.entryId === entryId)?.kind === 'question'
-            ? this.state.commandQuestions.find(item => item.entry_id === entryId) : undefined
-        if (question) {
-            this.openQuestion(question)
-            this.dismissToast(entryId)
-            return
-        }
         this.state.expandedActions[entryId] = true
         this.state.activeAction = entryId
         this.state.questionQueueOpen = false
@@ -1221,7 +1214,7 @@ export class Dashboard {
             if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(entry.entry_id)))) continue
             if (!toast) {
                 if (this.state.toasts.length >= 3) {
-                    const oldest = this.state.toasts.find(item => item.kind === 'running' || item.kind === 'done') ?? this.state.toasts[0]!
+                    const oldest = this.state.toasts.find(item => item.kind === 'done') ?? this.state.toasts[0]!
                     this.dismissToast(oldest.entryId)
                 }
                 toast = {entryId: entry.entry_id, label, kind}
