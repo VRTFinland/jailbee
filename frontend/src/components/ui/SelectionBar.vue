@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 import IconButton from './IconButton.vue'
 import Menu from './Menu.vue'
 import type {MenuItem} from './menuTree'
-const props = defineProps<{count: number; actions: {verb: string; label: string; danger?: boolean}[]}>()
+const props = defineProps<{count: number; actions: {verb: string; label: string; danger?: boolean}[]; pending?: boolean}>()
 defineEmits<{select: [verb: string]; close: []}>()
 const primary = computed(() => ['start', 'restart', 'stop']
     .flatMap(verb => props.actions.filter(action => action.verb === verb)).slice(0, 2))
@@ -24,7 +24,7 @@ const more = computed<MenuItem[]>(() => {
             <Menu v-if="more.length" label="More selected container actions" :items="more" @select="$emit('select', $event)">
                 <template #trigger><Button narrow variant="text">More<Icon name="expand" size="small" /></Button></template>
             </Menu>
-            <span v-if="!actions.length">No shared actions</span>
+            <span v-if="!actions.length && !pending">No shared actions</span>
         </div>
         <IconButton icon="close" label="Close selection" @click="$emit('close')" />
     </div>
