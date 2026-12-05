@@ -48,7 +48,9 @@ def test_drawer_page_step_and_independent_transcript(
     transcript = page.evaluate("window.scrollY")
     page.keyboard.press("m")
     moved = drawer.evaluate("el => el.scrollTop")
-    assert moved == pytest.approx((geometry["height"] - geometry["header"]) / geometry["zoom"] / 2, abs=2)
+    assert moved == pytest.approx(
+        (geometry["height"] - geometry["header"]) / geometry["zoom"] / 2, abs=2
+    )
     assert page.evaluate("window.scrollY") == transcript
     page.keyboard.press("PageUp")
     assert drawer.evaluate("el => el.scrollTop") == 0

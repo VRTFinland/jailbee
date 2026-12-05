@@ -243,9 +243,7 @@ def test_source_wraps_and_preserves_line_range(
         const wrapped = el.querySelector('[data-line="41"] code').getBoundingClientRect();
         return Math.abs(first.left - wrapped.left) < 1;
     }""")
-    assert line.locator("code").evaluate(
-        "el => parseFloat(getComputedStyle(el).textIndent) < 0"
-    )
+    assert line.locator("code").evaluate("el => parseFloat(getComputedStyle(el).textIndent) < 0")
 
 
 def test_file_markdown_and_source_follow_reading_width(
