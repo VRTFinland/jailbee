@@ -1418,8 +1418,9 @@ container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
 The final compact quota block lists every visible Claude and codex account on
 one line each: agent, short account label, a 5h bar and 7d percentage. The current
-context's account comes first and is highlighted. Labels use the email local
-part, adding the domain and organisation prefix only to disambiguate; truncated
+context's accounts come first and are highlighted; on a repository route these
+are the accounts used by its containers. Labels use the email local part, adding
+the domain and organisation prefix only to disambiguate within an agent; truncated
 labels retain the full identifier in a tooltip. Missing or expired windows remain
 unknown. Select an account to open Accounts, whose detailed quota rows are unchanged. In the transcript reader,
 hover, focus or tap the underlined runner label (for example **claude · opus**)
