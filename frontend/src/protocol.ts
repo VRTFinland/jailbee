@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 56
+export const PROTOCOL_VERSION = 57
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -467,6 +467,7 @@ export interface RenderedUser extends RenderedBase {
     /** Raw prompt text, only where the client reads it (latest prompt, live appends, attachments). */
     text?: string | null
     image?: ImageRef | null
+    // With answers, html/pasted contain only the trailing free message (v57).
     answers?: RenderedAnswer[] | null
     /** Rendered HTML of each pasted block, split off `html` with its wrapper removed. */
     pasted?: string[] | null
