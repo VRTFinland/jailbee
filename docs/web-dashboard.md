@@ -614,8 +614,10 @@ selecting. The bar shows the count and up to two common actions (Start, Restart,
 Stop, in that priority); **More** contains the rest, with **Destroy** last and
 marked as dangerous. Only actions allowed for every selected container appear.
 Shared actions stay visible while the next selection or state change is resolved;
-ordinary snapshot updates do not refetch them. Git actions run sequentially once per repository; parallel lifecycle actions
-launch once per container without waiting for another container's question.
+ordinary snapshot updates do not refetch them. A missing selected container is
+retained for up to ten seconds; its return refreshes the actions, while a longer
+absence removes it from the selection. Git actions run sequentially once per
+repository; parallel lifecycle actions launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
 
 **Orchestration…** opens the orchestration grant editor, row for row the
