@@ -322,11 +322,28 @@ def read_image(
 
 def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> list[Entry]:
     """The normalised entries of one JSONL record."""
+    kind = record.get("type")
+    when = _timestamp(record)
+    if kind == "attachment":
+        attachment = record.get("attachment")
+        if not isinstance(attachment, dict) or record.get("isMeta") is True:
+            return []
+        origin = attachment.get("origin")
+        prompt = attachment.get("prompt")
+        if (
+            attachment.get("type") == "queued_command"
+            and attachment.get("commandMode") == "prompt"
+            and attachment.get("isMeta") is not True
+            and isinstance(origin, dict)
+            and origin.get("kind") == "human"
+            and isinstance(prompt, str)
+            and prompt
+        ):
+            return [UserMessage(id=f"{record_id}:0", timestamp=when, text=prompt)]
+        return []
     message = record.get("message")
     if not isinstance(message, dict):
         return []
-    kind = record.get("type")
-    when = _timestamp(record)
     content = message.get("content")
     found: list[Entry] = []
     if kind == "user":
