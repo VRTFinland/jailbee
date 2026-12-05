@@ -48,8 +48,14 @@ def _instance(key: str) -> tuple[str, str] | None:
 def _notice_title(container: str, message: str, title: str, count: int) -> str:
     label = " ".join(title.split()) if count > 1 else ""
     if len(label) > 24:
-        prefix = label[:23]
-        label = (prefix.rsplit(" ", 1)[0] if " " in prefix else prefix) + "…"
+        words = label.split()
+        prefix = ""
+        for word in words:
+            candidate = f"{prefix} {word}".strip()
+            if len(candidate) > 23:
+                break
+            prefix = candidate
+        label = prefix + "…"
     return f"{container}: {message}" + (f" ({label})" if label else "")
 
 

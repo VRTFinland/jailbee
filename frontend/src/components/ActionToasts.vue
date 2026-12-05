@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Toast from './ui/Toast.vue'
 import {menuFeedback, menuFeedbackLabel} from '../menuFeedback'
@@ -6,6 +7,15 @@ import {useRouter} from 'vue-router'
 import {defaultNotificationSettings, notificationTarget} from '../browserNotifications'
 const dashboard = useDashboard()
 const router = useRouter()
+function allowedFeedback() {
+    return (dashboard?.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(menuFeedbackLabel.value === 'Action update' ? 'action_succeeded' : 'action_failed')
+}
+watch(menuFeedback, value => {
+    if (value && !allowedFeedback()) menuFeedback.value = ''
+}, {immediate: true, flush: 'sync'})
+watch(() => dashboard?.state.notificationSettings?.toast_types, () => {
+    if (menuFeedback.value && !allowedFeedback()) menuFeedback.value = ''
+}, {deep: true, flush: 'sync'})
 function open(entryId: number) {
     const notice = dashboard?.state.toasts.find(toast => toast.entryId === entryId)?.notice
     if (!notice) return dashboard?.openToast(entryId)

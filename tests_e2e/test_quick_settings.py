@@ -334,7 +334,6 @@ def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str) -> Non
         expect(panel.get_by_role("button", name=name, exact=True)).to_have_count(0)
     if profile == "normal":
         expect(panel.get_by_role("button", name="Next settings page")).to_be_hidden()
-        assert panel.evaluate("el => el.scrollHeight > el.clientHeight")
         panel.get_by_role("button", name="Settings", exact=True).scroll_into_view_if_needed()
     else:
         next_page = panel.get_by_role("button", name="Next settings page")

@@ -217,13 +217,11 @@ def test_composer_delivery_and_refusal(
         run.prefix,
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
-    toast = page.get_by_label("Action feedback")
-    expect(toast).to_contain_text("Restart")
-    toast_box = toast.bounding_box()
-    composer_box = page.locator(".agent-composer").bounding_box()
-    assert toast_box and composer_box and empty_composer
-    assert toast_box["y"] + toast_box["height"] <= composer_box["y"]
-    assert composer_box == empty_composer
+    expect(page.locator(".toast")).to_have_count(0)
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))
+    ).to_be_visible()
+    assert page.locator(".agent-composer").bounding_box() == empty_composer
     field.fill("first")
     field.press("Shift+Enter")
     expect(field).to_have_value("first\n")

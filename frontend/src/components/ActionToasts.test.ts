@@ -23,6 +23,29 @@ it('shows neutral action information without labelling it unavailable', async ()
     } finally { wrapper.unmount() }
 })
 
+it('does not replay feedback after notification settings change', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: []}
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        feedback.showInfo('Hidden update')
+        await flushPromises()
+        dashboard.state.notificationSettings.toast_types = ['action_succeeded']
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('Hidden update')
+        feedback.showInfo('Visible update')
+        await flushPromises()
+        expect(wrapper.text()).toContain('Visible update')
+        dashboard.state.notificationSettings.toast_types = []
+        await flushPromises()
+        dashboard.state.notificationSettings.toast_types = ['action_succeeded']
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('Visible update')
+    } finally { wrapper.unmount(); feedback.menuFeedback.value = '' }
+})
+
 it('expires feedback after five seconds, pausing for pointer and focus together', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
