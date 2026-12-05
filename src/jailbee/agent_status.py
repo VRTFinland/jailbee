@@ -86,6 +86,7 @@ class SessionMark:
     """The prompt-cache TTL, set by the state service (`prompt_cache`)."""
     cache_write_ttl_seconds: float | None = None
     """The TTL the transcript says the latest cache write used; wins over the model rules."""
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -197,6 +198,7 @@ def summarize(
                     found.model if found else None,
                     profile=session.profile,
                     cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
+                    title=found.session_title if found else "",
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

@@ -345,6 +345,7 @@ class AgentActivity:
     """Cache TTL the latest cache-writing turn recorded (300 or 3600); None when none did."""
     first_model: str | None = None
     """The first main-session response model, when its transcript prefix is readable."""
+    session_title: str = ""
 
 
 @dataclass(frozen=True)
