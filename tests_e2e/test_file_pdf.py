@@ -35,11 +35,15 @@ def tiny_pdf() -> bytes:
     pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
     for offset in offsets:
         pdf.extend(f"{offset:010d} 00000 n \n".encode())
-    pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    pdf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
     return bytes(pdf)
 
 
-def test_pdf_renders_in_chrome(page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch) -> None:
+def test_pdf_renders_in_chrome(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
     from jailbee.config import Config
     from jailbee.web import files
 
@@ -59,4 +63,8 @@ def test_pdf_renders_in_chrome(page: Page, make_server: Callable[..., E2EServer]
     frame = page.locator("iframe.file-pdf")
     expect(frame).to_be_visible()
     # Chrome's PDF extension creates this native plugin only after accepting the PDF.
-    expect(page.frame_locator("iframe.file-pdf").locator('embed[type="application/x-google-chrome-pdf"]')).to_be_visible()
+    expect(
+        page.frame_locator("iframe.file-pdf").locator(
+            'embed[type="application/x-google-chrome-pdf"]'
+        )
+    ).to_be_visible()

@@ -7,11 +7,14 @@ from tests.test_web_files import files_client as _files_client
 files_client = _files_client
 
 
-@pytest.mark.parametrize(("path", "content", "expected"), [
-    ("/a.pdf", b"%PDF-1.4\n", "pdf"),
-    ("/a.pdf", b"not a PDF", "text"),
-    ("/a.txt", b"%PDF-1.4\n", "text"),
-])
+@pytest.mark.parametrize(
+    ("path", "content", "expected"),
+    [
+        ("/a.pdf", b"%PDF-1.4\n", "pdf"),
+        ("/a.pdf", b"not a PDF", "text"),
+        ("/a.txt", b"%PDF-1.4\n", "text"),
+    ],
+)
 def test_pdf_requires_extension_and_magic(files_client, path, content, expected):
     client, fake, _, _ = files_client
     fake.metadata = f"ok\x00{path}\x00file\x00{len(content)}\x000\x00".encode()
@@ -28,10 +31,15 @@ def test_large_pdf_uses_download_limit_and_raw_keeps_sandbox(files_client):
     entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
     assert entry.status_code == 200
     assert entry.json()["kind"] == "pdf"
-    raw = client.get("/api/containers/alpha-c/files/raw", params={"path": "/a.pdf", "inline": "true"})
+    raw = client.get(
+        "/api/containers/alpha-c/files/raw", params={"path": "/a.pdf", "inline": "true"}
+    )
     assert raw.status_code == 200
     assert raw.content == content
-    assert raw.headers["content-security-policy"] == "sandbox; default-src 'none'; frame-ancestors 'none'"
+    assert (
+        raw.headers["content-security-policy"]
+        == "sandbox; default-src 'none'; frame-ancestors 'none'"
+    )
     assert raw.headers["x-content-type-options"] == "nosniff"
 
 
@@ -43,7 +51,9 @@ def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client)
     assert response.json()["too_large"] is True
     fake.content = b"%PDF-1.4"
     for endpoint in ("entry", "raw"):
-        response = client.get(f"/api/containers/alpha-c/files/{endpoint}", params={"path": "/a.pdf", "inline": "true"})
+        response = client.get(
+            f"/api/containers/alpha-c/files/{endpoint}", params={"path": "/a.pdf", "inline": "true"}
+        )
         assert response.status_code == 413
         assert response.json()["detail"]["code"] == "too_large"
 
