@@ -53,7 +53,5 @@ def test_compaction_boundary_is_a_timeline_event_not_a_synthetic_prompt(
     event = entries[1]
     assert event["id"] == "boundary:compact"
     assert event["timestamp"] == "2026-11-02T10:00:02Z"
-    assert (event["trigger"], event["pre_tokens"], event["post_tokens"]) == (
-        trigger, *expected
-    )
+    assert (event["trigger"], event["pre_tokens"], event["post_tokens"]) == (trigger, *expected)
     assert "Huge synthetic summary" not in response.text
