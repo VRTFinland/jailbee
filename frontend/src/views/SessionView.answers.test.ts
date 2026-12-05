@@ -25,7 +25,7 @@ interface Answers extends MountedApp {
     append(entries: RenderedEntry[]): Promise<void>
 }
 
-async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}): Promise<Answers> {
+async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}, result = {code: "delivered", message: "Delivered"}): Promise<Answers> {
     // The server reports a live session the composer can deliver to.
     const view = {...samples.answers[scenario], chat: CHAT_AVAILABLE} as TranscriptView
     const path = `/repos/work/sessions/claude/${view.session_id}`
@@ -35,7 +35,7 @@ async function openAnswers(scenario: Scenario, storage: Record<string, string> =
         [`/api${path}/summary`]: {session_id: view.session_id, agent: "claude", title: view.title, last_activity: null, models: [], container: "work-1", live: true},
         [`/api${path}/messages`]: (_url: string, init?: RequestInit) => {
             posts.push((JSON.parse(String(init!.body)) as {text: string}).text)
-            return {code: "delivered", message: "Delivered"}
+            return result
         },
     })
     const app = await mountApp(path, {fetch, storage: {"jailbee.composerExpanded": "1", ...storage}})
@@ -128,6 +128,17 @@ describe("answering", () => {
         expect(posts).toEqual(["Q50: a\n\nContext"])
         expect(queryByRole(document.body, "complementary", {name: "Answer questions"})).toBeNull()
         expect((getByRole(document.body, "textbox", {name: "Message agent"}) as HTMLTextAreaElement).value).toBe("")
+    })
+
+    it("retains both drafts when a combined send fails", async () => {
+        const {panel, posts} = await openAnswers("long_question", {}, {code: "refused", message: "Unavailable"})
+        await user().click(getByRole(panel(), "button", {name: "Write message"}))
+        await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
+        await user().click(getByRole(document.body, "button", {name: "Send message"}))
+        await flushPromises()
+        expect(posts).toEqual(["Q50: a\n\nContext"])
+        expect((getByRole(document.body, "textbox", {name: "Message agent"}) as HTMLTextAreaElement).value).toBe("Context")
+        expect(getByRole(document.body, "button", {name: "Back to questions (1)"})).toBeTruthy()
     })
 
     it("cannot send an unanswered question, and Shift+Enter keeps focus in the answers", async () => {
