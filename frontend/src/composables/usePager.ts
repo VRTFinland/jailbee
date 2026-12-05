@@ -246,8 +246,8 @@ export function usePager(
             measure()
             const box = container()
             const delta = el.getBoundingClientRect().top - (box?.getBoundingClientRect().top ?? 0)
-            const top = scrollY() + (box ? delta / rootZoom() : delta)
-            goToPosition(top - topInset())
+            const offset = delta - topInset()
+            goToPosition(scrollY() + (box ? offset / rootZoom() : offset))
         },
         goToPosition,
         measure,

@@ -96,7 +96,7 @@ describe("page turns", () => {
         unrelated.remove()
     })
 
-    it("jumps to an element in container coordinates at 125% zoom without changing window semantics", () => {
+    it.each([[0, 600], [100, 520]])("jumps at scale 1.25 with a %ipx header to %ipx without changing window semantics", (inset, destination) => {
         const windowScroll = fakeLayout(3000)
         document.documentElement.style.zoom = "1.25"
         const element = document.createElement("div")
@@ -106,14 +106,14 @@ describe("page turns", () => {
         const target = {getBoundingClientRect: () => ({top: 600}) as DOMRect} as Element
         const ElementHarness = defineComponent({
             setup(_, {expose}) {
-                const pager = usePager(() => 0, () => 0, () => 1, () => element)
+                const pager = usePager(() => inset, () => 0, () => 1, () => element)
                 expose({pager})
                 return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(ElementHarness, {attachTo: document.body})
         ;(wrapper.vm as unknown as {pager: Pager}).pager.goToElement(target)
-        expect(element.scrollTop).toBe(600)
+        expect(element.scrollTop).toBe(destination)
         expect(windowScroll).not.toHaveBeenCalled()
         const windowWrapper = mount(Harness, {attachTo: document.body})
         ;(windowWrapper.vm as unknown as {pager: Pager}).pager.goToElement(target)
