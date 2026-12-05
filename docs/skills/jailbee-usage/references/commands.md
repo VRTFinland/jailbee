@@ -629,7 +629,7 @@ PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 
 Delivery is confirmed when the ordinary user entry reaches the followed
-transcript; no separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
+transcript; Send shows a spinner while sending and waiting, with the phase in its tooltip and accessible name (static and dashed in e-ink). No separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`
 No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in

@@ -860,8 +860,11 @@ disabled. In e-ink, `n`/`m` and PageUp/PageDown turn pages, including with focus
 on an option; use arrows for options labelled `n` or `m`. Page shortcuts do not
 run while typing, during composition, or over a dialog.
 
-**Waiting for transcript** means the text was pasted; **Delivered** appears only
-when a matching ordinary user entry arrives in the live transcript. The field
+While a message or answers are in flight, Send replaces its icon with a spinner;
+its tooltip and accessible name say **Sending…** or **Waiting for transcript**.
+The spinner is static and dashed in e-ink and with reduced motion, and adds no
+status line. **Waiting for transcript** means the text was pasted; delivery is
+confirmed when a matching ordinary user entry arrives in the live transcript. The field
 stays read-only (and focusable) and the send button stays disabled while that
 confirmation is pending. No separate
 acknowledgement or queue is used. Confirmation is bounded: commands such as
