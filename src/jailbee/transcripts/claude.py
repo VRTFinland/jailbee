@@ -95,7 +95,7 @@ AGENT_ID = re.compile(r"[0-9A-Za-z]{1,64}")
 name, so nothing else is accepted."""
 
 
-def _read_bytes(path: Path, offset: int) -> tuple[int, bytes] | None:
+def _read_bytes(path: Path, offset: int) -> tuple[int, bytes, bytes] | None:
     """Where the read started and the bytes of a regular file from there on.
 
     None when `path` is not a regular file. An `offset` past the end means the
@@ -115,11 +115,24 @@ def _read_bytes(path: Path, offset: int) -> tuple[int, bytes] | None:
         chunks: list[bytes] = []
         while chunk := os.read(fd, 1 << 20):
             chunks.append(chunk)
+        data = b"".join(chunks)
+        history = b""
+        if offset and (b"queue-operation" in data or b"queued_command" in data):
+            os.lseek(fd, 0, os.SEEK_SET)
+            chunks = []
+            remaining = offset
+            while remaining:
+                chunk = os.read(fd, min(remaining, 1 << 20))
+                if not chunk:
+                    return None
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            history = b"".join(chunks)
     except OSError:
         return None
     finally:
         os.close(fd)
-    return offset, b"".join(chunks)
+    return offset, data, history
 
 
 def _is_regular(path: Path) -> bool:
@@ -480,6 +493,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     absorbed: set[str] = set()
     removed_commands: set[str] = set()
     hidden: set[str] = set()
+    origins: dict[str, object] = {}
     position = 0
     for line in data.splitlines(keepends=True):
         start = position
@@ -505,7 +519,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 absorbed.add(source)
             if isinstance(prompt, str):
                 for index, item in enumerate(pending):
-                    if item.text == prompt:
+                    if item.text == prompt and origins[item.id] == attachment.get("origin", {"kind": "human"}):
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
@@ -517,6 +531,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 )
                 pending.append(item)
                 origin = record.get("origin")
+                origins[item.id] = origin if isinstance(origin, dict) else {"kind": "human"}
                 if record.get("isMeta") is True or (
                     isinstance(origin, dict) and origin.get("kind") != "human"
                 ):
@@ -534,7 +549,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                     removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
-                        if item.text == content:
+                        if item.text == content and origins[item.id] == record.get("origin", {"kind": "human"}):
                             pending.pop(index)
                             break
     return [item for item in pending if item.id not in hidden]
@@ -865,16 +880,14 @@ class ClaudeSource:
         read = _read_bytes(path, offset)
         if read is None:
             return ReadResult((), offset, offset)
-        offset, data = read
+        offset, data, history = read
         complete = data[: data.rfind(b"\n") + 1]
         end = offset + len(complete)
-        try:
-            with path.open("rb") as stream:
-                history = stream.read(end)
-        except OSError:
-            history = b""
-        previous = _visible_queue(_queue_state(history, offset)) if offset else []
-        pending = _visible_queue(_queue_state(history, end))
+        if offset and not history:
+            return ReadResult(tuple(_parse(complete, offset)), end, offset)
+        snapshot = history + complete
+        previous = _visible_queue(_queue_state(snapshot, offset)) if offset else []
+        pending = _visible_queue(_queue_state(snapshot, end))
         current_ids = {item.id for item in pending}
         removed = [replace(item, removed=True) for item in previous if item.id not in current_ids]
         entries = _parse(complete, offset)

@@ -7,6 +7,7 @@ transcript; the home resolver is injected, so no host config is read.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -302,6 +303,86 @@ def test_queue_remove_before_attachment_does_not_consume_identical_next(
     ]
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
     assert [e["kind"] for e in entries(client)] == ["user", "queued"]
+
+
+@pytest.mark.parametrize("first", ["attachment", "remove"])
+def test_peer_absorption_preserves_identical_human_queue(
+    client: TestClient, home: Path, first: str
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    origin = {"kind": "peer"}
+    attachment = {
+        "type": "attachment",
+        "attachment": {
+            "type": "queued_command", "commandMode": "prompt", "origin": origin,
+            "prompt": "same", "source_uuid": "peer-command",
+        },
+    }
+    removal = {
+        "type": "queue-operation", "operation": "remove", "content": "same",
+        "origin": origin, "commandUuid": "peer-command", "reason": "absorbed_mid_turn",
+    }
+    events = [attachment, removal] if first == "attachment" else [removal, attachment]
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": origin},
+        *events,
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    result = entries(client)
+    assert [(e["kind"], e["html"]) for e in result] == [("queued", "<p>same</p>")]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+    assert entries(client) == []
+
+
+def test_incremental_queue_snapshot_does_not_follow_replaced_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "session.jsonl"
+    original = json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "safe"}) + "\n"
+    path.write_text(original)
+    offset = len(original.encode())
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+    secret = tmp_path / "secret"
+    secret.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "secret"}) + "\n")
+    real_open = os.open
+
+    def swap_after_open(name: object, flags: int, *args: object, **kwargs: object) -> int:
+        fd = real_open(name, flags, *args, **kwargs)
+        if name == path:
+            path.unlink()
+            path.symlink_to(secret)
+        return fd
+
+    monkeypatch.setattr(os, "open", swap_after_open)
+    result = ClaudeSource().read_from(path, offset)
+    assert [(entry.text, entry.removed) for entry in result.entries] == [("safe", True)]
+
+
+def test_ordinary_incremental_append_does_not_read_queue_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "pending"}) + "\n")
+    offset = path.stat().st_size
+    appended = (json.dumps(_record(1, "assistant", [{"type": "text", "text": "working"}])) + "\n").encode()
+    with path.open("ab") as stream:
+        stream.write(appended)
+    real_read = os.read
+    read_sizes: list[int] = []
+
+    def tracked_read(fd: int, size: int) -> bytes:
+        data = real_read(fd, size)
+        read_sizes.append(len(data))
+        return data
+
+    monkeypatch.setattr(os, "read", tracked_read)
+    result = ClaudeSource().read_from(path, offset)
+    assert sum(read_sizes) == len(appended)
+    assert len(result.entries) == 1
+    assert isinstance(result.entries[0], AssistantText)
 
 
 def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None:
