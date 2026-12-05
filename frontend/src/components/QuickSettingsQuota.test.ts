@@ -56,6 +56,23 @@ describe('quick settings quota', () => {
             vi.useRealTimers()
         }
     })
+    it('expires the repository current-account warning without warning for other repositories', async () => {
+        vi.useFakeTimers()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const current = {...quota('claude', 'current', 90), containers: ['alpha-box']}
+        current.windows[0]!.resets_at = new Date(Date.now() + 2000).toISOString()
+        const other = {...quota('codex', 'other', 95), containers: ['beta-box']}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box'}]}], quota: [other, current]} as unknown as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
+        await router.push('/repos/alpha')
+        const wrapper = mount(QuickSettings, {props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('90%')
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).not.toContain('90%')
+            expect(vi.getTimerCount()).toBe(0)
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
     it('shows all accounts across repository navigation', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
