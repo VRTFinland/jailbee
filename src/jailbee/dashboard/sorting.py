@@ -44,6 +44,35 @@ def _specs(now: datetime) -> dict[str, table_format.FieldSpec[ContainerInfo]]:
     return {spec.name: spec for spec in ls_field_specs(now=now) if spec.sort is not None}
 
 
+def newest_session_activity(c: ContainerInfo) -> float | None:
+    """The latest session activity or state change, as a Unix timestamp."""
+    stamps = [
+        stamp
+        for summary in c.agent_status
+        for stamp in (
+            summary.activity.last_event_at if summary.activity else None,
+            summary.since,
+            *(
+                stamp
+                for session in summary.sessions
+                for stamp in (session.last_event_at, session.since)
+            ),
+        )
+        if stamp is not None
+    ]
+    return max(stamps).timestamp() if stamps else None
+
+
+def container_activity_key(c: ContainerInfo, *, now: datetime) -> tuple[bool, float]:
+    """Live creates first, then containers with the most recent session activity."""
+    from jailbee.dashboard.visibility import live_create
+
+    if live_create(c):
+        return (False, -now.timestamp())
+    stamp = newest_session_activity(c)
+    return (stamp is None, -stamp if stamp is not None else 0.0)
+
+
 def default_order_key(c: ContainerInfo) -> tuple[bool, float]:
     """Undated first, then newest first."""
     if c.created_at is None:

@@ -499,19 +499,12 @@ class BrowserActions:
                     and row.name != container.name
                 ]
                 if children:
-                    from jailbee.web.view import _sessions
+                    from jailbee.dashboard.sorting import container_activity_key
 
                     snapshot = self.ctx.hub.latest()
                     assert snapshot is not None
                     children.sort(
-                        key=lambda row: min(
-                            (
-                                session.activity_age_seconds
-                                for session in _sessions(row, snapshot.gathered_at)
-                                if session.activity_age_seconds is not None
-                            ),
-                            default=float("inf"),
-                        )
+                        key=lambda row: container_activity_key(row, now=snapshot.gathered_at)
                     )
                     entry = {
                         "label": f"Child containers ({len(children)})",

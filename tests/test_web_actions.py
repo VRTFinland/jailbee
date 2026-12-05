@@ -57,13 +57,16 @@ def test_child_submenu_is_first_and_orders_children_by_activity():
         container("alpha-parent"),
         row("alpha-old", 600),
         row("alpha-new", 10),
+        container(
+            "alpha-creating", child=child, job_kind="create", job_live=True, job_phase="cloning"
+        ),
         container("alpha-other"),
     )
     menus = menus_for(group)
     for key in ("containers", "card_containers"):
         entries = menus[key]["alpha-parent"]
-        assert entries[0]["label"] == "Child containers (2)"
-        assert entries[0]["child_containers"] == ["alpha-new", "alpha-old"]
+        assert entries[0]["label"] == "Child containers (3)"
+        assert entries[0]["child_containers"] == ["alpha-creating", "alpha-new", "alpha-old"]
         assert not any("child_containers" in item for item in menus[key]["alpha-other"])
 
 

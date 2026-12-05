@@ -1671,7 +1671,10 @@ opens an in-place submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
-menus and live links. Session popups put actions before siblings.
+menus and live links. A container with children has **Child containers (N)** first
+in its context actions; it drills in place to compact child cards in activity
+order. Selecting a card opens that child's container view. Session popups put
+actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first. Activity ordering comes from shared
 dashboard state, not frontend gathering.

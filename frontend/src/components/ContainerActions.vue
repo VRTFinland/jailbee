@@ -17,7 +17,7 @@ const parentActions = inject<ReturnType<typeof useContextActions> | null>('compa
 const actions = props.includeAncestors && parentActions ? parentActions : ownActions
 const emit = defineEmits<{select: []}>()
 const repo = computed(() => dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.name)))
-function children(names: string[]) {
+function children(names: string[] = []) {
     return names.flatMap(name => {
         const row = repo.value?.containers.find(container => container.name === name)
         return row ? [row] : []
