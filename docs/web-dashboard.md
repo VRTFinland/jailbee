@@ -309,8 +309,17 @@ also select a line; the column is ignored. Path-like inline code and supported
 file tool calls are linked too. Unattributed sessions have no container file links.
 
 Markdown opens rendered or as source; a line reference opens source. Text and code
-show line numbers; supported images display inline. Binary files and files above
-the view limit can be downloaded up to the download limit. Refresh reloads the file.
+use the same reading width as rendered Markdown, wrap long lines with a hanging
+indent, and keep line numbers aligned with each source line. Line-range links
+still highlight and reveal the cited source lines. Supported images display inline.
+In the e-ink display profile, the file drawer and full-page file view use the same
+page-step setting, margin taps and `n`/`m` or PageUp/PageDown shortcuts as the
+transcript; turns in a drawer leave the underlying transcript in place.
+PDFs with a matching file signature open in the browser's inline PDF viewer.
+Browsers without inline PDF support offer **Open** in a new tab and **Download**.
+PDF previews use the download size limit, not the text view limit. Other binary
+files and files above the view limit can be downloaded up to the download limit.
+Refresh reloads the file.
 Minimize the drawer to keep the underlying view available, or maximize it for more
 space; the browser remembers the normal/maximized choice. On phones it opens as a
 maximized bottom sheet. Opening files and folders adds browser history entries;

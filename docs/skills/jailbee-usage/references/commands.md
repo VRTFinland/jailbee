@@ -572,7 +572,13 @@ resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
 `:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
 maximized on phones, and browser Back traverses opened files. Markdown supports
-rendered and source views; large or binary files can be downloaded within the limit.
+rendered and source views. Text and code follow the reading width, with hanging
+wraps and aligned line numbers; line-range links still highlight and reveal the
+source. In e-ink mode the drawer and full-page file reader share the transcript's
+page step, margin taps and `n`/`m` or PageUp/PageDown shortcuts. PDFs preview inline
+where the browser supports them, otherwise offer Open in a new tab and Download;
+PDFs use the download limit rather than the text view limit. Other large or binary
+files can be downloaded within the limit.
 
 `remote.web.files` is host-global: `enabled` defaults to true, `max_view_mib` to
 2, `max_download_mib` to 50 and `max_dir_entries` to 2000. Limits are positive;

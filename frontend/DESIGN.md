@@ -84,6 +84,14 @@ at least a 48px target (56px on coarse pointers), without changing the ordinary
 composer Attach, Hide and Send controls use it without changing desktop geometry.
 The Buttons and Reader gallery groups show these targets.
 
+`components/ContainerFileReader.vue` shares the transcript's reading width for
+Markdown, text and code. Source rows wrap with a hanging indent; line numbers
+occupy a fixed-width column aligned with the first visual line. The file drawer
+and full-page file view reuse `usePager` and `PageNav` in the e-ink display profile,
+including the page-step setting, margin taps and reader keys. PDF previews use an
+authenticated Blob URL in the browser's own iframe viewer, or Open and Download
+controls when inline PDF support is unavailable.
+
 `components/CommitReview.vue` is shared by the commit route and the Commit review gallery group. It accepts a structured `commit`, `container` and an optional `fetchDiff` callback. Range entries link to individual commits before the combined endpoint diff; changed paths link to the current-checkout file reader except for deleted files, which remain plain text. Binary files never render patches. Deferred files load only through their Show diff button, retain the fetched patch when collapsed, and ignore results after navigation. Unified diffs preserve literal `+`/`-` prefixes alongside semantic git indicator colours, so e-ink does not depend on colour. Long headers wrap; patches scroll horizontally inside their own focusable region, never the phone page. Only server-highlighted, validated patches enter its HTML slot.
 
 The reader's `components/TranscriptMarkdown.vue` renders assistant HTML, hydrates local images with authenticated `TranscriptImage` controls and splits question options for selection and highlighting. External and rejected image paths remain links.

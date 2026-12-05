@@ -17,7 +17,12 @@ before editing `## Unreleased`.
   single actions directly and open questions or sessions on activation with
   action-specific accessible names, and side
   panels reserve bottom space only for a visible composer. A character-width
-  slider controls every prose surface, including file Markdown. One E-ink mode
+  slider controls every prose surface, including file Markdown, text and code.
+  File source wraps with a hanging indent and aligned line numbers; the drawer
+  and full-page file reader share transcript page steps, margin taps and keys in
+  e-ink mode. PDFs preview inline where supported, with Open and Download as a
+  fallback, using the download size limit
+  ([#230](https://github.com/VRTFinland/jailbee/issues/230)). One E-ink mode
   switch restores the previous theme when turned off; solid progress fills and
   visible dashed disabled buttons improve monochrome readability.
 - Web dashboard action feedback, Outbox management and reader refinements
