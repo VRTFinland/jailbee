@@ -103,7 +103,8 @@ def test_selection_marks_orchestrator_and_child_inside_family(
         styles = card.evaluate("""el => {
             const s = getComputedStyle(el)
             const mark = getComputedStyle(el.querySelector('[data-selection-mark]'))
-            return {width: s.outlineWidth, style: s.outlineStyle, color: s.outlineColor, fill: mark.backgroundColor}
+            return {width: s.outlineWidth, style: s.outlineStyle,
+                color: s.outlineColor, fill: mark.backgroundColor}
         }""")
         assert styles["width"] == "2px", styles
         assert styles["style"] == "solid", styles

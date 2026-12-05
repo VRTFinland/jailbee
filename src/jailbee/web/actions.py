@@ -1112,7 +1112,9 @@ class BrowserActions:
     def bulk_menu(self, message: GetBulkActions) -> BulkActions:
         targets = frozenset(message.targets)
         snapshot = self.ctx.hub.latest()
-        present = {c.name for group in snapshot.groups for c in group.containers} if snapshot else set()
+        present = (
+            {c.name for group in snapshot.groups for c in group.containers} if snapshot else set()
+        )
         # Presentation only: a gather gap retains this tab's last menu. Execution
         # always calls bulk_plans again and never consults this cache.
         if targets and targets == self._bulk_menu_targets and not targets.issubset(present):

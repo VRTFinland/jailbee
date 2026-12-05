@@ -1550,7 +1550,14 @@ def test_bulk_menu_keeps_previous_actions_for_missing_target_but_execution_reche
         assert not factory.only.batches
         send(ws, "get_bulk_actions", request_id="changed", targets=["alpha-one", "missing"])
         assert receive(ws, "bulk_actions")["actions"] == []
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one"), container("alpha-two", state="Stopped")), seq=3))
+        factory.only.push(
+            snapshot_of(
+                repo_group(
+                    "alpha", container("alpha-one"), container("alpha-two", state="Stopped")
+                ),
+                seq=3,
+            )
+        )
         receive(ws, "front_page")
         send(ws, "get_bulk_actions", request_id="settled", targets=targets)
         assert receive(ws, "bulk_actions")["actions"] == []
