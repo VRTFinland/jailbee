@@ -7,9 +7,9 @@ import {createDraftSync} from "./draftSync"
 import {compareNumbers, initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
-export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string}
+export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string; handled: boolean}
 export interface AnswerSequence {set: {questions: AnswerStep[]}; answers: Answer[]; sourceIds: string[]}
-export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]}
+export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]; completed?: string[]; handled?: string[]}
 
 function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
     return answers.length === set.questions.length && answers.every((answer, index) => {
@@ -92,10 +92,11 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const latestId = computed(() => latestSource.value?.id ?? null)
     const mergedSet = computed(() => {
         const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
-        return {questions: ordered.flatMap((item, sourceIndex) => item.set.questions.map((question, index) => ({
-            ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value,
-            sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${sourceIndex + 1}`,
-        }))).sort((a, b) => compareNumbers(a.number, b.number))}
+        const questionSources = [...sourceOrder.keys()].filter(id => ordered.some(item => item.id === id) || sources().some(source => source.id === id && !!parseQuestionSet(source.text))).sort((a, b) => (sourceOrder.get(a) ?? 0) - (sourceOrder.get(b) ?? 0))
+        return {questions: ordered.flatMap(item => item.set.questions.flatMap((question, index) => item.completed?.includes(question.number) ? [] : [{
+            ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value, handled: item.handled?.includes(question.number) ?? false,
+            sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${questionSources.indexOf(item.id) + 1}`,
+        }])).sort((a, b) => compareNumbers(a.number, b.number))}
     })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
         set: mergedSet.value,
@@ -130,7 +131,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }, {immediate: true})
     function draftOf(item: SessionAnswerSet): AnswerDraft {
         const open = openQuestion.value === null ? null : parseOpenKey(openQuestion.value)
-        return {sourceOrder: sourceOrder.get(item.id), sourceText: item.text, answers: item.answers, ...(open?.sourceId === item.id ? {open: open.number} : {})}
+        return {sourceOrder: sourceOrder.get(item.id), sourceText: item.text, answers: item.answers, ...(item.handled?.length ? {handled: item.handled} : {}), ...(item.completed?.length ? {completed: item.completed} : {}), ...(open?.sourceId === item.id ? {open: open.number} : {})}
     }
     function keep(id: string, draft: AnswerDraft, dirty: boolean) {
         if (store.save({...current, messageId: id}, draft, dirty, sync.base(id))) unstored.delete(id)
@@ -154,7 +155,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         unstored.delete(id)
         store.discard({...current, messageId: id})
         const item = sets.value.find(set => set.id === id)
-        if (item) item.answers = initialAnswers(item.set)
+        if (item) { item.answers = initialAnswers(item.set); item.handled = []; item.completed = [] }
         if (id === latestId.value) return
         sets.value = sets.value.filter(set => set.id !== id)
         const open = openQuestion.value === null ? null : parseOpenKey(openQuestion.value)
@@ -178,7 +179,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         }
         const draft = parseDraft(content)
         const set = draft && parseQuestionSet(draft.sourceText)
-        if (!draft || !set || !validAnswers(set, draft.answers)) return
+        if (!draft || !set || !validAnswers(set, draft.answers) || [...draft.completed ?? [], ...draft.handled ?? []].some(number => !set.questions.some(question => question.number === number))) return
         if (dismissed.has(id)) {
             // Finished here: the stale session is cleared everywhere, on the revision it replaces.
             sync.seen(id, revision)
@@ -190,8 +191,8 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         if (draft.sourceOrder !== undefined && !sourceOrder.has(id)) sourceOrder.set(id, draft.sourceOrder)
         rememberSource(id)
         const item = sets.value.find(candidate => candidate.id === id)
-        if (item) item.answers = draft.answers
-        else sets.value.push({id, text: draft.sourceText, set, answers: draft.answers})
+        if (item) { item.answers = draft.answers; item.completed = draft.completed; item.handled = draft.handled }
+        else sets.value.push({id, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled})
         edited.add(id)
         if (draft.open !== undefined) openQuestion.value = openKey(id, draft.open)
         sync.seen(id, revision)
@@ -245,11 +246,11 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         sources().forEach(source => rememberSource(source.id))
         for (const draft of drafts) {
             const set = parseQuestionSet(draft.sourceText)
-            if (!set || !validAnswers(set, draft.answers) || dismissed.has(draft.messageId)) {
+            if (!set || !validAnswers(set, draft.answers) || [...draft.completed ?? [], ...draft.handled ?? []].some(number => !set.questions.some(question => question.number === number)) || dismissed.has(draft.messageId)) {
                 store.discard({...current, messageId: draft.messageId})
                 continue
             }
-            sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers})
+            sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled})
             edited.add(draft.messageId)
             if (draft.open !== undefined) openQuestion.value = openKey(draft.messageId, draft.open)
             // An edit the server never stored (offline, or cut off by a reload) goes out now,
@@ -302,7 +303,12 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         for (const item of sets.value) {
             const updated = [...item.answers]
             merged.set.questions.forEach((question, index) => {
-                if (question.sourceId === item.id) updated[question.sourceIndex] = {...answers[index]!}
+                if (question.sourceId === item.id) {
+                    const answer = answers[index]!
+                    const previous = item.answers[question.sourceIndex]!
+                    if (answer.value !== previous.value || answer.note !== previous.note || answer.other !== previous.other) item.handled = [...new Set([...(item.handled ?? []), question.number])]
+                    updated[question.sourceIndex] = {...answer}
+                }
             })
             // Editing one step must not turn untouched newer sources into drafts.
             if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note && answer.other === item.answers[index]!.other)) continue
@@ -310,6 +316,14 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             edited.add(item.id)
             save(item)
         }
+    }
+    function markHandled(index: number) {
+        const question = sequence.value?.set.questions[index]
+        const item = sets.value.find(candidate => candidate.id === question?.sourceId)
+        if (!question || !item || item.handled?.includes(question.number)) return
+        item.handled = [...(item.handled ?? []), question.number]
+        edited.add(item.id)
+        save(item)
     }
     /** Record `ids` as finished here: the completion history, and off the panel. */
     function markDone(ids: string[]) {
@@ -342,29 +356,36 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,
             options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => compareNumbers(a.number, b.number)))
-    const sourceContents = (value: AnswerSequence, id: string, includeAnswers = true) => {
-        const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
-        return contents({questions: indices.map(index => value.set.questions[index]!)}, includeAnswers ? indices.map(index => value.answers[index]!) : undefined)
-    }
     function snapshotForSend(built: AnswerSequence): AnswerSequence {
         const current = sequence.value
         return {...built, answers: built.answers.map((answer, index) => {
             const question = built.set.questions[index]!
-            if (!current?.sourceIds.includes(question.sourceId) || sourceContents(built, question.sourceId, false) !== sourceContents(current, question.sourceId, false)) return {...answer}
-            const currentIndex = current.set.questions.findIndex(q => q.sourceId === question.sourceId && q.sourceIndex === question.sourceIndex)
+            if (!current?.sourceIds.includes(question.sourceId)) return {...answer}
+            const currentIndex = current.set.questions.findIndex(q => q.sourceId === question.sourceId && q.number === question.number)
+            if (currentIndex < 0 || contents({questions: [question]}) !== contents({questions: [current.set.questions[currentIndex]!]})) return {...answer}
             return {...(current.answers[currentIndex] ?? answer)}
         })}
     }
     /** A send must not dismiss questions added to the same source while it waited. */
     function complete(sent: AnswerSequence) {
         const current = sequence.value
-        dismiss(sent.sourceIds.filter(id => {
-            if (current?.sourceIds.includes(id)) return sourceContents(sent, id) === sourceContents(current, id)
-            // Untouched recommendations can leave the sequence while their send waits.
-            const live = sources().find(source => source.id === id)
-            const set = live ? parseQuestionSet(live.text) : null
-            return !live || !!set && sourceContents(sent, id) === contents(set, initialAnswers(set))
-        }))
+        if (!current) return
+        const finished: string[] = []
+        for (const item of sets.value) {
+            for (const [index, question] of sent.set.questions.entries()) {
+                if (question.sourceId !== item.id) continue
+                const currentIndex = current.set.questions.findIndex(q => q.sourceId === item.id && q.number === question.number)
+                if (currentIndex < 0) continue
+                if (contents({questions: [question]}, [sent.answers[index]!]) !== contents({questions: [current.set.questions[currentIndex]!]}, [current.answers[currentIndex]!])) continue
+                item.completed = [...new Set([...(item.completed ?? []), question.number])]
+            }
+            if (item.completed?.length === item.set.questions.length) finished.push(item.id)
+        }
+        dismiss(finished)
+        for (const item of sets.value) {
+            edited.add(item.id)
+            save(item)
+        }
     }
-    return {sequence, hasNewer, updateAnswers, dismiss, snapshotForSend, complete, openQuestion, setOpen}
+    return {sequence, hasNewer, updateAnswers, markHandled, dismiss, snapshotForSend, complete, openQuestion, setOpen}
 }

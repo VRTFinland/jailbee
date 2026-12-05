@@ -19,6 +19,36 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("keeps unsent questions and their drafts after partial completion and reload", () => {
+        const source = {id: 'old', text: `${text}\n${newer}`}
+        const first = setup(ref([source]))
+        first.state.updateAnswers([{value: 'b', note: 'send'}, {value: 'Alice', note: 'later'}])
+        const sequence = first.state.sequence.value!
+        first.state.complete({
+            ...sequence,
+            set: {questions: [sequence.set.questions[0]!]},
+            answers: [sequence.answers[0]!],
+        })
+        expect(first.state.sequence.value?.set.questions.map(question => question.number)).toEqual(['13'])
+        expect(first.state.sequence.value?.answers).toEqual([{value: 'Alice', note: 'later'}])
+        first.scope.stop()
+        const reloaded = setup(ref<AnswerSource[]>([]))
+        expect(reloaded.state.sequence.value?.set.questions.map(question => question.number)).toEqual(['13'])
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'Alice', note: 'later'}])
+        reloaded.state.complete(reloaded.state.sequence.value!)
+        expect(reloaded.state.sequence.value).toBeNull()
+        reloaded.scope.stop()
+    })
+    it('keeps unsent duplicate numbers qualified by source when building a partial send', async () => {
+        const {state, sources, scope} = setup()
+        sources.value.push({id: 'new', text})
+        await nextTick()
+        const sequence = state.sequence.value!
+        expect(buildAnswerMessage(sequence.set, sequence.answers, [0])).toBe('Q12 (earlier message 1): a')
+        state.complete({...sequence, set: {questions: [sequence.set.questions[0]!]}, answers: [sequence.answers[0]!]})
+        expect(state.sequence.value?.set.questions.map(question => question.sourceId)).toEqual(['new'])
+        scope.stop()
+    })
     it("attaches server-rendered HTML to restored questions", async () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({questions: [{title_html: '<em>Deploy</em>', body_html: '<p>Choose.</p>', option_html: ['<code>Canary</code>', 'All']}]}), {status: 200}))
         const {state, scope} = setup()
@@ -291,7 +321,7 @@ describe("session answer drafts", () => {
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
         sources.value = [{id: "old", text: unsorted}]
         await nextTick()
-        expect(state.sequence.value).toBeNull()
+        expect(state.sequence.value?.sourceIds).toEqual(['new'])
         scope.stop()
     })
 
@@ -303,7 +333,7 @@ describe("session answer drafts", () => {
         await nextTick()
         state.complete(sent)
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
-        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(['new'])
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
@@ -327,8 +357,8 @@ describe("session answer drafts", () => {
         sources.value = [{id: "old", text: text + "\n\n" + newer}]
         await nextTick()
         state.complete(sent)
-        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["12", "13"])
-        expect(state.sequence.value?.answers[0]).toEqual({value: "b", note: "sent"})
+        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["13"])
+        expect(state.sequence.value?.answers[0]).toEqual({value: "", note: ""})
         scope.stop()
     })
 

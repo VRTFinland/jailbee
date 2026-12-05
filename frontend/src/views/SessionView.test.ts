@@ -645,6 +645,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
+        await wrapper.get('input[value="a"]').trigger('click')
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('.composer-controls textarea').setValue('Why?')
         await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')

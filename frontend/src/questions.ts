@@ -95,8 +95,9 @@ export function initialAnswers(set: QuestionSet): Answer[] {
   return set.questions.map(q => ({ value: q.recommendation ?? '', note: '' }))
 }
 
-export function buildAnswerMessage(set: QuestionSet, answers: Answer[]): string {
+export function buildAnswerMessage(set: QuestionSet, answers: Answer[], selected?: number[]): string {
   return set.questions.map((q, i) => {
+    if (selected && !selected.includes(i)) return null
     const answer = answers[i]
     // A spaced en dash separates the note, so one inside the value becomes a hyphen.
     const value = (answer?.value ?? '').replace(/[\r\n]+/g, ' ').replaceAll(' – ', ' - ')
@@ -104,5 +105,5 @@ export function buildAnswerMessage(set: QuestionSet, answers: Answer[]): string 
     const reused = q.sourceId && set.questions.some(other => other.number === q.number && other.sourceId !== q.sourceId)
     const source = reused && q.sourceLabel ? ` (${q.sourceLabel})` : ''
     return `Q${q.number}${source}: ${value}${note ? ` – ${note}` : ''}`
-  }).join('\n')
+  }).filter((line): line is string => line !== null).join('\n')
 }

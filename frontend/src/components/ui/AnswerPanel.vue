@@ -20,7 +20,7 @@ type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean; sendDisabledReason?: string; attachments?: File[]}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
-const emit = defineEmits<{send: [text: string]; blocked: []; disarm: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const emit = defineEmits<{send: [text: string]; blocked: []; disarm: []; show: [index: number]; choose: [index: number, value: string]; handled: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | undefined
@@ -39,6 +39,7 @@ watch([() => JSON.stringify(answers.value), () => props.previewText, () => props
 function choose(value: string) {
     updateAnswer(step.value, 'value', value, false)
     emit('choose', step.value, value)
+    emit('handled', step.value)
 }
 function updateAnswer(index: number, key: 'value' | 'note', value: string, other?: boolean) {
     if (answers.value[index]?.[key] !== value || (other !== undefined && answers.value[index]?.other !== other)) disarm()
@@ -159,6 +160,7 @@ function next(confirmed = false) {
     if (lastStep.value && !props.available) { emit('blocked'); return }
     if (lastStep.value && props.sendDisabled) return
     if (blockedNext.value) return
+    emit('handled', step.value)
     if (!lastStep.value) selectStep(step.value + 1)
     else if (props.partialWarning) emit('send', preview.value)
     else if (unanswered.value >= 0) selectStep(unanswered.value)
@@ -234,9 +236,9 @@ function answerKey(event: KeyboardEvent) {
             <slot name="sets" />
             <template v-if="question">
                 <fieldset v-if="hasOptions" :class="{inline}" aria-label="Answer">
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @change="choose('yes')"> <span class="recommended">yes</span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @click="choose('yes')" @change="choose('yes')"> <span class="recommended">yes</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="radioName(question)" @change="choose(option.letter)">
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="radioName(question)" @click="choose(option.letter)" @change="choose(option.letter)">
                         <span :class="{recommended: question.recommendation === option.letter}">{{ option.letter }}</span>
                     </label>
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="radioName(question)" @change="chooseOther"> <span>Other</span></label>

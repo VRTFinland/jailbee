@@ -341,9 +341,9 @@ const answerSets = useAnswerSets(
 const {sequence: answerSequence, hasNewer: newerAnswerMessage, openQuestion} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
 let builtAnswers: {sequence: AnswerSequence; session: string} | null = null
-function captureAnswers() {
+function captureAnswers(indices: number[]) {
     const sequence = answerSequence.value
-    builtAnswers = sequence ? {sequence: {set: {questions: sequence.set.questions.map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: sequence.answers.map(answer => ({...answer})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
+    builtAnswers = sequence ? {sequence: {set: {questions: indices.map(index => sequence.set.questions[index]!).map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: indices.map(index => ({...sequence.answers[index]!})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
 }
 async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
@@ -1139,7 +1139,7 @@ watch(
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
                     <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
