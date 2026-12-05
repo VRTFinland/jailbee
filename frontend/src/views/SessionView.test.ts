@@ -514,8 +514,7 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(false)
         expect(scroll).toHaveBeenCalled()
-        expect(getByRole(wrapper.element, 'textbox', {name: 'Answer'})).toBeTruthy()
-        expect(document.activeElement).toBe(document.body)
+        await vi.waitFor(() => expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Answer'})))
         expect(fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))?.[1]?.body).toBe(JSON.stringify({text: 'Q1: First team'}))
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: First team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
@@ -598,6 +597,59 @@ describe("SessionView", () => {
         expect(getByRole(wrapper.element, 'tooltip').textContent).toBe('Waiting for transcript')
     })
 
+    it.each(['dialog', 'outside'])('preserves %s focus when an answer delivery resolves', async guard => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\n➡️ a: Safe'}]}
+        let resolve!: (response: Response) => void
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => init?.method === 'POST' && String(input).endsWith('/messages') ? new Promise<Response>(r => { resolve = r }) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
+        const outside = document.createElement('button')
+        if (guard === 'dialog') outside.setAttribute('role', 'dialog')
+        document.body.append(outside)
+        outside.focus()
+        try {
+            resolve(jsonResponse(200, {code: 'delivered', message: ''}))
+            await flushPromises()
+            expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+            expect(document.activeElement).toBe(outside)
+        } finally { outside.remove() }
+    })
+
+    it('restores included answers after an excluded free message is delivered', async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\n➡️ a: Safe'}]}
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => jsonResponse(200, init?.method === 'POST' && String(input).endsWith('/messages') ? {code: 'delivered', message: ''} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('.composer-controls textarea').setValue('Why?')
+        await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('.composer-controls textarea').setValue('Next message')
+        expect(wrapper.text()).toContain('+ answers to 1 question')
+    })
+
+    it('restores inclusion for edited answers retained after delivery', async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
+        let resolve!: (response: Response) => void
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => init?.method === 'POST' && String(input).endsWith('/messages') ? new Promise<Response>(r => { resolve = r }) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Press Enter again to send"]').trigger('click')
+        // Another device can edit a shared answer while this POST is pending.
+        const composer = wrapper.findComponent({name: 'AgentComposer'})
+        composer.vm.$emit('update:answers', [{value: 'b', note: ''}])
+        await flushPromises()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')
+        resolve(jsonResponse(200, {code: 'delivered', message: ''}))
+        await flushPromises()
+        expect(wrapper.text()).toContain('+ answers to 1 question')
+    })
+
     it('sends the currently selected answer', async () => {
         localStorage.clear()
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
@@ -646,8 +698,7 @@ describe("SessionView", () => {
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === "POST" && String(input).endsWith("/messages"))).toHaveLength(1)
         if (reset === "new questions") {
-            expect(getByRole(wrapper.element, "textbox", {name: "Answer"})).toBeTruthy()
-            expect(document.activeElement).toBe(document.body)
+            await vi.waitFor(() => expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Answer'})))
         } else expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 

@@ -121,13 +121,38 @@ it('disarms partial confirmation in the answer panel on Escape and busy changes'
     w.unmount()
 })
 
+it.each([
+    [{maxFileBytes: 2}, 'File exceeds upload size limit'],
+    [{maxFiles: 0}, 'Too many files'],
+    [{maxRequestBytes: 1}, 'Files and message exceed request size limit'],
+])('explains answer-panel attachment refusal for %o', async (limits, reason) => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, uploadsEnabled: true, attachments: [new File(['log'], 'build.log')], ...limits}})
+    try {
+        await flushPromises()
+        const send = w.get('.answer-panel .send-control button')
+        expect(send.attributes('disabled')).toBeDefined()
+        expect(send.attributes('aria-label')).toContain(reason)
+        expect(w.get('.answer-panel [role="tooltip"]').text()).toBe(reason)
+    } finally { w.unmount() }
+})
+
+it('lists attachments in the answer-panel preview', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, uploadsEnabled: true, attachments: [new File(['log'], 'build.log')]}})
+    try {
+        await w.get('button[aria-expanded="false"]').trigger('click')
+        expect(w.get('[role="region"][aria-label="Outgoing message preview"]').text()).toContain('build.log')
+    } finally { w.unmount() }
+})
+
 it('blocks answer sends when combined text exceeds the attachment request limit', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const file = new File(['x'], 'note.txt')
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'x'.repeat(2000), uploadsEnabled: true, attachments: [file], maxRequestBytes: 1000}})
     await flushPromises()
-    expect(w.get('[aria-label="Send (Enter)"]').attributes('disabled')).toBeDefined()
-    await w.get('[aria-label="Send (Enter)"]').trigger('click')
+    expect(w.get('[aria-label="Send (Enter): Files and message exceed request size limit"]').attributes('disabled')).toBeDefined()
+    await w.get('[aria-label="Send (Enter): Files and message exceed request size limit"]').trigger('click')
     expect(w.emitted('send-answers')).toBeUndefined()
     w.unmount()
 })
@@ -361,6 +386,36 @@ it("allows an attachment-only message and removal", async () => {
     expect(w.emitted('update:attachments')?.[0]).toEqual([[]])
 })
 
+it('does not focus the message after delivery while a dialog is open', async () => {
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true}})
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    try {
+        expect(document.activeElement).toBe(document.body)
+        await w.vm.focusMessageAfterDelivery()
+        expect(document.activeElement).toBe(document.body)
+    } finally { w.unmount(); dialog.remove() }
+})
+
+it('partial confirmation expires after five seconds', async () => {
+    vi.useFakeTimers()
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        await vi.advanceTimersByTimeAsync(5000)
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toBeUndefined()
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toHaveLength(1)
+    } finally { w.unmount(); vi.useRealTimers() }
+})
+
 it('opens deferred questions after delivery clears the message draft', async () => {
     const q = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [q]}, draft: 'Context'}})
@@ -368,6 +423,8 @@ it('opens deferred questions after delivery clears the message draft', async () 
     await w.setProps({sending: true, set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})
     expect(w.find('.composer-controls').exists()).toBe(true)
     await w.setProps({sending: false, awaiting: true, draft: ''})
+    await w.vm.openDeferredAnswers()
+    await nextTick()
     expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
     w.unmount()
 })
@@ -387,6 +444,30 @@ it('includes answers when a new question automatically reopens an excluded set',
 
 describe("incoming questions", () => {
     const question = {number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'one', older: false}
+    it.each(['composing', 'DOM draft'])('preserves an uncommitted %s when questions arrive', async state => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true}})
+        try {
+            const field = w.get<HTMLTextAreaElement>('.composer-controls textarea')
+            field.element.focus()
+            if (state === 'composing') await field.trigger('compositionstart')
+            field.element.value = state === 'composing' ? '' : 'Ple'
+            await w.setProps({set: {questions: [question]}})
+            expect(w.find('.composer-controls textarea').exists()).toBe(true)
+            expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+            expect(document.activeElement).toBe(field.element)
+        } finally { w.unmount() }
+    })
+    it('keeps message mode when a deferred draft is cleared by hand', async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'Draft'}})
+        try {
+            w.get('textarea').element.focus()
+            await w.setProps({set: {questions: [question]}})
+            await w.get('textarea').setValue('')
+            expect(w.find('.composer-controls textarea').exists()).toBe(true)
+            expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+            expect(document.activeElement).toBe(w.get('.composer-controls textarea').element)
+        } finally { w.unmount() }
+    })
     it('keeps a draft and emphasizes incoming questions', async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'Draft'}})
         w.get('textarea').element.focus()

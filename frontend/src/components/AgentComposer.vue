@@ -99,6 +99,7 @@ const errors = computed(() => {
         return ''
     })
 })
+const attachmentReason = computed(() => validatingRequest.value ? 'Checking attachment size' : errors.value.find(Boolean) || (requestTooLarge.value ? 'Files and message exceed request size limit' : ''))
 function addFiles(incoming: File[]) {
     if (mode.value === 'message' && props.uploadsEnabled && props.available && !props.sending && !props.awaiting && incoming.length) emit('update:attachments', [...files.value, ...incoming])
 }
@@ -128,24 +129,30 @@ watch(() => props.set?.questions.map(q => `${q.sourceId ?? ''}:${q.number}`) ?? 
     const old = localAnswers.value
     localAnswers.value = initialAnswers(props.set).map((answer, i) => old[previous.indexOf(keys[i]!)] ?? answer)
 })
+const composing = ref(false)
+function hasMessageDraft() {
+    return !!text.value || composing.value || !!root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')?.value
+}
 function safeToFocusAnswers() {
     const active = document.activeElement
     if (document.querySelector('[role="dialog"], dialog[open]')) return false
     if (!active || active === document.body) return true
     if (!(active instanceof HTMLElement) || !root.value?.contains(active)) return false
-    if (active === root.value.querySelector('.composer-controls textarea')) return !text.value
+    if (active === root.value.querySelector('.composer-controls textarea')) return !hasMessageDraft()
     return !active.isContentEditable && !active.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], dialog')
 }
 const unseenQuestions = ref(false)
 function showIncomingAnswers() {
-    if (mode.value === 'message' && text.value) { unseenQuestions.value = true; return }
+    if (mode.value === 'message' && hasMessageDraft()) { unseenQuestions.value = true; return }
     if (safeToFocusAnswers()) { excluded.value = false; mode.value = 'answer' }
 }
 watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number])) ?? [], (current, previous) => {
     if (current.some(key => !previous.includes(key))) showIncomingAnswers()
 })
 watch(mode, value => { if (value === 'answer') unseenQuestions.value = false })
-watch(text, value => { if (!value && unseenQuestions.value && props.set) showIncomingAnswers() })
+function openDeferredAnswers() {
+    if (!text.value && unseenQuestions.value && props.set) showIncomingAnswers()
+}
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) showIncomingAnswers() })
 watch(() => props.answerKey, () => { if (props.set) showIncomingAnswers() })
 watch(() => props.set, (set, old) => { if (set && !old) { localAnswers.value = initialAnswers(set); showIncomingAnswers() } if (!set) { mode.value = 'message'; excluded.value = false; unseenQuestions.value = false } })
@@ -157,8 +164,8 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
-watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId], async ([expandedNow, modeNow, , panel]) => {
-    if (!expandedNow || modeNow !== 'answer' || !panel || !safeToFocusAnswers()) return
+watch([expanded, mode, () => props.answerKey, answerPanel, () => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, () => props.sending], async ([expandedNow, modeNow, , panel]) => {
+    if (!expandedNow || modeNow !== 'answer' || !panel || props.sending || !safeToFocusAnswers()) return
     await panel.focusAnswer()
 }, {flush: 'post', immediate: true})
 // The field is disabled only while a send is in flight (it stays editable while
@@ -207,11 +214,14 @@ async function openAnswers() {
     await nextTick()
     await answerPanel.value?.openAnswers()
 }
+async function focusAnswersAfterDelivery() {
+    if (expanded.value && mode.value === 'answer' && safeToFocusAnswers()) await answerPanel.value?.focusAnswer()
+}
 function resetExclusion() { excluded.value = false }
 function chooseTranscriptOption(index: number, value: string) {
     if (visibleQuestion() !== null) answerPanel.value?.chooseAt(index, value)
 }
-defineExpose({focusMessage, focusMessageAfterDelivery, openAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption})
+defineExpose({focusMessage, focusMessageAfterDelivery, focusAnswersAfterDelivery, openAnswers, openDeferredAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption})
 async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
@@ -267,7 +277,7 @@ function keydown(event: KeyboardEvent) {
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :send-disabled-reason="attachmentReason" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>
@@ -283,7 +293,7 @@ function keydown(event: KeyboardEvent) {
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
                 <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
-                    :disabled="sending" :readonly="awaiting" @keydown="keydown" />
+                    :disabled="sending" :readonly="awaiting" @keydown="keydown" @compositionstart="composing = true" @compositionend="composing = false" />
                 <IconButton v-if="!available" class="copy-draft" icon="content-copy" target="phone-row" label="Copy message" :disabled="!text" @click="copyDraft" />
                 <span v-if="!available && copyStatus" class="copy-status ui-notice" role="status">{{ copyStatus }}</span>
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
