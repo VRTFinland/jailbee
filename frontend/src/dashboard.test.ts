@@ -606,6 +606,25 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
+    it.each(['done', 'failed'] as const)('honours the Toast choice for %s action results independently of Desktop', state => {
+        const {dashboard, socket} = connected()
+        const type = state === 'done' ? 'action_succeeded' : 'action_failed'
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: [type], toast_types: []}
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
+        const finish = (entryId: number) => {
+            dashboard.runMenuItem('refresh')
+            const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: entryId})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: entryId, argv: ['refresh'], target: 'alpha', origin: 'web', state, finished: true, status: state === 'done' ? 0 : 1}]})
+        }
+        finish(7)
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: [type]}
+        finish(8)
+        expect(dashboard.state.toasts).toEqual([expect.objectContaining({entryId: 8, kind: state})])
+        dashboard.stop()
+    })
+
     it("keeps deferred questions in the queue without a toast", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
