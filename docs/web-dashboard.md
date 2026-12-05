@@ -715,8 +715,9 @@ question set is dropped once its container has been gone for a few minutes
 dismissed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
-notices that name no session, and clicking a notification clears that one. An
-unopened one-shot notice expires after seven days. Notifications that already
+notices that name no session, and clicking a notification clears that one. Informational
+archive notices follow the configured archive expiry; failures remain until dismissed.
+Notifications that already
 existed when the page loads are not shown again; only later ones are.
 
 Browser notifications and Web Push require **HTTPS or localhost**. Over plain

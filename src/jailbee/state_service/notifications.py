@@ -340,15 +340,6 @@ class NotificationProducer:
                 if entry.type in ARCHIVE_NOTICE_TYPES and entry.created_at < archive_cutoff:
                     changed |= self.resolve(entry.key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
-        for key, entry in list(self.entries.items()):
-            if (
-                entry.type in BOUNDED_ONE_SHOT_TYPES
-                and entry.type not in ARCHIVE_NOTICE_TYPES
-                and not entry.resolved
-                and entry.created_at < cutoff
-            ):
-                del self.entries[key]
-                changed = True
         resolved = sorted(
             (
                 entry

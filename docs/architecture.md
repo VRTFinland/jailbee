@@ -437,8 +437,9 @@ exits allowing them to continue. Parallel verbs run once per container and launc
 all children without waiting for another child's completion or question.
 Entry updates, output chunks and final results travel back over the state
 protocol. Entries are shared with dashboards in scope and stored in the host
-state database. Finished history is limited per repository to the newest 100
-entries and seven days; running and awaiting entries are retained. On startup, unfinished entries
+state database. Informational finished history is limited per repository to the newest
+100 entries and follows the configured archive expiry; failures remain until dismissed.
+Running and awaiting entries are retained. On startup, unfinished entries
 become `interrupted`; pending questions are not persisted. Each action has its own
 thread, separate from the gatherer's executor. Output snapshots are coalesced and
 persisted off the event loop; a storage error cannot suppress completion delivery.

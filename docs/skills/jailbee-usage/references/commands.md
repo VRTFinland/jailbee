@@ -1743,8 +1743,8 @@ OSC is sanitized, informational and cannot withdraw resolved notices. Notices
 present when the dashboard starts are not shown; reconnects do not repeat
 already delivered keys during a dashboard run. In the web dashboard, one-shot
 notices (agent messages, child reports, finished actions) clear when their
-session or container is opened or the notification is clicked, and expire
-unopened after seven days.
+session or container is opened or the notification is clicked. Informational
+archive notices follow the configured archive expiry; failures remain until dismissed.
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
 notification and exits 0 without waiting for delivery. Title/body limits are
