@@ -85,10 +85,13 @@ def test_selection_marks_orchestrator_and_child_inside_family(
         )
     )
     logged_in.goto(server.url)
+    # Primitive outline geometry is specified in unscaled CSS pixels.
+    logged_in.locator("html").evaluate("el => el.style.zoom = '1'")
     family = logged_in.locator('[data-family="work-parent"]')
     parent = family.locator('[data-container="work-parent"]')
     child = family.locator('[data-container="work-child"]')
     other = family.locator('[data-container="work-child-b"]')
+    expect(parent.get_by_role("button", name="Actions for parent", exact=True)).to_be_visible()
     expect(parent.locator("[data-selection-mark]")).to_have_count(0)
     parent.locator(".list-row-link").click(modifiers=["Control"])
     expect(parent.locator('[data-selection-mark="checked"]')).to_be_visible()
@@ -97,12 +100,14 @@ def test_selection_marks_orchestrator_and_child_inside_family(
     expect(child.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(other.locator('[data-selection-mark="empty"]')).to_be_visible()
     for card in (parent, child):
-        assert card.evaluate("""el => {
+        styles = card.evaluate("""el => {
             const s = getComputedStyle(el)
             const mark = getComputedStyle(el.querySelector('[data-selection-mark]'))
-            return s.outlineWidth === '2px' && s.outlineStyle === 'solid'
-                && s.outlineColor === mark.backgroundColor
+            return {width: s.outlineWidth, style: s.outlineStyle, color: s.outlineColor, fill: mark.backgroundColor}
         }""")
+        assert styles["width"] == "2px", styles
+        assert styles["style"] == "solid", styles
+        assert styles["color"] == styles["fill"], styles
     logged_in.get_by_role("button", name="Close selection").click()
     expect(family.locator("[data-selection-mark]")).to_have_count(0)
 
