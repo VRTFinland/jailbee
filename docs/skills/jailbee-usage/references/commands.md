@@ -508,10 +508,15 @@ current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
 compact card before actions and the Other containers heading and sibling cards.
-Menu category headings share the logo menu's heading style. Repository
-recents contain three entries including the current repository, with the rest
-under More; Other containers are compact cards excluding the current one. Logo
-and session popups also put actions before siblings. Session surfaces share the
+Menu category headings share the logo menu's heading style. Repository menus
+list all repositories in activity order, without a recent cap or More row. The
+logo lists Dashboard, repositories (current marked), then global actions; the
+repository breadcrumb lists Open repository view, other repositories (current
+omitted), then repository actions. Each repository opens an in-place submenu:
+Open repository view, all its compact container cards in activity order, then
+New container…. Back or Escape returns to the list; the whole popup scrolls.
+Other containers are compact cards excluding the current one. Session popups
+put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More
 sessions. Close from the breadcrumb or status pill uses the same confirmation;
 container-level Restart targets the current session in a reader for the same
@@ -837,7 +842,7 @@ tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
 unavailable menu items** setting hides them and empty headings, default off.
-The logo offers Dashboard, Settings, Actions, Help and Repositories; Notifications
+The logo offers Dashboard, Repositories, Settings, Actions and Help; Notifications
 is in the three-dot summary, and Global config directs users to a local terminal.
 The context strip is reserved before usage arrives, with a dash instead of zero.
 Side panels fill the window except above an open reader composer/answer panel.
@@ -2970,18 +2975,20 @@ the current account grant. Unchanged renders keep their observation time; sessio
 without windows do not hide known readings for the same grant. Absent windows
 are unknown and expired ones omitted.
 
-Web Quick settings (Ctrl+K / Cmd+K) shows the current container/session account,
-up to three accounts used by the current repository's containers, or up to three
-accounts in use globally, after notifications. The menu starts with theme, scale
+Web Quick settings (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
+after notifications, with the current context's account first and highlighted. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
 content width and the current compact container card outside the dashboard.
 Container and session actions stay in breadcrumb/card and session-status menus,
 not inline in Quick settings. Up to three notifications precede an All
-notifications link: questions and ongoing work first, then newest completed items. The final compact quota block shows only reported, unexpired
-5-hour/7-day percentages, reset tooltips and `updated <relative time>`; click an
-account for the unchanged full Accounts view. A current-context window at least
-90% marks the trigger. In the reader, hover, focus or tap the underlined runner
-label to see session-container/native-or-proxy-agent account quota immediately,
+notifications link: questions and ongoing work first, then newest completed items.
+Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
+missing and expired windows stay unknown. Labels use the email local part, adding
+the domain and organisation prefix only on collision; the full identifier remains
+in a tooltip. Click an account for the unchanged full Accounts view. A
+current-context window at least 90% marks the trigger. In the reader, hover, focus
+or tap the underlined runner label to see all accounts immediately, with the
+session-container/native-or-proxy-agent account first and highlighted,
 with an updating spinner until refresh succeeds or fails. The model names the
 runner, not a separate quota allocation. Escape or an outside tap closes it;
 cached values survive a refresh error. Opening the menu, runner tooltip or
@@ -2989,7 +2996,7 @@ Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.
-Quota is not shown in the terminal dashboard.
+Terminal dashboard quota labels use the same short account labels.
 
 Remote repository removal requires `remote.ssh.repo_remove: true` or
 `remote.web.repo_remove: true` (both default to `false`) and command-policy
