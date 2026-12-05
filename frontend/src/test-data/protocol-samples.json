@@ -1701,7 +1701,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 59
+  "v": 60
  },
  "action_state": {
   "entries": [
@@ -1727,7 +1727,7 @@
    }
   ],
   "type": "action_state",
-  "v": 59
+  "v": 60
  },
  "answers": {
   "content_blocks": {
@@ -2268,7 +2268,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 59,
+  "v": 60,
   "view": {
    "columns": [
     {
@@ -2330,6 +2330,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -2385,6 +2386,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "alpha-one",
@@ -2452,6 +2455,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": "busy",
        "agent_recent_idle": null,
        "card": {
@@ -2524,6 +2528,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-one",
@@ -2533,6 +2539,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": "error:quota",
        "agent_recent_idle": "4m",
        "card": {
@@ -2680,6 +2687,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-many",
@@ -2743,6 +2752,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": "waiting",
        "agent_recent_idle": null,
        "card": {
@@ -2845,6 +2855,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-cache",
@@ -2955,6 +2967,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3029,6 +3042,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-base",
@@ -3038,6 +3053,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3095,6 +3111,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-loose",
@@ -3104,6 +3122,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3161,6 +3180,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-open",
@@ -3170,6 +3191,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3276,6 +3298,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-mounts",
@@ -3285,6 +3309,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3345,6 +3370,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-egress",
@@ -3415,6 +3442,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3473,6 +3501,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-host",
@@ -3482,6 +3512,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3540,6 +3571,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-pr",
@@ -3708,6 +3741,7 @@
     {
      "containers": [
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3763,6 +3797,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-next",
@@ -3772,6 +3808,7 @@
        "state": "Running"
       },
       {
+       "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
@@ -3827,6 +3864,8 @@
        ],
        "child": null,
        "child_count": 0,
+       "child_states": {},
+       "create_phase": null,
        "depth": 0,
        "job": null,
        "name": "work-main",
@@ -3855,7 +3894,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 59,
+  "v": 60,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4073,7 +4112,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 59
+  "v": 60
  },
  "transcript": {
   "agent": "claude",

@@ -132,22 +132,14 @@ def _running_heads(
 
 
 def _repository_activity_key(group: RepoGroup) -> tuple[bool, float, str]:
+    from jailbee.dashboard.sorting import newest_session_activity
+
     stamps = [
         stamp
         for container in group.containers
-        for summary in container.agent_status
-        for stamp in (
-            summary.activity.last_event_at if summary.activity else None,
-            summary.since,
-            *(
-                stamp
-                for session in summary.sessions
-                for stamp in (session.last_event_at, session.since)
-            ),
-        )
-        if stamp is not None
+        if (stamp := newest_session_activity(container)) is not None
     ]
-    latest = max(stamps).timestamp() if stamps else None
+    latest = max(stamps) if stamps else None
     return (latest is None, -latest if latest is not None else 0.0, group.prefix)
 
 

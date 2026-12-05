@@ -36,6 +36,72 @@ def send(ws, kind, **fields):
     ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
 
 
+def test_child_submenu_is_first_and_orders_children_by_activity():
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.orchestration.view import ChildView
+    from tests.test_web_menu_layout import menus_for
+    from tests.web_fakes import container, repo_group
+
+    child = ChildView("alpha-parent", "working", (), False, ())
+
+    def row(name, age):
+        stamp = START - timedelta(seconds=age)
+        session = SessionMark("busy", since=stamp, last_event_at=stamp)
+        summary = AgentSummary("claude", "busy", stamp, None, 1, sessions=(session,))
+        return container(name, child=child, agent_status=(summary,))
+
+    group = repo_group(
+        "alpha",
+        container("alpha-parent"),
+        row("alpha-old", 600),
+        row("alpha-new", 10),
+        container(
+            "alpha-creating", child=child, job_kind="create", job_live=True, job_phase="cloning"
+        ),
+        container("alpha-other"),
+    )
+    menus = menus_for(group)
+    for key in ("containers", "card_containers"):
+        entries = menus[key]["alpha-parent"]
+        assert entries[0]["label"] == "Child containers (3)"
+        assert entries[0]["child_containers"] == ["alpha-creating", "alpha-new", "alpha-old"]
+        assert not any("child_containers" in item for item in menus[key]["alpha-other"])
+
+
+def test_child_submenu_includes_only_visible_cross_repository_children():
+    from jailbee.orchestration.view import ChildView
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    child = ChildView("alpha-parent", "working", (), False, ())
+    factory = FakeSourceFactory(
+        initial=snapshot_of(
+            repo_group("alpha", container("alpha-parent")),
+            repo_group("beta", container("beta-child", repo="beta", child=child)),
+            repo_group("secret", container("secret-child", repo="secret", child=child)),
+        )
+    )
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, excluded_repos=["secret"]),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+    for key in ("containers", "card_containers"):
+        entry = menus[key]["alpha-parent"][0]
+        assert entry["label"] == "Child containers (1)"
+        assert entry["child_containers"] == ["beta-child"]
+    assert "secret-child" not in str(menus)
+
+
 @pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
 @pytest.mark.parametrize(
     "mode,allow,excluded,unlocked,reason",

@@ -47,6 +47,12 @@ const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).fi
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const visibleRepos = computed(() => props.level === 'repository' ? props.repos.filter(r => r.prefix !== props.repo?.prefix) : props.repos)
 const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
+const childNames = computed(() => path.value.at(-1)?.childContainers)
+const childCards = computed(() => (childNames.value ?? []).flatMap(name => {
+    const repo = props.repos.find(repo => repo.containers.some(container => container.name === name))
+    const child = repo?.containers.find(container => container.name === name)
+    return child && repo ? [{row: child, prefix: repo.prefix}] : []
+}))
 const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
 watch(open, value => { if (!value) { path.value = [] } })
@@ -89,7 +95,7 @@ async function enter(label: string) {
     if (!entry) return
     path.value.push(entry)
     await nextTick()
-    panel.value?.querySelector<HTMLElement>('button:not([data-back])')?.focus()
+    panel.value?.querySelector<HTMLElement>(entry.childContainers ? '[data-container] .list-row-link' : 'button:not([data-back])')?.focus()
 }
 async function enterRepo(repo: RepoRow) {
     path.value.push({kind: "submenu", label: repo.prefix, items: [], repoPrefix: repo.prefix})
@@ -126,7 +132,8 @@ function select(id: string) {
                     <ContainerCard v-for="container in repoContainers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
                     <MenuRowList :rows="newContainerRows" @select="selectNewContainer" />
                 </template>
-                <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
+                <ContainerCard v-for="child in childCards" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
+                <MenuRowList v-if="!selectedRepo && !childNames && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
                 <MenuRowList v-if="!path.length && !selectedRepo && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
                 <template v-if="!path.length && !selectedRepo">
                     <template v-if="level === 'global' || level === 'repository'">

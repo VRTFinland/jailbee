@@ -10,6 +10,45 @@ from jailbee.dashboard.model import RepoGroup
 from tests.dashboard_fixtures import ci
 
 
+def test_children_are_first_in_web_container_menu_but_absent_from_terminal() -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.orchestration.view import ChildView
+
+    parent = ci("alpha-parent", "alpha")
+    child = replace(
+        ci("alpha-child", "alpha"), child=ChildView(parent.name, "working", (), False, ())
+    )
+    group = RepoGroup("alpha", "/repo", None, [parent, child])
+    web = context_menu_tree(
+        "container",
+        include_ancestors=False,
+        group=group,
+        container=parent.name,
+        frontend="web",
+        now=datetime.now(UTC),
+    )
+    assert web[0].label == "Child containers (1)"
+    assert web[0].child_containers == (child.name,)
+    terminal = context_menu_tree(
+        "container",
+        include_ancestors=False,
+        group=group,
+        container=parent.name,
+        frontend="terminal",
+    )
+    assert all(not node.child_containers for node in terminal)
+    empty = context_menu_tree(
+        "container",
+        include_ancestors=False,
+        group=group,
+        container=child.name,
+        frontend="web",
+        now=datetime.now(UTC),
+    )
+    assert all(not node.child_containers for node in empty)
+
+
 def test_session_ancestors_are_unsupported() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     with pytest.raises(ValueError, match=r"session.*ancestors"):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Literal
 
 from jailbee.config.models_remote import RemotePolicy
@@ -56,6 +57,7 @@ class MenuNode:
     view: str | None = None
     children: tuple[MenuNode, ...] = ()
     context: ContextKind | None = None
+    child_containers: tuple[str, ...] = ()
 
     @property
     def hotkey(self) -> str | None:
@@ -63,7 +65,13 @@ class MenuNode:
 
     @property
     def kind(self) -> Literal["action", "view", "submenu"]:
-        return "submenu" if self.children else "view" if self.view else "action"
+        return (
+            "submenu"
+            if self.children or self.child_containers
+            else "view"
+            if self.view
+            else "action"
+        )
 
 
 # Kept for the initial consumer of the context-menu seam.
@@ -374,6 +382,7 @@ def context_menu_tree(
     session_items: Sequence[MenuNode] = (),
     container_actions: Sequence[Leaf] | None = None,
     container_refused: Sequence[RefusedLeaf] = (),
+    now: datetime | None = None,
     repository_actions: Sequence[Leaf] | None = None,
     repository_refused: Sequence[RefusedLeaf] = (),
     global_actions: Sequence[Leaf] | None = None,
@@ -617,6 +626,31 @@ def context_menu_tree(
             for n in nodes
         )
     nodes = _regroup_container(nodes)
+    if is_web and kind == "container":
+        from jailbee.dashboard.sorting import container_activity_key
+
+        children = [
+            child
+            for visible_group in (all_groups or (group,))
+            for child in visible_group.containers
+            if child.child is not None
+            and child.child.orchestrator == row.name
+            and child.name != row.name
+        ]
+        if children:
+            timestamp = now or datetime.now(UTC)
+            children.sort(key=lambda child: container_activity_key(child, now=timestamp))
+            nodes = (
+                MenuNode(
+                    f"Child containers ({len(children)})",
+                    "view:child-containers",
+                    None,
+                    web_only=True,
+                    child_containers=tuple(child.name for child in children),
+                    context="container",
+                ),
+                *nodes,
+            )
     if not include_ancestors:
         return (
             _scoped(

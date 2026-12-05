@@ -101,6 +101,38 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
+def test_live_create_remains_visible_under_active(server: E2EServer, logged_in: Page) -> None:
+    creating = container(
+        "work-new", "work", state="—", job_kind="create", job_phase="cloning", job_live=True
+    )
+    working = container(
+        "work-working", "work", agent_status=(AgentSummary("claude", "busy", START, None, 1),)
+    )
+    server.push(snapshot_of(repo_group("work", working)))
+    expect(logged_in.locator('[data-container="work-working"]')).to_be_visible()
+    server.push(snapshot_of(repo_group("work", working, creating)))
+    expect(logged_in.locator("[data-container]").first).to_have_attribute(
+        "data-container", "work-new"
+    )
+    reveal_setting(logged_in, "menuitem", "Active")
+    logged_in.get_by_role("menuitem", name="Active", exact=True).click()
+    card = logged_in.locator('[data-container="work-new"]')
+    expect(card).to_be_visible()
+    expect(card.get_by_role("status")).to_contain_text("Creating · cloning")
+    card.get_by_role("link", name="new", exact=True).click()
+    expect(logged_in.locator('[data-container="work-new"]').get_by_role("status")).to_contain_text(
+        "Creating · cloning"
+    )
+    logged_in.goto(server.url)
+    creating.job_live = False
+    creating.job_phase = "failed"
+    server.push(snapshot_of(repo_group("work", working, creating)))
+    expect(logged_in.locator('[data-container="work-new"]')).to_have_count(0)
+    reveal_setting(logged_in, "menuitem", "All")
+    logged_in.get_by_role("menuitem", name="All", exact=True).click()
+    expect(logged_in.locator('[data-container="work-new"] [data-status="failed"]')).to_be_visible()
+
+
 def test_quiet_footer_reveals_all(server: E2EServer, logged_in: Page) -> None:
     server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
     logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")

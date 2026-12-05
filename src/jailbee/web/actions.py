@@ -360,14 +360,21 @@ class BrowserActions:
                     if kind == "repository" and group
                     else ""
                 )
-                if node.children:
+                if node.child_containers:
+                    item: dict[str, Any] = {
+                        "label": node.label,
+                        "icon": "orchestration",
+                        "items": [],
+                        "child_containers": list(node.child_containers),
+                    }
+                elif node.children:
                     group_label = node.label.removesuffix(" ▸").removesuffix(" →")
                     children = context_wire(node.children, group, container)
                     # A group whose every leaf is dialog-only (the Mounts
                     # dialog replaces "Mounts →") is dropped, not shown empty.
                     if not children:
                         continue
-                    item: dict[str, Any] = {
+                    item = {
                         "label": group_label,
                         "icon": GROUP_ICONS.get(
                             group_label,
@@ -412,6 +419,7 @@ class BrowserActions:
 
         groups = self.view_groups()
         shared: dict[str, Any] = dict(
+            all_groups=groups,
             policy=self.ctx.deps.action_policy.policy,
             transport="web",
             frontend="web",
@@ -475,7 +483,9 @@ class BrowserActions:
                 if any(verb == "view:mounts" for _, verb in views):
                     allowed = [leaf for leaf in allowed if not _mount_leaf(leaf[1])]
                     denied = [leaf for leaf in denied if not _mount_leaf(leaf[1])]
+                snapshot = self.ctx.hub.latest()
                 args: dict[str, Any] = dict(
+                    now=snapshot.gathered_at if snapshot else None,
                     group=group,
                     container=container.name,
                     container_actions=allowed,

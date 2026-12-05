@@ -6,9 +6,24 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
-from jailbee.orchestration.view import ChildView
+from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
 from tests_e2e.server import E2EServer
+
+
+def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Page) -> None:
+    parent = container("work-parent", "work", grant=GrantView(4, (), (), False, ()))
+    active = container(
+        "work-active",
+        "work",
+        child=ChildView(parent.name, "working", (), False, ()),
+        agent_status=(AgentSummary("claude", "busy", START, None, 1),),
+    )
+    done = container("work-done", "work", child=ChildView(parent.name, "done", (), False, ()))
+    server.push(snapshot_of(repo_group("work", parent, active, done)))
+    chip = logged_in.locator('[data-container="work-parent"] [data-child-count]')
+    expect(chip).to_have_text("⎈ 1/2")
+    expect(chip).to_have_attribute("title", "1 active · 1 working · 1 done")
 
 
 def test_container_page_children_are_live_compact_cards_with_menus(
@@ -65,6 +80,47 @@ def test_container_page_children_are_live_compact_cards_with_menus(
         assert server.snapshots.only.runs[-1].target == f"work-{name}"
         expect(menu).to_have_count(0)
     assert len(server.snapshots.only.runs) == 2
+
+
+@pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
+def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, surface: str) -> None:
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent", "work"),
+                container(
+                    "work-child", "work", child=ChildView("work-parent", "working", (), False, ())
+                ),
+            )
+        )
+    )
+    logged_in.goto(f"{server.url}/#/containers/work-parent")
+    if surface == "breadcrumb":
+        logged_in.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="parent", exact=True
+        ).click()
+        popup = logged_in.get_by_role("dialog", name="parent", exact=True)
+        origin = popup.get_by_role("button", name="Child containers (1)", exact=True)
+        origin.click()
+    else:
+        logged_in.locator('[data-container="work-parent"]').first.get_by_role(
+            "button", name="Actions for parent"
+        ).click()
+        popup = logged_in.get_by_role("menu")
+        origin = popup.get_by_role("menuitem", name="Child containers (1)", exact=True)
+        origin.click()
+    card = popup.locator('[data-container="work-child"]')
+    link = card.locator(".list-row-link")
+    expect(link).to_be_focused()
+    logged_in.keyboard.press("ArrowDown")
+    expect(card.get_by_role("button", name="Actions for child")).to_be_focused()
+    logged_in.keyboard.press("Escape")
+    expect(origin).to_be_focused()
+    logged_in.keyboard.press("Enter")
+    expect(link).to_be_focused()
+    logged_in.keyboard.press("Enter")
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
 
 
 @pytest.mark.parametrize("width", [390, 1440])

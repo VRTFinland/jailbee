@@ -105,7 +105,9 @@ from jailbee.state_service.protocol import UserNotification
 #    content as html/pasted; old clients hide that remainder when answers exist.
 # 58 (#233) adds display_label to account quota rows; account retains the full identity.
 # 59 (#234) adds queued/compaction transcript entries; queued removed marks settlement.
-PROTOCOL_VERSION = 59
+# 60 (#235) adds the creation phase and active child counts to container rows and a
+#    Child containers submenu node to container menus.
+PROTOCOL_VERSION = 60
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -794,11 +796,14 @@ class ContainerRow(BaseModel):
     """Age of an emphasized idle session, even if another session is more urgent."""
     state: str
     phase: str | None
+    create_phase: str | None = None
     cells: list[str]
     card: ContainerCard
     depth: int = 0
     orchestrator: bool = False
     child_count: int = 0
+    active_child_count: int = 0
+    child_states: dict[str, int] = Field(default_factory=dict)
     child: ChildRelation | None = None
     job: ContainerJob | None = None
     """The create, boot, autostart or destroy job in flight or failed, else None."""

@@ -35,6 +35,27 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+it("shows active and total children with orchestration state breakdown", () => {
+    const card = render({...row, orchestrator: true, child_count: 4, active_child_count: 2, child_states: {working: 2, done: 1, imported: 1}})
+    expect(card.get('[data-child-count]').text()).toContain('2/4')
+    expect(card.get('[data-child-count]').attributes('title')).toBe('2 active · 2 working · 1 done · 1 imported')
+    expect(render(row).find('[data-child-count]').exists()).toBe(false)
+})
+
+it("shows the live creation phase with a busy indicator", () => {
+    const card = render({...row, state: '—', phase: 'job', create_phase: 'cloning'})
+    expect(card.get('[role="status"]').text()).toContain('Creating · cloning')
+    expect(card.find('[role="status"] .spinner').exists()).toBe(true)
+})
+
+it('keeps the creation phase visible while the create action is running', () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionEntries = [{entry_id: 1, argv: ['new', 'new'], target: 'alpha', origin: 'web', state: 'running', finished: false}]
+    const card = mount(ContainerCard, {props: {row: {...row, state: '—', phase: 'job', create_phase: 'cloning'}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.get('[role="status"]').text()).toBe('Creating · cloning')
+    card.unmount()
+})
+
 it("shows the shared busy pill for a pending container action", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha", asks: false, cancelRequested: false}]

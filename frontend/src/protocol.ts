@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 59
+export const PROTOCOL_VERSION = 60
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -92,7 +92,7 @@ export interface ActionMenuItem {id: string; label: string; section: string; dan
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */
-export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string; context?: string; section?: string; items: ActionMenuEntry[]}
+export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string; context?: string; section?: string; items: ActionMenuEntry[]; child_containers?: string[]}
 /** A menu entry the server sends: an action leaf or a group of leaves. */
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
@@ -258,11 +258,14 @@ export interface ContainerRow {
     state: string
     /** Non-normal row phase from the dashboard core: booting, autostart, job, failed. */
     phase: string | null
+    create_phase?: string | null
     cells: string[]
     card?: ContainerCardData
     depth: number
     orchestrator: boolean
     child_count: number
+    active_child_count?: number
+    child_states?: Record<string, number>
     /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
     job?: {label: string; failed: boolean; identity?: string | null} | null
     child: {

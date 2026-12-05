@@ -26,6 +26,7 @@ from datetime import datetime
 from jailbee import table_format
 from jailbee.dashboard.fork_tree import tree_order
 from jailbee.dashboard.model import RepoGroup
+from jailbee.dashboard.visibility import live_create
 from jailbee.lifecycle import ContainerInfo, ls_field_specs
 
 
@@ -42,6 +43,33 @@ DEFAULT_SORT = SortSpec()
 
 def _specs(now: datetime) -> dict[str, table_format.FieldSpec[ContainerInfo]]:
     return {spec.name: spec for spec in ls_field_specs(now=now) if spec.sort is not None}
+
+
+def newest_session_activity(c: ContainerInfo) -> float | None:
+    """The latest session activity or state change, as a Unix timestamp."""
+    stamps = [
+        stamp
+        for summary in c.agent_status
+        for stamp in (
+            summary.activity.last_event_at if summary.activity else None,
+            summary.since,
+            *(
+                stamp
+                for session in summary.sessions
+                for stamp in (session.last_event_at, session.since)
+            ),
+        )
+        if stamp is not None
+    ]
+    return max(stamps).timestamp() if stamps else None
+
+
+def container_activity_key(c: ContainerInfo, *, now: datetime) -> tuple[bool, float]:
+    """Live creates first, then containers with the most recent session activity."""
+    if live_create(c):
+        return (False, -now.timestamp())
+    stamp = newest_session_activity(c)
+    return (stamp is None, -stamp if stamp is not None else 0.0)
 
 
 def default_order_key(c: ContainerInfo) -> tuple[bool, float]:
@@ -72,14 +100,22 @@ def sort_groups(
     for group in groups:
         rows = sorted(group.containers, key=default_order_key)
         if key is not None:
-            keyed = [(key(c), c) for c in rows]
+            keyed = [
+                (
+                    (-1, -now.timestamp())
+                    if live_create(c) and sort.field in {"agent", "agent_compact"}
+                    else key(c),
+                    c,
+                )
+                for c in rows
+            ]
             present = [(k, c) for k, c in keyed if k is not None]
             # Python's sort is stable under reverse=True too: ties keep the default order.
             present.sort(key=lambda kc: kc[0], reverse=sort.desc)
             rows = [c for _, c in present] + [c for k, c in keyed if k is None]
         # Partition before the tree walk: roots and siblings are running-first,
         # but every child still follows its own orchestrator, regardless of state.
-        rows.sort(key=lambda c: c.state != "Running")
+        rows.sort(key=lambda c: c.state != "Running" and not live_create(c))
         out.append(replace(group, containers=tree_order(rows)))
     return out
 

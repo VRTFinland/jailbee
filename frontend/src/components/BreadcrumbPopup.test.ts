@@ -40,6 +40,20 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it('opens the server child submenu as compact cards and navigates to a child', async () => {
+        const {wrapper, dialog, user, router} = await popup('container')
+        const child = {...repo.containers[1]!, name: 'child-one', short_name: 'child-one'}
+        await wrapper.setProps({repo: {...repo, containers: [row]}, repos: [{...repo, containers: [row]}, {...repo, prefix: 'other', containers: [child]}], items: [
+            {label: 'Child containers (1)', items: [], child_containers: ['child-one']},
+        ]})
+        await user.click(getByRole(dialog, 'button', {name: 'Child containers (1)'}))
+        const card = dialog.querySelector('[data-container="child-one"]')!
+        expect(card).toBeTruthy()
+        await user.click(card.querySelector('.list-row-link')!)
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/child-one')
+        expect(dialog.isConnected).toBe(false)
+    })
     it.each(['files', 'sessions'] as const)('opens the actual %s view with its chip hotkey', async view => {
         const {wrapper, dialog, router, dashboard, run} = await popup('container')
         dashboard.state.fileRoots = [{name: row.name, path: '/workspace', state: 'Running'}]

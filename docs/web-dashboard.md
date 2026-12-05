@@ -255,7 +255,9 @@ The right-edge **⋮** (Quick settings) menu's **Show:** row (under **Containers
 naming the current choice) filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
 agent marker in the terminal dashboard: busy, waiting, shell, API errors, or
-idle with a real event less than 30 minutes old). Recent-idle membership is
+idle with a real event less than 30 minutes old). A live container creation also
+matches both Running and Active; its card and container view show the current
+creation phase. Failed or dead creations no longer count as active. Recent-idle membership is
 independent of session count or cell width; a bold `idle 5m` label explains its
 freshness in both normal and e-ink profiles. The server refreshes ages and filter
 membership as time passes, even without a new state snapshot. Tooltips and accessible labels
@@ -283,7 +285,9 @@ labelled family group with an equal-width grid of cards. The orchestrator comes
 first; the header names it and counts children. Unlisted parents leave ordinary
 cards with a child badge. Names have no terminal tree glyphs. Child counts and container
 pages include children across all visible repositories; excluded repositories
-never contribute to counts. Each child shows its state and runner when known.
+never contribute to counts. The orchestrator card shows active / total children,
+using the Active filter predicate; its tooltip breaks down orchestration states.
+Each child shows its state and runner when known.
 A `Child of` label links to the orchestrator even across repositories;
 `orchestrator not listed` means it is absent from the entire visible snapshot,
 not just the current repository. An orchestrator's repository and short name
@@ -1451,7 +1455,8 @@ is **Settings · F2** and opens the existing Settings overlay. There are no inli
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
 The final compact quota block lists every visible Claude and codex account on
-one line each: agent, short account label, a 5h bar and 7d percentage. The current
+one line each: agent, short account label, a 7d bar and 5h percentage. Either
+window at 90% or above warns on the bar and keeps a visible High label. The current
 context's accounts come first and are highlighted; on a repository route these
 are the accounts used by its containers. Labels use the email local part, adding
 the domain and organisation prefix only to disambiguate within an agent; truncated
@@ -1675,7 +1680,10 @@ opens an in-place submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
-menus and live links. Session popups put actions before siblings.
+menus and live links. A container with children has **Child containers (N)** first
+in its context actions; it drills in place to compact child cards in activity
+order. Selecting a card opens that child's container view. Session popups put
+actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first. Activity ordering comes from shared
 dashboard state, not frontend gathering.

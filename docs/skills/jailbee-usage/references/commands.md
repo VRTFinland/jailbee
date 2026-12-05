@@ -824,7 +824,9 @@ warnings include Warn/High words, and timeline states use distinct line patterns
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
-regardless of session count or cell width). A bold `idle 5m` label explains
+regardless of session count or cell width). Live create jobs also match Running
+and Active and sort as running and active now; their cards show **Creating · phase**.
+Failed or dead creates stay in All with a failed chip instead. A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet
@@ -840,7 +842,11 @@ The filter control also works on e-ink. The Settings overlay shows the device na
 Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
-web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
+web names omit terminal tree glyphs. Orchestrator cards show active/total children,
+using the Active filter predicate, with orchestration state counts in the tooltip.
+Their context menus begin with **Child containers (N)**, an in-place submenu of
+compact child cards in activity order; selecting a card opens that container.
+Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
@@ -3018,7 +3024,8 @@ eligible archive entries, failures and failed job rows, including unseen rows;
 N gives the total number of rows swept and appears in its accessible name. Failed/interrupted actions retain
 the 100 newest per repository without an age cutoff, and `action_failed` notices
 retain 100 globally; older failures may be evicted without dismissal.
-Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
+Each compact quota line shows agent, short label, a 7-day bar and 5-hour percentage.
+Either window at 90% or above warns on the bar and shows High;
 missing and expired windows stay unknown. Labels use the email local part, adding
 the domain and organisation prefix only on collision within the same agent; the full identifier remains
 in a tooltip. Click an account for the unchanged full Accounts view. A
