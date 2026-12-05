@@ -369,7 +369,6 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
     if kind == "user":
         if record.get("isMeta") is True or record.get("isCompactSummary") is True:
             return []
-        meta = record.get("isCompactSummary") is True
         if isinstance(content, str):
             return (
                 [
@@ -377,7 +376,7 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
                         id=f"{record_id}:0",
                         timestamp=when,
                         text=content,
-                        meta=meta or is_interruption(content),
+                        meta=is_interruption(content),
                     )
                 ]
                 if content
@@ -396,7 +395,7 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
                         id=entry_id,
                         timestamp=when,
                         text=block["text"],
-                        meta=meta or is_interruption(block["text"]),
+                        meta=is_interruption(block["text"]),
                     )
                 )
             elif block_type == "image" and offset >= 0:
