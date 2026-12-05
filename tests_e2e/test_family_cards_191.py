@@ -111,7 +111,7 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
         origin = popup.get_by_role("menuitem", name="Child containers (1)", exact=True)
         origin.click()
     card = popup.locator('[data-container="work-child"]')
-    link = card.locator('.list-row-link')
+    link = card.locator(".list-row-link")
     expect(link).to_be_focused()
     logged_in.keyboard.press("ArrowDown")
     expect(card.get_by_role("button", name="Actions for child")).to_be_focused()

@@ -111,7 +111,7 @@ def test_live_create_remains_visible_under_active(server: E2EServer, logged_in: 
     server.push(snapshot_of(repo_group("work", working)))
     expect(logged_in.locator('[data-container="work-working"]')).to_be_visible()
     server.push(snapshot_of(repo_group("work", working, creating)))
-    expect(logged_in.locator('[data-container]').first).to_have_attribute(
+    expect(logged_in.locator("[data-container]").first).to_have_attribute(
         "data-container", "work-new"
     )
     reveal_setting(logged_in, "menuitem", "Active")
