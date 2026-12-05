@@ -194,7 +194,9 @@ class TerminalNotificationConfig(BaseModel):
     """Host user's terminal dashboard delivery preferences."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    archive_expiry: str | int = Field(default="1h", description="Archive expiry duration; 0 or never disables it.")
+    archive_expiry: str | int = Field(
+        default="1h", description="Archive expiry duration; 0 or never disables it."
+    )
 
     @field_validator("archive_expiry", mode="before")
     @classmethod

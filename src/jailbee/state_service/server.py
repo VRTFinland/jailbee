@@ -1424,9 +1424,15 @@ class StateServer:
         cutoff = now - expiry
         for entry_id, entry in list(self._actions.items()):
             created = entry.started_at or entry.finished_at
-            if (entry.finished and (entry.state in ("done", "cancelled") or
-                                    (entry.state == "failed" and entry.cancelled))
-                    and created is not None and created < cutoff):
+            if (
+                entry.finished
+                and (
+                    entry.state in ("done", "cancelled")
+                    or (entry.state == "failed" and entry.cancelled)
+                )
+                and created is not None
+                and created < cutoff
+            ):
                 del self._actions[entry_id]
                 self._action_dismissed(entry_id)
                 message = ActionDismissed(entry_id)
@@ -1621,8 +1627,11 @@ def run_service(incus: Incus) -> int:
                 ),
                 engine=engine,
                 view_incus=incus,
-                archive_expiry=(timedelta(seconds=dashboard.notifications.archive_expiry_seconds)
-                                if dashboard.notifications.archive_expiry_seconds is not None else None),
+                archive_expiry=(
+                    timedelta(seconds=dashboard.notifications.archive_expiry_seconds)
+                    if dashboard.notifications.archive_expiry_seconds is not None
+                    else None
+                ),
             ).serve(sock)
         )
         return 0

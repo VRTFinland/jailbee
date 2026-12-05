@@ -513,7 +513,9 @@ def test_archive_expiry_global_config():
 
     assert GlobalConfig().dashboard.notifications.archive_expiry_seconds == 3600
     for value, seconds in [("30m", 1800), ("24h", 86400), (0, None), ("0", None), ("never", None)]:
-        cfg = GlobalConfig.model_validate({"dashboard": {"notifications": {"archive_expiry": value}}})
+        cfg = GlobalConfig.model_validate(
+            {"dashboard": {"notifications": {"archive_expiry": value}}}
+        )
         assert cfg.dashboard.notifications.archive_expiry_seconds == seconds
     for value in ("invalid", "-1h", "1d", 4, True):
         with pytest.raises(ValueError):

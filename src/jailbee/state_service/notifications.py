@@ -60,7 +60,12 @@ def _notice_title(container: str, message: str, title: str, count: int) -> str:
 
 
 class NotificationProducer:
-    def __init__(self, entries: Iterable[UserNotification] = (), *, archive_expiry: timedelta | None = timedelta(hours=1)) -> None:
+    def __init__(
+        self,
+        entries: Iterable[UserNotification] = (),
+        *,
+        archive_expiry: timedelta | None = timedelta(hours=1),
+    ) -> None:
         self.archive_expiry = archive_expiry
         self.entries = {entry.key: entry for entry in entries}
         self._hook_bodies: dict[str, str] = {}
@@ -328,7 +333,10 @@ class NotificationProducer:
         if self.archive_expiry is not None:
             archive_cutoff = snapshot.gathered_at - self.archive_expiry
             for entry in list(self.entries.values()):
-                if entry.type in {"agent", "child", "action_succeeded"} and entry.created_at < archive_cutoff:
+                if (
+                    entry.type in {"agent", "child", "action_succeeded"}
+                    and entry.created_at < archive_cutoff
+                ):
                     changed |= self.resolve(entry.key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):
