@@ -42,10 +42,16 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
         # the portal. Hide only that content, preserving layout and the portal.
         gallery = page.locator(".gallery")
         opacity = gallery.evaluate("el => el.style.opacity")
+        session = page.context.new_cdp_session(page)
         try:
             gallery.evaluate("el => el.style.opacity = '0'")
-            screenshot = page.screenshot(full_page=False, scale="css")
+            # Keep the emulated viewport untouched. Playwright's screenshot
+            # preparation can restore an old scroll after a beyond-viewport capture.
+            screenshot = base64.b64decode(session.send(
+                "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
+            )["data"])
         finally:
+            session.detach()
             gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
         after = overlay.bounding_box()
         if after is None or any(
@@ -725,6 +731,35 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
         with Image.open(BytesIO(captured)) as actual:
             assert actual.size == expected.size
             assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390])
+def test_overlay_capture_preserves_phone_anchor_geometry(
+    logged_in: Page, gallery_cdp: CDPSession, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
+    capture_group(page, panel.locator('[data-group="notification-trigger"]'), gallery_cdp)
+    trigger = panel.get_by_role("button", name="Logo breadcrumb", exact=True)
+    trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+    trigger.click()
+    overlay = page.get_by_role("dialog", name="Logo breadcrumb", exact=True)
+    expect(overlay).to_be_visible()
+    before = overlay.bounding_box()
+    scroll = page.evaluate("scrollY")
+    root = page.locator("html")
+    override = root.evaluate("el => el.style.getPropertyValue('--md-target-row')")
+    capture_overlay(page, overlay)
+    assert overlay.bounding_box() == before
+    assert page.evaluate("scrollY") == scroll
+    assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+    assert root.evaluate("el => el.style.getPropertyValue('--md-target-row')") == override
 
 
 @pytest.mark.parametrize("width", [390, 1280])
