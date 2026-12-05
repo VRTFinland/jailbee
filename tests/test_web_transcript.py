@@ -305,6 +305,34 @@ def test_queue_remove_before_attachment_does_not_consume_identical_next(
     assert [e["kind"] for e in entries(client)] == ["user", "queued"]
 
 
+def test_remove_before_human_attachment_settles_incrementally(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "same"}) + "\n")
+    assert [entry["kind"] for entry in entries(client)] == ["queued"]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "remove", "content": "same", "commandUuid": "cmd", "reason": "absorbed_mid_turn"}) + "\n")
+    assert [entry["kind"] for entry in entries(client)] == ["queued"]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": "same", "source_uuid": "cmd"}}) + "\n")
+    assert [entry["kind"] for entry in entries(client)] == ["user"]
+
+
+def test_peer_attachment_matches_origin_kind_before_fifo_dequeue(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "same", "origin": {"kind": "peer"}},
+        {"type": "queue-operation", "operation": "enqueue", "content": "human"},
+        {"type": "attachment", "attachment": {"type": "queued_command", "origin": {"kind": "peer", "agentId": "peer-1"}, "prompt": "same", "source_uuid": "cmd"}},
+        {"type": "queue-operation", "operation": "dequeue"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert entries(client) == []
+
+
 @pytest.mark.parametrize("first", ["attachment", "remove"])
 def test_peer_absorption_preserves_identical_human_queue(
     client: TestClient, home: Path, first: str
@@ -316,7 +344,7 @@ def test_peer_absorption_preserves_identical_human_queue(
         "attachment": {
             "type": "queued_command",
             "commandMode": "prompt",
-            "origin": origin,
+            "origin": {"kind": "peer", "agentId": "peer-1"},
             "prompt": "same",
             "source_uuid": "peer-command",
         },

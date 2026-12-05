@@ -488,6 +488,11 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
     return found
 
 
+def _origin_kind(record: dict[str, object]) -> object:
+    origin = record.get("origin")
+    return origin.get("kind") if isinstance(origin, dict) else "human"
+
+
 def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     pending: list[QueuedMessage] = []
     absorbed: set[str] = set()
@@ -495,7 +500,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     hidden: set[str] = set()
     origins: dict[str, object] = {}
     attachment_origins: dict[str, object] = {}
-    for line in data.splitlines(keepends=True):
+    for line in data[:stop].splitlines(keepends=True):
         if not line.endswith(b"\n") or b"queued_command" not in line:
             continue
         record = _record(line)
@@ -505,7 +510,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
         if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
             source = attachment.get("source_uuid")
             if isinstance(source, str):
-                attachment_origins[source] = attachment.get("origin", {"kind": "human"})
+                attachment_origins[source] = _origin_kind(attachment)
     position = 0
     for line in data.splitlines(keepends=True):
         start = position
@@ -531,9 +536,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 absorbed.add(source)
             if isinstance(prompt, str):
                 for index, item in enumerate(pending):
-                    if item.text == prompt and origins[item.id] == attachment.get(
-                        "origin", {"kind": "human"}
-                    ):
+                    if item.text == prompt and origins[item.id] == _origin_kind(attachment):
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
@@ -545,7 +548,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 )
                 pending.append(item)
                 origin = record.get("origin")
-                origins[item.id] = origin if isinstance(origin, dict) else {"kind": "human"}
+                origins[item.id] = _origin_kind(record)
                 if record.get("isMeta") is True or (
                     isinstance(origin, dict) and origin.get("kind") != "human"
                 ):
@@ -559,7 +562,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 if isinstance(source, str) and source in absorbed:
                     absorbed.remove(source)
                     continue
-                origin = record.get("origin", {"kind": "human"})
+                origin = _origin_kind(record)
                 if isinstance(source, str) and record.get("reason") == "absorbed_mid_turn":
                     if source not in attachment_origins:
                         continue
