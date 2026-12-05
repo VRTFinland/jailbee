@@ -83,6 +83,13 @@ never silently narrowed. The host user is not bound by it.
 
 ## Dashboards
 
+**Archive**:
+Informational done, cancelled and message notifications that do not count as
+attention and are subject to expiry.
+
+**Important notification**:
+A question, waiting agent, failed action or refusal that needs the user's attention.
+
 **Terminal dashboard**:
 The full-screen dashboard that runs in a terminal, locally or over remote SSH.
 _Avoid_: TUI dashboard, TUI (for the dashboard)
