@@ -123,6 +123,11 @@ describe("Button", () => {
 })
 
 describe("IconButton", () => {
+    it("keeps the default spinner colour on disabled busy controls", () => {
+        const wrapper = mount(IconButton, {props: {icon: "menu", label: "Refresh", busy: true, disabled: true}})
+        expect(wrapper.get('.spinner').classes()).not.toContain('inherit-color')
+        wrapper.unmount()
+    })
     it("offers a row-sized target for floating touch controls", () => {
         const wrapper = mount(IconButton, {props: {icon: 'chat', label: 'Message agent', target: 'row'}})
         expect(wrapper.get('button').attributes('data-target')).toBe('row')
