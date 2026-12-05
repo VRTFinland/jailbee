@@ -1544,7 +1544,9 @@ def test_bulk_menu_keeps_previous_actions_for_missing_target_but_execution_reche
         send(ws, "get_bulk_actions", request_id="gap", targets=list(reversed(targets)))
         assert receive(ws, "bulk_actions")["actions"] == actions
         send(ws, "run_bulk_action", request_id="refuse-gap", verb="restart", targets=targets)
-        assert receive(ws, "action_rejected")["request_id"] == "refuse-gap"
+        refused = receive(ws, ("action_rejected", "action_started"))
+        assert refused["type"] == "action_rejected"
+        assert refused["request_id"] == "refuse-gap"
         assert not factory.only.batches
         send(ws, "get_bulk_actions", request_id="changed", targets=["alpha-one", "missing"])
         assert receive(ws, "bulk_actions")["actions"] == []
