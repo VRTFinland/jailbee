@@ -366,7 +366,9 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     assert calls == [(["alpha"], True)]
     assert len(quota_reply.rows) == 3
     assert [row.get("display_label") for row in quota_reply.rows] == [
-        "shared", "alex@example.com", "alex@other.com"
+        "shared",
+        "alex@example.com",
+        "alex@other.com",
     ]
     assert quota_reply.rows[0]["windows"][0]["used_percentage"] == 42
     assert quota_reply.rows[0]["repos"] == ["alpha"]

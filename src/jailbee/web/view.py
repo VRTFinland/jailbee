@@ -97,7 +97,6 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
     specs = visible_fields(now, containers, shown)
     from jailbee.accounts.models import account_display_labels
-
     from jailbee.quota import scoped_rows
 
     visible_quota = scoped_rows(snapshot.quota, allowed)

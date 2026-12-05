@@ -480,10 +480,17 @@ def protocol(home: Path) -> dict[str, Any]:
 
     initial = replace(
         snapshot_of(repo_group("alpha", container("alpha-one"))),
-        quota=[AccountQuota(
-            "claude", "alex@example.com#12345678", None, ("alpha",), ("alpha-one",),
-            START, (QuotaWindow("five_hour", 42, START + timedelta(hours=1)),),
-        )],
+        quota=[
+            AccountQuota(
+                "claude",
+                "alex@example.com#12345678",
+                None,
+                ("alpha",),
+                ("alpha-one",),
+                START,
+                (QuotaWindow("five_hour", 42, START + timedelta(hours=1)),),
+            )
+        ],
     )
     full = RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"))
     with _client({"alpha": [("claude", home)]}, initial=initial, action_policy=full) as client:

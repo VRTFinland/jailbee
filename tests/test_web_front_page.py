@@ -1416,12 +1416,14 @@ def test_quota_snapshot_and_refresh_keep_the_same_visible_accounts(monkeypatch) 
     snapshot = replace(snapshot_of(*groups), quota=rows)
     visible = front_page_view(snapshot, RemoteRepoScope(frozenset({"hidden"})), START).quota
     refreshed = quota_rows(groups, object())
-    assert [(row.account, row.display_label) for row in visible] == [
-        (row["account"], row["display_label"]) for row in refreshed
-    ] == [
-        ("alex@x.com#11111111", "alex@x.com"),
-        ("alex@y.com#22222222", "alex@y.com"),
-    ]
+    assert (
+        [(row.account, row.display_label) for row in visible]
+        == [(row["account"], row["display_label"]) for row in refreshed]
+        == [
+            ("alex@x.com#11111111", "alex@x.com"),
+            ("alex@y.com#22222222", "alex@y.com"),
+        ]
+    )
 
 
 def test_quota_payload_has_short_account_label() -> None:
@@ -1448,7 +1450,9 @@ def test_quota_labels_only_collide_within_the_same_agent(monkeypatch) -> None:
 
     groups = [repo_group("public", container("public-one"))]
     rows = [
-        AccountQuota("claude", "alex@example.com#12345678", None, ("public",), ("public-one",), START, ()),
+        AccountQuota(
+            "claude", "alex@example.com#12345678", None, ("public",), ("public-one",), START, ()
+        ),
         AccountQuota("codex", "alex", None, ("public",), ("public-one",), START, ()),
     ]
     monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", lambda *a, **kw: rows)
