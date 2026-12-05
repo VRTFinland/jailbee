@@ -314,13 +314,20 @@ def test_peer_absorption_preserves_identical_human_queue(
     attachment = {
         "type": "attachment",
         "attachment": {
-            "type": "queued_command", "commandMode": "prompt", "origin": origin,
-            "prompt": "same", "source_uuid": "peer-command",
+            "type": "queued_command",
+            "commandMode": "prompt",
+            "origin": origin,
+            "prompt": "same",
+            "source_uuid": "peer-command",
         },
     }
     removal = {
-        "type": "queue-operation", "operation": "remove", "content": "same",
-        "origin": origin, "commandUuid": "peer-command", "reason": "absorbed_mid_turn",
+        "type": "queue-operation",
+        "operation": "remove",
+        "content": "same",
+        "origin": origin,
+        "commandUuid": "peer-command",
+        "reason": "absorbed_mid_turn",
     }
     events = [attachment, removal] if first == "attachment" else [removal, attachment]
     records = [
@@ -340,13 +347,17 @@ def test_incremental_queue_snapshot_does_not_follow_replaced_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "session.jsonl"
-    original = json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "safe"}) + "\n"
+    original = (
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "safe"}) + "\n"
+    )
     path.write_text(original)
     offset = len(original.encode())
     with path.open("a") as stream:
         stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
     secret = tmp_path / "secret"
-    secret.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "secret"}) + "\n")
+    secret.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "secret"}) + "\n"
+    )
     real_open = os.open
 
     def swap_after_open(name: object, flags: int, *args: object, **kwargs: object) -> int:
@@ -365,9 +376,13 @@ def test_ordinary_incremental_append_does_not_read_queue_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "session.jsonl"
-    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "pending"}) + "\n")
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "pending"}) + "\n"
+    )
     offset = path.stat().st_size
-    appended = (json.dumps(_record(1, "assistant", [{"type": "text", "text": "working"}])) + "\n").encode()
+    appended = (
+        json.dumps(_record(1, "assistant", [{"type": "text", "text": "working"}])) + "\n"
+    ).encode()
     with path.open("ab") as stream:
         stream.write(appended)
     real_read = os.read

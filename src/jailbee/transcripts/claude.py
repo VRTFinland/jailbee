@@ -519,7 +519,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 absorbed.add(source)
             if isinstance(prompt, str):
                 for index, item in enumerate(pending):
-                    if item.text == prompt and origins[item.id] == attachment.get("origin", {"kind": "human"}):
+                    if item.text == prompt and origins[item.id] == attachment.get(
+                        "origin", {"kind": "human"}
+                    ):
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
@@ -549,7 +551,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                     removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
-                        if item.text == content and origins[item.id] == record.get("origin", {"kind": "human"}):
+                        if item.text == content and origins[item.id] == record.get(
+                            "origin", {"kind": "human"}
+                        ):
                             pending.pop(index)
                             break
     return [item for item in pending if item.id not in hidden]
