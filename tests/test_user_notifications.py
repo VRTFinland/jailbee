@@ -856,10 +856,23 @@ def test_old_archive_action_survives_restart_until_configured_expiry(db_engine, 
 
     old = datetime.now(UTC) - timedelta(days=8)
     for i, state in enumerate(("done", "cancelled", "failed"), 1):
-        actions.save(db_engine, ActionEntry(
-            i, ["test"], "/", "target", "web", "none", "/repo", "repo",
-            finished=True, state=state, created_at=old, finished_at=old,
-        ))
+        actions.save(
+            db_engine,
+            ActionEntry(
+                i,
+                ["test"],
+                "/",
+                "target",
+                "web",
+                "none",
+                "/repo",
+                "repo",
+                finished=True,
+                state=state,
+                created_at=old,
+                finished_at=old,
+            ),
+        )
     server = StateServer(Gathered(), engine=db_engine, archive_expiry=expiry)
     assert set(server._actions) == {1, 2, 3}
     server._engine = None

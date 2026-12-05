@@ -76,10 +76,23 @@ def test_load_preserves_old_finished_archive_actions(db_engine):
 
     old = datetime.now(UTC) - timedelta(days=8)
     for i, state in enumerate(("done", "cancelled", "failed"), 1):
-        actions.save(db_engine, ActionEntry(
-            i, ["test"], "/", "target", "web", "none", "/repo", "repo",
-            finished=True, state=state, created_at=old, finished_at=old,
-        ))
+        actions.save(
+            db_engine,
+            ActionEntry(
+                i,
+                ["test"],
+                "/",
+                "target",
+                "web",
+                "none",
+                "/repo",
+                "repo",
+                finished=True,
+                state=state,
+                created_at=old,
+                finished_at=old,
+            ),
+        )
     assert {entry.entry_id for entry in actions.load(db_engine)} == {1, 2, 3}
 
 
