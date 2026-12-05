@@ -317,6 +317,8 @@ def test_gallery_snapshot(
         except AssertionError as error:
             failures.append(str(error))
         page.keyboard.press("Escape")
+        expect(logo_popup).to_be_visible()
+        page.keyboard.press("Escape")
         expect(logo_popup).not_to_be_visible()
         if selected is not None and "overlays" not in selected:
             repo_trigger = breadcrumb_group.get_by_role(
