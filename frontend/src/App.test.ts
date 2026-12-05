@@ -57,12 +57,14 @@ async function mountAt(path: string) {
     return {wrapper, router, dashboard, sockets}
 }
 
-/** Opens the notification sheet from the quick menu's first summary row. */
+/** Opens the full sheet even when only archive or running rows exist. */
 async function openQueue(wrapper: VueWrapper) {
     await wrapper.get('button.quick-trigger').trigger('click')
     await flushPromises()
-    await wrapper.get('.summary-row').trigger('click')
+    await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger('click')
     await flushPromises()
+    const archive = wrapper.find('button.disclosure')
+    if (archive.exists()) await archive.trigger('click')
 }
 
 /** Picks `item` from the notification row `title`'s actions menu. */
@@ -355,12 +357,11 @@ describe("App", () => {
         ]})
         await openQueue(wrapper)
         const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
-        const listed = sheet.findAll('.notification-row').filter(row => row.attributes('data-kind') !== 'running')
+        const listed = sheet.findAll('.notification-row').filter(row => ['question', 'waiting', 'failed'].includes(row.attributes('data-kind') ?? ''))
         const count = Number(/^\((\d+)\) JailBee$/.exec(document.title)?.[1] ?? 0)
         expect(count).toBe(listed.length)
         expect(count).toBe(3)
-        // Informational rows remain reachable only inside the collapsed archive.
-        await sheet.get('button.disclosure').trigger('click')
+        // Informational rows remain reachable inside the explicitly opened archive.
         for (const title of ['stop beta', 'start delta', 'Action succeeded: start alpha-one', 'alpha-one: session s1 is waiting', 'alpha-one: session s2 has questions', 'Build finished', 'gone-child: done']) {
             expect(sheet.text()).toContain(title)
         }
