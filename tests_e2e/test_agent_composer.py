@@ -36,7 +36,8 @@ def test_combined_answers_and_message_reach_agent_once(
     field.fill("Please proceed carefully.")
     send = page.get_by_role("button", name="Send message", exact=True)
     send.click()
-    expect(page.get_by_role("tooltip").filter(has_text="1 of 2 answered")).to_have_count(1)
+    send.focus()
+    expect(page.get_by_role("tooltip").filter(has_text="1 of 2 answered")).to_be_visible()
     send.click()
     wait_until(lambda: incus.exec_with_input.called)
     assert incus.exec_with_input.call_count == 1

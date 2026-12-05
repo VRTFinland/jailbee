@@ -420,7 +420,7 @@ def test_selected_option_inline_code_contrast(
             outline: getComputedStyle(el).outlineStyle};
     }""")
     assert result["contrast"] >= 4.5
-    if theme == "eink":
+    if theme == "eink" or profile == "eink":
         assert result["outline"] == "solid"
 
 
