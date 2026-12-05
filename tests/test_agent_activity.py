@@ -81,6 +81,25 @@ def test_session_window_from_process_and_context(
     assert activity is not None and activity.context_window == window
 
 
+def test_gathered_activity_carries_first_typed_session_title(
+    adapter: _Adapter, tmp_path: Path
+) -> None:
+    import json
+
+    from jailbee.agent_status import summarize
+
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps({"type": "user", "uuid": "u1", "message": {
+        "role": "user", "content": "Review the deployment plan"
+    }}) + "\n")
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    activity = lookup("c", _session(), 1010)
+    assert activity is not None
+    summary = summarize([_session()], session_activity={(10, 500): activity})[0]
+    assert summary.sessions[0].title == "Review the deployment plan"
+
+
 def test_the_shell_count_is_the_session_processs_shell_children(adapter: _Adapter) -> None:
     reader = aa.ActivityReader()
     procs = {

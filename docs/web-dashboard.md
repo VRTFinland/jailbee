@@ -666,6 +666,9 @@ completed background actions. These are separate from the action list on the ⋮
 button: that list retains command output, while user notifications tell you when attention
 is needed. Waiting, questions, agent messages, child reports and failed actions
 are enabled by default; successful actions and prompt-cache cooling (a waiting or idle session whose cache is about to expire, once per episode) are opt-in.
+Waiting, questions and cache-cooling titles name the container without a session
+UUID. When several agent sessions are live in that container, they also show a
+shortened session title when one is available.
 
 Open **Settings → Notifications** to enable notifications and choose types for
 this device. Preferences belong to its web login session, so your phone and

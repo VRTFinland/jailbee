@@ -45,6 +45,14 @@ def _instance(key: str) -> tuple[str, str] | None:
     return None
 
 
+def _notice_title(container: str, message: str, title: str, count: int) -> str:
+    label = " ".join(title.split()) if count > 1 else ""
+    if len(label) > 24:
+        prefix = label[:23]
+        label = (prefix.rsplit(" ", 1)[0] if " " in prefix else prefix) + "…"
+    return f"{container}: {message}" + (f" ({label})" if label else "")
+
+
 class NotificationProducer:
     def __init__(self, entries: Iterable[UserNotification] = ()) -> None:
         self.entries = {entry.key: entry for entry in entries}
@@ -173,6 +181,7 @@ class NotificationProducer:
         self._session_keys.clear()
         for group in snapshot.groups:
             for container in group.containers:
+                session_count = sum(summary.count for summary in container.agent_status)
                 for summary in container.agent_status:
                     for session in summary.sessions:
                         if session.session_id is None:
@@ -224,8 +233,8 @@ class NotificationProducer:
                                     template,
                                     key=key,
                                     type="waiting",
-                                    title=(
-                                        f"{container.name}: session {session.session_id} is waiting"
+                                    title=_notice_title(
+                                        container.name, "is waiting", session.title, session_count
                                     ),
                                     body=self._hook_bodies.get(key, session.latest_task),
                                 )
@@ -247,9 +256,9 @@ class NotificationProducer:
                                         template,
                                         key=key,
                                         type="cache_cooling",
-                                        title=(
-                                            f"{container.name}: session {session.session_id} "
-                                            "prompt cache is cooling"
+                                        title=_notice_title(
+                                            container.name, "prompt cache is cooling",
+                                            session.title, session_count,
                                         ),
                                     )
                                 )
@@ -274,9 +283,9 @@ class NotificationProducer:
                                             template,
                                             key=key,
                                             type="questions",
-                                            title=(
-                                                f"{container.name}: session "
-                                                f"{session.session_id} has questions"
+                                            title=_notice_title(
+                                                container.name, "has questions",
+                                                session.title, session_count,
                                             ),
                                             body=session.question_title,
                                             source=session.question_source,
