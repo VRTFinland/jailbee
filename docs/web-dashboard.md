@@ -770,6 +770,8 @@ user. A failed send keeps the draft and attachment for retry. The server logs
 the original filename, size, SHA-256 and container path, not file contents.
 The host can disable uploads or change their limits in
 [`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
+Behind a reverse proxy, its body size limit applies too: see
+[Behind a reverse proxy](#behind-a-reverse-proxy).
 Files remain until the container's `/tmp` is cleared.
 
 The message draft is shared by every browser and device signed in to the
@@ -1579,13 +1581,19 @@ not under a path prefix. Put TLS and the public name in the proxy and keep
 - upgrade WebSocket connections for `/api/ws` (the live view depends on it),
 - pass the original `Host` and `Origin` headers (FIDO2 derives its domain from
   them, and a WebSocket whose `Origin` does not match `Host` is refused),
-- keep the connection open long enough for a live view.
+- keep the connection open long enough for a live view,
+- accept request bodies as large as
+  [`remote.web.uploads.max_request_mib`](config.md#remoteweb) (50 MiB by
+  default). nginx refuses bodies over 1 MiB unless `client_max_body_size` is
+  raised, so an attached screenshot fails with "Request Entity Too Large"
+  before it reaches the server.
 
 ```nginx
 server {
     listen 443 ssl;
     server_name jb.example.com;
     # ssl_certificate / ssl_certificate_key ...
+    client_max_body_size 50m;  # match remote.web.uploads.max_request_mib
 
     location / {
         proxy_pass http://127.0.0.1:8910;
