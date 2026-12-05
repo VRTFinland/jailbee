@@ -470,7 +470,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(page.get_by_role("status").filter(has_text="restart alpha-one")).to_be_visible()
     toast = page.get_by_label("Action feedback")
     # Running feedback stays on the card; the toast reports terminal results only.
-    expect(toast.locator('.toast')).to_have_count(0)
+    expect(toast.locator(".toast")).to_have_count(0)
     trigger = page.locator("button.quick-trigger")
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()

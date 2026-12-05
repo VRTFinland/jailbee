@@ -88,7 +88,9 @@ def test_informational_one_shot_notice_does_not_raise_badge(mocker, tmp_path):
     from jailbee.state_service.protocol import UserNotification
 
     session, _ = _one_repo(mocker, tmp_path)
-    notice = UserNotification("message", "agent", "alpha-a", None, "Finished", None, datetime.now(UTC))
+    notice = UserNotification(
+        "message", "agent", "alpha-a", None, "Finished", None, datetime.now(UTC)
+    )
     session.client.publish_notifications({notice.key: notice})
     session.tick()
     assert session.view().queue is None
