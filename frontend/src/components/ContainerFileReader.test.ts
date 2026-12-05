@@ -11,7 +11,7 @@ describe("ContainerFileReader", () => {
         Object.defineProperty(navigator, "pdfViewerEnabled", {value: true, configurable: true})
         const fetchMock = vi.fn().mockResolvedValue(new Response("%PDF-1.4"))
         vi.stubGlobal("fetch", fetchMock)
-        const create = vi.fn(() => "blob:pdf")
+        const create = vi.fn((_blob: Blob) => "blob:pdf")
         vi.stubGlobal("URL", Object.assign(URL, {createObjectURL: create, revokeObjectURL: vi.fn()}))
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.pdf"}})
         await flushPromises()
