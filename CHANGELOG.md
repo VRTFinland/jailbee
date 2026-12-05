@@ -71,7 +71,12 @@ before editing `## Unreleased`.
   message and answers, and transcript options select their question's answer
   while the sheet is open. Streamed questions retain the current step, answers
   and transcript highlights
-  ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Commit and range Markdown links
+  ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Selected inline code
+  stays legible, new questions reopen answers from an empty message field, and
+  Send shows delivery and transcript-confirmation phases. Answers and a free
+  message can be sent together, with removable answer inclusion and a two-press
+  warning for partial answers
+  ([#230](https://github.com/VRTFinland/jailbee/issues/230)). Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
   demand. Review ranges are capped at 100 commits, undecodable paths are omitted
