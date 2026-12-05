@@ -8,6 +8,7 @@ import {
     container,
     repoGroup,
     snapshotOf,
+    START,
     subagentEntry,
     thinkingEntry,
     toolCallEntry,
@@ -42,7 +43,9 @@ describe("protocol builders match the recorded server output", () => {
     })
 
     it("front page message over the socket", () => {
-        expect(snapshotOf([repoGroup("alpha", container("alpha-one"))])).toEqual(samples.front_page)
+        const snapshot = snapshotOf([repoGroup("alpha", container("alpha-one"))])
+        snapshot.view.quota = [{agent: 'claude', account: 'alex@example.com#12345678', display_label: 'alex', group: null, repos: ['alpha'], containers: ['alpha-one'], observed_at: START, windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2026-11-21T13:00:00Z'}]}]
+        expect(snapshot).toEqual(samples.front_page)
     })
 
     it("transcript view with every entry kind", () => {

@@ -375,26 +375,28 @@ class PoolChange:
     live_sessions: list[str]
 
 
-def account_display_labels(accounts: list[str]) -> list[str]:
-    """Shorten account identifiers while disambiguating the visible listing."""
-    emails = [account.partition("#")[0] if "@" in account else account for account in accounts]
-    local = [email.partition("@")[0] if "@" in email else email for email in emails]
+def account_display_labels(accounts: list[tuple[str, str]]) -> list[str]:
+    """Shorten identifiers, disambiguating distinct accounts within each agent."""
     labels = []
-    for account, email, label in zip(accounts, emails, local, strict=True):
-        if local.count(label) == 1:
-            labels.append(label)
-        elif emails.count(email) == 1 or "#" not in account:
+    for agent, account in accounts:
+        peers = {other for kind, other in accounts if kind == agent and other != account}
+        if "@" not in account:
+            labels.append(account)
+            continue
+        email = account.partition("#")[0]
+        local = email.partition("@")[0]
+        if not any(other.partition("@")[0] == local for other in peers):
+            labels.append(local)
+        elif not any(other.partition("#")[0] == email for other in peers) or "#" not in account:
             labels.append(email)
         else:
             organisation = account.partition("#")[2]
-            peers = {
-                other.partition("#")[2]
-                for other in accounts
-                if other.partition("#")[0] == email and other != account
+            organisations = {
+                other.partition("#")[2] for other in peers if other.partition("#")[0] == email
             }
             length = min(8, len(organisation))
             while length < len(organisation) and any(
-                peer.startswith(organisation[:length]) for peer in peers
+                other.startswith(organisation[:length]) for other in organisations
             ):
                 length += 1
             labels.append(f"{email}#{organisation[:length]}")

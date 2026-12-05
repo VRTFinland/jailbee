@@ -179,9 +179,13 @@ Clicking a session pill opens that agent session; when some pills are folded int
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
-The container view opens with **Details** collapsed; its summary shows uptime,
-fresh tokens and the exception count. Warnings, unread inbox and network state
-remain outside Details whenever present; network is not repeated in Exceptions.
+The container view opens with **Details** collapsed; its summary puts the
+exception count first, followed by uptime and fresh tokens. The count covers
+attached mounts and extra egress, not loose network. Warnings, unread inbox and
+loose network remain outside Details whenever present; the baseline strict
+network is not an attention item, and network is not repeated in Exceptions.
+This attention region intentionally ignores Popup field choices so those choices
+cannot hide an active problem.
 **Children (N)** opens by default when children exist. **Browse files** sits beside
 **New session** in the sessions toolbar. Section links open Details before jumping.
 The container view shows each agent session's state, activity age and latest task,
@@ -1442,8 +1446,9 @@ container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
 The final compact quota block lists every visible Claude and codex account on
 one line each: agent, short account label, a 5h bar and 7d percentage. The current
-context's account comes first and is highlighted. Labels use the email local
-part, adding the domain and organisation prefix only to disambiguate; truncated
+context's accounts come first and are highlighted; on a repository route these
+are the accounts used by its containers. Labels use the email local part, adding
+the domain and organisation prefix only to disambiguate within an agent; truncated
 labels retain the full identifier in a tooltip. Missing or expired windows remain
 unknown. Select an account to open Accounts, whose detailed quota rows are unchanged. In the transcript reader,
 hover, focus or tap the underlined runner label (for example **claude · opus**)
@@ -1664,8 +1669,9 @@ compact cards in activity order and **New container…**. Back or Escape returns
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
 menus and live links. Session popups put actions before siblings.
-An outside press closes a popup. Activity ordering comes from shared dashboard
-state, not frontend gathering.
+Escape or an outside press closes a top-level popup; inside a repository submenu,
+Escape returns to the repository list first. Activity ordering comes from shared
+dashboard state, not frontend gathering.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's

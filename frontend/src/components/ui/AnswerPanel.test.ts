@@ -16,11 +16,36 @@ it('toggles the outgoing preview from the answer actions footer', async () => {
     expect(wrapper.find('[aria-label="Outgoing message preview"]').exists()).toBe(false)
     await button.trigger('click')
     expect(button.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('A draft')
+    const region = wrapper.get('[role="region"][aria-label="Outgoing message preview"]')
+    expect(region.text()).toContain('Outgoing message preview')
+    expect(region.get('pre').text()).toBe('A draft')
     await button.trigger('click')
     expect(button.attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('[aria-label="Outgoing message preview"]').exists()).toBe(false)
     wrapper.unmount()
+})
+
+it('scrolls the preview into view on open but not on close', async () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    const scroll = vi.fn()
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {configurable: true, value: scroll})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'])]}, available: true}})
+    try {
+        const button = wrapper.get('button[aria-label="Preview message"]')
+        await button.trigger('click')
+        await wrapper.vm.$nextTick()
+        const region = wrapper.get('[role="region"][aria-label="Outgoing message preview"]')
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(scroll).toHaveBeenCalledWith({block: 'nearest'})
+        expect(scroll.mock.instances[0]).toBe(region.element)
+        await button.trigger('click')
+        await wrapper.vm.$nextTick()
+        expect(scroll).toHaveBeenCalledTimes(1)
+    } finally {
+        wrapper.unmount()
+        if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
+        else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
 })
 
 it('arms on Enter and sends only on a second activation', async () => {

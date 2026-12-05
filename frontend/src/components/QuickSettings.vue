@@ -84,16 +84,18 @@ const quotaAgent = computed(() => {
     // Account membership is resolved on the host; runner descriptions are display text.
     return null
 })
-const quotaRows = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value))
+const quotaRepoContainers = computed(() => route.name === 'repo' && props.context === 'containers'
+    ? dashboard?.state.view?.repos.find(repo => repo.prefix === String(route.params.prefix))?.containers.map(row => row.name) ?? [] : [])
+const quotaRows = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value, quotaRepoContainers.value))
 const quotaClock = ref(Date.now())
 let quotaTimer: ReturnType<typeof setTimeout> | undefined
-const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value) })
+const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value, quotaRepoContainers.value) })
 watch([quotaRows, quotaClock], () => {
     clearTimeout(quotaTimer)
     const now = Date.now()
-    const resets = quotaContainer.value ? quotaRows.value.flatMap(row => row.windows)
+    const resets = quotaRows.value.filter(row => row.current).flatMap(row => row.windows)
         .filter(window => window.used_percentage >= 90)
-        .map(window => Date.parse(window.resets_at)).filter(reset => reset > now) : []
+        .map(window => Date.parse(window.resets_at)).filter(reset => reset > now)
     if (resets.length) {
         const delay = Math.min(Math.min(...resets) - now, 2147483647)
         quotaTimer = setTimeout(() => { quotaClock.value = Date.now() }, delay)

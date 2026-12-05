@@ -91,6 +91,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     reader_server.snapshots.only.view_rows["quota"] = [
         {
             **asdict(row),
+            "display_label": "reader-work",
             "observed_at": now.isoformat(),
             "windows": [
                 {
@@ -233,6 +234,7 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
     )
     server.push(snapshot("alpha-one"))
     data = asdict(row)
+    data["display_label"] = "example"
     data["observed_at"] = now.isoformat()
     data["windows"] = [
         {
@@ -241,6 +243,7 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
             "resets_at": (now + timedelta(hours=2)).isoformat(),
         }
     ]
+    wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["quota"] = [data]
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
@@ -282,13 +285,18 @@ def test_repository_quota_shows_accounts_from_all_repositories(
     server.push(replace(view, quota=[other, local]))
     wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["quota"] = [
-        {**asdict(row), "observed_at": now.isoformat()} for row in (other, local)
+        {**asdict(row), "display_label": row.account, "observed_at": now.isoformat()}
+        for row in (other, local)
     ]
     logged_in.goto(server.url + "/#/repos/alpha")
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
     expect(panel.get_by_role("button", name="Quota for claude local")).to_be_visible()
     expect(panel.get_by_role("button", name="Quota for claude other")).to_be_visible()
+    rows = panel.locator('[aria-label="Quota"] button')
+    expect(rows.first).to_have_attribute("aria-label", "Quota for claude local")
+    expect(rows.first).to_have_attribute("aria-current", "true")
+    expect(rows.nth(1)).not_to_have_attribute("aria-current", "true")
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

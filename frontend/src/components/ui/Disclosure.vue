@@ -10,7 +10,7 @@ const open = defineModel<boolean>("open", {default: false})
         :aria-expanded="open" @click="open = !open">
         <Icon :name="open ? 'expand' : 'forward'" size="small" />
         <span v-if="detail" class="disclosure-text"><span class="disclosure-label">{{ label }}</span><span class="disclosure-detail">{{ detail }}</span></span>
-        <span v-else>{{ label }}</span>
+        <span v-else class="disclosure-label">{{ label }}</span>
     </button>
 </template>
 

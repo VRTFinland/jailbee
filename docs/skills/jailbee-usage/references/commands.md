@@ -773,9 +773,10 @@ Reload and shared links retain that view; Back returns to the list. Exception
 links open `?section=mounts`, `?section=attention` for network, or
 `?section=exceptions` for extra egress. A session pill opens that session;
 "+N" opens a picker of the folded sessions. **Details** is collapsed by default,
-with uptime, fresh tokens and an exception count in its summary. Attention (warnings,
-unread inbox and network state) stays outside it when present; Exceptions does not
-repeat network. Section links expand Details before jumping. **Children (N)** starts
+with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
+Attention (warnings, unread inbox and loose network) stays outside it when present,
+regardless of Popup field preferences; strict network is baseline, not attention.
+Exceptions does not repeat network. Section links expand Details before jumping. **Children (N)** starts
 open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
@@ -3014,7 +3015,7 @@ the 100 newest per repository without an age cutoff, and `action_failed` notices
 retain 100 globally; older failures may be evicted without dismissal.
 Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
 missing and expired windows stay unknown. Labels use the email local part, adding
-the domain and organisation prefix only on collision; the full identifier remains
+the domain and organisation prefix only on collision within the same agent; the full identifier remains
 in a tooltip. Click an account for the unchanged full Accounts view. A
 current-context window at least 90% marks the trigger. In the reader, hover, focus
 or tap the underlined runner label to see all accounts immediately, with the
@@ -3026,7 +3027,10 @@ Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.
-The terminal `jailbee quota` command uses the same short account labels.
+The host `jailbee quota` command uses the same short account labels, followed by
+`(full identifier)` when they differ, for example `claude dev (dev@example.test)`.
+On repository routes, accounts used by that repository's containers are current
+and sorted first. The terminal dashboard has no quota surface.
 
 Remote repository removal requires `remote.ssh.repo_remove: true` or
 `remote.web.repo_remove: true` (both default to `false`) and command-policy

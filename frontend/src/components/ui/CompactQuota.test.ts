@@ -4,7 +4,7 @@ import CompactQuota from './CompactQuota.vue'
 import type {QuotaRow} from '../../protocol'
 
 const now = Date.parse('2026-12-04T12:00:00Z')
-const row: QuotaRow = {agent: 'codex', account: 'work', group: 'shared', repos: [], containers: ['box'], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2026-12-10T12:00:00Z'}]}
+const row: QuotaRow = {agent: 'codex', account: 'work', display_label: 'work', group: 'shared', repos: [], containers: ['box'], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2026-12-10T12:00:00Z'}]}
 
 describe('CompactQuota', () => {
     it('shows the short label with the full identifier and highlights the current account', () => {

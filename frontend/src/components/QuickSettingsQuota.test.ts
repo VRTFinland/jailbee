@@ -6,7 +6,7 @@ import {DASHBOARD, Dashboard} from '../dashboard'
 import type {FrontPageView, QuotaRow} from '../protocol'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
-const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
+const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, display_label: account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
     it('requests quota only when the menu opens', async () => {
@@ -56,6 +56,23 @@ describe('quick settings quota', () => {
             vi.useRealTimers()
         }
     })
+    it('expires the repository current-account warning without warning for other repositories', async () => {
+        vi.useFakeTimers()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const current = {...quota('claude', 'current', 90), containers: ['alpha-box']}
+        current.windows[0]!.resets_at = new Date(Date.now() + 2000).toISOString()
+        const other = {...quota('codex', 'other', 95), containers: ['beta-box']}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box'}]}], quota: [other, current]} as unknown as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
+        await router.push('/repos/alpha')
+        const wrapper = mount(QuickSettings, {props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('90%')
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).not.toContain('90%')
+            expect(vi.getTimerCount()).toBe(0)
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
     it('shows all accounts across repository navigation', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
@@ -65,14 +82,17 @@ describe('quick settings quota', () => {
         try {
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
-            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
-            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+            const alphaRows = Array.from(document.querySelectorAll('[aria-label="Quota"] button'))
+            expect(alphaRows.map(row => row.getAttribute('aria-label'))).toEqual(['Quota for codex local', 'Quota for claude other'])
+            expect(alphaRows[0]!.getAttribute('aria-current')).toBe('true')
             await router.push('/repos/beta')
             await flushPromises()
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
-            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
-            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+            const rows = Array.from(document.querySelectorAll('[aria-label="Quota"] button'))
+            expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['Quota for claude other', 'Quota for codex local'])
+            expect(rows[0]!.getAttribute('aria-current')).toBe('true')
+            expect(rows[1]!.hasAttribute('aria-current')).toBe(false)
         } finally { wrapper.unmount() }
     })
     it('uses quota membership rather than a child runner description', async () => {

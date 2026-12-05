@@ -12,6 +12,7 @@ from jailbee import quota_records
 
 if TYPE_CHECKING:
     from jailbee.config import Config
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.global_config import GlobalConfig
     from jailbee.incus import Incus
 
@@ -27,6 +28,21 @@ class AccountQuota:
     containers: tuple[str, ...]
     observed_at: datetime
     windows: tuple[quota_records.QuotaWindow, ...]
+
+
+def scoped_rows(rows: list[AccountQuota], groups: list[RepoGroup]) -> list[AccountQuota]:
+    """Keep visible memberships and one stable account set for snapshots and refreshes."""
+    from dataclasses import replace
+
+    prefixes = {group.prefix for group in groups}
+    containers = {c.name: group.prefix for group in groups for c in group.containers}
+    result = []
+    for row in rows:
+        repos = tuple(sorted(set(row.repos) & prefixes))
+        names = tuple(sorted(name for name in row.containers if containers.get(name) in repos))
+        if repos or names:
+            result.append(replace(row, repos=repos, containers=names))
+    return result
 
 
 def collect(

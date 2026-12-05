@@ -1397,6 +1397,35 @@ def test_quota_payload_excludes_hidden_accounts_and_memberships() -> None:
         assert private not in wire
 
 
+def test_quota_snapshot_and_refresh_keep_the_same_visible_accounts(monkeypatch) -> None:
+    from dataclasses import replace
+
+    from jailbee.quota import AccountQuota
+    from jailbee.state_service.action_views import quota_rows
+    from jailbee.web.view import front_page_view
+
+    groups = [repo_group("public", container("public-one"))]
+    rows = [
+        AccountQuota("claude", "alex@x.com#11111111", None, ("public",), (), START, ()),
+        AccountQuota(
+            "claude", "alex@y.com#22222222", None, ("public",), ("public-one",), START, ()
+        ),
+        AccountQuota("claude", "alex@hidden.com#33333333", None, ("hidden",), (), START, ()),
+    ]
+    monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", lambda *a, **kw: rows)
+    snapshot = replace(snapshot_of(*groups), quota=rows)
+    visible = front_page_view(snapshot, RemoteRepoScope(frozenset({"hidden"})), START).quota
+    refreshed = quota_rows(groups, object())
+    assert (
+        [(row.account, row.display_label) for row in visible]
+        == [(row["account"], row["display_label"]) for row in refreshed]
+        == [
+            ("alex@x.com#11111111", "alex@x.com"),
+            ("alex@y.com#22222222", "alex@y.com"),
+        ]
+    )
+
+
 def test_quota_payload_has_short_account_label() -> None:
     from dataclasses import replace
 
@@ -1412,6 +1441,28 @@ def test_quota_payload_has_short_account_label() -> None:
     assert quota[0]["display_label"] == "alex"
 
 
+def test_quota_labels_only_collide_within_the_same_agent(monkeypatch) -> None:
+    from dataclasses import replace
+
+    from jailbee.quota import AccountQuota
+    from jailbee.state_service.action_views import quota_rows
+    from jailbee.web.view import front_page_view
+
+    groups = [repo_group("public", container("public-one"))]
+    rows = [
+        AccountQuota(
+            "claude", "alex@example.com#12345678", None, ("public",), ("public-one",), START, ()
+        ),
+        AccountQuota("codex", "alex", None, ("public",), ("public-one",), START, ()),
+    ]
+    monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", lambda *a, **kw: rows)
+    snapshot = replace(snapshot_of(*groups), quota=rows)
+    visible = front_page_view(snapshot, RemoteRepoScope(frozenset()), START).quota
+    refreshed = quota_rows(groups, object())
+    assert [row.display_label for row in visible] == ["alex", "alex"]
+    assert [row["display_label"] for row in refreshed] == ["alex", "alex"]
+
+
 def test_quota_payload_disambiguates_colliding_accounts() -> None:
     from dataclasses import replace
 
@@ -1423,7 +1474,9 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
         "alex@example.com#11111111-bbbb-4444-8888-222222222222",
         "alex@other.com#33333333-aaaa-4444-8888-333333333333",
         "jane@example.com",
-        "unknown-slot#nightly",
+        "unknown-20261205-120000",
+        "unknown-20261205-120000 (abc123def456)",
+        "jane@example.com",
     ]
     rows = [
         AccountQuota("claude", account, None, ("public",), ("public-one",), START, ())
@@ -1436,5 +1489,7 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
         "alex@example.com#11111111-b",
         "alex@other.com",
         "jane",
-        "unknown-slot#nightly",
+        "unknown-20261205-120000",
+        "unknown-20261205-120000 (abc123def456)",
+        "jane",
     ]

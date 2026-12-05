@@ -207,7 +207,7 @@ it('restores excluded answers on Tab but not on a set rerender', async () => {
     expect(w.find('[aria-label="Remove answers from message"]').exists()).toBe(false)
     await w.get('textarea').trigger('keydown', {key: 'Tab'})
     await w.get('button[aria-label="Preview message"]').trigger('click')
-    expect(w.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('Q1: a\n\nContext')
+    expect(w.get('[role="region"][aria-label="Outgoing message preview"] pre').text()).toBe('Q1: a\n\nContext')
     w.unmount()
 })
 
@@ -238,7 +238,7 @@ it('previews and sends a combined partial answer from the answer panel', async (
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
     await w.get('[aria-label="Next (Enter)"]').trigger('click')
     await w.get('button[aria-label="Preview message"]').trigger('click')
-    expect(w.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('Q1: a\nQ2: \n\nContext')
+    expect(w.get('[role="region"][aria-label="Outgoing message preview"] pre').text()).toBe('Q1: a\nQ2: \n\nContext')
     await w.get('[aria-label="Send (Enter): Answer this question first"]').trigger('click')
     expect(w.emitted('send-answers')).toBeUndefined()
     await w.get('[aria-label="1 of 2 answered — press again to send"]').trigger('click')

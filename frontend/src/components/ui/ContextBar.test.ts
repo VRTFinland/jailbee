@@ -6,7 +6,7 @@ import ContextBar from './ContextBar.vue'
 
 const context = {context_tokens: 124000, context_window: 200000, context_level: 'ok'} as const
 
-const quota: QuotaRow = {agent: 'claude', account: 'work', group: null, repos: [], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
+const quota: QuotaRow = {agent: 'claude', account: 'work', display_label: 'work', group: null, repos: [], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
 
 describe('ContextBar quota tooltip', () => {
     it('opens cached quota on hover, refreshes once, then shows fresh values without a spinner', async () => {
