@@ -445,6 +445,12 @@ def test_phone_restarts_from_card_and_observes_completion(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/settings")
+    page.get_by_role("switch", name="Successful actions Toast", exact=True).click()
+    expect(page.get_by_role("switch", name="Successful actions Toast", exact=True)).to_have_attribute(
+        "aria-checked", "true"
+    )
+    page.goto(f"{server.url}/#/")
     page.get_by_role("button", name="Actions for one", exact=True).click()
     # Restart and Restart with… form the terminal's Lifecycle group.
     page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
