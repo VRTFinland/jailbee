@@ -97,7 +97,9 @@ def test_eink_drawer_leaves_pdf_viewer_edges_interactive(
                 return f"ok\x00/a.pdf\x00file\x00{len(content)}\x001\x00".encode()
             return content[:max_bytes]
 
-    page.add_init_script("if (window === window.top) localStorage.setItem('jailbee.displayProfile', 'eink')")
+    page.add_init_script(
+        "if (window === window.top) localStorage.setItem('jailbee.displayProfile', 'eink')"
+    )
     page.set_viewport_size({"width": width, "height": 844})
     server = make_server(incus_factory=FileIncus, agent_chat=False)
     server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
