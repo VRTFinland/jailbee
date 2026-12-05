@@ -793,11 +793,14 @@ class ContainerRow(BaseModel):
     """Age of an emphasized idle session, even if another session is more urgent."""
     state: str
     phase: str | None
+    create_phase: str | None = None
     cells: list[str]
     card: ContainerCard
     depth: int = 0
     orchestrator: bool = False
     child_count: int = 0
+    active_child_count: int = 0
+    child_states: dict[str, int] = Field(default_factory=dict)
     child: ChildRelation | None = None
     job: ContainerJob | None = None
     """The create, boot, autostart or destroy job in flight or failed, else None."""

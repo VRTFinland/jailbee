@@ -86,6 +86,22 @@ def test_running_first_inside_repositories_and_orchestrator_families(sort, stopp
     ]
 
 
+def test_live_create_sorts_as_running_and_active_now():
+    creating = _c("p-create", state="—", job_kind="create", job_phase="cloning", job_live=True)
+    stopped = _c("p-stopped", age_h=None, state="Stopped")
+    running = _c("p-running", age_h=3)
+    group = RepoGroup("p", "/r", None, [stopped, running, creating])
+    assert _names(ds.sort_groups([group], ds.DEFAULT_SORT, ENABLED, now=NOW)) == [
+        ["p-create", "p-running", "p-stopped"]
+    ]
+    assert (
+        _names(ds.sort_groups([group], ds.SortSpec("agent_compact"), ("agent_compact",), now=NOW))[
+            0
+        ][0]
+        == "p-create"
+    )
+
+
 def test_missing_values_go_last_in_both_directions():
     group = RepoGroup(
         "p",

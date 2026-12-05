@@ -27,7 +27,12 @@ from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system import pool_names
 from jailbee.dashboard.system_bar import host_segments
-from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
+from jailbee.dashboard.visibility import (
+    container_matches_filter,
+    filter_repo_groups,
+    live_create,
+    visible_repo_groups,
+)
 from jailbee.github_repo import is_github_slug
 from jailbee.lifecycle import (
     _parse_cpu_limit,
@@ -95,6 +100,15 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     )
     parent_repos = {c.name: g.prefix for g in snapshot.groups for c in g.containers}
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
+    active_children = Counter(
+        c.child.orchestrator
+        for c in containers
+        if c.child is not None and container_matches_filter(c, "active", now=now)
+    )
+    child_states: dict[str, Counter[str]] = {}
+    for child in containers:
+        if child.child is not None:
+            child_states.setdefault(child.child.orchestrator, Counter())[child.child.state] += 1
     specs = visible_fields(now, containers, shown)
     from jailbee.accounts.models import account_display_labels
     from jailbee.quota import scoped_rows
@@ -154,6 +168,8 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     prefixes,
                     parent_repos,
                     child_counts,
+                    active_children,
+                    child_states,
                     scope,
                     now,
                     snapshot,
@@ -473,6 +489,8 @@ def _rows(
     prefixes: list[str],
     parent_repos: dict[str, str],
     child_counts: Counter[str],
+    active_children: Counter[str],
+    child_states: dict[str, Counter[str]],
     scope: RemoteRepoScope,
     now: datetime,
     snapshot: Snapshot,
@@ -495,6 +513,7 @@ def _rows(
             ),
             state=info.state,
             phase=row_phase(info),
+            create_phase=info.job_phase if live_create(info) else None,
             # The browser marks an orchestrator with an icon (``orchestrator``),
             # so its name cell drops the terminal's glyph.
             cells=[info.shown_name if s.name == "name" else _plain(s.cell(info)) for s in specs],
@@ -502,6 +521,8 @@ def _rows(
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],
+            active_child_count=active_children[info.name],
+            child_states=dict(child_states.get(info.name, {})),
             child=_child_relation(info, prefixes, parent_repos, scope),
             job=_job(info) if _job_visible(info, snapshot) else None,
         )
