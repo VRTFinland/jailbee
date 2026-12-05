@@ -23,6 +23,9 @@ function resume() {
     started = Date.now()
     timer = setTimeout(() => { timer = undefined; emit('close') }, remaining)
 }
+function enterHover() { hovered = true; pause() }
+function leaveHover() { hovered = false; resume() }
+function enterFocus() { focused = true; pause() }
 function leaveFocus(event: FocusEvent) {
     if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
     focused = false
@@ -34,7 +37,7 @@ watch(() => [props.label, props.detail], () => { pause(); remaining = 5000; resu
 </script>
 
 <template>
-    <div class="toast" :data-kind="kind" @mouseenter="hovered = true; pause()" @mouseleave="hovered = false; resume()" @focusin="focused = true; pause()" @focusout="leaveFocus">
+    <div class="toast" :data-kind="kind" @mouseenter="enterHover" @mouseleave="leaveHover" @focusin="enterFocus" @focusout="leaveFocus">
         <NotificationMark v-if="kind !== 'info'" :kind="kind" />
         <div class="toast-text"><strong>{{ label }}</strong><span>{{ detail || (kind === 'running' ? 'Running…' : kind === 'done' ? 'Done' : kind === 'question' ? 'Waits for an answer' : 'Failed') }}</span></div>
         <Button v-if="kind !== 'info'" variant="text" @click="$emit('open')">{{ kind === 'question' && !notification ? 'Answer' : 'Open' }}</Button>

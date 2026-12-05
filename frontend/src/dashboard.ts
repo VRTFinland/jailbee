@@ -1217,7 +1217,7 @@ export class Dashboard {
                 if (toast) this.dismissToast(entry.entry_id)
                 continue
             }
-            if (!toast && (previousKind === kind || (previousKind === 'question' && kind === 'running') || (entry.finished && this.noticeToastSeen.has(actionNoticeKey(entry.entry_id))))) continue
+            if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(entry.entry_id)))) continue
             if (!toast) {
                 if (this.state.toasts.length >= 3) {
                     const oldest = this.state.toasts.find(item => item.kind === 'running' || item.kind === 'done') ?? this.state.toasts[0]!
