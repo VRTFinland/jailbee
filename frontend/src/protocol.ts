@@ -303,7 +303,7 @@ export interface HostStatus {
 }
 
 export interface QuotaWindow {name: string; used_percentage: number; resets_at: string}
-export interface QuotaRow {agent: string; account: string; display_label?: string; group: string | null; repos: string[]; containers: string[]; observed_at: string; windows: QuotaWindow[]}
+export interface QuotaRow {agent: string; account: string; display_label?: string; current?: boolean; group: string | null; repos: string[]; containers: string[]; observed_at: string; windows: QuotaWindow[]}
 
 export interface FrontPageView {
     seq: number

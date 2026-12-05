@@ -235,7 +235,7 @@ def test_context_menu_digit_opens_logo_popup(logged_in: Page) -> None:
     expect(page.get_by_role("dialog", name="JailBee")).to_be_visible()
 
 
-def test_repository_quota_only_shows_accounts_used_by_its_containers(
+def test_repository_quota_shows_accounts_from_all_repositories(
     server: E2EServer, logged_in: Page
 ) -> None:
     now = datetime.now(UTC)
@@ -262,7 +262,7 @@ def test_repository_quota_only_shows_accounts_used_by_its_containers(
     open_quick_settings(logged_in)
     panel = logged_in.get_by_role("dialog", name="Quick settings")
     expect(panel.get_by_role("button", name="Quota for claude local")).to_be_visible()
-    expect(panel.get_by_role("button", name="Quota for claude other")).to_have_count(0)
+    expect(panel.get_by_role("button", name="Quota for claude other")).to_be_visible()
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
