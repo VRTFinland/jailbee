@@ -189,6 +189,30 @@ def test_an_appended_entry_arrives_rendered(
         assert message["offset"] == transcript.stat().st_size
 
 
+def test_follow_queued_then_absorbed(
+    started: tuple[TestClient, str], transcript: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    offset = rest_offset(client)
+    with connect(client, token) as ws:
+        subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
+        wait_until(lambda: len(watches.open) == 1)
+        append(transcript, json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "Mid turn"}) + "\n")
+        watches.open[0].fire()
+        queued = ws.receive_json()["entries"]
+        assert len(queued) == 1
+        assert queued[0]["kind"] == "queued"
+        assert queued[0]["removed"] is False
+        append(transcript, json.dumps({"type": "attachment", "uuid": "a", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": "Mid turn", "source_uuid": "cmd"}}) + "\n")
+        append(transcript, json.dumps({"type": "queue-operation", "operation": "remove", "content": "Mid turn", "commandUuid": "cmd", "reason": "absorbed_mid_turn"}) + "\n")
+        watches.open[0].fire()
+        result = ws.receive_json()["entries"]
+        assert [e["kind"] for e in result] == ["user", "queued"]
+        assert result[1]["id"] == queued[0]["id"]
+        assert result[1]["removed"] is True
+
+
 @pytest.mark.parametrize(
     ("mode", "expected"),
     [

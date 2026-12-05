@@ -275,6 +275,46 @@ def test_pending_queue_growth_and_settlement(client: TestClient, home: Path) -> 
     assert [e["kind"] for e in entries(client)] == ["user", "user"]
 
 
+def test_queue_remove_before_attachment_does_not_consume_identical_next(
+    client: TestClient, home: Path
+) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "same"},
+        {"type": "queue-operation", "operation": "remove", "content": "same", "commandUuid": "cmd", "reason": "absorbed_mid_turn"},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": "same", "source_uuid": "cmd"}},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [e["kind"] for e in entries(client)] == ["user", "queued"]
+
+
+def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>done</task-notification>"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "<agent-message>peer</agent-message>"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "private", "origin": {"kind": "peer"}},
+        {"type": "queue-operation", "operation": "enqueue", "content": "cancel me"},
+        {"type": "unknown", "content": "ignored"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert [e["html"] for e in entries(client)] == ["<p>cancel me</p>"]
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "queue-operation", "operation": "dequeue"}) + "\n")
+        stream.write(json.dumps({"type": "queue-operation", "operation": "remove", "content": "cancel me", "reason": "cancelled"}) + "\n")
+        stream.write('{"type": "queue-operation"')
+    assert entries(client) == []
+
+
+def test_human_turn_fallback_rejects_explicit_peer(client: TestClient, home: Path) -> None:
+    path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    def attachment(prompt: str, **extra: object) -> dict[str, object]:
+        return {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "humanTurn": True, "prompt": prompt, **extra}}
+    path.write_text("".join(json.dumps(r) + "\n" for r in [attachment("human"), attachment("peer", origin={"kind": "peer"})]))
+    assert [e["html"] for e in entries(client)] == ["<p>human</p>"]
+
+
 def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
     response = client.post(
         "/api/questions/render",

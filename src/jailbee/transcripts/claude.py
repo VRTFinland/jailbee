@@ -351,8 +351,11 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
             attachment.get("type") == "queued_command"
             and attachment.get("commandMode") == "prompt"
             and attachment.get("isMeta") is not True
-            and isinstance(origin, dict)
-            and origin.get("kind") == "human"
+            and (
+                origin.get("kind") == "human"
+                if isinstance(origin, dict)
+                else origin is None and attachment.get("humanTurn") is True
+            )
             and isinstance(prompt, str)
             and prompt
         ):
@@ -476,6 +479,7 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
 def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
     pending: list[QueuedMessage] = []
     absorbed: set[str] = set()
+    removed_commands: set[str] = set()
     hidden: set[str] = set()
     position = 0
     for line in data.splitlines(keepends=True):
@@ -496,6 +500,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
             source = attachment.get("source_uuid")
             prompt = attachment.get("prompt")
             if isinstance(source, str):
+                if source in removed_commands:
+                    removed_commands.remove(source)
+                    continue
                 absorbed.add(source)
             if isinstance(prompt, str):
                 for index, item in enumerate(pending):
@@ -524,6 +531,8 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                 if isinstance(source, str) and source in absorbed:
                     absorbed.remove(source)
                     continue
+                if isinstance(source, str) and record.get("reason") == "absorbed_mid_turn":
+                    removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
                         if item.text == content:
