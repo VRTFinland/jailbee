@@ -690,6 +690,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
+    for (const entry of entries) if (entry.kind === 'queued' && entry.removed) unseenMessages.value.delete(entry.id)
     if (!follow) messageIds(visible).forEach(id => unseenMessages.value.add(id))
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0 || entries.some(entry => entry.kind === 'queued'))) {
         pending.value.push(...entries)

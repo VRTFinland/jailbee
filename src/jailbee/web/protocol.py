@@ -104,6 +104,7 @@ from jailbee.state_service.protocol import UserNotification
 # 57 (#230 review) renders a leading answer block as answers and only its trailing
 #    content as html/pasted; old clients hide that remainder when answers exist.
 # 58 (#233) adds display_label to account quota rows; account retains the full identity.
+# 59 (#234) adds queued/compaction transcript entries; queued removed marks settlement.
 PROTOCOL_VERSION = 59
 
 CLOSE_UNAUTHORIZED = 4001

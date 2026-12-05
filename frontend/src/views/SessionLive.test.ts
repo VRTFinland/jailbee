@@ -131,6 +131,16 @@ describe("SessionView live follow", () => {
         expect(wrapper.find('.entry.queued').exists()).toBe(false)
         expect(wrapper.findAll('.entry.user').filter(entry => entry.text().includes('Check the phone too'))).toHaveLength(1)
     })
+    it('does not count a removed queued bubble as an unseen message', async () => {
+        setPageGeometry(5000, 100)
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        const queued: RenderedEntry = {kind: 'queued', id: 'queue:420', timestamp: null, html: '<p>Dropped request</p>', removed: false}
+        await append(sessionKey, [queued])
+        expect(wrapper.get('.follow-count').text()).toBe('1')
+        await append(sessionKey, [{...queued, removed: true}])
+        expect(wrapper.find('.follow-count').exists()).toBe(false)
+        expect(wrapper.find('.entry.queued').exists()).toBe(false)
+    })
     it('holds queue settlement in the e-ink buffer until pending updates are applied', async () => {
         updateSettings({displayProfile: 'eink', einkFollow: false})
         setPageGeometry(5000, 100)
