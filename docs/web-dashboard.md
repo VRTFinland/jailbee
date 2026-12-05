@@ -1450,7 +1450,8 @@ is **Settings · F2** and opens the existing Settings overlay. There are no inli
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
 The final compact quota block lists every visible Claude and codex account on
-one line each: agent, short account label, a 5h bar and 7d percentage. The current
+one line each: agent, short account label, a 7d bar and 5h percentage. Either
+window at 90% or above warns on the bar and keeps a visible High label. The current
 context's accounts come first and are highlighted; on a repository route these
 are the accounts used by its containers. Labels use the email local part, adding
 the domain and organisation prefix only to disambiguate within an agent; truncated
