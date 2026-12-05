@@ -91,6 +91,18 @@ it('keeps new questions unseen when a hidden composer has older edited answers',
     } finally { w.unmount() }
 })
 
+it('retains explicit inclusion when only rendered option HTML arrives', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, draft: 'Context'}})
+    try {
+        await w.vm.openAnswers()
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [{...question, options: [{...question.options[0]!, html: '<p>Alpha</p>'}]}]}})
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: a\n\nContext']])
+    } finally { w.unmount() }
+})
+
 it('requires renewed review when question content changes under the same identity', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, draft: 'Why?'}})

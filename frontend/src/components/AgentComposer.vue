@@ -151,7 +151,7 @@ function showIncomingAnswers() {
     unseenQuestions.value = !expanded.value
     mode.value = 'answer'
 }
-watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number, q.title, q.body, q.options, q.recommendation])) ?? [], (current, previous) => {
+watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number, q.title, q.body, q.options.map(option => [option.letter, option.text]), q.recommendation])) ?? [], (current, previous) => {
     if (current.some(key => !previous.includes(key))) { openedAnswers.value = false; showIncomingAnswers() }
 })
 function openDeferredAnswers() {
