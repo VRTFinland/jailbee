@@ -635,9 +635,9 @@ mount/unmount action runs, and shows policy refusals beside disabled rows. The
 terminal dashboard retains its Mounts submenu.
 
 Action feedback and attention notifications share one stack of up to three
-floating toasts. New questions, waiting or finished agents, failed actions and
-explicit agent messages raise a toast once; existing notifications on connection
-do not replay. Every toast expires after five seconds, pausing while hovered or
+floating toasts. Selected notification types raise a toast once; questions,
+waiting agents, failed actions and explicit agent messages default on. Existing
+notifications on connection do not replay. Every toast expires after five seconds, pausing while hovered or
 focused and resuming with its remaining time; the stack limit can displace it
 sooner. Open navigates to the notification's target. Actions show only their
 final result, not a running or pending-question toast. Toast types are configurable;
