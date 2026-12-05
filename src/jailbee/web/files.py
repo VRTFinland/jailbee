@@ -81,6 +81,7 @@ def read_file(
     gid: int,
     limits: RemoteWebFilesConfig,
     download: bool = False,
+    body: bool = True,
 ) -> FileData:
     """Read metadata and at most limit+1 bytes; never execute as root."""
     if uid <= 0 or gid < 0:
@@ -143,6 +144,8 @@ def read_file(
             limit = limits.max_download_mib * 1048576
             if size > limit:
                 raise FileError("too_large", 413)
+            if not body:
+                return FileData(resolved, size, mtime, b"", kind="pdf")
     if size > limit:
         if download:
             raise FileError("too_large", 413)

@@ -17,7 +17,9 @@ from jailbee.web.deps import Context, RequireSession
 router = APIRouter()
 
 
-async def _read(ctx: Context, name: str, path: str, download: bool = False) -> files.FileData:
+async def _read(
+    ctx: Context, name: str, path: str, download: bool = False, body: bool = True
+) -> files.FileData:
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
     found = find_container(await ctx.snapshot(), name, ctx.scope)
@@ -39,6 +41,7 @@ async def _read(ctx: Context, name: str, path: str, download: bool = False) -> f
             gid=gid,
             limits=ctx.deps.files,
             download=download,
+            body=body,
         )
     except files.FileError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
@@ -67,7 +70,7 @@ async def file_entry(
     path: Annotated[str, Query(max_length=4096)],
     show_hidden: bool = False,
 ) -> dict[str, object]:
-    data = await _read(ctx, name, path)
+    data = await _read(ctx, name, path, body=False)
     if data.kind == "directory":
         from jailbee.web.file_listing import list_directory
 
@@ -100,6 +103,8 @@ async def file_entry(
     result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
     if data.too_large:
         return {**result, "kind": "binary", "too_large": True}
+    if data.kind == "pdf":
+        return {**result, "kind": "pdf"}
     rendered = await run_in_threadpool(render_file, data.path, data.content, name)
     return {**result, **rendered}
 

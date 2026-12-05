@@ -24,6 +24,17 @@ def test_pdf_requires_extension_and_magic(files_client, path, content, expected)
     assert response.json()["kind"] == expected
 
 
+def test_pdf_entry_reads_only_metadata_and_signature(files_client, mocker):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/a.pdf\x00file\x001000000\x000\x00"
+    fake.content = b"%PDF-1.4"
+    reads = mocker.spy(fake, "exec_capped_bytes")
+    response = client.get("/api/containers/alpha-c/files/entry?path=/a.pdf")
+    assert response.status_code == 200
+    assert response.json()["kind"] == "pdf"
+    assert [call.kwargs["max_bytes"] for call in reads.call_args_list] == [16384, 5]
+
+
 def test_large_pdf_uses_download_limit_and_raw_keeps_sandbox(files_client):
     client, fake, _, _ = files_client
     content = b"%PDF-" + b"x" * (2 * 1048576)
@@ -62,6 +73,29 @@ def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client,
         assert response.json()["detail"]["code"] == "too_large"
 
 
+def test_raw_pdf_probe_cannot_bypass_view_limit_when_body_changes(files_client, mocker):
+    from dataclasses import replace
+
+    from jailbee.config.models_remote import RemoteWebFilesConfig
+
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
+    fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"
+    original = fake.exec_capped_bytes
+
+    def swapped(*args, **kwargs):
+        if kwargs["max_bytes"] == 5:
+            return b"%PDF-"
+        if kwargs["max_bytes"] > 16384:
+            return b"x" * (1048576 + 1)
+        return original(*args, **kwargs)
+
+    mocker.patch.object(fake, "exec_capped_bytes", side_effect=swapped)
+    response = client.get("/api/containers/alpha-c/files/raw?path=/a.pdf&inline=true")
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "too_large"
+
+
 def test_pdf_growth_after_metadata_is_refused_at_download_limit(files_client):
     from dataclasses import replace
 
@@ -71,7 +105,9 @@ def test_pdf_growth_after_metadata_is_refused_at_download_limit(files_client):
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
     fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"
     fake.content = b"%PDF-" + b"x" * (2 * 1048576)
-    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
+    response = client.get(
+        "/api/containers/alpha-c/files/raw", params={"path": "/a.pdf", "inline": "true"}
+    )
     assert response.status_code == 413
     assert response.json()["detail"]["code"] == "too_large"
 

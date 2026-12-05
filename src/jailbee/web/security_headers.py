@@ -7,7 +7,9 @@ own origin (CSP3 `'self'` covers same-origin `ws:`/`wss:`). The Vite build
 inlines no script or style and the server-rendered HTML carries classes, not
 `style` attributes, so no `'unsafe-inline'`. Reka UI's SelectViewport injects one
 fixed scrollbar stylesheet, allowed by its exact hash (the Chrome overlay tests
-catch changes to that stylesheet when upgrading Reka UI). `frame-ancestors` (and the older
+catch changes to that stylesheet when upgrading Reka UI). `frame-src` permits
+blob URLs for the client-typed PDF viewer iframe, which cannot use `sandbox`
+because sandboxed frames do not run the PDF plugin. `frame-ancestors` (and the older
 `X-Frame-Options`) stop framing, `nosniff` stops type sniffing, and
 `no-referrer` keeps URLs out of other sites' logs.
 """
