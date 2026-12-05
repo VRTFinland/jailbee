@@ -51,6 +51,12 @@ class UserMessage:
 
 @dataclass(frozen=True, kw_only=True)
 class QueuedMessage:
+    """A human prompt still waiting; incremental reads retire it with `removed`.
+
+    IDs use the enqueue's byte offset because Claude's enqueue has no UUID.
+    Whole reads contain only pending items, after the ordinary timeline entries.
+    """
+
     id: str
     timestamp: datetime | None
     text: str
