@@ -92,6 +92,7 @@ def test_page_nav_and_composer_respect_physical_safe_area(
     assert nav.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
     runner = page.get_by_role("button", name="Quota for test-model", exact=True)
     assert runner.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
+    pause_reader_follow(page, from_end=False)
     wait_for_scroll_settled(page)
     before = reading_area(page, 34)
     page.keyboard.press("m")
