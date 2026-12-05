@@ -218,7 +218,9 @@ def test_composer_delivery_and_refusal(
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     expect(page.locator(".toast")).to_have_count(0)
-    expect(page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))).to_be_visible()
+    expect(
+        page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))
+    ).to_be_visible()
     assert page.locator(".agent-composer").bounding_box() == empty_composer
     field.fill("first")
     field.press("Shift+Enter")

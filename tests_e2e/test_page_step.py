@@ -80,16 +80,18 @@ def test_page_nav_and_composer_respect_physical_safe_area(
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 800})
     open_paged_transcript(page, make_server, tmp_path, 100)
-    page.evaluate("scale => { localStorage.setItem('jailbee.interfaceScale', String(scale)); }", scale)
+    page.evaluate(
+        "scale => { localStorage.setItem('jailbee.interfaceScale', String(scale)); }", scale
+    )
     page.reload()
     page.context.new_cdp_session(page).send(
         "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
     )
-    nav = page.get_by_role('button', name='Next page', exact=True)
+    nav = page.get_by_role("button", name="Next page", exact=True)
     expect(nav).to_be_visible()
     assert nav.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
-    page.get_by_role('button', name='Message agent', exact=True).click()
-    controls = page.locator('.composer-controls')
+    page.get_by_role("button", name="Message agent", exact=True).click()
+    controls = page.locator(".composer-controls")
     assert controls.evaluate("el => innerHeight - el.getBoundingClientRect().bottom") >= 33.5
 
 

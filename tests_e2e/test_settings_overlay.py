@@ -172,7 +172,9 @@ def test_hide_unavailable_setting_persists(logged_in: Page) -> None:
 
 @pytest.mark.parametrize("scale", [80, 120])
 @pytest.mark.parametrize("placement", ["drawer", "sheet"])
-def test_phone_drawer_respects_physical_safe_area(logged_in: Page, scale: int, placement: str) -> None:
+def test_phone_drawer_respects_physical_safe_area(
+    logged_in: Page, scale: int, placement: str
+) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 800})
     page.evaluate("scale => localStorage.setItem('jailbee.interfaceScale', String(scale))", scale)
