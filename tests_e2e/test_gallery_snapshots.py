@@ -286,7 +286,7 @@ def test_gallery_snapshot(
         page.set_viewport_size({"width": width, "height": 844})
         breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
         logo_trigger = breadcrumb_group.get_by_role("button", name="Logo breadcrumb", exact=True)
-        logo_trigger.evaluate("el => el.scrollIntoView({block: 'start'})")
+        logo_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
         logo_trigger.click()
         logo_popup = page.get_by_role("dialog", name="Logo breadcrumb", exact=True)
         expect(logo_popup).to_be_visible()
@@ -324,7 +324,7 @@ def test_gallery_snapshot(
             repo_trigger = breadcrumb_group.get_by_role(
                 "button", name="Repository breadcrumb", exact=True
             )
-            repo_trigger.evaluate("el => el.scrollIntoView({block: 'start'})")
+            repo_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
             repo_trigger.click()
             repo_popup = page.get_by_role("dialog", name="Repository breadcrumb", exact=True)
             expect(repo_popup).to_be_visible()
