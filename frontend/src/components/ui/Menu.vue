@@ -22,7 +22,7 @@ function panel(): HTMLElement | undefined { return content.value?.$el }
 async function enter(entry: MenuSubmenu) {
     path.value.push(entry)
     await nextTick()
-    panel()?.querySelector<HTMLElement>('[role="menuitem"]:not([data-back])')?.focus()
+    panel()?.querySelector<HTMLElement>(entry.childContainers ? '[data-container] .list-row-link' : '[role="menuitem"]:not([data-back])')?.focus()
 }
 async function back() {
     const origin = path.value.pop()
@@ -36,7 +36,10 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopPropagation(); void back(); return
     }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+        const selector = path.value.at(-1)?.childContainers
+            ? '[data-back], [data-container] a[href], [data-container] button:not(:disabled)'
+            : '[role="menuitem"]'
+        const rows = Array.from(panel()?.querySelectorAll<HTMLElement>(selector) ?? [])
         if (rows.length) {
             const index = rows.indexOf(document.activeElement as HTMLElement)
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length

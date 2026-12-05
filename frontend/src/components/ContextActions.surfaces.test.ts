@@ -59,18 +59,27 @@ it('opens a child card from a container action submenu', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const parent = view.repos[0]!.containers[0]!
     const child = {...parent, name: 'child', short_name: 'child'}
-    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
-    dashboard.state.cardActionMenus.box = [{label: 'Child containers (1)', items: [], child_containers: ['child']}]
+    const child2 = {...parent, name: 'child2', short_name: 'child2'}
+    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child, child2]}]}
+    dashboard.state.cardActionMenus.box = [{label: 'Child containers (2)', items: [], child_containers: ['child', 'child2']}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     const user = userEvent.setup()
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
-    await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
+    const origin = getByRole(document.body, 'menuitem', {name: 'Child containers (2)'})
+    await user.click(origin)
     const card = document.querySelector('[data-container="child"]')!
-    expect(card).toBeTruthy()
-    await user.click(card.querySelector('.list-row-link')!)
+    const link = card.querySelector<HTMLElement>('.list-row-link')!
+    expect(document.activeElement).toBe(link)
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).not.toBe(link)
+    expect(document.activeElement?.closest('[data-container]')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(origin)
+    await user.click(origin)
+    await user.click(document.querySelector('[data-container="child"] .list-row-link')!)
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/containers/child')
 })

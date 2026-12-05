@@ -360,14 +360,21 @@ class BrowserActions:
                     if kind == "repository" and group
                     else ""
                 )
-                if node.children:
+                if node.child_containers:
+                    item: dict[str, Any] = {
+                        "label": node.label,
+                        "icon": "orchestration",
+                        "items": [],
+                        "child_containers": list(node.child_containers),
+                    }
+                elif node.children:
                     group_label = node.label.removesuffix(" ▸").removesuffix(" →")
                     children = context_wire(node.children, group, container)
                     # A group whose every leaf is dialog-only (the Mounts
                     # dialog replaces "Mounts →") is dropped, not shown empty.
                     if not children:
                         continue
-                    item: dict[str, Any] = {
+                    item = {
                         "label": group_label,
                         "icon": GROUP_ICONS.get(
                             group_label,
@@ -475,7 +482,9 @@ class BrowserActions:
                 if any(verb == "view:mounts" for _, verb in views):
                     allowed = [leaf for leaf in allowed if not _mount_leaf(leaf[1])]
                     denied = [leaf for leaf in denied if not _mount_leaf(leaf[1])]
+                snapshot = self.ctx.hub.latest()
                 args: dict[str, Any] = dict(
+                    now=snapshot.gathered_at if snapshot else None,
                     group=group,
                     container=container.name,
                     container_actions=allowed,
@@ -491,29 +500,6 @@ class BrowserActions:
                     group,
                     container.name,
                 )
-                children = [
-                    row
-                    for row in group.containers
-                    if row.child is not None
-                    and row.child.orchestrator == container.name
-                    and row.name != container.name
-                ]
-                if children:
-                    from jailbee.dashboard.sorting import container_activity_key
-
-                    snapshot = self.ctx.hub.latest()
-                    assert snapshot is not None
-                    children.sort(
-                        key=lambda row: container_activity_key(row, now=snapshot.gathered_at)
-                    )
-                    entry = {
-                        "label": f"Child containers ({len(children)})",
-                        "icon": "orchestration",
-                        "items": [],
-                        "child_containers": [row.name for row in children],
-                    }
-                    containers[container.name].insert(0, entry)
-                    card_containers[container.name].insert(0, entry)
                 own_sessions[container.name] = context_wire(
                     context_menu_tree("session", **{**args, "include_ancestors": False}),
                     group,
