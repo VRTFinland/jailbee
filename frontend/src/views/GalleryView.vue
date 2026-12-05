@@ -728,6 +728,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                        <AnswerPanel :set="sampleQuestions" :available="true" preview-text="Q1: a&#10;&#10;Deployment context." />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer progress and inline options</h3>

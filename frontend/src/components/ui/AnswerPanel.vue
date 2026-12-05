@@ -10,7 +10,6 @@ import Button from "./Button.vue"
 import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
-import Disclosure from "./Disclosure.vue"
 import {focusUnlessCoarseText} from "./focus"
 import {buildAnswerMessage, initialAnswers} from "../../questions"
 import {usePhoneWidth} from "../../composables/usePhoneWidth"
@@ -237,12 +236,9 @@ function answerKey(event: KeyboardEvent) {
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" hide-label multiline placeholder="Type your answer…" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
-            <div class="send-preview">
-                <Disclosure v-model:open="previewOpen" label="Outgoing message preview" />
-                <div v-if="previewOpen" role="region" aria-label="Outgoing message preview">
-                    <pre>{{ previewText ?? preview }}</pre>
-                    <ul v-if="attachments?.length" aria-label="Attachments"><li v-for="(file, index) in attachments" :key="index">{{ file.name }} ({{ file.size }} bytes)</li></ul>
-                </div>
+            <div v-if="previewOpen" class="send-preview" role="region" aria-label="Outgoing message preview">
+                <pre>{{ previewText ?? preview }}</pre>
+                <ul v-if="attachments?.length" aria-label="Attachments"><li v-for="(file, index) in attachments" :key="index">{{ file.name }} ({{ file.size }} bytes)</li></ul>
             </div>
         </div>
             <footer>
@@ -252,6 +248,7 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <template v-else>
                     <div class="footer-group" role="group" aria-label="Answer actions">
+                        <IconButton icon="visibility" label="Preview message" :aria-pressed="previewOpen" :variant="previewOpen ? 'tonal' : 'text'" @click="previewOpen = !previewOpen" />
                         <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                         <IconButton icon="delete" variant="danger" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                     </div>
