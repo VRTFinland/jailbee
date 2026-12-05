@@ -35,6 +35,20 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+it("marks selected cards and shows empty circles only while selecting", async () => {
+    const card = mount(ContainerCard, {props: {row, selectionEnabled: true}, global: {plugins: [stubRouter()]}})
+    expect(card.find('[data-selection-mark]').exists()).toBe(false)
+    await card.setProps({selecting: true})
+    expect(card.get('[data-selection-mark]').attributes('data-selection-mark')).toBe('empty')
+    await card.setProps({selected: true})
+    expect(card.get('[data-selection-mark]').attributes('data-selection-mark')).toBe('checked')
+    expect(card.get('[data-selection-mark]').text()).toContain('✓')
+    expect(card.classes()).toContain('selected')
+    await card.get('a.list-row-link').trigger('click')
+    expect(card.emitted('select')).toHaveLength(1)
+    card.unmount()
+})
+
 it("shows the shared busy pill for a pending container action", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha", asks: false, cancelRequested: false}]
