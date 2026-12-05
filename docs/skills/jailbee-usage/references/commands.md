@@ -3013,7 +3013,8 @@ eligible archive entries, failures and failed job rows, including unseen rows;
 N gives the total number of rows swept and appears in its accessible name. Failed/interrupted actions retain
 the 100 newest per repository without an age cutoff, and `action_failed` notices
 retain 100 globally; older failures may be evicted without dismissal.
-Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
+Each compact quota line shows agent, short label, a 7-day bar and 5-hour percentage.
+Either window at 90% or above warns on the bar and shows High;
 missing and expired windows stay unknown. Labels use the email local part, adding
 the domain and organisation prefix only on collision within the same agent; the full identifier remains
 in a tooltip. Click an account for the unchanged full Accounts view. A

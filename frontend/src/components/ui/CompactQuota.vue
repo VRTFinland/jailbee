@@ -12,6 +12,7 @@ const windows = computed(() => ['five_hour', 'seven_day'].map(name => ({
     short: name === 'five_hour' ? '5h' : '7d',
     value: props.row.windows.find(item => item.name === name && Date.parse(item.resets_at) > now.value),
 })))
+const highUsage = computed(() => windows.value.some(window => window.value && window.value.used_percentage >= 90))
 </script>
 
 <template>
@@ -19,8 +20,8 @@ const windows = computed(() => ['five_hour', 'seven_day'].map(name => ({
         <span class="compact-agent">{{ row.agent }}</span><span class="compact-label" :title="row.account">{{ row.display_label ?? row.account }}</span>
         <span v-for="window in windows" :key="window.name" class="compact-window" :data-window="window.name" :title="window.value ? `Resets ${new Date(window.value.resets_at).toLocaleString()}` : 'No reported window'">
             <template v-if="window.value">
-                <span v-if="window.name === 'five_hour'" class="compact-track" role="meter" aria-label="5-hour quota" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="window.value.used_percentage">
-                    <span class="compact-fill" :data-high="window.value.used_percentage >= 90 || undefined" :style="{width: `${Math.min(100, Math.max(0, window.value.used_percentage))}%`}" />
+                <span v-if="window.name === 'seven_day'" class="compact-track" role="meter" aria-label="7-day quota" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="window.value.used_percentage">
+                    <span class="compact-fill" :data-high="highUsage || undefined" :style="{width: `${Math.min(100, Math.max(0, window.value.used_percentage))}%`}" />
                 </span>
                 <span class="compact-value">{{ window.short }} {{ window.value.used_percentage }}%<template v-if="window.value.used_percentage >= 90"> · High</template></span>
             </template>
