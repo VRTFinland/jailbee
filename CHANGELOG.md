@@ -79,10 +79,15 @@ before editing `## Unreleased`.
   ([#224](https://github.com/VRTFinland/jailbee/issues/224)). Selected inline code
   stays legible, new questions reopen answers from an empty message field, and
   Send shows delivery and transcript-confirmation phases. Answers and a free
-  message can be sent together, with removable answer inclusion only after editing
-  or opening the set; unseen recommendations stay opt-in. Partial answers and
-  answer-only sends from the message field require two presses
-  ([#230](https://github.com/VRTFinland/jailbee/issues/230)). Commit and range Markdown links
+  message can be sent together. Handled answers stay included when questions arrive
+  during message typing, unless removed through the answer chip; untouched
+  recommendations stay opt-in. Message-side Send includes only handled questions,
+  with a count of questions left open and no partial warning. Answer-side Send
+  still accepts recommendations and warns for empty questions. Only sent questions
+  close; the rest retain drafts and source labels across turns and devices.
+  Answer-only sends from the message field require two presses
+  ([#230](https://github.com/VRTFinland/jailbee/issues/230),
+  [#234](https://github.com/VRTFinland/jailbee/issues/234)). Commit and range Markdown links
   (`commit:<sha>` and `commit:<from>..<to>`) open metadata, changed-file counts
   and unified diffs, with binary changes listed and large diffs fetched on
   demand. Review ranges are capped at 100 commits, undecodable paths are omitted
