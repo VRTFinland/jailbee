@@ -74,7 +74,7 @@ def test_host_quota_cli_lists_current_account_windows(mocker) -> None:
     result = CliRunner().invoke(app, ["quota"])
 
     assert result.exit_code == 0, result.output
-    assert "claude dev@example.test (observed 2026-12-03 00:00 UTC)" in result.output
+    assert "claude dev (observed 2026-12-03 00:00 UTC)" in result.output
     assert "five_hour: 91% used" in result.output
 
 
