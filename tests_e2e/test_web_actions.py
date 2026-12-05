@@ -671,7 +671,8 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     first.click(modifiers=["Control"])
     second.click()
     bar = page.get_by_role("toolbar", name="Selected containers")
-    expect(bar).to_contain_text("2 selected")
+    expect(bar.get_by_role("status")).to_have_attribute("aria-label", "2 selected")
+    assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.url.split("#", 1)[-1] == "/"
     bar.get_by_role("button", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.batches))
