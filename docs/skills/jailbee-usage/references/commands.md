@@ -525,9 +525,13 @@ aliases as `alias (short-name)`; cross-repository surfaces qualify ambiguous
 labels as `repo/short`. Full names remain in tooltips/details and routes;
 quoted commands and paths keep their literal identities.
 Notification details are clamped to two lines with the full tooltip. New
-attention notifications (questions, waiting/done agents, failures and explicit
-agent messages, not successful action notifications) toast once, sharing the
-action stack (at most three) on the web. Every toast expires after five seconds,
+notifications selected in Settings > Notifications > Toast appear once, sharing
+the action stack (at most three) on the web. Questions, waiting agents, failed
+actions and agent messages default on; successful actions, child reports and
+cache cooling default off. The independent Desktop column controls browser/push
+notifications and requires the Browser notifications master switch. Toast choices
+work without HTTPS or browser notification support; the Notifications list keeps
+every type regardless of either column. Every toast expires after five seconds,
 pausing while hovered or focused and resuming with its remaining time. Actions
 show their final result, not a running or pending-question toast. Open navigates
 to the target. An open notification sheet or
