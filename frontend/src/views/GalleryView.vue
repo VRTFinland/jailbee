@@ -349,6 +349,7 @@ function typeStyle(token: string): Record<string, string> {
                             <IconButton icon="close" label="Close" />
                             <IconButton icon="delete" label="Discard answers" variant="danger" />
                             <IconButton icon="menu" label="Menu (tonal)" variant="tonal" />
+                            <IconButton icon="question" label="Back to questions (attention)" variant="attention" />
                             <IconButton icon="settings" label="Settings (tonal, disabled)" variant="tonal" disabled />
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
                             <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
@@ -425,7 +426,8 @@ function typeStyle(token: string): Record<string, string> {
                             <SendControl label="Send answers sample" />
                             <SendControl label="Press Enter again to send" icon-only armed />
                             <SendControl label="Retry answers sample" error="Agent terminal is busy" />
-                            <SendControl label="Sending answers sample" busy disabled />
+                            <SendControl label="Sending answers sample: Sending…" description="Sending…" icon-only busy disabled />
+                            <SendControl label="Sending message sample: Waiting for transcript" description="Waiting for transcript" icon-only busy disabled />
                             <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
                             <SendControl label="Unavailable message sample" icon-only disabled error="Not connected — reconnecting…" />
                         </div>
@@ -755,12 +757,14 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
-                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" />
+                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" draft="Please include the deployment context." />
+                        <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
+                        <TranscriptEntry><p class="question-highlight"><span data-question-option="a" class="question-option-selected">a) Use <code>deploy</code> and <a href="#"><code>src/app.py</code></a></span></p></TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
                         <TranscriptEntry kind="thinking">Considering the next step.</TranscriptEntry>
                         <TranscriptEntry kind="orphan">An unattached tool result.</TranscriptEntry>

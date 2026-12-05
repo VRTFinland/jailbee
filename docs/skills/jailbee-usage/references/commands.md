@@ -621,7 +621,10 @@ The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
 preserves its draft when hidden. The answer sheet and message field are exclusive
 modes in the same card. Write message switches to the field; the pending-question
-chip switches back, retaining drafts.
+button switches back, retaining drafts. Sending from either mode combines included
+answers first, then a blank line and the message draft, with attachments. The
+answers chip removes them from that send without discarding the answer draft.
+Partial answers require a second activation after a warning; edits disarm it.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -637,7 +640,7 @@ PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 
 Delivery is confirmed when the ordinary user entry reaches the followed
-transcript; no separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
+transcript; Send shows a spinner while sending and waiting, with the phase in its tooltip and accessible name (static and dashed in e-ink). No separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`
 No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
@@ -681,8 +684,8 @@ use an icon-only direct action with a tooltip and accessible name, or a menu
 for multiple actions; dismiss stays separate. File drawers show the last directory
 and bold file name in a full-width sticky header, with earlier folders in the
 Ancestor directories menu. The question title shows the question in the conversation; the footer offers
-discard, notes, previous and next controls. Last Next becomes primary Send and submits completed answers directly. There is no
-summary or answer-page pagination.
+discard, notes, previous and next controls. Last Next becomes primary Send; an
+expandable preview shows the entire outgoing text. There is no answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;

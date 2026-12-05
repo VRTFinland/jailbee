@@ -15,7 +15,7 @@ withDefaults(defineProps<{
     target?: "min" | "row" | "phone-row"
     disabled?: boolean
     busy?: boolean
-    variant?: "text" | "tonal" | "danger" | "error"
+    variant?: "text" | "tonal" | "danger" | "error" | "attention"
 }>(), {compact: false, disabled: false, variant: "text"})
 defineEmits<{click: [event: MouseEvent]}>()
 </script>
@@ -23,7 +23,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
-        <Spinner v-if="busy" />
+        <Spinner v-if="busy" inherit-color />
         <Icon v-else :name="icon" />
         <slot />
     </button>
@@ -62,6 +62,16 @@ defineEmits<{click: [event: MouseEvent]}>()
     border: 1px solid var(--md-hairline);
     background: var(--md-primary-container);
     color: var(--md-on-primary-container);
+}
+.icon-button[data-variant="attention"] {
+    border: 1px solid var(--md-on-surface);
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+}
+[data-theme="eink"] .icon-button[data-variant="attention"],
+[data-profile="eink"] .icon-button[data-variant="attention"] {
+    background: var(--md-on-surface);
+    color: var(--md-surface);
 }
 /* The full target extends upwards from the visible control. */
 .icon-button[data-compact] {

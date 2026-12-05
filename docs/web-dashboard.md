@@ -791,7 +791,7 @@ There is no insert-newline button; the phone keyboard's Enter key is labelled Se
 While an input method is composing text, Enter does not send. In an answer
 section's free-text field, Enter advances to the next question; on the last question
 the last-question forward control becomes **Send** and requires two activations to
-submit completed answers. It never fills the message field.
+submit answers and any message draft together, without replacing the message field.
 When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field stays editable when the
 session is no longer live, the agent is unsupported, or its pane cannot be found;
@@ -831,7 +831,7 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The card shows either the answer sheet or the message field,
 never both. **Write message** switches to the field without losing answers;
-the **Back to questions (N)** question icon and count badge switch back. A new active set opens answer mode.
+the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch.
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
@@ -855,7 +855,8 @@ devices, `.` opens answers, and `?` opens the shortcut reference (also in quick 
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
 Enter advances; on the last question, Enter or Send arms confirmation and a second activation sends. Escape, changing an answer or five seconds disarms it. Shift+Enter goes back.
 Opening answers focuses the selected option or first option immediately. New
-questions do not take focus from text entry, dialogs or controls outside the composer.
+questions do not take focus from a non-empty message draft, other text entry,
+dialogs or controls outside the composer; an empty message field can switch to answers.
 Inside the sheet, Tab and Shift+Tab follow the normal control order, including
 optional notes, discard and navigation. Tab from its last enabled control (or
 Shift+Tab from its first) switches to the message field, keeping both drafts.
@@ -876,8 +877,11 @@ disabled. In e-ink, `n`/`m` and PageUp/PageDown turn pages, including with focus
 on an option; use arrows for options labelled `n` or `m`. Page shortcuts do not
 run while typing, during composition, or over a dialog.
 
-**Waiting for transcript** means the text was pasted; **Delivered** appears only
-when a matching ordinary user entry arrives in the live transcript. The field
+While a message or answers are in flight, Send replaces its icon with a spinner;
+its tooltip and accessible name say **Sending…** or **Waiting for transcript**.
+The spinner is static and dashed in e-ink and with reduced motion, and adds no
+status line. **Waiting for transcript** means the text was pasted; delivery is
+confirmed when a matching ordinary user entry arrives in the live transcript. The field
 stays read-only (and focusable) and the send button stays disabled while that
 confirmation is pending. No separate
 acknowledgement or queue is used. Confirmation is bounded: commands such as
@@ -937,9 +941,12 @@ Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
-question, the forward control becomes primary **Send**; if earlier questions remain
-unanswered, it navigates to the next unanswered question first. Sending completes
-all source questions in one message. There is no separate summary or answer-page
+question, the forward control becomes primary **Send**. The outgoing preview can be
+expanded without leaving the current question; its control stays in place across steps. Sending from either mode combines the answer lines, a blank
+line and the message draft, with any attachments. Message mode shows an answers
+chip; its remove control excludes answers without discarding them. If only some
+questions are answered, the first activation warns and the second sends; edits
+disarm the warning. A delivered send completes the included source questions. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on
 the Send control.
 

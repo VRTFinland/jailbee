@@ -65,6 +65,8 @@
     --md-type-label-small-weight: 500;
     --md-type-emphasis-weight: 700;
     --md-context-opacity: 0.5;
+    --md-selected-code-tint: 12%;
+    --md-selected-code-outline: 1px;
 
     /* Icon sizes: Material Symbols use a 24px optical size at the medium step. */
     --md-icon-extra-small: 0.75rem;

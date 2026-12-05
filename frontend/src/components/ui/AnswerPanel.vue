@@ -10,6 +10,7 @@ import Button from "./Button.vue"
 import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
+import Disclosure from "./Disclosure.vue"
 import {focusUnlessCoarseText} from "./focus"
 import {buildAnswerMessage, initialAnswers} from "../../questions"
 import {usePhoneWidth} from "../../composables/usePhoneWidth"
@@ -19,8 +20,8 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
-const emit = defineEmits<{send: [text: string]; blocked: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean; attachments?: File[]}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
+const emit = defineEmits<{send: [text: string]; blocked: []; disarm: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | undefined
@@ -35,7 +36,7 @@ watch([() => props.visible, () => props.available, () => props.busy], ([visible,
 }, {flush: 'sync'})
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
-watch(() => JSON.stringify(answers.value), disarm, {flush: 'sync'})
+watch([() => JSON.stringify(answers.value), () => props.previewText, () => props.sendDisabled, () => props.attachments], disarm, {flush: 'sync'})
 function choose(value: string) {
     updateAnswer(step.value, 'value', value, false)
     emit('choose', step.value, value)
@@ -120,6 +121,7 @@ async function chooseOther() {
     focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
+const previewOpen = ref(false)
 const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 async function focusAnswer() {
@@ -140,14 +142,18 @@ const unanswered = computed(() => answers.value.findIndex(answer => !answer.valu
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
     !(props.displayedAvailable ?? props.available) ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
+const blockedNext = computed(() => !!nextReason.value && !(lastStep.value && props.partialWarning && nextReason.value === 'Answer this question first'))
 const nextLabel = computed(() => {
+    if (props.busy && lastStep.value) return `Send answers: ${props.busyLabel || 'Sending…'}`
     const label = armed.value ? 'Press Enter again to send' : lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
     return nextReason.value && !props.error ? `${label}: ${nextReason.value}` : label
 })
 function next(confirmed = false) {
     if (lastStep.value && !props.available) { emit('blocked'); return }
-    if (nextReason.value) return
+    if (lastStep.value && props.sendDisabled) return
+    if (blockedNext.value) return
     if (!lastStep.value) selectStep(step.value + 1)
+    else if (props.partialWarning) emit('send', preview.value)
     else if (unanswered.value >= 0) selectStep(unanswered.value)
     else if (!armed.value && !confirmed) {
         armed.value = true
@@ -172,7 +178,8 @@ function answerKey(event: KeyboardEvent) {
     const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
     if (event.key === 'Escape') {
         event.preventDefault()
-        if (armed.value) { disarm(); return }
+        if (armed.value || props.partialArmed) { disarm(); emit('disarm'); return }
+        emit('disarm')
         if (textField && question.value && (target.tagName !== 'TEXTAREA' || target.hasAttribute('data-answer-note'))) void focusAnswer()
         else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
@@ -230,6 +237,10 @@ function answerKey(event: KeyboardEvent) {
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" hide-label multiline placeholder="Type your answer…" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
+            <div class="send-preview">
+                <Disclosure v-model:open="previewOpen" label="Outgoing message preview" />
+                <pre v-if="previewOpen" role="region" aria-label="Outgoing message preview">{{ previewText ?? preview }}</pre>
+            </div>
         </div>
             <footer>
                 <template v-if="confirmingDiscard">
@@ -243,7 +254,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" @retry="next(true)" />
+                        <SendControl ref="sendControl" v-if="question && lastStep" icon-only :armed="armed || partialArmed" :label="partialArmed ? partialWarning! : nextLabel" :description="busy ? busyLabel || 'Sending…' : partialArmed ? partialWarning : ''" :error="error" :busy="busy" :disabled="sendDisabled || blockedNext" @click="next()" @retry="next(true)" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>
@@ -287,6 +298,7 @@ fieldset.inline { display: flex; flex-wrap: wrap; gap: var(--md-space-8); margin
 fieldset.inline .option { width: auto; margin-bottom: 0; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
 .panel-content { overflow: auto; padding: var(--md-space-4) var(--md-space-8); min-height: 0; }
+.send-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
 .footer-group { display: flex; align-items: center; }
