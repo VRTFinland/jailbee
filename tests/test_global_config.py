@@ -508,6 +508,13 @@ def test_service_storage_pool_unset_or_empty_is_none(tmp_path, body):
     assert cfg.service_storage_pool is None
 
 
+def test_archive_expiry_loads_nested_global_key(tmp_path):
+    path = tmp_path / "global.yaml"
+    path.write_text("dashboard:\n  notifications:\n    archive_expiry: 30m\n")
+    config, _ = load_global_config(path)
+    assert config.dashboard.notifications.archive_expiry_seconds == 1800
+
+
 def test_archive_expiry_global_config():
     from jailbee.global_config import GlobalConfig
 

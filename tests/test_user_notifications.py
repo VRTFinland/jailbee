@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import queue
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -708,6 +708,87 @@ def test_a_waiting_notice_resolved_by_the_user_stays_resolved_until_the_next_wai
     gathered.push("waiting")
     producer.observe(gathered.take())
     assert not _waiting(producer)[key].resolved
+
+
+def test_expired_action_and_notice_stay_dismissed_after_restart(notification_socket, tmp_path):
+    from jailbee.state_service.protocol import RunAction
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    gathered = Gathered()
+    engine = get_engine()
+    running = Running(
+        gathered,
+        notification_socket,
+        engine=engine,
+        action_spawn=lambda *args, **kwargs: Child(kwargs["prompt_sock"]),
+        archive_expiry=timedelta(minutes=30),
+    )
+    client = StateClient(
+        None, dashboard_id="web", version="v1", spawn=lambda: None, backoff=(0.01,)
+    )
+    client.start()
+    try:
+        now = datetime.now(UTC)
+        gathered.push("idle", at=now)
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                123, ["true"], str(tmp_path), "alpha-one", "web", "none", str(tmp_path), "alpha"
+            )
+        )
+        wait_until(
+            lambda: 123 in client.action_entries() and client.action_entries()[123].finished,
+            "finished action",
+        )
+        wait_until(
+            lambda: any(n.type == "action_succeeded" for n in client.notifications().values()),
+            "success notice",
+        )
+        notice = next(n for n in client.notifications().values() if n.type == "action_succeeded")
+        gathered.push("idle", at=datetime.now(UTC) + timedelta(minutes=31))
+        wait_until(lambda: 123 not in client.action_entries(), "expired action")
+        wait_until(lambda: client.notifications()[notice.key].resolved, "expired notice")
+    finally:
+        client.close()
+    running.server._stopping = True
+    running.thread.join(timeout=5)
+    assert not running.thread.is_alive()
+    notification_socket.unlink(missing_ok=True)
+    Running(Gathered(), notification_socket, engine=engine, archive_expiry=timedelta(minutes=30))
+    client = connect(notification_socket)
+    try:
+        wait_until(lambda: client.action_connection() is not None, "action replay")
+        wait_until(lambda: client.notification_connection() is not None, "notice replay")
+        assert 123 not in client.action_entries()
+        assert client.notifications()[notice.key].resolved
+    finally:
+        client.close()
+
+
+def test_custom_archive_expiry_respects_its_boundary():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    entries = [
+        UserNotification("old", "agent", "old", None, "old", None, T0 - timedelta(minutes=31)),
+        UserNotification(
+            "fresh", "agent", "fresh", None, "fresh", None, T0 - timedelta(minutes=29)
+        ),
+    ]
+    producer = NotificationProducer(entries, archive_expiry=timedelta(minutes=30))
+    assert producer.observe(Snapshot(1, T0, True, []))
+    assert producer.entries["old"].resolved
+    assert not producer.entries["fresh"].resolved
 
 
 def test_archive_expiry_resolves_only_old_informational_notices():
