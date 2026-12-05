@@ -211,6 +211,8 @@ def test_gallery_snapshot(
     # One reference per gallery group, so a single recoloured chip or icon is
     # a large share of its image and a design change rewrites only its group.
     groups = panel.locator(".group")
+    answer_open = groups.filter(has=page.get_by_role("heading", name="Answer open", exact=True))
+    answer_open.get_by_role("button", name="Preview message").nth(1).click()
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     raw_groups = pytestconfig.getoption("--gallery-groups")

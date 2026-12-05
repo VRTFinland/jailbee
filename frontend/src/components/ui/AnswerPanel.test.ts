@@ -9,6 +9,20 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
+it('toggles the outgoing preview from the answer actions footer', async () => {
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true, previewText: 'A draft'}})
+    const button = wrapper.get('[role="group"][aria-label="Answer actions"] button[aria-label="Preview message"]')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[aria-label="Outgoing message preview"]').exists()).toBe(false)
+    await button.trigger('click')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[role="region"][aria-label="Outgoing message preview"]').text()).toBe('A draft')
+    await button.trigger('click')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[aria-label="Outgoing message preview"]').exists()).toBe(false)
+    wrapper.unmount()
+})
+
 it('arms on Enter and sends only on a second activation', async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q('1', ['First'], {recommendation: 'a'})]}, available: true}})
     await wrapper.get('input[value="a"]').trigger('keydown', {key: 'Enter'})
