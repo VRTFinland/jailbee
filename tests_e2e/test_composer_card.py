@@ -25,7 +25,7 @@ def test_attachment_chip_theme_and_error_styles(
     page.locator('input[type="file"]').set_input_files(
         {"name": "large.txt", "mimeType": "text/plain", "buffer": b"x" * (26 * 1048576)}
     )
-    chip = page.locator(".attachment-chip")
+    chip = page.locator(".attachment-chip").filter(has_text="large.txt")
     expect(chip.get_by_role("alert")).to_have_text("File exceeds upload size limit")
     assert chip.get_by_role("alert").evaluate("el => getComputedStyle(el).color") == chip.evaluate(
         """el => {
@@ -79,5 +79,7 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     expect(page.locator(".composer-status")).to_have_count(0)
     wait_until(lambda: incus.exec_with_input.call_args is not None)
-    assert incus.exec_with_input.call_args.args[2] == "Independent message"
+    assert incus.exec_with_input.call_args.args[2] == (
+        "Q1: Saved answer\nQ12: a\n\nIndependent message"
+    )
     expect(panel).to_have_count(0)
