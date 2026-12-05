@@ -321,15 +321,19 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str) -> None:
+@pytest.mark.parametrize("width", [390, 1280])
+def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str, width: int) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 390, "height": 240})
+    page.set_viewport_size({"width": width, "height": 240})
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}}
+    )
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     assert panel.evaluate("""el => el.getBoundingClientRect().bottom <=
-        innerHeight + 1""")
+        innerHeight - 34 + 1""")
     for name in ("Log out", "Theme: Auto", "Increase body font size"):
         expect(panel.get_by_role("button", name=name, exact=True)).to_have_count(0)
     if profile == "normal":
