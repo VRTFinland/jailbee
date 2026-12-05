@@ -708,3 +708,55 @@ def test_a_waiting_notice_resolved_by_the_user_stays_resolved_until_the_next_wai
     gathered.push("waiting")
     producer.observe(gathered.take())
     assert not _waiting(producer)[key].resolved
+
+
+def test_archive_expiry_resolves_only_old_informational_notices():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    def notice(key, kind, age):
+        return UserNotification(key, kind, "alpha-one", None, key, None, T0 - age)
+
+    producer = NotificationProducer([
+        notice("agent", "agent", timedelta(hours=2)),
+        notice("child", "child", timedelta(hours=2)),
+        notice("success", "action_succeeded", timedelta(hours=2)),
+        notice("fresh", "agent", timedelta(minutes=59)),
+        notice("failure", "action_failed", timedelta(hours=2)),
+        notice("questions", "questions", timedelta(hours=2)),
+    ])
+    snapshot = Snapshot(1, T0, True, [])
+    assert producer.observe(snapshot)
+    for key in ("agent", "child", "success"):
+        assert producer.entries[key].resolved
+    for key in ("fresh", "failure", "questions"):
+        assert not producer.entries[key].resolved
+    producer.observe(snapshot)
+    assert producer.entries["agent"].resolved
+
+
+def test_archive_expiry_can_be_disabled():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    notice = UserNotification("a", "agent", "a", None, "a", None, T0 - timedelta(hours=2))
+    producer = NotificationProducer([notice], archive_expiry=None)
+    producer.observe(Snapshot(1, T0, True, []))
+    assert not producer.entries["a"].resolved
+
+
+def test_expiry_dismisses_finished_action_rows_but_not_failed_or_running():
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.server import StateServer
+
+    server = StateServer(Gathered())
+    def action(i, state, age, finished=True):
+        return ActionEntry(i, ["test"], "/", "alpha", "web", "web", "", "",
+                           state=state, finished=finished, started_at=T0 - age)
+    server._actions = {a.entry_id: a for a in [
+        action(1, "done", timedelta(hours=2)),
+        action(2, "cancelled", timedelta(hours=2)),
+        action(3, "failed", timedelta(hours=2)),
+        action(4, "running", timedelta(hours=2), False),
+        action(5, "done", timedelta(minutes=59)),
+    ]}
+    server.expire_archive_actions(T0)
+    assert set(server._actions) == {3, 4, 5}

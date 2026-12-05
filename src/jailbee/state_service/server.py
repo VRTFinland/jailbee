@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -144,11 +144,14 @@ class StateServer:
         action_spawn: Spawner | None = None,
         engine: Engine | None = None,
         view_incus: Incus | None = None,
+        archive_expiry: timedelta | None = timedelta(hours=1),
     ) -> None:
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
 
-        self.notifications = NotificationProducer(load_notifications(engine) if engine else ())
+        self.notifications = NotificationProducer(
+            load_notifications(engine) if engine else (), archive_expiry=archive_expiry
+        )
         from jailbee.db.notifications import load_cursors
 
         self._notification_cursors = load_cursors(engine) if engine else {}
@@ -276,6 +279,7 @@ class StateServer:
                 if isinstance(result, Snapshot):
                     from jailbee.state_service.child_notifications import observe_reports
 
+                    self.expire_archive_actions(result.gathered_at)
                     changed = self.notifications.observe(result)
                     if removed := self.drafts.observe(result):
                         await self._drafts_changed([], removed)
@@ -1413,6 +1417,24 @@ class StateServer:
                 self._wake.set()
         self._prune_finished_actions()
 
+    def expire_archive_actions(self, now: datetime) -> None:
+        expiry = self.notifications.archive_expiry
+        if expiry is None:
+            return
+        cutoff = now - expiry
+        for entry_id, entry in list(self._actions.items()):
+            created = entry.started_at or entry.finished_at
+            if (entry.finished and (entry.state in ("done", "cancelled") or
+                                    (entry.state == "failed" and entry.cancelled))
+                    and created is not None and created < cutoff):
+                del self._actions[entry_id]
+                self._action_dismissed(entry_id)
+                message = ActionDismissed(entry_id)
+                for recipient in list(self._clients):
+                    if self._in_scope(entry, recipient):
+                        self._send_action(recipient, message)
+                    recipient.action_scope.pop(entry_id, None)
+
     def _prune_finished_actions(self) -> None:
         from jailbee.db.actions import prune_finished
 
@@ -1599,6 +1621,8 @@ def run_service(incus: Incus) -> int:
                 ),
                 engine=engine,
                 view_incus=incus,
+                archive_expiry=(timedelta(seconds=dashboard.notifications.archive_expiry_seconds)
+                                if dashboard.notifications.archive_expiry_seconds is not None else None),
             ).serve(sock)
         )
         return 0

@@ -877,6 +877,7 @@ SSH logins retain full notification-settings editing.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `archive_expiry` | duration / `0` / `never` | `1h` | Resolve informational archive entries after their creation age exceeds this duration; `0` or `never` disables expiry. State service restart required; seven-day / 100-entry retention remains. |
 | `enabled` | bool | `true` | Enable local terminal desktop delivery. |
 | `remote.enabled` | bool | `false` | Enable JailBee remote SSH delivery instead of the local switch (`JAILBEE_REMOTE_SESSION` or `JAILBEE_REMOTE_TRANSPORT`); uses the same types and method. Editable remotely, host-global across JailBee remote SSH sessions. |
 | `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |

@@ -1710,6 +1710,12 @@ repo groups live now, with its column order and row sort (in `state.sqlite`'s `v
 column keys are gone in 2.0 (see
 [Configuration](../../../config.md#ls--remembered-columns)).
 
+Archive entries expire one hour after creation by default. Set host-global
+`dashboard.notifications.archive_expiry` in `~/.config/jailbee/global.yaml` to
+a duration such as `30m` or `24h`, or `0` / `never` to disable expiry. Restart
+the state service to apply changes. Important notifications do not expire this
+way; the existing seven-day / 100-entry retention still applies.
+
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
 (`waiting`, `questions`, `child`, `action_failed`, `agent` on by default;

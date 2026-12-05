@@ -22,6 +22,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     ValidationError,
+    field_validator,
 )
 
 from jailbee.config import (
@@ -193,6 +194,34 @@ class TerminalNotificationConfig(BaseModel):
     """Host user's terminal dashboard delivery preferences."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+    archive_expiry: str | int = Field(default="1h", description="Archive expiry duration; 0 or never disables it.")
+
+    @field_validator("archive_expiry", mode="before")
+    @classmethod
+    def validate_archive_expiry(cls, value: object) -> object:
+        from jailbee.inbox.cli import parse_duration
+        from jailbee.inbox.errors import InboxUsage
+
+        if value == "never" or (type(value) is int and value == 0) or value == "0":
+            return value
+        if not isinstance(value, str) or not value.endswith(("s", "m", "h")):
+            raise ValueError("archive_expiry must be a duration, 0, or never")
+        try:
+            seconds = parse_duration(value)
+        except InboxUsage as exc:
+            raise ValueError("archive_expiry must be a duration, 0, or never") from exc
+        if seconds <= 0:
+            raise ValueError("archive_expiry duration must be positive")
+        return value
+
+    @property
+    def archive_expiry_seconds(self) -> int | None:
+        from jailbee.inbox.cli import parse_duration
+
+        if self.archive_expiry in (0, "0", "never"):
+            return None
+        return parse_duration(str(self.archive_expiry))
+
     enabled: bool = Field(
         default=True, description="Enable terminal dashboard desktop notifications."
     )
