@@ -17,10 +17,21 @@ def test_phone_details_summary_keeps_large_exception_count_and_tokens_visible(
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
     page.evaluate("localStorage.setItem('jailbee.interfaceScale', '125')")
-    info = container("work-main", "work",
-                     agent_status=(AgentSummary("claude", "idle", None, None, 1,
-                         sessions=(SessionMark("idle", fresh_tokens=1200000),)),),
-                     egress_extra=tuple(f"api-{i}.example.test" for i in range(12)))
+    info = container(
+        "work-main",
+        "work",
+        agent_status=(
+            AgentSummary(
+                "claude",
+                "idle",
+                None,
+                None,
+                1,
+                sessions=(SessionMark("idle", fresh_tokens=1200000),),
+            ),
+        ),
+        egress_extra=tuple(f"api-{i}.example.test" for i in range(12)),
+    )
     child = container("work-child", "work", child=ChildView("work-main", "working", (), False, ()))
     server.push(snapshot_of(repo_group("work", info, child)))
     page.goto(f"{server.url}/#/containers/work-main")
@@ -32,11 +43,17 @@ def test_phone_details_summary_keeps_large_exception_count_and_tokens_visible(
         const range = document.createRange(); range.selectNodeContents(el);
         return range.getBoundingClientRect().width <= el.getBoundingClientRect().width + 1;
     }""")
-    assert summary.evaluate("el => el.getBoundingClientRect().right <= el.closest('button').getBoundingClientRect().right")
+    assert summary.evaluate(
+        "el => el.getBoundingClientRect().right <= el.closest('button').getBoundingClientRect().right"
+    )
     assert summary.evaluate("el => el.scrollHeight <= el.clientHeight")
-    details_label = page.get_by_role("button", name=re.compile(r"^Details")).locator(".disclosure-label")
+    details_label = page.get_by_role("button", name=re.compile(r"^Details")).locator(
+        ".disclosure-label"
+    )
     children_label = page.get_by_role("button", name="Children (1)").locator("span").last
-    assert details_label.evaluate("el => getComputedStyle(el).fontFamily") == children_label.evaluate("el => getComputedStyle(el).fontFamily")
+    assert details_label.evaluate(
+        "el => getComputedStyle(el).fontFamily"
+    ) == children_label.evaluate("el => getComputedStyle(el).fontFamily")
 
 
 def test_container_view_route_survives_reload_and_browser_back(
