@@ -44,7 +44,8 @@ def test_phone_details_summary_keeps_large_exception_count_and_tokens_visible(
         return range.getBoundingClientRect().width <= el.getBoundingClientRect().width + 1;
     }""")
     assert summary.evaluate(
-        "el => el.getBoundingClientRect().right <= el.closest('button').getBoundingClientRect().right"
+        "el => el.getBoundingClientRect().right <= "
+        "el.closest('button').getBoundingClientRect().right"
     )
     assert summary.evaluate("el => el.scrollHeight <= el.clientHeight")
     details_label = page.get_by_role("button", name=re.compile(r"^Details")).locator(
