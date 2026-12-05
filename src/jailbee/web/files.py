@@ -133,15 +133,30 @@ def read_file(
         if download:
             raise FileError("unsupported_type", 422)
         return FileData(resolved, size, mtime, b"", kind="directory")
+    pdf_candidate = False
+    if not download and Path(resolved).suffix.lower() == ".pdf":
+        from jailbee.web.file_content import is_pdf
+
+        probe = execute(_CONTENT, [resolved, "5"], 5)
+        if is_pdf(resolved, probe):
+            pdf_candidate = True
+            limit = limits.max_download_mib * 1048576
+            if size > limit:
+                raise FileError("too_large", 413)
     if size > limit:
         if download:
             raise FileError("too_large", 413)
         return FileData(resolved, size, mtime, b"", too_large=True)
     content = execute(_CONTENT, [resolved, str(limit + 1)], limit + 1)
     if len(content) > limit:
-        if download:
+        if download or pdf_candidate:
             raise FileError("too_large", 413)
         return FileData(resolved, max(size, len(content)), mtime, b"", too_large=True)
+    if not download and len(content) > limits.max_view_mib * 1048576:
+        from jailbee.web.file_content import is_pdf
+
+        if not is_pdf(resolved, content):
+            return FileData(resolved, max(size, len(content)), mtime, b"", too_large=True)
     return FileData(resolved, len(content), mtime, content)
 
 

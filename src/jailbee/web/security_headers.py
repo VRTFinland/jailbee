@@ -24,6 +24,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "default-src 'self'",
         "worker-src 'self'",
         "img-src 'self' blob:",
+        "frame-src 'self' blob:",
         # Reka UI SelectViewport's fixed scrollbar CSS (reka-ui 2.11.0).
         # A hash permits exactly that stylesheet, not arbitrary inline styles.
         "style-src 'self' 'sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='",

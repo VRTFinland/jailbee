@@ -101,6 +101,7 @@ def test_every_response_carries_the_hardening_headers(app, static: Path, path: s
     assert csp["default-src"] == "'self'"
     assert csp["worker-src"] == "'self'"
     assert csp["img-src"] == "'self' blob:"
+    assert csp["frame-src"] == "'self' blob:"
     # Only Reka SelectViewport's fixed scrollbar stylesheet may run inline.
     assert csp["style-src"] == ("'self' 'sha256-60LHlRjW/B3CtzIoE/Lf1/NEDvko9efWMFaGVhHu/cs='")
     assert csp["frame-ancestors"] == "'none'"
