@@ -351,8 +351,8 @@ async function sendFreeMessage(text: string) {
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
         composerEl.value?.resetExclusion()
-        composerEl.value?.openDeferredAnswers()
         await nextTick()
+        composerEl.value?.openDeferredAnswers()
         await jump("end")
     }
 }
@@ -372,11 +372,11 @@ async function sendAnswers(text: string) {
         if (draft.value === sentDraft) draft.value = ''
         answerSets.complete(sent)
         composerEl.value?.resetExclusion()
-        composerEl.value?.openDeferredAnswers()
         if (builtAnswers === built) {
             builtAnswers = null
         }
         await nextTick()
+        composerEl.value?.openDeferredAnswers()
         await jump("end")
         if (answerSet.value) await composerEl.value?.focusAnswersAfterDelivery()
         else await composerEl.value?.focusMessageAfterDelivery()

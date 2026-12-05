@@ -146,6 +146,21 @@ describe("answering", () => {
         expect((getByRole(panel(), "textbox", {name: "Optional note"}) as HTMLTextAreaElement).value).toBe("Edited note")
     })
 
+    it("opens deferred questions after a combined message-mode delivery", async () => {
+        let resolve!: (value: {code: string; message: string}) => void
+        const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
+        const {panel, append, posts} = await openAnswers('long_question', {}, pending)
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Context')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        expect(posts).toEqual(['Q50: a\n\nContext'])
+        const incoming = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        resolve({code: 'delivered', message: 'Delivered'})
+        await flushPromises()
+        expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
+    })
+
     it("keeps new questions visible when a pending answer delivery completes", async () => {
         let resolve!: (value: {code: string; message: string}) => void
         const pending = new Promise<{code: string; message: string}>(done => { resolve = done })
