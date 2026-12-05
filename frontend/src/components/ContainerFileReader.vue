@@ -153,8 +153,8 @@ defineExpose({refresh, download, source})
 <style scoped>
 .file-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
 .markdown { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; }
-.file-source { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; font-family: var(--md-font-mono); font-size: var(--font-size-code); }
-.file-line { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.file-source { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; }
+.file-line { display: grid; grid-template-columns: auto minmax(0, 1fr); font-family: var(--md-font-mono); font-size: var(--font-size-code); }
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
 .line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }

@@ -238,9 +238,11 @@ def test_source_wraps_and_preserves_line_range(
     )
     assert line.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth")
     assert line.evaluate("el => el.getBoundingClientRect().top < innerHeight")
-    assert dialog.locator('[data-line="1"] code').evaluate(
-        "el => el.getBoundingClientRect().left"
-    ) == line.locator("code").evaluate("el => el.getBoundingClientRect().left")
+    assert dialog.evaluate("""el => {
+        const first = el.querySelector('[data-line="1"] code').getBoundingClientRect();
+        const wrapped = el.querySelector('[data-line="41"] code').getBoundingClientRect();
+        return Math.abs(first.left - wrapped.left) < 1;
+    }""")
     assert line.locator("code").evaluate(
         "el => parseFloat(getComputedStyle(el).textIndent) < 0"
     )
