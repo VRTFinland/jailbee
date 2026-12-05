@@ -73,7 +73,7 @@ it('expires feedback after five seconds, pausing for pointer and focus together'
     } finally { wrapper.unmount(); vi.useRealTimers() }
 })
 
-it.each(['questions', 'waiting', 'action_failed', 'agent'] as const)('expires %s notifications without deleting their history', async type => {
+it.each(['questions', 'waiting', 'action_failed', 'agent', 'child', 'cache_cooling', 'action_succeeded'] as const)('expires %s notifications without deleting their history', async type => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
@@ -81,12 +81,15 @@ it.each(['questions', 'waiting', 'action_failed', 'agent'] as const)('expires %s
     const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     try {
         const notice = {key: type, type, container: 'alpha', session: null, prefix: 'alpha', agent: null, source: null, repo_root: null, title: 'Notice', body: 'Details', created_at: '2026-12-03T00:00:00Z', resolved: false}
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: [type]}
+        dashboard.state.notifications = [notice]
         dashboard.addNotificationToast(notice, notice.title)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('Notice')
         vi.advanceTimersByTime(5000)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).not.toContain('Notice')
+        expect(dashboard.state.notifications).toEqual([notice])
         dashboard.addNotificationToast(notice, notice.title)
         expect(dashboard.state.toasts).toEqual([])
     } finally { wrapper.unmount(); vi.useRealTimers() }
