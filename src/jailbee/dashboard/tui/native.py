@@ -998,9 +998,11 @@ class MenuBox(OverlayBox):
             text.append(" →" if item.children else "  ")
             if item.section != previous_section:
                 if previous_section or item.section in {"Housekeeping", "Ancestors"}:
-                    text = Text("─" * (label_width + key_width + 3) + "\n", style="dim") + text
+                    text = Text.assemble(
+                        ("─" * (label_width + key_width + 3) + "\n", "dim"), text
+                    )
                 if item.section and item.section not in {"Quick", "Housekeeping", "Ancestors"}:
-                    text = Text(item.section + "\n", style="dim") + text
+                    text = Text.assemble((item.section + "\n", "dim"), text)
             previous_section = item.section
             options.append(Option(text, disabled=item.reason is not None))
         return options
