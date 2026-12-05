@@ -13,7 +13,12 @@ from tests_e2e.server import E2EServer
 
 def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Page) -> None:
     parent = container("work-parent", "work", grant=GrantView(4, (), (), False, ()))
-    active = container("work-active", "work", child=ChildView(parent.name, "working", (), False, ()), agent_status=(AgentSummary("claude", "busy", START, None, 1),))
+    active = container(
+        "work-active",
+        "work",
+        child=ChildView(parent.name, "working", (), False, ()),
+        agent_status=(AgentSummary("claude", "busy", START, None, 1),),
+    )
     done = container("work-done", "work", child=ChildView(parent.name, "done", (), False, ()))
     server.push(snapshot_of(repo_group("work", parent, active, done)))
     chip = logged_in.locator('[data-container="work-parent"] [data-child-count]')

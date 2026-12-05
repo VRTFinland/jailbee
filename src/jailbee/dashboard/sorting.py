@@ -74,7 +74,12 @@ def sort_groups(
         rows = sorted(group.containers, key=default_order_key)
         if key is not None:
             keyed = [
-                ((-1, -now.timestamp()) if live_create(c) and sort.field in {"agent", "agent_compact"} else key(c), c)
+                (
+                    (-1, -now.timestamp())
+                    if live_create(c) and sort.field in {"agent", "agent_compact"}
+                    else key(c),
+                    c,
+                )
                 for c in rows
             ]
             present = [(k, c) for k, c in keyed if k is not None]

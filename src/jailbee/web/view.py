@@ -100,7 +100,11 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     )
     parent_repos = {c.name: g.prefix for g in snapshot.groups for c in g.containers}
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
-    active_children = Counter(c.child.orchestrator for c in containers if c.child is not None and container_matches_filter(c, "active", now=now))
+    active_children = Counter(
+        c.child.orchestrator
+        for c in containers
+        if c.child is not None and container_matches_filter(c, "active", now=now)
+    )
     child_states: dict[str, Counter[str]] = {}
     for child in containers:
         if child.child is not None:
