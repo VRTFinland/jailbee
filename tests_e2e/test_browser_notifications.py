@@ -119,7 +119,9 @@ def test_toast_expires_after_five_seconds_paused_during_interaction(
     page.clock.run_for(1_000)
     expect(toast).to_have_count(0)
     sheet = open_notifications(page)
-    expect(sheet.locator(".notification-row").filter(has_text="Timed agent message")).to_be_visible()
+    expect(
+        sheet.locator(".notification-row").filter(has_text="Timed agent message")
+    ).to_be_visible()
     assert server.snapshots.only.user_notifications[notice.key].resolved is False
 
 

@@ -24,7 +24,10 @@ if TYPE_CHECKING:
 
 
 DEFAULT_TOAST_TYPES: tuple[NotificationType, ...] = (
-    "questions", "waiting", "action_failed", "agent"
+    "questions",
+    "waiting",
+    "action_failed",
+    "agent",
 )
 
 
