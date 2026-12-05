@@ -56,6 +56,8 @@ import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
+import NotificationSettingsTable from "../components/NotificationSettingsTable.vue"
+import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
@@ -375,6 +377,10 @@ function typeStyle(token: string): Record<string, string> {
                         <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
                     </div>
 
+                    <div class="group" data-group="notification-settings">
+                        <h3 class="group-title">Notification settings</h3>
+                        <NotificationSettingsTable :settings="defaultNotificationSettings()" desktop-disabled />
+                    </div>
                     <div class="group" data-group="notification-rows">
                         <h3 class="group-title">Notification rows</h3>
                         <ul class="notification-rows-sample">

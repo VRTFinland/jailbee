@@ -5,6 +5,7 @@ import type {FrontPageView, UserNotification, UserNotificationType} from './prot
 export interface NotificationSettings {
     browser_enabled: boolean
     enabled_types: UserNotificationType[]
+    toast_types: UserNotificationType[]
 }
 export const notificationTypes: {type: UserNotificationType; label: string}[] = [
     {type: 'waiting', label: 'Agent waiting'}, {type: 'questions', label: 'Questions'},
@@ -13,7 +14,7 @@ export const notificationTypes: {type: UserNotificationType; label: string}[] = 
     {type: 'cache_cooling', label: 'Prompt cache cooling'},
 ]
 export function defaultNotificationSettings(): NotificationSettings {
-    return {browser_enabled: false, enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed']}
+    return {browser_enabled: false, enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed'], toast_types: ['questions', 'waiting', 'action_failed', 'agent']}
 }
 export function notificationTarget(notice: UserNotification, view?: FrontPageView | null): RouteLocationRaw {
     if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent', 'cache_cooling'].includes(notice.type)) {

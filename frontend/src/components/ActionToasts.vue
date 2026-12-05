@@ -3,7 +3,7 @@ import {useDashboard} from '../dashboard'
 import Toast from './ui/Toast.vue'
 import {menuFeedback, menuFeedbackLabel} from '../menuFeedback'
 import {useRouter} from 'vue-router'
-import {notificationTarget} from '../browserNotifications'
+import {defaultNotificationSettings, notificationTarget} from '../browserNotifications'
 const dashboard = useDashboard()
 const router = useRouter()
 function open(entryId: number) {
@@ -16,7 +16,7 @@ function open(entryId: number) {
 
 <template>
     <div class="toast-stack" role="status" aria-live="polite" aria-label="Action feedback">
-        <Toast v-if="menuFeedback" expire kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
+        <Toast v-if="menuFeedback && (dashboard?.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(menuFeedbackLabel === 'Action update' ? 'action_succeeded' : 'action_failed')" expire kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
         <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" expire :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
             @open="open(toast.entryId)" @close="dashboard?.dismissToast(toast.entryId)" />
     </div>

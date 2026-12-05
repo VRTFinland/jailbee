@@ -117,7 +117,7 @@ describe("App", () => {
         const shown = vi.fn()
         vi.stubGlobal('Notification', class {static permission = 'granted'; close = close; constructor(title: string, options: NotificationOptions) { shown(title, options) }})
         const {dashboard, sockets, router} = await mountAt('/')
-        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        dashboard.state.notificationSettings = {toast_types: ['questions', 'waiting', 'action_failed', 'agent'], browser_enabled: true, enabled_types: ['waiting']}
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: []})
         await flushPromises()
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [{key: 'wait', type: 'waiting', container: 'alpha-one', session: 's1', title: 'Waiting', body: 'Needs input', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}]})
@@ -136,7 +136,7 @@ describe("App", () => {
         const shown = vi.fn()
         vi.stubGlobal('Notification', class {static permission = 'granted'; close = close; constructor(title: string) { shown(title) }})
         const {dashboard, sockets, router} = await mountAt('/')
-        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        dashboard.state.notificationSettings = {toast_types: ['questions', 'waiting', 'action_failed', 'agent'], browser_enabled: true, enabled_types: ['waiting']}
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: []})
         await flushPromises()
         const notice = {key: 'wait', type: 'waiting' as const, container: 'alpha-one', session: 's1', title: 'Waiting', body: 'Needs input', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}
@@ -152,7 +152,7 @@ describe("App", () => {
         expect(closeAllPushed).toHaveBeenCalledOnce()
         await router.push('/')
         await flushPromises()
-        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        dashboard.state.notificationSettings = {toast_types: ['questions', 'waiting', 'action_failed', 'agent'], browser_enabled: true, enabled_types: ['waiting']}
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
         await flushPromises()
         expect(shown).toHaveBeenCalledOnce()
@@ -165,7 +165,7 @@ describe("App", () => {
         const shown = vi.fn()
         vi.stubGlobal('Notification', class {static permission = 'granted'; close = vi.fn(); constructor(title: string) { shown(title) }})
         const {dashboard, sockets} = await mountAt('/')
-        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting', 'agent']}
+        dashboard.state.notificationSettings = {toast_types: ['questions', 'waiting', 'action_failed', 'agent'], browser_enabled: true, enabled_types: ['waiting', 'agent']}
         const old = {key: 'old', type: 'waiting' as const, container: 'alpha-one', session: 's1', title: 'History', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [old]})
         await flushPromises()

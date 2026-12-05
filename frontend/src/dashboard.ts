@@ -4,7 +4,7 @@
 // it with useDashboard().
 import {inject, reactive, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
-import type {NotificationSettings} from './browserNotifications'
+import {defaultNotificationSettings, type NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
 import {showUnavailable} from './menuFeedback'
@@ -1172,6 +1172,7 @@ export class Dashboard {
     private readonly noticeToastSeen = new Set<string>()
 
     addNotificationToast(notice: UserNotification, label: string): void {
+        if (!(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(notice.type)) return
         if (this.noticeToastSeen.has(notice.key)) return
         this.noticeToastSeen.add(notice.key)
         if ([...this.actionRuns].some(id => actionNoticeKey(id) === notice.key)) return
@@ -1212,7 +1213,7 @@ export class Dashboard {
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
             this.toastStates.set(entry.entry_id, kind)
-            if (this.suppressActionToast(entry)) {
+            if (!(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed') || this.suppressActionToast(entry)) {
                 // Consume this state even while suppressed: closing the drawer is not news.
                 if (toast) this.dismissToast(entry.entry_id)
                 continue
@@ -1318,7 +1319,7 @@ export class Dashboard {
             case 'question_refused':
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
-                    this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
+                    if ((this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes('action_failed')) this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
                 }
                 this.state.questionSending = false
                 this.reportActionNotice(message.reason)

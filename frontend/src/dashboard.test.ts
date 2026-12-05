@@ -553,6 +553,17 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
+    it('honours the chosen toast types for incoming notifications', () => {
+        const {dashboard} = setup()
+        const notice = {key: 'a', type: 'agent', container: 'box', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Message', body: null, created_at: '2026-11-28T00:00:00Z', resolved: false} as const
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: ['agent'], toast_types: []}
+        dashboard.addNotificationToast(notice, 'Message')
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.state.notificationSettings.toast_types = ['agent']
+        dashboard.addNotificationToast(notice, 'Message')
+        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Message'])
+    })
+
     it('bounds notification toasts and retains attention until explicitly dismissed', () => {
         vi.useFakeTimers()
         const {dashboard} = setup()
@@ -573,6 +584,7 @@ describe("Dashboard", () => {
     it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_failed', 'action_succeeded']}
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
@@ -618,6 +630,7 @@ describe("Dashboard", () => {
     it("limits toasts and retains failures while ongoing actions remain", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_failed', 'action_succeeded']}
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
