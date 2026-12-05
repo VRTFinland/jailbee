@@ -783,36 +783,29 @@ def _compacted_session(home: Path) -> None:
     )
 
 
-def test_a_collapsed_compaction_summary_expands_through_the_entries_endpoint(
+def test_a_compaction_summary_cannot_be_fetched_through_the_entries_endpoint(
     client: TestClient, home: Path
 ) -> None:
     _compacted_session(home)
+    summary_id = f"{_compaction_summary()['uuid']}:0"
 
-    summarised, _ = client.get(URL, params={"meta": "collapsed"}).json()["entries"]
-    assert (summarised["label"], summarised["html"], summarised["expandable"]) == (
-        "Agent context",
-        "",
-        True,
-    )
-    res = client.get(f"{URL}/entries/{summarised['id']}")
+    res = client.get(f"{URL}/entries/{summary_id}")
 
-    assert res.status_code == 200
-    assert "This session is being continued" in res.json()["html"]
+    assert res.status_code == 404
 
 
-def test_a_compaction_summary_is_meta_and_cannot_supply_the_session_title(
-    client: TestClient, home: Path
+@pytest.mark.parametrize("mode", ["hidden", "collapsed", "shown"])
+def test_a_compaction_summary_cannot_supply_the_session_title(
+    client: TestClient, home: Path, mode: str
 ) -> None:
     _compacted_session(home)
 
-    body = client.get(URL, params={"meta": "shown"}).json()
+    body = client.get(URL, params={"meta": mode}).json()
 
     assert body["title"] == "Fix the title"
-    summarised, typed = body["entries"]
-    assert summarised["meta"] is True
-    assert '<pre class="meta">' in summarised["html"]
-    assert "This session is being continued" in summarised["html"]
+    (typed,) = body["entries"]
     assert typed["meta"] is False
+    assert "Fix the title" in typed["html"]
 
 
 @pytest.mark.parametrize(
@@ -1327,24 +1320,17 @@ def _compaction_summary() -> dict[str, object]:
     return summary
 
 
-def test_a_compaction_summary_follows_the_agent_context_setting(
-    client: TestClient, home: Path
+@pytest.mark.parametrize("mode", ["hidden", "collapsed", "shown"])
+def test_a_compaction_summary_is_hidden_in_every_agent_context_setting(
+    client: TestClient, home: Path, mode: str
 ) -> None:
     _write(home, _compaction_summary(), _record(2, "user", "Fix the title"))
-    hidden = client.get(URL, params={"meta": "hidden"})
-    assert "being continued" not in hidden.text
-    assert [e["meta"] for e in hidden.json()["entries"]] == [False]
-
-    collapsed = client.get(URL, params={"meta": "collapsed"})
-    assert "being continued" not in collapsed.text
-    summary = collapsed.json()["entries"][0]
-    assert (summary["meta"], summary["label"], summary["expandable"]) == (
-        True,
-        "Agent context",
-        True,
-    )
-    body = client.get(f"{URL}/entries/{summary['id']}").json()
-    assert "This session is being continued" in body["html"]
+    response = client.get(URL, params={"meta": mode})
+    assert response.status_code == 200
+    assert "being continued" not in response.text
+    (typed,) = response.json()["entries"]
+    assert typed["meta"] is False
+    assert "Fix the title" in typed["html"]
 
 
 @pytest.mark.parametrize("mode", ["hidden", "collapsed"])
