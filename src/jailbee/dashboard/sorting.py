@@ -66,8 +66,6 @@ def newest_session_activity(c: ContainerInfo) -> float | None:
 
 def container_activity_key(c: ContainerInfo, *, now: datetime) -> tuple[bool, float]:
     """Live creates first, then containers with the most recent session activity."""
-    from jailbee.dashboard.visibility import live_create
-
     if live_create(c):
         return (False, -now.timestamp())
     stamp = newest_session_activity(c)
