@@ -237,7 +237,7 @@ function answerKey(event: KeyboardEvent) {
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" hide-label multiline placeholder="Type your answer…" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
-            <div v-if="previewText ?? preview" class="send-preview">
+            <div class="send-preview">
                 <Disclosure v-model:open="previewOpen" label="Outgoing message preview" />
                 <pre v-if="previewOpen" role="region" aria-label="Outgoing message preview">{{ previewText ?? preview }}</pre>
             </div>

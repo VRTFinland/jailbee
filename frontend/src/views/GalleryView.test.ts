@@ -211,8 +211,9 @@ describe("GalleryView", {timeout: 30_000}, () => {
             }
             expect(iconButtons[2].attributes("data-variant")).toBe("danger")
             expect(iconButtons[3].attributes("data-variant")).toBe("tonal")
-            expect(iconButtons[4].attributes("disabled")).toBeDefined()
+            expect(iconButtons[4].attributes("data-variant")).toBe("attention")
             expect(iconButtons[5].attributes("disabled")).toBeDefined()
+            expect(iconButtons[6].attributes("disabled")).toBeDefined()
             const switches = panel.findAll('[role="switch"]')
             expect(switches.map((s) => [s.attributes("aria-checked"), s.attributes("disabled") !== undefined]))
                 .toEqual([["true", false], ["false", false], ["true", true], ["false", true], ["false", false]])
