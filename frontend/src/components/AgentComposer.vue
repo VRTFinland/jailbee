@@ -60,7 +60,7 @@ const excluded = ref(false)
 const answeredCount = computed(() => props.set?.questions.filter((_, i) => !!currentAnswers.value[i]?.value.trim()).length ?? 0)
 const openedAnswers = ref(false)
 const editedAnswers = computed(() => props.set ? initialAnswers(props.set).some((answer, i) => answer.value !== currentAnswers.value[i]?.value || answer.note !== currentAnswers.value[i]?.note) : false)
-const included = computed(() => !!props.set && !excluded.value && !unseenQuestions.value && answeredCount.value > 0 && (mode.value === 'answer' || openedAnswers.value || editedAnswers.value))
+const included = computed(() => !!props.set && !excluded.value && answeredCount.value > 0 && (editedAnswers.value || (!unseenQuestions.value && (mode.value === 'answer' || openedAnswers.value))))
 const outgoing = computed(() => [included.value && props.set ? buildAnswerMessage(props.set, currentAnswers.value) : '', text.value].filter(Boolean).join('\n\n'))
 function editAnswers(value: Answer[]) { localAnswers.value = value; errorCleared.value = true; emit('update:answers', value) }
 const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; choose: [index: number, value: string]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()

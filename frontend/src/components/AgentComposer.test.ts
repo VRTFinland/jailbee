@@ -45,7 +45,7 @@ it('requires two activations for a full answer set without a message draft', asy
     } finally { w.unmount() }
 })
 
-it.each(['outside', 'dialog'])('does not include a new unseen set blocked by %s focus', async guard => {
+it.each(['outside', 'dialog'])('retains edited answers when new questions arrive with %s focus', async guard => {
     const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}]}})
     const outside = document.createElement('button')
@@ -58,8 +58,7 @@ it.each(['outside', 'dialog'])('does not include a new unseen set blocked by %s 
         outside.remove()
         await w.get('.composer-controls textarea').setValue('Why?')
         await w.get('[aria-label="Send message"]').trigger('click')
-        expect(w.emitted('send')).toEqual([['Why?']])
-        expect(w.emitted('send-answers')).toBeUndefined()
+        expect(w.emitted('send-answers')).toEqual([['Q1: a – Reviewed\nQ2: a\n\nWhy?']])
     } finally { w.unmount(); outside.remove() }
 })
 
@@ -76,7 +75,7 @@ it('does not accept recommendations through an automatic live opening', async ()
     } finally { w.unmount() }
 })
 
-it('keeps new questions unseen when a hidden composer has older edited answers', async () => {
+it('retains older edited answers when questions arrive while the composer is hidden', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}]}})
     try {
@@ -86,8 +85,21 @@ it('keeps new questions unseen when a hidden composer has older edited answers',
         await w.vm.focusMessage()
         await w.get('.composer-controls textarea').setValue('Why?')
         await w.get('[aria-label="Send message"]').trigger('click')
-        expect(w.emitted('send')).toEqual([['Why?']])
-        expect(w.emitted('send-answers')).toBeUndefined()
+        expect(w.emitted('send-answers')).toEqual([['Q1: a – Reviewed\nQ2: a\n\nWhy?']])
+    } finally { w.unmount() }
+})
+
+it('sends an answer with a typed message after the question streams an update', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('textarea').setValue('Team')
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('.composer-controls textarea').setValue('Context')
+        await w.setProps({set: {questions: [{...question, body: 'More context'}]}})
+        expect(w.text()).toContain('+ answers to 1 question')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: Team\n\nContext']])
     } finally { w.unmount() }
 })
 
@@ -156,16 +168,16 @@ it('opts into untouched recommendations by opening answers from the add chip', a
     } finally { w.unmount() }
 })
 
-it('includes edited notes but never a newer unseen recommendation alongside them', async () => {
+it('retains edited notes and updates the chip when questions arrive during a draft', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}, answers: [{value: 'a', note: 'Reviewed'}], draft: 'Why?'}})
     try {
         await w.get('[aria-label="Write message"]').trigger('click')
         expect(w.text()).toContain('+ answers to 1 question')
         await w.setProps({set: {questions: [question, {...question, number: '2', sourceId: 'new'}]}, answers: [{value: 'a', note: 'Reviewed'}, {value: 'a', note: ''}]})
+        expect(w.text()).toContain('+ answers to 2 questions')
         await w.get('[aria-label="Send message"]').trigger('click')
-        expect(w.emitted('send')).toEqual([['Why?']])
-        expect(w.emitted('send-answers')).toBeUndefined()
+        expect(w.emitted('send-answers')).toEqual([['Q1: a – Reviewed\nQ2: a\n\nWhy?']])
     } finally { w.unmount() }
 })
 
