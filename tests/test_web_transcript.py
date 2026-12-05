@@ -483,6 +483,35 @@ def test_ordinary_user_settles_matching_queue_without_consuming_hidden_front(
     assert [(e["kind"], e["html"]) for e in entries(client)] == [("user", "<p>ok!</p>")]
 
 
+@pytest.mark.parametrize("split_delivery", [False, True])
+def test_dequeue_targets_following_user_across_read_boundaries(tmp_path: Path, split_delivery: bool) -> None:
+    path = tmp_path / "session.jsonl"
+    records = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "still pending"},
+        {"type": "queue-operation", "operation": "enqueue", "content": "delivered"},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    source = ClaudeSource()
+    result = source.read_from(path, 0)
+    visible = {entry.id: entry.text for entry in result.entries}
+    batches = [[{"type": "queue-operation", "operation": "dequeue"}], [_record(1, "user", "delivered")]]
+    if not split_delivery:
+        batches = [batches[0] + batches[1]]
+    for batch in batches:
+        with path.open("a") as stream:
+            stream.write("".join(json.dumps(r) + "\n" for r in batch))
+        result = source.read_from(path, result.offset)
+        for entry in result.entries:
+            if entry.kind == "queued":
+                if entry.removed:
+                    visible.pop(entry.id, None)
+                else:
+                    visible[entry.id] = entry.text
+    assert list(visible.values()) == ["still pending"]
+    whole = ClaudeSource().read_from(path, 0)
+    assert [entry.text for entry in whole.entries if entry.kind == "queued"] == ["still pending"]
+
+
 @pytest.mark.parametrize("first", ["attachment", "remove"])
 def test_peer_absorption_preserves_identical_human_queue(
     client: TestClient, home: Path, first: str

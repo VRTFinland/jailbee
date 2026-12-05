@@ -105,7 +105,7 @@ class _QueueState:
     removed_commands: set[str] = field(default_factory=set)
     hidden: set[str] = field(default_factory=set)
     origins: dict[str, object] = field(default_factory=dict)
-    dequeued: str | None = None
+    dequeued: tuple[int, QueuedMessage] | None = None
 
 
 type _QueueKey = tuple[Path, int, int, int]
@@ -546,26 +546,27 @@ def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base:
             source = attachment.get("source_uuid")
             if isinstance(source, str):
                 attachment_origins[source] = _origin_kind(attachment)
-    records: list[tuple[int, dict[str, object]]] = []
     position = base
     for line in data.splitlines(keepends=True):
         start = position
         position += len(line)
         if position > stop or not line.endswith(b"\n"):
             break
-        if record := _record(line):
-            records.append((start, record))
-    consumed_users: set[int] = set()
-    for cursor, (start, record) in enumerate(records):
+        record = _record(line)
+        if record is None:
+            continue
         kind = record.get("type")
-        if kind == "user" and start in consumed_users:
-            state.dequeued = None
-        elif kind == "user":
+        if kind == "user":
             message = record.get("message")
             text = _result_text(message.get("content")) if isinstance(message, dict) else ""
-            if state.dequeued == text:
+            if state.dequeued is not None and record.get("isMeta") is not True:
+                index, dequeued = state.dequeued
                 state.dequeued = None
-                continue
+                if dequeued.text == text:
+                    continue
+                if any(item.text == text for item in pending):
+                    # A split append revealed that FIFO settled the wrong item.
+                    pending.insert(index, dequeued)
             if record.get("isMeta") is not True:
                 for index, item in enumerate(pending):
                     if item.text == text:
@@ -590,6 +591,7 @@ def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base:
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
+            state.dequeued = None
             operation = record.get("operation")
             content = record.get("content")
             if operation == "enqueue" and isinstance(content, str) and content:
@@ -611,20 +613,7 @@ def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base:
             elif operation == "popAll":
                 pending.clear()
             elif operation == "dequeue" and pending:
-                index = 0
-                for user_start, following in records[cursor + 1 :]:
-                    if following.get("type") == "queue-operation":
-                        break
-                    if following.get("type") != "user" or following.get("isMeta") is True:
-                        continue
-                    message = following.get("message")
-                    text = _result_text(message.get("content")) if isinstance(message, dict) else ""
-                    match = next((i for i, item in enumerate(pending) if item.text == text), None)
-                    if match is not None:
-                        index = match
-                        consumed_users.add(user_start)
-                        break
-                state.dequeued = pending.pop(index).text
+                state.dequeued = (0, pending.pop(0))
             elif operation == "remove":
                 source = record.get("commandUuid")
                 if isinstance(source, str) and source in absorbed:
@@ -645,6 +634,8 @@ def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base:
                             pending.pop(index)
                             break
     live_ids = {item.id for item in pending}
+    if state.dequeued is not None:
+        live_ids.add(state.dequeued[1].id)
     state.origins = {key: value for key, value in origins.items() if key in live_ids}
     state.hidden.intersection_update(live_ids)
     return state
