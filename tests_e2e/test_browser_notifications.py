@@ -113,9 +113,10 @@ def test_toast_expires_after_five_seconds_paused_during_interaction(
         page.mouse.move(0, 0)
     else:
         page.get_by_role("button", name="Quick settings", exact=False).focus()
-    page.clock.run_for(2_999)
+    # Pointer/focus actions also advance real time; leave margin around the 5 s edge.
+    page.clock.run_for(2_500)
     expect(toast).to_be_visible()
-    page.clock.run_for(1)
+    page.clock.run_for(1_000)
     expect(toast).to_have_count(0)
     sheet = open_notifications(page)
     expect(sheet.locator(".notification-row").filter(has_text="Timed agent message")).to_be_visible()
