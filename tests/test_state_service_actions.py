@@ -1251,8 +1251,22 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
 
 
 def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import RunActionBatch
+
+    class TimedGatherer(FakeGatherer):
+        gathered_at = None
+
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            if snapshot is not None and self.gathered_at is not None:
+                return replace(snapshot, gathered_at=self.gathered_at)
+            return snapshot
+
+    gatherer = TimedGatherer()
 
     started = threading.Event()
     release = threading.Event()
@@ -1276,7 +1290,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
 
     paths.ensure_runtime_dir()
     server = StateServer(
-        FakeGatherer(),
+        gatherer,
         version="v1",
         action_spawn=lambda argv, **kw: Child(kw["prompt_sock"], "first" in argv),
     )
@@ -1307,10 +1321,23 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
         assert not second.is_set()
+        queued = client.action_entries()[102]
+        assert queued.created_at is not None
+        future = queued.created_at + server.notifications.archive_expiry + timedelta(seconds=1)
+        gatherer.gathered_at = future
+        client.refresh()
+        _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
+        assert set(client.action_entries()) >= {101, 102}
+        gatherer.gathered_at = None
+        client.refresh()
+        _until(lambda: client.latest() is not None and client.latest().gathered_at != future)
         release.set()
         assert second.wait(10)
         _until(lambda: client.action_entries()[102].finished)
         first, later = (client.action_entries()[i] for i in (101, 102))
+        gatherer.gathered_at = future
+        client.refresh()
+        _until(lambda: 102 not in client.action_entries())
         assert first.finished_at is not None
         assert later.started_at is not None
         assert later.started_at >= first.finished_at
@@ -2286,6 +2313,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     )
     _until(lambda: 123 in client.action_entries() and client.action_entries()[123].finished)
     original = client.action_entries()[123]
+    assert original.created_at is not None
     assert original.started_at is not None
     assert original.finished_at is not None
     client.close()
@@ -2298,6 +2326,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     try:
         _until(lambda: 123 in client.action_entries())
         assert client.action_entries()[123].status == 7
+        assert client.action_entries()[123].created_at == original.created_at
         assert client.action_entries()[123].started_at == original.started_at
         assert client.action_entries()[123].finished_at == original.finished_at
         client.dismiss_action(123)

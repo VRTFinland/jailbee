@@ -889,6 +889,7 @@ class StateServer:
         entry = replace(
             entry,
             owner_id=client.dashboard_id,
+            created_at=datetime.now(UTC),
             request_id=request.request_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
@@ -1423,9 +1424,8 @@ class StateServer:
             return
         cutoff = now - expiry
         for entry_id, entry in list(self._actions.items()):
-            # Legacy rows can lack a start time; their completion is the best
-            # available origin (or the migration time if completion was absent).
-            created = entry.started_at or entry.finished_at
+            # Older persisted rows have no creation time.
+            created = entry.created_at or entry.started_at or entry.finished_at
             if (
                 entry.finished
                 and (

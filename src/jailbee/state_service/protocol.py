@@ -114,7 +114,8 @@ from jailbee.update_check import UpdateNotice
 # 80 carries expected job identities in batch dismissals.
 # 81 adds merge targets and originating request IDs to shared actions.
 # 82 adds gathered session titles to activity and session marks.
-PROTOCOL = 82
+# 83 adds action creation timestamps for archive expiry.
+PROTOCOL = 83
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -402,6 +403,7 @@ class ActionEntry:
     started_at: datetime | None = None
     merge_targets: list[str] = field(default_factory=list)
     request_id: str | None = None
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)
