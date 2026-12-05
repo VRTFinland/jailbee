@@ -610,7 +610,10 @@ The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
 preserves its draft when hidden. The answer sheet and message field are exclusive
 modes in the same card. Write message switches to the field; the pending-question
-chip switches back, retaining drafts.
+button switches back, retaining drafts. Sending from either mode combines included
+answers first, then a blank line and the message draft, with attachments. The
+answers chip removes them from that send without discarding the answer draft.
+Partial answers require a second activation after a warning; edits disarm it.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -670,8 +673,8 @@ use an icon-only direct action with a tooltip and accessible name, or a menu
 for multiple actions; dismiss stays separate. File drawers show the last directory
 and bold file name in a full-width sticky header, with earlier folders in the
 Ancestor directories menu. The question title shows the question in the conversation; the footer offers
-discard, notes, previous and next controls. Last Next becomes primary Send and submits completed answers directly. There is no
-summary or answer-page pagination.
+discard, notes, previous and next controls. Last Next becomes primary Send; an
+expandable preview shows the entire outgoing text. There is no answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;

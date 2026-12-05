@@ -49,6 +49,32 @@ it('requires a second activation for partial answers and disarms on message edit
     w.unmount()
 })
 
+it('previews and sends a combined partial answer from the answer panel', async () => {
+    const set = {questions: [
+        {number: '1', title: 'First', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: '', options: [], recommendation: null, start: 1, end: 2},
+    ]}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Context'}})
+    await w.get('[aria-label="Next (Enter)"]').trigger('click')
+    expect(w.get('details pre').text()).toBe('Q1: a\nQ2: \n\nContext')
+    await w.get('[aria-label="Send (Enter): Answer this question first"]').trigger('click')
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await w.get('[aria-label="1 of 2 answered — press again to send"]').trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a\nQ2: \n\nContext'])
+    w.unmount()
+})
+
+it('blocks answer sends when combined text exceeds the attachment request limit', async () => {
+    const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const file = new File(['x'], 'note.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'x'.repeat(2000), uploadsEnabled: true, attachments: [file], maxRequestBytes: 1000}})
+    await flushPromises()
+    expect(w.get('[aria-label="Send (Enter)"]').attributes('disabled')).toBeDefined()
+    await w.get('[aria-label="Send (Enter)"]').trigger('click')
+    expect(w.emitted('send-answers')).toBeUndefined()
+    w.unmount()
+})
+
 it('reveals and announces the reason when Enter is blocked during a check', async () => {
     const announcement = shallowRef<{text: string} | null>(null)
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Hello'}, global: {provide: {[ANNOUNCEMENT as symbol]: announcement}}})

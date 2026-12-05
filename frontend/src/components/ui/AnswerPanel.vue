@@ -19,7 +19,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 type PanelQuestion = Question & Partial<AnswerStep>
 
 // `openQuestion` (`sourceId:number`) is the open step shared with other devices.
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; displayedAvailable?: boolean; busy?: boolean; busyLabel?: string; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null; previewText?: string; partialWarning?: string; partialArmed?: boolean; sendDisabled?: boolean; attachments?: File[]}>(), {visible: true, openQuestion: null, displayedAvailable: undefined})
 const emit = defineEmits<{send: [text: string]; blocked: []; show: [index: number]; choose: [index: number, value: string]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const announcement = inject(ANNOUNCEMENT, null)
 const armed = ref(false)
@@ -35,7 +35,7 @@ watch([() => props.visible, () => props.available, () => props.busy], ([visible,
 }, {flush: 'sync'})
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
-watch(() => JSON.stringify(answers.value), disarm, {flush: 'sync'})
+watch([() => JSON.stringify(answers.value), () => props.previewText, () => props.sendDisabled, () => props.attachments], disarm, {flush: 'sync'})
 function choose(value: string) {
     updateAnswer(step.value, 'value', value, false)
     emit('choose', step.value, value)

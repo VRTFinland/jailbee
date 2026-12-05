@@ -352,6 +352,7 @@ async function sendFreeMessage(text: string) {
     const files = attachments.value
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
+        composerEl.value?.resetExclusion()
         await nextTick()
         await jump("end")
     }

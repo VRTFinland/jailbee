@@ -775,7 +775,7 @@ There is no insert-newline button; the phone keyboard's Enter key is labelled Se
 While an input method is composing text, Enter does not send. In an answer
 section's free-text field, Enter advances to the next question; on the last question
 the last-question forward control becomes **Send** and requires two activations to
-submit completed answers. It never fills the message field.
+submit answers and any message draft together, without replacing the message field.
 When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field stays editable when the
 session is no longer live, the agent is unsupported, or its pane cannot be found;
@@ -921,9 +921,12 @@ Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
-question, the forward control becomes primary **Send**; if earlier questions remain
-unanswered, it navigates to the next unanswered question first. Sending completes
-all source questions in one message. There is no separate summary or answer-page
+question, the forward control becomes primary **Send**. The outgoing preview can be
+expanded on that step. Sending from either mode combines the answer lines, a blank
+line and the message draft, with any attachments. Message mode shows an answers
+chip; its remove control excludes answers without discarding them. If only some
+questions are answered, the first activation warns and the second sends; edits
+disarm the warning. A delivered send completes the included source questions. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on
 the Send control.
 

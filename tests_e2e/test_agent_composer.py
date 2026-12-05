@@ -23,6 +23,27 @@ from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_f
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
 
+def test_combined_answers_and_message_reach_agent_once(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Write message").click()
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("Please proceed carefully.")
+    send = page.get_by_role("button", name="Send message", exact=True)
+    send.click()
+    expect(page.get_by_role("tooltip").filter(has_text="1 of 2 answered")).to_have_count(1)
+    send.click()
+    wait_until(lambda: incus.exec_with_input.called)
+    assert incus.exec_with_input.call_count == 1
+    assert incus.exec_with_input.call_args.args[2] == "Q1: \nQ12: a\n\nPlease proceed carefully."
+    expect(field).to_have_value("")
+
+
 def test_chat_availability_does_not_flash_checking_after_browser_reload(
     page: Page,
     make_server: Callable[..., E2EServer],

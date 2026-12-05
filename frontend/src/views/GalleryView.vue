@@ -739,7 +739,8 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
-                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" />
+                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" draft="Please include the deployment context." />
+                        <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>

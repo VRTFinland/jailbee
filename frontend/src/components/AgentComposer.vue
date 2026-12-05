@@ -118,7 +118,10 @@ function drop(event: DragEvent) {
 }
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
 const partialArmed = ref(false)
-watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded], () => { partialArmed.value = false }, {flush: 'sync'})
+let partialTimer: ReturnType<typeof setTimeout> | undefined
+function disarmPartial() { partialArmed.value = false; clearTimeout(partialTimer) }
+onBeforeUnmount(disarmPartial)
+watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded, () => props.answerKey], disarmPartial, {flush: 'sync'})
 watch(() => props.answerKey, () => { excluded.value = false; localAnswers.value = props.set ? initialAnswers(props.set) : [] })
 watch(() => props.set?.questions.map(q => `${q.sourceId ?? ''}:${q.number}`) ?? [], (keys, previous) => {
     if (!props.set) return
@@ -226,8 +229,8 @@ const partialWarning = computed(() => included.value && props.set && answeredCou
 function send() {
     if (!props.available) { blockedSend(); return }
     if (props.sending || props.awaiting || validatingRequest.value || errors.value.some(Boolean) || requestTooLarge.value || (!outgoing.value.trim() && !files.value.length)) return
-    if (partialWarning.value && !partialArmed.value) { partialArmed.value = true; if (announcement) announcement.value = {text: partialWarning.value}; return }
-    partialArmed.value = false
+    if (partialWarning.value && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: partialWarning.value}; return }
+    disarmPartial()
     if (included.value) { emit('build-answers'); emit('send-answers', outgoing.value) }
     else emit('send', outgoing.value)
 }
@@ -254,7 +257,7 @@ function keydown(event: KeyboardEvent) {
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @blocked="blockedSend" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
             </AnswerPanel>

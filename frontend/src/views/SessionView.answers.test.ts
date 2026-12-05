@@ -119,6 +119,17 @@ describe("answering", () => {
         expect(queryByRole(document.body, "complementary", {name: "Answer questions"})).toBeNull()
     })
 
+    it("delivers one combined message and clears both drafts", async () => {
+        const {panel, posts} = await openAnswers("long_question")
+        await user().click(getByRole(panel(), "button", {name: "Write message"}))
+        await user().type(getByRole(document.body, "textbox", {name: "Message agent"}), "Context")
+        await user().click(getByRole(document.body, "button", {name: "Send message"}))
+        await flushPromises()
+        expect(posts).toEqual(["Q50: a\n\nContext"])
+        expect(queryByRole(document.body, "complementary", {name: "Answer questions"})).toBeNull()
+        expect((getByRole(document.body, "textbox", {name: "Message agent"}) as HTMLTextAreaElement).value).toBe("")
+    })
+
     it("cannot send an unanswered question, and Shift+Enter keeps focus in the answers", async () => {
         const {wrapper, posts} = await openAnswers("one_question")
         await user().click(getByRole(document.body, "button", {name: "Hide composer"}))
