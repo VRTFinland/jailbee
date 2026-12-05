@@ -56,6 +56,10 @@ def test_drawer_page_step_and_independent_transcript(
     assert drawer.evaluate("el => el.scrollTop") == pytest.approx(moved, abs=1)
     page.keyboard.press("n")
     assert drawer.evaluate("el => el.scrollTop") == 0
+    drawer.get_by_role("button", name="Next file page").click()
+    assert drawer.evaluate("el => el.scrollTop") == pytest.approx(moved, abs=1)
+    drawer.get_by_role("button", name="Previous file page").click()
+    assert drawer.evaluate("el => el.scrollTop") == 0
 
 
 def test_full_page_file_uses_reader_shortcuts(
@@ -73,7 +77,19 @@ def test_full_page_file_uses_reader_shortcuts(
     page.reload()
     expect(page.get_by_role("heading", name="File heading")).to_be_visible()
     expect(page.get_by_role("button", name="Next page")).to_be_attached()
+    expected_step = page.evaluate("""() => Math.floor((
+        document.querySelector('.bottom-guard').getBoundingClientRect().top -
+        document.querySelector('.title-bar').getBoundingClientRect().bottom
+    ) / 2)""")
     page.keyboard.press("m")
-    assert page.evaluate("window.scrollY") > 0
+    assert page.evaluate("window.scrollY") == pytest.approx(expected_step, abs=1)
+    page.keyboard.press("n")
+    assert page.evaluate("window.scrollY") == 0
+    page.goto(page.url + "?file=%2Fhome%2Fdev%2Frepo%2Fdocs%2Fone.md")
+    drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
+    expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
+    drawer.get_by_role("button", name="Minimize dialog").click()
+    page.keyboard.press("m")
+    assert page.evaluate("window.scrollY") == pytest.approx(expected_step, abs=1)
     page.keyboard.press("n")
     assert page.evaluate("window.scrollY") == 0

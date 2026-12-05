@@ -11,6 +11,7 @@ files_client = _files_client
     ("path", "content", "expected"),
     [
         ("/a.pdf", b"%PDF-1.4\n", "pdf"),
+        ("/a.PDF", b"%PDF-1.4\n", "pdf"),
         ("/a.pdf", b"not a PDF", "text"),
         ("/a.txt", b"%PDF-1.4\n", "text"),
     ],
@@ -43,12 +44,15 @@ def test_large_pdf_uses_download_limit_and_raw_keeps_sandbox(files_client):
     assert raw.headers["x-content-type-options"] == "nosniff"
 
 
-def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client):
+def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client, mocker):
     client, fake, _, _ = files_client
+    reads = mocker.spy(fake, "exec_capped_bytes")
     fake.metadata = b"ok\x00/a.pdf\x00file\x00100000000\x000\x00"
     fake.content = b"not a PDF"
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
     assert response.json()["too_large"] is True
+    assert reads.call_count == 2  # Metadata and a bounded signature probe, no body read.
+    assert reads.call_args.kwargs["max_bytes"] == 5
     fake.content = b"%PDF-1.4"
     for endpoint in ("entry", "raw"):
         response = client.get(
@@ -56,6 +60,20 @@ def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client)
         )
         assert response.status_code == 413
         assert response.json()["detail"]["code"] == "too_large"
+
+
+def test_pdf_growth_after_metadata_is_refused_at_download_limit(files_client):
+    from dataclasses import replace
+
+    from jailbee.config.models_remote import RemoteWebFilesConfig
+
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
+    fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"
+    fake.content = b"%PDF-" + b"x" * (2 * 1048576)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "too_large"
 
 
 def test_markdown_is_rendered_safely(files_client):
