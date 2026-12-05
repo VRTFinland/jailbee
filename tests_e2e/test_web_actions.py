@@ -716,6 +716,7 @@ def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
     server.push(snapshot("alpha-one", "alpha-two"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     page.locator('[data-container="alpha-one"] .list-row-link').click(modifiers=["Control"])
     page.locator('[data-container="alpha-two"] .list-row-link').click()
     bar = page.get_by_role("toolbar", name="Selected containers")
