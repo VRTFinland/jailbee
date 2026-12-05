@@ -81,7 +81,6 @@ const quotaAgent = computed(() => {
     return null
 })
 const quotaRows = computed(() => {
-    if ((props.context === 'container' || props.context === 'session') && !quotaContainer.value) return []
     const repoContainers = props.context === 'containers' && (route.name === 'repo' || route.name === 'repo-sessions')
         ? dashboard?.state.view?.repos.find(repo => repo.prefix === route.params.prefix)?.containers.map(row => row.name) ?? []
         : undefined

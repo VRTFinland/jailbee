@@ -131,6 +131,18 @@ describe('breadcrumb sibling switcher', () => {
         expect(run).toHaveBeenCalledWith('sibling-action')
         expect(dialog.isConnected).toBe(false)
     })
+    it('explains an unavailable new-container action without dispatching it', async () => {
+        const {dialog, user, dashboard, run} = await popup('global')
+        dashboard.state.repositoryMenus.other = [{id: 'other-new', label: 'New container…', section: '', danger: false, disabled: true, reason: 'Quota exhausted'}]
+        await user.click(getByRole(dialog, 'button', {name: 'other'}))
+        const action = getByRole(dialog, 'button', {name: 'New container…'})
+        expect(action.getAttribute('aria-disabled')).toBe('true')
+        expect(document.getElementById(action.getAttribute('aria-describedby')!)?.textContent).toBe('Quota exhausted')
+        await user.click(action)
+        await user.keyboard('{Enter}')
+        expect(run).not.toHaveBeenCalled()
+        expect(dialog.isConnected).toBe(true)
+    })
     it('runs the selected repository new-container action even for an empty repository', async () => {
         const {dialog, user, dashboard, run} = await popup('global')
         dashboard.state.repositoryMenus.other = [{id: 'other-new', label: 'New container…', section: '', danger: false}]

@@ -29,6 +29,13 @@ type PathEntry = MenuSubmenu & {repo?: RepoRow}
 const path = ref<PathEntry[]>([])
 const selectedRepo = computed(() => path.value.at(-1)?.repo)
 const newContainer = computed(() => flatMenuItems(dashboard?.state.repositoryMenus[selectedRepo.value?.prefix ?? ''] ?? []).find(item => item.label === 'New container…'))
+const newContainerRows = computed(() => menuRows(actionMenuEntries(presentContextActions(newContainer.value ? [{...newContainer.value, section: ''}] : []), [])))
+function selectNewContainer(id: string) {
+    const item = newContainer.value
+    if (!item || item.id !== id || item.disabled) return
+    open.value = false
+    actions.select(item)
+}
 provide('compact-context-actions', actions)
 const siblings = computed(() => (props.repo?.containers ?? []).filter(container => container.name !== props.row?.name))
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
@@ -105,7 +112,7 @@ function select(id: string) {
                 <template v-if="selectedRepo">
                     <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
                     <ContainerCard v-for="container in selectedRepo.containers" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
-                    <MenuRow v-if="newContainer" action :aria-disabled="newContainer.disabled || undefined" @click="!newContainer.disabled && (close(), actions.select(newContainer))">{{ newContainer.label }}</MenuRow>
+                    <MenuRowList :rows="newContainerRows" @select="selectNewContainer" />
                 </template>
                 <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
                 <template v-if="!path.length && !selectedRepo">

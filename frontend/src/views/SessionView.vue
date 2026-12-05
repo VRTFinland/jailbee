@@ -216,7 +216,7 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
-const sessionQuota = computed(() => sessionContainer.value ? quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)) : [])
+const sessionQuota = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)))
 function refreshSessionQuota(complete: (error: string | null) => void) {
     if (dashboard) return dashboard.refreshQuota(complete)
     complete('Quota unavailable')

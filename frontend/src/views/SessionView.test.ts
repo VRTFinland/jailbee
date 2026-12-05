@@ -73,13 +73,13 @@ const transcript: TranscriptView = {
     ],
 }
 
-async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, composer?: Component) {
+async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, composer?: Component, container: string | null = 'box') {
     setToken("tok")
     vi.stubGlobal("fetch", withDashboardMode(async (input, init) => {
         const response = (await fetchMock(input, init)).clone()
         if (String(input).endsWith('/summary') && response.ok) {
             const body = await response.clone().json()
-            if ('session_id' in body) return Response.json({...body, container: 'box'})
+            if ('session_id' in body) return Response.json({...body, container})
         }
         return response
     }))
@@ -137,6 +137,17 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it('shows all quota accounts without a current account when the session container is unknown', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const row = {agent: 'claude', account: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: 'codex', account: 'second'}]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, transcript)), dashboard, undefined, null)
+        await wrapper.get('button.runner-label').trigger('mouseenter')
+        await flushPromises()
+        const tip = document.querySelector('[data-quota-tooltip]')!
+        expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['first', 'second'])
+        expect(tip.querySelector('[aria-current]')).toBeNull()
+    })
     it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}

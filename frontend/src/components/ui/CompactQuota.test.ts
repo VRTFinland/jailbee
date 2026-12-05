@@ -10,7 +10,9 @@ describe('CompactQuota', () => {
     it('shows the short label with the full identifier and highlights the current account', () => {
         const wrapper = mount(CompactQuota, {props: {row: {...row, account: 'alex@example.com#12345678', display_label: 'alex', current: true}, now}})
         expect(wrapper.get('[title="alex@example.com#12345678"]').text()).toBe('alex')
-        expect(wrapper.get('.compact-quota').attributes('data-current')).toBe('true')
+        expect(wrapper.get('[aria-current="true"]').text()).toContain('alex')
+        const other = mount(CompactQuota, {props: {row, now}})
+        expect(other.find('[aria-current]').exists()).toBe(false)
     })
     it('labels account-scoped reported windows without inventing missing windows or models', async () => {
         const wrapper = mount(CompactQuota, {props: {row, now, action: true}})

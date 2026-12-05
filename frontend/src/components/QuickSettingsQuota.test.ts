@@ -85,6 +85,21 @@ describe('quick settings quota', () => {
             expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('90%')
         } finally { wrapper.unmount() }
     })
+    it('shows all accounts in order without a current account when session container is unknown', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'first', 95), quota('codex', 'second', 30)]} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'session', session: {agent: 'claude', models: [], id: 's'}}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            const group = document.querySelector('[aria-label="Quota"]')!
+            expect(Array.from(group.querySelectorAll('button')).map(button => button.getAttribute('aria-label'))).toEqual(['Quota for claude first', 'Quota for codex second'])
+            expect(group.querySelector('[aria-current]')).toBeNull()
+            expect(wrapper.get('button.quick-trigger').attributes('aria-label')).not.toContain('90%')
+        } finally { wrapper.unmount() }
+    })
     it('shows the session account and marks a 90 percent window', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'other', 95), quota('codex', 'work', 90)]} as FrontPageView
