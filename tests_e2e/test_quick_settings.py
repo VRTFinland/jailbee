@@ -329,7 +329,7 @@ def test_lean_menu_fits_and_opens_settings(logged_in: Page, profile: str) -> Non
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     assert panel.evaluate("""el => el.getBoundingClientRect().bottom <=
-        document.querySelector('.bottom-guard').getBoundingClientRect().top + 1""")
+        innerHeight + 1""")
     for name in ("Log out", "Theme: Auto", "Increase body font size"):
         expect(panel.get_by_role("button", name=name, exact=True)).to_have_count(0)
     if profile == "normal":

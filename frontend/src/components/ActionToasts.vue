@@ -23,6 +23,6 @@ function open(entryId: number) {
 </template>
 
 <style scoped>
-.toast-stack { position: fixed; z-index: var(--md-layer-sticky); right: var(--md-space-16); bottom: calc(var(--dock-bottom) + var(--md-space-16)); width: min(var(--md-toast-width), calc(100% - var(--md-space-32))); display: flex; flex-direction: column; gap: var(--md-space-8); }
+.toast-stack { position: fixed; z-index: var(--md-layer-sticky); right: var(--md-space-16); bottom: calc(max(var(--dock-bottom), var(--safe-area-bottom)) + var(--md-space-16)); width: min(var(--md-toast-width), calc(100% - var(--md-space-32))); display: flex; flex-direction: column; gap: var(--md-space-8); }
 @media (max-width: 37.5rem) { .toast-stack { left: var(--md-space-8); right: var(--md-space-8); width: auto; } }
 </style>

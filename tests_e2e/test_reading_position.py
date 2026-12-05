@@ -21,7 +21,7 @@ def assert_at_transcript_end(page: Page) -> None:
         const bottom = document.querySelector('.transcript')?.getBoundingClientRect().bottom;
         const composer = document.querySelector('.agent-composer');
         const boundary = Math.min(composer?.getBoundingClientRect().top ?? innerHeight,
-            document.querySelector('.bottom-guard')?.getBoundingClientRect().top ?? innerHeight);
+            innerHeight);
         return bottom !== undefined && Math.abs(bottom - boundary) <= 2;
     }""")
 

@@ -1524,7 +1524,7 @@ the reply, with subsequent page turns continuing from there; end jumps stop on
 the last content page, not in the blank space reserved for short answer jumps.
 
 E-ink paging uses the left and right margin tap zones and the n/m keys, without
-side or bar page buttons. The bottom guard protects the device gesture area.
+side or bar page buttons. Controls respect the device safe-area inset.
 At viewport widths of at least 600 px, a compact **N / M** indicator in the title
 bar opens **Jump to…**; narrower screens omit the counter. **Page step** selects
 100, 90, 75, 66 or 50 percent of the readable height, and a turn up moves by the

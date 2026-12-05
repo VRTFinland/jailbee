@@ -72,8 +72,7 @@ the next group. Overlay checks restore the 844px baseline. The test waits for
 the bundled Inter font. Token labels use DejaVu Sans Mono explicitly because
 the app's platform monospace stack otherwise differs across Linux installs;
 install `fonts-dejavu-core` locally if missing (the web workflow installs it).
-The fixed bottom reading guard is hidden during capture so it cannot obscure
-a stripe of a tall panel. Each group is temporarily translated to an integer
+Each group is temporarily translated to an integer
 pixel origin and its capture dimensions are rounded outward, then its original
 transform is restored. Fractional document offsets therefore cannot shift the
 captured content; a six-case regression checks this across themes and widths.
