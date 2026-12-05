@@ -561,7 +561,10 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" />
+                            <ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
+                            <ContainerCard :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', phase: 'job', create_phase: 'cloning'}" />
+                        </ul>
                         <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
