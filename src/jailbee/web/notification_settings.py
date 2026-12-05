@@ -23,6 +23,11 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
 
+DEFAULT_TOAST_TYPES: tuple[NotificationType, ...] = (
+    "questions", "waiting", "action_failed", "agent"
+)
+
+
 class NotificationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     browser_enabled: bool = False
@@ -31,7 +36,7 @@ class NotificationSettings(BaseModel):
         max_length=len(NOTIFICATION_TYPES),
     )
     toast_types: list[NotificationType] = Field(
-        default_factory=lambda: ["questions", "waiting", "action_failed", "agent"],
+        default_factory=lambda: list(DEFAULT_TOAST_TYPES),
         max_length=len(NOTIFICATION_TYPES),
     )
 
