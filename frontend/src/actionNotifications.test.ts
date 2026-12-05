@@ -63,8 +63,12 @@ describe('action notifications', () => {
         expect(summary).toMatchObject({severity: null, running: 0, questions: 0, failed: 0, finished: 0, total: 0})
     })
 
-    it('marks finished work as info, a question as needing you and a failure as failed', () => {
-        expect(notificationSummary(notificationRows([entry(1, 'done')], [], null)).severity).toBe('info')
+    it('excludes archive entries from the badge and counts important entries', () => {
+        for (const state of ['done', 'cancelled']) {
+            const rows = notificationRows([entry(1, state)], [], null)
+            expect(notificationSummary(rows)).toMatchObject({severity: null, unread: 0})
+            expect(attentionCount(rows)).toBe(0)
+        }
         expect(notificationSummary(notificationRows([entry(1, 'done')], [question(7, 'Merge?')], null)).severity).toBe('attention')
         expect(notificationSummary(notificationRows([entry(1, 'done'), entry(2, 'failed')], [question(7, 'Merge?')], null)).severity).toBe('failed')
         expect(notificationSummary(notificationRows([entry(2, 'interrupted')], [], null)).severity).toBe('failed')
@@ -104,7 +108,7 @@ describe('action notifications', () => {
         // The same entry in a new state is news again.
         const rerun = notificationRows([entry(1, 'failed')], [], null)
         expect(notificationSummary(rerun, seen)).toMatchObject({severity: 'failed', unread: 1})
-        expect(notificationSummary(answered)).toMatchObject({severity: 'failed', unread: 2})
+        expect(notificationSummary(answered)).toMatchObject({severity: 'failed', unread: 1})
     })
 
     it('names the target of every row', () => {
@@ -155,7 +159,7 @@ describe('action notifications', () => {
             ['waiting', 'waiting'], ['restart box-1', 'running'], ['Action failed: stop x', 'failed'],
             ['restart box-2', 'done'], ['Build finished', 'message'], ['child done', 'message'],
         ])
-        expect(attentionCount(rows)).toBe(5)
+        expect(attentionCount(rows)).toBe(2)
         const summary = notificationSummary(rows)
         expect(summary).toMatchObject({waiting: 1, running: 1, failed: 1, finished: 1, messages: 2})
         expect(activityParts(summary)).toEqual(['1 waiting', '1 running', '1 failed', '1 finished', '2 messages'])
@@ -174,7 +178,8 @@ describe('action notifications', () => {
     it('keeps a waiting agent and an unread message as attention and information', () => {
         expect(notificationSummary(notificationRows([], [], null, [notice({type: 'waiting', session: 's1'})]))).toMatchObject({severity: 'attention', unread: 1})
         const message = notificationRows([], [], null, [notice({})])
-        expect(notificationSummary(message)).toMatchObject({severity: 'info', unread: 1})
+        expect(notificationSummary(message)).toMatchObject({severity: null, unread: 0})
+        expect(attentionCount(message)).toBe(0)
         expect(notificationSummary(message, new Set(message.map(seenKey)))).toMatchObject({severity: null, unread: 0})
     })
 
