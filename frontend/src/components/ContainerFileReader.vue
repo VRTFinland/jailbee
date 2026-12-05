@@ -139,7 +139,7 @@ defineExpose({refresh, download, source})
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
-        <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source highlight">
+        <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source highlight" :style="{'--line-digits': `${String(entry.lines?.length || 1).length}ch`}">
             <div v-for="(lineHtml, index) in entry.lines" :key="index" :data-line="index + 1" :class="{selected: selected(index + 1)}" class="file-line"><span class="line-number">{{ index + 1 }}</span><code v-html="lineHtml || ' '" /></div>
         </div>
         <div v-else-if="entry.kind !== 'image'" class="file-info">
@@ -153,10 +153,11 @@ defineExpose({refresh, download, source})
 <style scoped>
 .file-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
 .markdown { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; }
-.file-source { font-family: var(--md-font-mono); font-size: var(--font-size-code); overflow-x: auto; }
-.file-line { display: flex; white-space: pre; }
+.file-source { max-width: var(--content-width, var(--md-layout-content-max)); margin-inline: auto; font-family: var(--md-font-mono); font-size: var(--font-size-code); }
+.file-line { display: grid; grid-template-columns: auto minmax(0, 1fr); }
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.line-number { color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
+.file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
+.line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
 .file-image { max-width: 100%; height: auto; }
 .file-info { padding: var(--md-space-16); }
 </style>

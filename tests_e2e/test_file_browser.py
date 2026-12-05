@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from playwright.sync_api import expect
@@ -199,7 +200,53 @@ def test_mermaid_renderer_cannot_access_dashboard_dom_or_credentials(
     page.locator("#sandbox-probe").evaluate("el => el.remove()")
 
 
-def test_file_markdown_width_and_source_full_width(
+def test_source_wraps_and_preserves_line_range(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00" + cmd[4].encode() + b"\x00file\x005\x001\x00"
+            return ("short\n" * 40 + "long " + "unbroken" * 100 + "\nlast\n").encode()
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    page.set_viewport_size({"width": 800, "height": 600})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(
+        f"{server.url}/#/containers/alpha-c/files/home/dev/repo"
+        "?file=/home/dev/repo/file.txt&line=41-42"
+    )
+    dialog = page.get_by_role("dialog")
+    line = dialog.locator('[data-line="41"]')
+    expect(line).to_have_class(re.compile("selected"))
+    expect(dialog.locator('[data-line="42"]')).to_have_class(re.compile("selected"))
+    assert line.evaluate(
+        "el => el.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(el).lineHeight)"
+    )
+    assert line.evaluate(
+        "el => Math.abs(el.querySelector('.line-number').getBoundingClientRect().top - "
+        "el.querySelector('code').getBoundingClientRect().top) < 1"
+    )
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
+    assert line.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth")
+    assert line.evaluate("el => el.getBoundingClientRect().top < innerHeight")
+    assert dialog.locator('[data-line="1"] code').evaluate(
+        "el => el.getBoundingClientRect().left"
+    ) == line.locator("code").evaluate("el => el.getBoundingClientRect().left")
+    assert line.locator("code").evaluate(
+        "el => parseFloat(getComputedStyle(el).textIndent) < 0"
+    )
+
+
+def test_file_markdown_and_source_follow_reading_width(
     page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
 ) -> None:
     from jailbee.config import Config
@@ -237,11 +284,11 @@ def test_file_markdown_width_and_source_full_width(
     wide_dialog = measured_width(dialog.locator(".markdown"))
     dialog.get_by_role("button", name="Source", exact=True).click()
     source_width = measured_width(dialog.locator(".file-source"))
-    assert source_width > wide_dialog
+    assert abs(source_width - wide_dialog) < 2
     page.evaluate("localStorage.setItem('jailbee.contentWidth', '50')")
     page.reload()
     dialog = page.get_by_role("dialog")
     expect(dialog.locator(".markdown")).to_be_visible()
     assert measured_width(dialog.locator(".markdown")) < wide_dialog
     dialog.get_by_role("button", name="Source", exact=True).click()
-    assert abs(measured_width(dialog.locator(".file-source")) - source_width) < 2
+    assert measured_width(dialog.locator(".file-source")) < source_width

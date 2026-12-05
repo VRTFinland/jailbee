@@ -87,6 +87,16 @@ describe("ContainerFileReader", () => {
             scroller.remove()
         }
     })
+    it("keeps cited source lines individually addressable across a range", async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.txt", kind: "text", lines: ["first", "long line", "last"]} as never)
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.txt", line: "2-3"}})
+        await flushPromises()
+        expect(wrapper.get('[data-line="1"]').classes()).not.toContain("selected")
+        expect(wrapper.get('[data-line="2"]').classes()).toContain("selected")
+        expect(wrapper.get('[data-line="3"]').classes()).toContain("selected")
+        expect(wrapper.get('[data-line="2"] code').text()).toBe("long line")
+        wrapper.unmount()
+    })
     it("opens a cited markdown line in source and highlights it", async () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md", line: "2"}})
         await flushPromises()
