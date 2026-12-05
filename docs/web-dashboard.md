@@ -926,7 +926,7 @@ Footer controls are grouped: note and **Discard answers** on the left, **Previou
 and **Next** on the right. The discard icon uses the error colour and retains its
 inline **Keep answers** / **Confirm discard answers** confirmation. On the last
 question, the forward control becomes primary **Send**. The outgoing preview can be
-expanded on that step. Sending from either mode combines the answer lines, a blank
+expanded without leaving the current question; its control stays in place across steps. Sending from either mode combines the answer lines, a blank
 line and the message draft, with any attachments. Message mode shows an answers
 chip; its remove control excludes answers without discarding them. If only some
 questions are answered, the first activation warns and the second sends; edits
