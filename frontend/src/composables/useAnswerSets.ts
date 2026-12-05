@@ -414,6 +414,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         }
         dismiss(finished)
         for (const item of sets.value) {
+            offered.delete(item.id)
             edited.add(item.id)
             save(item)
         }

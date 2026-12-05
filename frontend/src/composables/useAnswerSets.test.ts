@@ -511,12 +511,31 @@ describe("answer sessions shared with other devices", () => {
         const {state, updates, remote, scope} = connected()
         remote('old', shared([{value: 'b', note: 'remote'}]), 4)
         expect(state.sequence.value?.answers[0]?.note).toBe('remote')
+        vi.advanceTimersByTime(500)
+        expect(updates()).toEqual([])
         scope.stop()
         localStorage.clear()
         const fresh = connected()
         vi.advanceTimersByTime(500)
         expect(JSON.parse(fresh.updates().find(update => update.key.message_id === 'old')!.content)).toMatchObject({sourceText: text, answers: [{value: 'a', note: ''}]})
         fresh.scope.stop()
+    })
+
+    it("keeps explicit partial completion while a remote offer arrives", async () => {
+        const {state, sources, remote, updates, scope} = connected()
+        const oldText = `${text}\n${newer}`
+        sources.value = [{id: 'old', text: oldText}]
+        await nextTick()
+        sources.value.push({id: 'new', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        const sequence = state.sequence.value!
+        state.complete({...sequence, set: {questions: [sequence.set.questions[0]!]}, answers: [sequence.answers[0]!]})
+        remote('old', JSON.stringify({sourceText: oldText, answers: [{value: 'a', note: ''}, {value: '', note: ''}]}), 4)
+        expect(state.sequence.value?.set.questions.map(q => q.number)).toEqual(['13', '14'])
+        vi.advanceTimersByTime(500)
+        const sent = updates().find(update => update.key.message_id === 'old')!
+        expect(JSON.parse(sent.content).completed).toEqual(['12'])
+        scope.stop()
     })
 
     it("restores the answers and the open question another device left", () => {
