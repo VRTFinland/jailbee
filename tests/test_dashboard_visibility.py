@@ -97,6 +97,16 @@ def test_running_uses_container_state(state: str) -> None:
     assert not container_matches_filter(info, "active", now=START)
 
 
+@pytest.mark.parametrize("phase", ["starting", "creating", "cloning", "warming", "autostart"])
+def test_live_create_matches_running_and_active(phase: str) -> None:
+    info = container("alpha-new", state="—", job_kind="create", job_phase=phase, job_live=True)
+    assert container_matches_filter(info, "running", now=START)
+    assert container_matches_filter(info, "active", now=START)
+    info.job_live = False
+    assert not container_matches_filter(info, "running", now=START)
+    assert not container_matches_filter(info, "active", now=START)
+
+
 def test_filter_keeps_nonmatching_ancestors_as_dimmed_context_without_mutation() -> None:
     parent = container("alpha-parent", state="Stopped")
     middle = container(
