@@ -446,6 +446,31 @@ def test_other_clears_the_recommended_transcript_highlight(
     expect(selected).to_have_count(0)
 
 
+def test_message_send_keeps_unhandled_questions_open(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("textbox", name="Answer").fill("Owner team")
+    panel.get_by_role("button", name="Write message").click()
+    expect(page.get_by_text("+ answers to 1 question · 1 left open")).to_be_visible()
+    page.get_by_role("textbox", name="Message agent").fill("Context")
+    page.get_by_role("button", name="Send message").click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\n\nContext"
+    page.get_by_role("button", name="Back to questions (1)").click()
+    expect(panel.get_by_role("button", name=re.compile("Show Q12 in conversation"))).to_be_visible()
+    page.reload()
+    expect(
+        page.get_by_role("complementary", name="Answer questions").get_by_role(
+            "button", name=re.compile("Show Q12 in conversation")
+        )
+    ).to_be_visible()
+
+
 def test_keyboard_answers_send_full_round(
     page: Page,
     make_server: Callable[..., E2EServer],

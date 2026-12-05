@@ -17,9 +17,13 @@ export interface DraftKey extends DraftSession {
  */
 export interface AnswerDraft {
   sourceOrder?: number
+  sourceOrdinal?: number
   sourceText: string
   answers: Answer[]
   open?: string
+  completed?: string[]
+  handled?: string[]
+  reused?: string[]
 }
 
 /** A question label as the parser produces it: `2`, or a sub-number `2.1`. */
@@ -115,8 +119,15 @@ export function parseDraft(raw: string): AnswerDraft | null {
       const item = answer as Record<string, unknown>
       return typeof item.value === 'string' && typeof item.note === 'string' && (item.other === undefined || typeof item.other === 'boolean')
     })) return null
+    if (draft.completed !== undefined && (!Array.isArray(draft.completed) || !draft.completed.every((number: unknown) => typeof number === 'string' && isQuestionNumber(number)))) return null
+    if (draft.handled !== undefined && (!Array.isArray(draft.handled) || !draft.handled.every((number: unknown) => typeof number === 'string' && isQuestionNumber(number)))) return null
+    if (draft.reused !== undefined && (!Array.isArray(draft.reused) || !draft.reused.every((number: unknown) => typeof number === 'string' && isQuestionNumber(number)))) return null
     return {
+      ...(draft.reused === undefined ? {} : {reused: draft.reused as string[]}),
+      ...(draft.handled === undefined ? {} : {handled: draft.handled as string[]}),
+      ...(draft.completed === undefined ? {} : {completed: draft.completed as string[]}),
       ...(typeof draft.sourceOrder === 'number' && Number.isSafeInteger(draft.sourceOrder) && draft.sourceOrder >= 0 ? {sourceOrder: draft.sourceOrder} : {}),
+      ...(typeof draft.sourceOrdinal === 'number' && Number.isSafeInteger(draft.sourceOrdinal) && draft.sourceOrdinal > 0 ? {sourceOrdinal: draft.sourceOrdinal} : {}),
       sourceText: draft.sourceText, answers: draft.answers.map((item: Answer) => ({ value: item.value, note: item.note, ...(item.other === undefined ? {} : {other: item.other}) })),
       ...(typeof draft.open === 'string' && isQuestionNumber(draft.open) ? {open: draft.open} : {}),
     }

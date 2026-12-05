@@ -33,17 +33,16 @@ def test_combined_answers_and_message_reach_agent_once(
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Write message").click()
     page.get_by_role("button", name="Back to questions (2)").click()
+    panel.get_by_role("button", name="Next (Enter)").click()
+    panel.get_by_role("radio", name=re.compile("Canary deployment")).click()
     panel.get_by_role("button", name="Write message").click()
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("Please proceed carefully.")
     send = page.get_by_role("button", name="Send message", exact=True)
     send.click()
-    send.focus()
-    expect(page.get_by_role("tooltip").filter(has_text="1 of 2 answered")).to_be_visible()
-    send.click()
     wait_until(lambda: incus.exec_with_input.called)
     assert incus.exec_with_input.call_count == 1
-    assert incus.exec_with_input.call_args.args[2] == "Q1: \nQ12: a\n\nPlease proceed carefully."
+    assert incus.exec_with_input.call_args.args[2] == "Q12: a\n\nPlease proceed carefully."
     expect(field).to_have_value("")
 
 

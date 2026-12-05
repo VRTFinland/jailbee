@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAnswerDraftStore, createCompletionHistory, isQuestionNumber, parseDraft } from './answerDrafts'
 
 describe('answer drafts', () => {
+  it('validates and round-trips question completion and handled markers', () => {
+    const draft = {sourceText: 'questions', answers: [], handled: ['2.1'], completed: ['3']}
+    expect(parseDraft(JSON.stringify(draft))).toEqual(draft)
+    expect(parseDraft(JSON.stringify({...draft, handled: ['2.x']}))).toBeNull()
+    expect(parseDraft(JSON.stringify({...draft, completed: [3]}))).toBeNull()
+  })
   it('keeps a sub-question open label and an Other answer through JSON', () => {
     const draft = { sourceText: 'q', answers: [{ value: 'a', note: '' }, { value: 'after lunch', note: 'ask ops', other: true }], open: '2.1' }
     expect(parseDraft(JSON.stringify(draft))).toEqual(draft)

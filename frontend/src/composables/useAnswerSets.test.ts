@@ -19,6 +19,56 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("keeps unsent questions and their drafts after partial completion and reload", () => {
+        const source = {id: 'old', text: `${text}\n${newer}`}
+        const first = setup(ref([source]))
+        first.state.updateAnswers([{value: 'b', note: 'send'}, {value: 'Alice', note: 'later'}])
+        const sequence = first.state.sequence.value!
+        first.state.complete({
+            ...sequence,
+            set: {questions: [sequence.set.questions[0]!]},
+            answers: [sequence.answers[0]!],
+        })
+        expect(first.state.sequence.value?.set.questions.map(question => question.number)).toEqual(['13'])
+        expect(first.state.sequence.value?.answers).toEqual([{value: 'Alice', note: 'later'}])
+        first.scope.stop()
+        const reloaded = setup(ref<AnswerSource[]>([]))
+        expect(reloaded.state.sequence.value?.set.questions.map(question => question.number)).toEqual(['13'])
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'Alice', note: 'later'}])
+        reloaded.state.complete(reloaded.state.sequence.value!)
+        expect(reloaded.state.sequence.value).toBeNull()
+        reloaded.scope.stop()
+    })
+    it('keeps source ordinals after an earlier source is completed and pruned', async () => {
+        const first = setup()
+        first.sources.value.push({id: 'middle', text: newer})
+        await nextTick()
+        first.sources.value.push({id: 'latest', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        expect(first.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 2')
+        first.state.dismiss(['old'])
+        first.sources.value = first.sources.value.filter(source => source.id !== 'old')
+        await nextTick()
+        expect(first.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 2')
+        first.scope.stop()
+        const reloaded = setup(first.sources)
+        expect(reloaded.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 2')
+        reloaded.scope.stop()
+    })
+    it('keeps unsent duplicate numbers qualified by source when building a partial send', async () => {
+        const {state, sources, scope} = setup()
+        sources.value.push({id: 'new', text})
+        await nextTick()
+        const sequence = state.sequence.value!
+        expect(buildAnswerMessage(sequence.set, sequence.answers, [0])).toBe('Q12 (earlier message 1): a')
+        state.complete({...sequence, set: {questions: [sequence.set.questions[0]!]}, answers: [sequence.answers[0]!]})
+        expect(state.sequence.value?.set.questions.map(question => question.sourceId)).toEqual(['new'])
+        expect(buildAnswerMessage(state.sequence.value!.set, state.sequence.value!.answers)).toBe('Q12 (latest message): a')
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(buildAnswerMessage(reloaded.state.sequence.value!.set, reloaded.state.sequence.value!.answers)).toBe('Q12 (latest message): a')
+        reloaded.scope.stop()
+    })
     it("attaches server-rendered HTML to restored questions", async () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({questions: [{title_html: '<em>Deploy</em>', body_html: '<p>Choose.</p>', option_html: ['<code>Canary</code>', 'All']}]}), {status: 200}))
         const {state, scope} = setup()
@@ -107,7 +157,7 @@ describe("session answer drafts", () => {
         scope.stop()
     })
 
-    it("keeps an untouched set too, marked earlier, until its message leaves the transcript", async () => {
+    it("keeps an untouched set after its message leaves the transcript", async () => {
         const {state, sources, scope} = setup()
         sources.value.push({id: 'user-1', text: 'free message', kind: 'user'} as AnswerSource)
         sources.value.push({id: 'new', text: newer})
@@ -116,7 +166,7 @@ describe("session answer drafts", () => {
         expect(state.sequence.value?.set.questions.map(question => question.older)).toEqual([true, false])
         sources.value = sources.value.filter(source => source.id !== 'old')
         await nextTick()
-        expect(state.sequence.value?.sourceIds).toEqual(['new'])
+        expect(state.sequence.value?.sourceIds).toEqual(['old', 'new'])
         scope.stop()
     })
 
@@ -199,13 +249,13 @@ describe("session answer drafts", () => {
         scope.stop()
     })
 
-    it("does not persist an untouched newer source when only an older merged answer changes", async () => {
+    it("persists an untouched newer source when an older merged answer changes", async () => {
         const {state, sources, scope} = setup()
         state.updateAnswers([{value: "b", note: "old"}])
         sources.value.push({id: "new", text: newer})
         await nextTick()
         state.updateAnswers([{value: "b", note: "revised old"}, {value: "", note: ""}])
-        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(["old"])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId).sort()).toEqual(["new", "old"])
         sources.value.push({id: "latest", text: "❓ **Q14** - **Team**: Who?"})
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["old", "new", "latest"])
@@ -232,7 +282,7 @@ describe("session answer drafts", () => {
         sources.value = [{id: "old", text: partial + "\n➡️ a: Safe"}]
         await nextTick()
         expect(state.sequence.value?.answers[0]?.value).toBe("a")
-        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(createAnswerDraftStore().list(session)[0]?.handled).toBeUndefined()
         scope.stop()
     })
 
@@ -291,7 +341,7 @@ describe("session answer drafts", () => {
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
         sources.value = [{id: "old", text: unsorted}]
         await nextTick()
-        expect(state.sequence.value).toBeNull()
+        expect(state.sequence.value?.sourceIds).toEqual(['new'])
         scope.stop()
     })
 
@@ -303,7 +353,7 @@ describe("session answer drafts", () => {
         await nextTick()
         state.complete(sent)
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
-        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(['new'])
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
@@ -327,8 +377,8 @@ describe("session answer drafts", () => {
         sources.value = [{id: "old", text: text + "\n\n" + newer}]
         await nextTick()
         state.complete(sent)
-        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["12", "13"])
-        expect(state.sequence.value?.answers[0]).toEqual({value: "b", note: "sent"})
+        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["13"])
+        expect(state.sequence.value?.answers[0]).toEqual({value: "", note: ""})
         scope.stop()
     })
 
@@ -387,9 +437,9 @@ describe("session answer drafts", () => {
         } finally { get.mockRestore(); put.mockRestore(); remove.mockRestore() }
     })
 
-    it("follows newer questions without turning untouched recommendations into drafts", async () => {
+    it("restores untouched offered questions without marking recommendations handled", async () => {
         const {state, sources, scope} = setup()
-        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(state.sequence.value?.set.questions[0]?.handled).toBe(false)
         sources.value.push({id: "new", text: newer})
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["old", "new"])
@@ -397,11 +447,12 @@ describe("session answer drafts", () => {
         expect(state.hasNewer.value).toBe(true)
         scope.stop()
         const reloaded = setup(sources)
-        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["old", "new"])
+        expect(reloaded.state.sequence.value?.set.questions.map(question => question.handled)).toEqual([false, false])
         reloaded.sources.value.push({id: "plain", text: "Status update.\n➡️ a: Recommended"})
         await nextTick()
-        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
-        expect(reloaded.state.hasNewer.value).toBe(false)
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["old", "new"])
+        expect(reloaded.state.hasNewer.value).toBe(true)
         reloaded.scope.stop()
     })
 
@@ -456,6 +507,37 @@ describe("answer sessions shared with other devices", () => {
     beforeEach(() => { vi.useFakeTimers() })
     afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
+    it("shares untouched offered questions and accepts an existing remote draft", () => {
+        const {state, updates, remote, scope} = connected()
+        remote('old', shared([{value: 'b', note: 'remote'}]), 4)
+        expect(state.sequence.value?.answers[0]?.note).toBe('remote')
+        vi.advanceTimersByTime(500)
+        expect(updates()).toEqual([])
+        scope.stop()
+        localStorage.clear()
+        const fresh = connected()
+        vi.advanceTimersByTime(500)
+        expect(JSON.parse(fresh.updates().find(update => update.key.message_id === 'old')!.content)).toMatchObject({sourceText: text, answers: [{value: 'a', note: ''}]})
+        fresh.scope.stop()
+    })
+
+    it("keeps explicit partial completion while a remote offer arrives", async () => {
+        const {state, sources, remote, updates, scope} = connected()
+        const oldText = `${text}\n${newer}`
+        sources.value = [{id: 'old', text: oldText}]
+        await nextTick()
+        sources.value.push({id: 'new', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        const sequence = state.sequence.value!
+        state.complete({...sequence, set: {questions: [sequence.set.questions[0]!]}, answers: [sequence.answers[0]!]})
+        remote('old', JSON.stringify({sourceText: oldText, answers: [{value: 'a', note: ''}, {value: '', note: ''}]}), 4)
+        expect(state.sequence.value?.set.questions.map(q => q.number)).toEqual(['13', '14'])
+        vi.advanceTimersByTime(500)
+        const sent = updates().find(update => update.key.message_id === 'old')!
+        expect(JSON.parse(sent.content).completed).toEqual(['12'])
+        scope.stop()
+    })
+
     it("restores the answers and the open question another device left", () => {
         const {state, remote, scope} = connected()
         remote("old", shared([{value: "b", note: "from the phone"}], "12"), 4)
@@ -469,6 +551,7 @@ describe("answer sessions shared with other devices", () => {
     it("round-trips a Q2.1 session with an Other answer between devices", async () => {
         const subText = "❓ **Q2** - **Deploy**: Choose.\na) Canary\nb) All\n\n❓ **Q2.1** - **Window**: When?\na) Now\nb) Tonight"
         const phone = connected()
+        phone.state.dismiss(['old'])
         phone.sources.value = [{id: "sub", text: subText}]
         await nextTick()
         phone.state.updateAnswers([{value: "a", note: ""}, {value: "after lunch", note: "ask ops", other: true}])
@@ -480,6 +563,7 @@ describe("answer sessions shared with other devices", () => {
         localStorage.clear()
 
         const desk = connected()
+        desk.state.dismiss(['old'])
         desk.sources.value = []
         await nextTick()
         desk.remote("sub", content, 3)
@@ -491,6 +575,7 @@ describe("answer sessions shared with other devices", () => {
 
     it("restores a set of a message this device has not loaded yet", async () => {
         const {state, sources, remote, scope} = connected()
+        state.dismiss(['old'])
         sources.value = []
         await nextTick()
         remote("elsewhere", JSON.stringify({sourceText: newer, answers: [{value: "me", note: ""}], open: "13"}), 2)

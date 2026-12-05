@@ -1,5 +1,6 @@
 """Exercise the unified answer and message card in the reader."""
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -79,7 +80,6 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     expect(page.locator(".composer-status")).to_have_count(0)
     wait_until(lambda: incus.exec_with_input.call_args is not None)
-    assert incus.exec_with_input.call_args.args[2] == (
-        "Q1: Saved answer\nQ12: a\n\nIndependent message"
-    )
-    expect(panel).to_have_count(0)
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Saved answer\n\nIndependent message"
+    page.get_by_role("button", name="Back to questions (1)").click()
+    expect(panel.get_by_role("button", name=re.compile("Show Q12 in conversation"))).to_be_visible()

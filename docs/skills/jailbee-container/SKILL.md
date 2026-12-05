@@ -177,9 +177,13 @@ context bar when recorded. `claude-jb` records the resolved profile at launch;
 older sessions without that metadata show only the model.
 
 The web transcript reader offers these questions as a non-modal answer panel.
-Recommendations are preselected; its final summary sends one `Q12: a` line per
-question through the host-side `agent say` command's tmux boundary. Unsent answers
-stay with their source message in this browser, including after a newer reply.
+Recommendations are preselected. Answer-side Send accepts recommendations;
+message-side Send includes only handled questions (chosen, edited or explicitly
+confirmed), unless the answer chip's remove control excluded them. The chip counts
+included answers and questions left open. Sends list only the sent `Q12: a` lines
+through the host-side `agent say` command's tmux boundary. Unsent questions and
+drafts keep their source labels across newer replies and sync between devices;
+only sent questions close, or the whole sequence on confirmed Discard.
 Older questions can always be answered by number in the free-text composer.
 The web server's `remote.web.uploads` settings control attachments sent to the
 agent: enabled by default, with 25 MiB per file, 10 files and 50 MiB per
