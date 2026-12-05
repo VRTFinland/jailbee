@@ -45,5 +45,7 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
             {"type": "queue-operation", "operation": "remove", "reason": "absorbed_mid_turn", "commandUuid": "command-1", "content": "Check phone layout too"},
         ]:
             stream.write(json.dumps(record) + "\n")
+    assert len(server.watches.open) == 1
+    server.watches.open[0].fire()
     expect(page.locator(".entry.queued")).to_have_count(0)
     expect(page.locator(".entry.user").filter(has_text="Check phone layout too")).to_have_count(1)
