@@ -17,11 +17,22 @@ if TYPE_CHECKING:
 ContainerFilter = Literal["all", "running", "active"]
 
 
+def live_create(container: ContainerInfo) -> bool:
+    """Whether a create job is still doing work."""
+    return (
+        container.job_kind == "create"
+        and container.job_live is True
+        and container.job_phase in {"starting", "creating", "cloning", "warming", "autostart"}
+    )
+
+
 def container_matches_filter(
     container: ContainerInfo, mode: ContainerFilter, *, now: datetime
 ) -> bool:
     """Match state or the same coloured agent marks the dashboard displays."""
     if mode == "all":
+        return True
+    if live_create(container):
         return True
     if mode == "running":
         return container.state == "Running"
