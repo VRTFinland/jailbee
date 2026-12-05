@@ -839,7 +839,8 @@ devices, `.` opens answers, and `?` opens the shortcut reference (also in quick 
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
 Enter advances; on the last question, Enter or Send arms confirmation and a second activation sends. Escape, changing an answer or five seconds disarms it. Shift+Enter goes back.
 Opening answers focuses the selected option or first option immediately. New
-questions do not take focus from text entry, dialogs or controls outside the composer.
+questions do not take focus from a non-empty message draft, other text entry,
+dialogs or controls outside the composer; an empty message field can switch to answers.
 Inside the sheet, Tab and Shift+Tab follow the normal control order, including
 optional notes, discard and navigation. Tab from its last enabled control (or
 Shift+Tab from its first) switches to the message field, keeping both drafts.
