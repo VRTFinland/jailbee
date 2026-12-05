@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.state_service.protocol import UserNotification
@@ -74,6 +75,51 @@ def test_attention_toast_opens_notification_target(
     expect(toast).to_be_visible()
     toast.get_by_role("button", name="Open", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
+
+
+@pytest.mark.parametrize("interaction", ["hover", "focus"])
+def test_toast_expires_after_five_seconds_paused_during_interaction(
+    make_server: Callable[..., E2EServer], page: Page, interaction: str
+) -> None:
+    server = make_server()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-one")))
+    server.push(snapshot)
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    page.clock.install()
+    notice = UserNotification(
+        key="agent:timed-toast",
+        type="agent",
+        container="alpha-one",
+        session=None,
+        title="Timed agent message",
+        body="Still available in Notifications",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    toast = page.locator(".toast").filter(has_text="Timed agent message")
+    expect(toast).to_be_visible()
+    page.clock.run_for(2_000)
+    if interaction == "hover":
+        toast.hover()
+    else:
+        toast.get_by_role("button", name="Open", exact=True).focus()
+    page.clock.run_for(10_000)
+    expect(toast).to_be_visible()
+    if interaction == "hover":
+        page.mouse.move(0, 0)
+    else:
+        page.get_by_role("button", name="Quick settings", exact=False).focus()
+    page.clock.run_for(2_999)
+    expect(toast).to_be_visible()
+    page.clock.run_for(1)
+    expect(toast).to_have_count(0)
+    sheet = open_notifications(page)
+    expect(sheet.locator(".notification-row").filter(has_text="Timed agent message")).to_be_visible()
+    assert server.snapshots.only.user_notifications[notice.key].resolved is False
 
 
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(
