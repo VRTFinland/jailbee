@@ -499,7 +499,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
         if not line.endswith(b"\n") or b"queued_command" not in line:
             continue
         record = _record(line)
-        attachment = record.get("attachment") if record and record.get("type") == "attachment" else None
+        attachment = (
+            record.get("attachment") if record and record.get("type") == "attachment" else None
+        )
         if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
             source = attachment.get("source_uuid")
             if isinstance(source, str):
