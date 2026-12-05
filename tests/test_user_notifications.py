@@ -890,3 +890,54 @@ def test_expiry_dismisses_finished_action_rows_but_not_failed_or_running():
     }
     server.expire_archive_actions(T0)
     assert set(server._actions) == {3, 4, 5}
+
+
+def test_cooling_archive_expires_during_episode_and_stays_resolved_after_restart():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer = NotificationProducer(archive_expiry=timedelta(seconds=30))
+    gathered = Gathered()
+    for seconds in (250, 281, 282):
+        gathered.push(
+            "idle", at=T0 + timedelta(seconds=seconds), last_event_at=T0, cache_ttl_seconds=300.0
+        )
+        producer.observe(gathered.take())
+        [notice] = _cooling(producer).values()
+        assert notice.resolved == (seconds > 280)
+    restarted = NotificationProducer(
+        producer.entries.values(), archive_expiry=timedelta(seconds=30)
+    )
+    gathered.push("idle", at=T0 + timedelta(seconds=283), last_event_at=T0, cache_ttl_seconds=300.0)
+    restarted.observe(gathered.take())
+    assert [entry.resolved for entry in _cooling(restarted).values()] == [True]
+
+
+def test_action_expiry_uses_start_time_and_legacy_finish_fallback():
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.server import StateServer
+
+    server = StateServer(Gathered())
+
+    def action(i, started, finished):
+        return ActionEntry(
+            i,
+            ["test"],
+            "/",
+            "alpha",
+            "web",
+            "web",
+            "",
+            "",
+            state="done",
+            finished=True,
+            started_at=started,
+            finished_at=finished,
+        )
+
+    server._actions = {
+        1: action(1, T0 - timedelta(hours=2), T0),
+        2: action(2, None, T0 - timedelta(minutes=59)),
+        3: action(3, None, T0 - timedelta(hours=2)),
+    }
+    server.expire_archive_actions(T0)
+    assert set(server._actions) == {2}

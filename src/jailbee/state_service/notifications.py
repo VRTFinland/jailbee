@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 from jailbee.dashboard.prompt_cache import session_cache
-from jailbee.notification_types import ONE_SHOT_TYPES
+from jailbee.notification_types import ARCHIVE_NOTICE_TYPES, ONE_SHOT_TYPES
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
 MAX_RESOLVED = 100
@@ -338,10 +338,7 @@ class NotificationProducer:
         if self.archive_expiry is not None:
             archive_cutoff = snapshot.gathered_at - self.archive_expiry
             for entry in list(self.entries.values()):
-                if (
-                    entry.type in {"agent", "child", "action_succeeded"}
-                    and entry.created_at < archive_cutoff
-                ):
+                if entry.type in ARCHIVE_NOTICE_TYPES and entry.created_at < archive_cutoff:
                     changed |= self.resolve(entry.key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):

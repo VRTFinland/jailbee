@@ -69,3 +69,34 @@ def test_load_preserves_legacy_critical_action_history(db_engine, db_session, ve
             finished_at=finished_at,
         )
     ]
+
+
+def test_prune_preserves_failed_and_interrupted_beyond_age_and_count():
+    from datetime import timedelta
+
+    now = datetime.now(UTC)
+
+    def entry(i, state, age):
+        return ActionEntry(
+            i,
+            ["test"],
+            "/",
+            "target",
+            "web",
+            "none",
+            "/repo",
+            "repo",
+            finished=True,
+            state=state,
+            finished_at=now - age,
+        )
+
+    entries = [entry(i, "done", timedelta(seconds=i)) for i in range(101)]
+    entries += [
+        entry(200, "failed", timedelta(days=8)),
+        entry(201, "interrupted", timedelta(days=8)),
+        entry(202, "done", timedelta(days=8)),
+    ]
+    kept, evicted = actions.prune_finished(entries, now=now)
+    assert {e.entry_id for e in kept} == set(range(100)) | {200, 201}
+    assert evicted == {100, 202}

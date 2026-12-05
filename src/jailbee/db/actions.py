@@ -27,7 +27,7 @@ def prune_finished(
         (
             entry
             for entry in entries
-            if entry.finished and (entry.state != "failed" or entry.cancelled)
+            if entry.finished and (entry.state not in ("failed", "interrupted") or entry.cancelled)
         ),
         key=lambda entry: (entry.finished_at or datetime.min.replace(tzinfo=UTC), entry.entry_id),
         reverse=True,
@@ -47,7 +47,7 @@ def prune_finished(
         entry
         for entry in entries
         if not entry.finished
-        or (entry.state == "failed" and not entry.cancelled)
+        or (entry.state in ("failed", "interrupted") and not entry.cancelled)
         or entry.entry_id in keep
     ], {entry.entry_id for entry in finished if entry.entry_id not in keep}
 

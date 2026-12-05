@@ -1423,6 +1423,8 @@ class StateServer:
             return
         cutoff = now - expiry
         for entry_id, entry in list(self._actions.items()):
+            # Legacy rows can lack a start time; their completion is the best
+            # available origin (or the migration time if completion was absent).
             created = entry.started_at or entry.finished_at
             if (
                 entry.finished

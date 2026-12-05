@@ -25,6 +25,10 @@ DEFAULT_NOTIFICATION_TYPES: tuple[NotificationType, ...] = (
 Successful actions and cache cooling are opt-in.
 """
 
+ARCHIVE_NOTICE_TYPES: frozenset[NotificationType] = frozenset(
+    {"agent", "child", "action_succeeded", "cache_cooling"}
+)
+
 ONE_SHOT_TYPES: frozenset[NotificationType] = frozenset(
     {"agent", "child", "action_succeeded", "action_failed"}
 )
