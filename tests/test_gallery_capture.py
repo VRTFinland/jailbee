@@ -27,6 +27,7 @@ def test_overlay_capture_crops_visible_viewport_at_large_document_scroll(mocker)
     overlay.bounding_box.return_value = {"x": 20, "y": 600, "width": 350, "height": 200}
     page.evaluate.return_value = {"x": 0, "y": 40000}
     page.viewport_size = {"width": 390, "height": 844}
+
     def screenshot(method, params):
         assert method == "Page.captureScreenshot"
         assert params["format"] == "png"
