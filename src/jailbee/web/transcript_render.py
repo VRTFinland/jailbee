@@ -194,17 +194,10 @@ def _thinking_html(entry: Thinking, cache: RenderCache, link_base: LinkBase | No
     )
 
 
-PASTE_PREVIEW_LINES = 20
-
-
 def _pasted_html(text: str) -> str:
-    """A pasted body verbatim: escaped, line breaks kept, the first lines only."""
-    lines = text.replace("\r\n", "\n").split("\n")
-    shown = "\n".join(lines[:PASTE_PREVIEW_LINES])
-    more = len(lines) - PASTE_PREVIEW_LINES
-    if more > 0:
-        shown += f"\n\u2026 {more} more line{'s' if more != 1 else ''}"
-    return f'<pre class="pasted-raw">{html.escape(shown)}</pre>'
+    """A pasted body verbatim: escaped with its line breaks preserved."""
+    normalized = text.replace("\r\n", "\n")
+    return f'<pre class="pasted-raw">{html.escape(normalized)}</pre>'
 
 
 def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | None) -> str:
