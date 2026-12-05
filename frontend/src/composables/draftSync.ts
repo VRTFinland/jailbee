@@ -32,6 +32,7 @@ export interface DraftSync {
     readonly refused: ReadonlySet<string>
     /** `id` changed here: share it after the delay, or (`now`) at once. */
     changed(id: string, now?: boolean): void
+    cancel(id: string): void
     /** Send every write whose delay is still running, now. */
     flush(): void
     /** This tab's copy of `id` now matches the server's stored draft at `revision`:
@@ -95,6 +96,11 @@ export function createDraftSync(dashboard: Dashboard | null, delay: number, writ
             stopTimer(id)
             if (now) send(id)
             else timers.set(id, setTimeout(() => send(id), delay))
+        },
+        cancel(id) {
+            stopTimer(id)
+            pending.delete(id)
+            refused.delete(id)
         },
         flush() {
             for (const id of [...timers.keys()]) send(id)

@@ -23,7 +23,7 @@ export function compareNumbers(a: string, b: string): number {
 /** Options at most this long (characters) sit side by side in the answer panel; any longer one stacks them all. */
 export const INLINE_OPTION_MAX_LENGTH = 24
 
-export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string})[] }
+export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string; reused?: boolean})[] }
 export interface Answer { value: string; note: string; other?: boolean }
 
 export function parseQuestionSet(text: string): QuestionSet | null {
@@ -102,7 +102,7 @@ export function buildAnswerMessage(set: QuestionSet, answers: Answer[], selected
     // A spaced en dash separates the note, so one inside the value becomes a hyphen.
     const value = (answer?.value ?? '').replace(/[\r\n]+/g, ' ').replaceAll(' – ', ' - ')
     const note = (answer?.note ?? '').replace(/[\r\n]+/g, ' ')
-    const reused = q.sourceId && set.questions.some(other => other.number === q.number && other.sourceId !== q.sourceId)
+    const reused = q.reused || (q.sourceId && set.questions.some(other => other.number === q.number && other.sourceId !== q.sourceId))
     const source = reused && q.sourceLabel ? ` (${q.sourceLabel})` : ''
     return `Q${q.number}${source}: ${value}${note ? ` – ${note}` : ''}`
   }).filter((line): line is string => line !== null).join('\n')

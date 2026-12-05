@@ -9,7 +9,7 @@ import {compareNumbers, initialAnswers, parseQuestionSet, type Answer, type Ques
 export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
 export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string; handled: boolean}
 export interface AnswerSequence {set: {questions: AnswerStep[]}; answers: Answer[]; sourceIds: string[]}
-export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]; completed?: string[]; handled?: string[]}
+export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]; completed?: string[]; handled?: string[]; reused?: string[]}
 
 function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
     return answers.length === set.questions.length && answers.every((answer, index) => {
@@ -59,7 +59,12 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const sets = ref<SessionAnswerSet[]>([])
     const dismissed = new Set<string>()
     const edited = reactive(new Set<string>())
+    const offered = new Set<string>()
     const sourceOrder = new Map<string, number>()
+    const sourceOrdinals = new Map<string, number>()
+    function rememberQuestionSource(id: string) {
+        if (!sourceOrdinals.has(id)) sourceOrdinals.set(id, Math.max(0, ...sourceOrdinals.values()) + 1)
+    }
     /** The open question as `sourceId:number`, as last chosen here or on another device. */
     const openQuestion = ref<string | null>(null)
     /** Message ids whose kept copy browser storage refused. */
@@ -92,10 +97,9 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const latestId = computed(() => latestSource.value?.id ?? null)
     const mergedSet = computed(() => {
         const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
-        const questionSources = [...sourceOrder.keys()].filter(id => ordered.some(item => item.id === id) || sources().some(source => source.id === id && !!parseQuestionSet(source.text))).sort((a, b) => (sourceOrder.get(a) ?? 0) - (sourceOrder.get(b) ?? 0))
         return {questions: ordered.flatMap(item => item.set.questions.flatMap((question, index) => item.completed?.includes(question.number) ? [] : [{
-            ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value, handled: item.handled?.includes(question.number) ?? false,
-            sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${questionSources.indexOf(item.id) + 1}`,
+            ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value, handled: item.handled?.includes(question.number) ?? false, reused: item.reused?.includes(question.number) ?? false,
+            sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${sourceOrdinals.get(item.id) ?? 1}`,
         }])).sort((a, b) => compareNumbers(a.number, b.number))}
     })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
@@ -131,7 +135,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }, {immediate: true})
     function draftOf(item: SessionAnswerSet): AnswerDraft {
         const open = openQuestion.value === null ? null : parseOpenKey(openQuestion.value)
-        return {sourceOrder: sourceOrder.get(item.id), sourceText: item.text, answers: item.answers, ...(item.handled?.length ? {handled: item.handled} : {}), ...(item.completed?.length ? {completed: item.completed} : {}), ...(open?.sourceId === item.id ? {open: open.number} : {})}
+        return {sourceOrder: sourceOrder.get(item.id), sourceOrdinal: sourceOrdinals.get(item.id), sourceText: item.text, answers: item.answers, ...(item.handled?.length ? {handled: item.handled} : {}), ...(item.reused?.length ? {reused: item.reused} : {}), ...(item.completed?.length ? {completed: item.completed} : {}), ...(open?.sourceId === item.id ? {open: open.number} : {})}
     }
     function keep(id: string, draft: AnswerDraft, dirty: boolean) {
         if (store.save({...current, messageId: id}, draft, dirty, sync.base(id))) unstored.delete(id)
@@ -144,6 +148,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     /** Forget `id`'s draft here and, at once, everywhere. */
     function drop(id: string) {
         edited.delete(id)
+        offered.delete(id)
         unstored.delete(id)
         store.discard({...current, messageId: id})
         sync.changed(id, true)
@@ -152,6 +157,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
      * copy that follows the stale ack is received as any other (none, at revision 0, leaves the set fresh). */
     function discardStale(id: string) {
         edited.delete(id)
+        offered.delete(id)
         unstored.delete(id)
         store.discard({...current, messageId: id})
         const item = sets.value.find(set => set.id === id)
@@ -164,10 +170,11 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     function receive(id: string, content: string, revision: number) {
         // This tab's write is (or is about to be) on its way; the server decides between the two,
         // so the base stays where it was and a stale ack brings the winner back here.
-        if (sync.pending.has(id)) return
+        if (sync.pending.has(id) && !offered.has(id)) return
         // Nothing stored any more (dropped by retention): no completion, keep what is here.
         if (revision === 0) return
         if (!content) {
+            if (offered.has(id)) { sync.cancel(id); offered.delete(id) }
             // Submitted or discarded on another device: the shared completion marker.
             if (dismissed.has(id) && !sets.value.some(set => set.id === id)) return
             sync.seen(id, revision)
@@ -188,11 +195,14 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         }
         const live = sources().find(source => source.id === id)
         if (live && live.text !== draft.sourceText) return
+        if (offered.has(id)) { sync.cancel(id); offered.delete(id) }
         if (draft.sourceOrder !== undefined && !sourceOrder.has(id)) sourceOrder.set(id, draft.sourceOrder)
         rememberSource(id)
+        if (draft.sourceOrdinal !== undefined) sourceOrdinals.set(id, draft.sourceOrdinal)
+        rememberQuestionSource(id)
         const item = sets.value.find(candidate => candidate.id === id)
-        if (item) { item.answers = draft.answers; item.completed = draft.completed; item.handled = draft.handled }
-        else sets.value.push({id, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled})
+        if (item) { item.answers = draft.answers; item.completed = draft.completed; item.handled = draft.handled; item.reused = draft.reused }
+        else sets.value.push({id, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled, reused: draft.reused})
         edited.add(id)
         if (draft.open !== undefined) openQuestion.value = openKey(id, draft.open)
         sync.seen(id, revision)
@@ -233,14 +243,21 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         stateKey = key
         dismissed.clear()
         edited.clear()
+        offered.clear()
         sync.clear()
         unstored.clear()
         openQuestion.value = null
         history.read(key).forEach(id => dismissed.add(id))
         sets.value = []
         sourceOrder.clear()
+        sourceOrdinals.clear()
         const drafts = store.list(current)
-        for (const draft of drafts) if (draft.sourceOrder !== undefined) sourceOrder.set(draft.messageId, draft.sourceOrder)
+        for (const draft of drafts) {
+            if (draft.sourceOrder !== undefined) sourceOrder.set(draft.messageId, draft.sourceOrder)
+            if (draft.sourceOrdinal !== undefined) sourceOrdinals.set(draft.messageId, draft.sourceOrdinal)
+        }
+        for (const source of sources()) if (source.kind !== 'user' && parseQuestionSet(source.text)) rememberQuestionSource(source.id)
+        for (const draft of drafts) rememberQuestionSource(draft.messageId)
         // Legacy drafts have no stored age; transcript order wins where available.
         for (const draft of drafts.filter(draft => !sources().some(source => source.id === draft.messageId))) rememberSource(draft.messageId)
         sources().forEach(source => rememberSource(source.id))
@@ -250,7 +267,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 store.discard({...current, messageId: draft.messageId})
                 continue
             }
-            sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled})
+            sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled, reused: draft.reused})
             edited.add(draft.messageId)
             if (draft.open !== undefined) openQuestion.value = openKey(draft.messageId, draft.open)
             // An edit the server never stored (offline, or cut off by a reload) goes out now,
@@ -261,7 +278,10 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         watchShared()
     }, {immediate: true, flush: "sync"})
     watch([() => sources().map(source => ({...source})), () => JSON.stringify(session())], () => {
-        sources().forEach(source => rememberSource(source.id))
+        sources().forEach(source => {
+            rememberSource(source.id)
+            if (source.kind !== 'user' && parseQuestionSet(source.text)) rememberQuestionSource(source.id)
+        })
         // The live source is authoritative if a damaged draft claims its id.
         for (const item of [...sets.value]) {
             const source = sources().find(source => source.id === item.id)
@@ -273,7 +293,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                     for (const [index, question] of extended.questions.entries()) {
                         const previous = item.set.questions.findIndex(old => old.number === question.number)
                         const answer = item.answers[previous]
-                        if (edited.has(item.id) && answer && validAnswers({questions: [question]}, [answer])) answers[index] = {...answer}
+                        if (item.handled?.includes(question.number) && answer && validAnswers({questions: [question]}, [answer])) answers[index] = {...answer}
                     }
                     item.text = source.text
                     item.set = extended
@@ -286,14 +306,15 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             }
         }
         const latest = latestSource.value
-        // Every offered set stays (marked earlier once a newer one arrives) until it is dismissed or answered.
-        // An untouched set goes only when its message has left the transcript.
-        sets.value = sets.value.filter(item => edited.has(item.id) || sources().some(source => source.id === item.id))
+        // Every offered set stays until it is dismissed or answered.
         if (latest && !dismissed.has(latest.id) && !sets.value.some(set => set.id === latest.id)) {
             const set = parseQuestionSet(latest.text)
             if (set) {
                 const item = {...latest, set, answers: initialAnswers(set)}
                 sets.value.push(item)
+                edited.add(item.id)
+                offered.add(item.id)
+                save(item)
             }
         }
     }, {immediate: true})
@@ -310,9 +331,10 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                     updated[question.sourceIndex] = {...answer}
                 }
             })
-            // Editing one step must not turn untouched newer sources into drafts.
+            // Do not mark untouched questions handled when another source changes.
             if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note && answer.other === item.answers[index]!.other)) continue
             item.answers = updated
+            offered.delete(item.id)
             edited.add(item.id)
             save(item)
         }
@@ -322,6 +344,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         const item = sets.value.find(candidate => candidate.id === question?.sourceId)
         if (!question || !item || item.handled?.includes(question.number)) return
         item.handled = [...(item.handled ?? []), question.number]
+        offered.delete(item.id)
         edited.add(item.id)
         save(item)
     }
@@ -349,6 +372,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         openQuestion.value = key
         for (const item of sets.value) {
             if (item.id !== open.sourceId && item.id !== previous?.sourceId) continue
+            offered.delete(item.id)
             edited.add(item.id)
             save(item)
         }
@@ -371,6 +395,13 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         const current = sequence.value
         if (!current) return
         const finished: string[] = []
+        for (const item of sets.value) {
+            for (const question of item.set.questions) {
+                if (sets.value.some(other => other.id !== item.id && other.set.questions.some(q => q.number === question.number))) {
+                    item.reused = [...new Set([...(item.reused ?? []), question.number])]
+                }
+            }
+        }
         for (const item of sets.value) {
             for (const [index, question] of sent.set.questions.entries()) {
                 if (question.sourceId !== item.id) continue

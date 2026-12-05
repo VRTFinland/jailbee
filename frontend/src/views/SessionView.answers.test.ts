@@ -107,6 +107,25 @@ describe("answer sets from real assistant records", () => {
 })
 
 describe("answering", () => {
+    it('qualifies the second send when two messages reuse a question number', async () => {
+        const {panel, append, posts} = await openAnswers('long_question')
+        const incoming = samples.answers.long_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
+        await user().click(getByRole(panel(), 'radio', {name: /a\)/}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'First')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        await flushPromises()
+        expect(posts[0]).toBe('Q50 (earlier message 2): a\n\nFirst')
+        await append([{kind: 'user', id: 'entry-21:0', timestamp: null, html: '', text: posts[0], meta: false, label: null, expandable: false}])
+        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
+        await user().click(getByRole(panel(), 'radio', {name: /a\)/}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Second')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        await flushPromises()
+        expect(posts[1]).toBe('Q50 (latest message): a\n\nSecond')
+    })
     it('sends an explicitly selected recommendation after new questions arrive, leaving them open', async () => {
         const {panel, append, posts} = await openAnswers('long_question')
         await user().click(getByRole(panel(), 'radio', {name: /a\)/}))
