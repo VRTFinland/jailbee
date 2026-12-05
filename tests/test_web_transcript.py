@@ -379,8 +379,22 @@ def test_originless_internal_enqueue_settles_before_human_dequeue(
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     text = "<agent-message>peer text</agent-message>"
-    attachment = {"type": "attachment", "attachment": {"type": "queued_command", "origin": {"kind": "peer"}, "prompt": text, "source_uuid": "cmd"}}
-    removal = {"type": "queue-operation", "operation": "remove", "content": text, "commandUuid": "cmd", "reason": "absorbed_mid_turn"}
+    attachment = {
+        "type": "attachment",
+        "attachment": {
+            "type": "queued_command",
+            "origin": {"kind": "peer"},
+            "prompt": text,
+            "source_uuid": "cmd",
+        },
+    }
+    removal = {
+        "type": "queue-operation",
+        "operation": "remove",
+        "content": text,
+        "commandUuid": "cmd",
+        "reason": "absorbed_mid_turn",
+    }
     events = [attachment, removal] if first == "attachment" else [removal, attachment]
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": text},
