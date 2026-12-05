@@ -819,7 +819,9 @@ warnings include Warn/High words, and timeline states use distinct line patterns
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
-regardless of session count or cell width). A bold `idle 5m` label explains
+regardless of session count or cell width). Live create jobs also match Running
+and Active and sort as running and active now; their cards show **Creating · phase**.
+Failed or dead creates stay in All with a failed chip instead. A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet
@@ -835,7 +837,11 @@ The filter control also works on e-ink. The Settings overlay shows the device na
 Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists group orchestrators and children in
 equal-size cards under a family header naming the orchestrator and child count;
-web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
+web names omit terminal tree glyphs. Orchestrator cards show active/total children,
+using the Active filter predicate, with orchestration state counts in the tooltip.
+Their context menus begin with **Child containers (N)**, an in-place submenu of
+compact child cards in activity order; selecting a card opens that container.
+Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
