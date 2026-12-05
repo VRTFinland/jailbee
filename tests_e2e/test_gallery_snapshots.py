@@ -211,8 +211,6 @@ def test_gallery_snapshot(
     # One reference per gallery group, so a single recoloured chip or icon is
     # a large share of its image and a design change rewrites only its group.
     groups = panel.locator(".group")
-    answer_open = groups.filter(has=page.get_by_role("heading", name="Answer open", exact=True))
-    answer_open.get_by_role("button", name="Preview message").nth(1).click()
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     raw_groups = pytestconfig.getoption("--gallery-groups")
@@ -256,6 +254,11 @@ def test_gallery_snapshot(
         expected.add(reference)
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
+        if title == "Answer open":
+            preview = groups.nth(index).get_by_role("button", name="Preview message").nth(1)
+            preview.click()
+            expect(preview).to_have_attribute("aria-pressed", "true")
+            expect(groups.nth(index).get_by_role("region", name="Outgoing message preview")).to_be_visible()
         image = capture_group(page, groups.nth(index))
         try:
             assert_image_matches(
@@ -266,6 +269,22 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
+        if title == "Container details":
+            disclosure = groups.nth(index).get_by_role("button", name=re.compile(r"^Details"))
+            expect(disclosure).to_have_attribute("aria-expanded", "false")
+            disclosure.click()
+            expect(disclosure).to_have_attribute("aria-expanded", "true")
+            reference = references / f"{stem}-container-details-expanded.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_group(page, groups.nth(index)),
+                    reference=reference,
+                    output=Path(output_path) / "container-details-expanded",
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
     if selected is None or "outbox" in selected:
         for state in ("pending", "sent", "preview"):
             panel.get_by_role("button", name=f"Open Outbox {state}", exact=True).click()

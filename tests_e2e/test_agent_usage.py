@@ -1,6 +1,7 @@
 """Context usage on desktop and the touch container view."""
 
 import json
+import re
 from dataclasses import replace
 from datetime import timedelta
 
@@ -69,6 +70,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         link = page.get_by_role("link", name="main", exact=True)
         link.tap() if touch else link.click()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        page.get_by_role("button", name=re.compile(r"^Details")).click()
         panel = page.locator(".page")
         expect(
             panel.get_by_role(
@@ -186,6 +188,7 @@ def test_unknown_window_context_severity(
         log_in_with_pin(page, server.url, server.pin.current)
         page.get_by_role("link", name="main", exact=True).click()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        page.get_by_role("button", name=re.compile(r"^Details")).click()
         panel = page.locator(".page")
         meter = panel.get_by_role("img", name=f"Context {tokens // 1000}k, {level}")
         expect(meter).to_be_visible()

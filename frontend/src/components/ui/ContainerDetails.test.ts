@@ -55,7 +55,7 @@ describe('container attention', () => {
             exceptions: {loose: true, loose_seconds_left: null, mounts: [], egress: ['example.com']}}}
         const attention = mount(ContainerDetails, {props: {details: value, part: 'attention'}})
         const body = mount(ContainerDetails, {props: {details: value, part: 'details'}})
-        expect(attention.text()).toContain('Network: loose')
+        expect(attention.text()).toContain('Network: loose, no expiry')
         expect(attention.text()).toContain('Inbox: 2 unread')
         expect(body.text()).not.toContain('Network:')
         expect(body.text()).toContain('example.com')

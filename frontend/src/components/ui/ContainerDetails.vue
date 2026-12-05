@@ -7,7 +7,7 @@ import {compactNumber} from "./context"
 import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
-import {mountLabel} from "./exceptions"
+import {looseLabel, mountLabel} from "./exceptions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; part?: 'attention' | 'details'}>()
 const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && !!props.details.card.network))
 /** Each section is addressable (`data-section`, and an id per container), so a
@@ -64,10 +64,10 @@ const rates = computed(() => tokenRates(props.details.history))
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
         </section>
         </template>
-        <section v-if="part !== 'details' && attention" :id="sectionId('attention')" data-section="attention">
+        <section v-if="part !== 'details' && attention" :id="sectionId('attention')" data-section="attention" role="region" aria-label="Needs attention">
             <p v-if="shows('inbox') && (details.card.inbox_unread ?? 0) > 0">Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
             <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
-            <p v-if="shows('network') && details.card.network">Network: {{ details.card.network ?? 'unknown' }}</p>
+            <p v-if="shows('network') && details.card.network">Network: {{ details.card.network }}<template v-if="details.card.exceptions?.loose">, {{ looseLabel(details.card.exceptions) }}</template></p>
         </section>
     </div>
 </template>
@@ -77,6 +77,14 @@ const rates = computed(() => tokenRates(props.details.history))
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
 p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
+[data-section="attention"] {
+    padding: var(--md-space-8) var(--md-space-12);
+    margin-bottom: var(--md-space-8);
+    border: 1px solid var(--md-primary);
+    border-radius: var(--md-shape-medium);
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
 .cache { color: var(--md-on-surface-variant); }
 .cache[data-cache="cooling"] > span { color: var(--md-cache-cooling); }
 .cache[data-cache="cold"] > span { color: var(--md-cache-cold); }
