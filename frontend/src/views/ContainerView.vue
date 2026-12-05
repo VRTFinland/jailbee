@@ -65,14 +65,14 @@ const shownDetails = computed(() => {
 })
 const detailsOpen = ref(false)
 const childrenOpen = ref(false)
-watch(name, () => { detailsOpen.value = false; childrenOpen.value = false })
+watch(name, () => { detailsOpen.value = false; childrenOpen.value = children.value.length > 0 })
 const detailSummary = computed(() => {
     const value = shownDetails.value
     if (!value) return ''
     const seconds = value.uptime_seconds
     const uptime = seconds == null ? 'unknown' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
     const exceptions = value.card.exceptions
-    const count = exceptions ? Number(exceptions.loose) + exceptions.mounts.filter(m => m.attached).length + exceptions.egress.length : 0
+    const count = exceptions ? Number(exceptions.loose) + exceptions.mounts.filter(m => m.attached).length + exceptions.egress.length : 'unknown'
     return `Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)} · ${count} exceptions`
 })
 const detailsBody = ref<HTMLElement | null>(null)
@@ -245,7 +245,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
         <div class="page">
             <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
             <div v-if="shownDetails" ref="detailsBody">
-                <ContainerDetails :details="shownDetails" :fields="fields" part="attention" />
+                <ContainerDetails :details="shownDetails" part="attention" />
                 <Disclosure v-model:open="detailsOpen" label="Details" :detail="detailSummary" />
                 <ContainerDetails v-if="detailsOpen" :details="shownDetails" :fields="fields" part="details" />
             </div>
