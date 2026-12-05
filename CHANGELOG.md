@@ -108,11 +108,13 @@ before editing `## Unreleased`.
   unlock (off by default); `--force` is always refused remotely. Refused actions
   keep their place and explain their policy restriction. Repository Sent records
   are in the web Outbox dialog, not a separate terminal menu action.
-  Every web breadcrumb level exposes its actions before siblings
-  ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository and
-  container popups start with an Open view link, repositories show three recents
-  plus More, and container popups show their own compact card before actions
-  and other containers with live controls. Dashboard cards open the container
+  Web breadcrumbs expose per-level actions
+  ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository popups
+  start with Open repository view, list all other repositories in activity order,
+  then repository actions. Repository rows in both menus open in-place submenus
+  with compact container cards and New container…; Back or Escape returns to the
+  list. Container popups show Open container view and their own compact card
+  before actions and other containers with live controls. Dashboard cards open the container
   view directly, retaining all details and exception-section links without an
   intermediate side panel; old `?details=` links redirect to that container view.
   Menu category headings share one style
@@ -142,8 +144,8 @@ before editing `## Unreleased`.
   Global > Desktop notifications: on/off and Settings > Notifications; other
   notification preferences remain read-only remotely
   ([#229](https://github.com/VRTFinland/jailbee/issues/229)).
-  The logo lists repositories by recent activity, with Dashboard navigation,
-  Settings and Actions headings, and no duplicate Notifications entry. Reader
+  The logo lists Dashboard, all repositories by recent activity (current marked),
+  then Settings, Actions and Help, with no duplicate Notifications entry. Reader
   menus keep settings and notifications separate from container actions;
   unavailable actions use tooltip/touch explanations and an
   optional per-browser hide setting. Both dashboards clarify merge direction as
@@ -516,12 +518,14 @@ before editing `## Unreleased`.
   ([#221](https://github.com/VRTFinland/jailbee/issues/221)). Claude readings
   piggyback on the managed statusline, preserving the age of unchanged readings
   and known windows when a session has none; ChatGPT checks probe eligible routes
-  with 1-token requests. The web three-dot menu shows the current account, or
-  up to three accounts in use, in a compact final block with reported, unexpired
-  5-hour/7-day percentages, reset tooltips, update age and a warning at 90%.
-  Hovering, focusing or tapping the reader's runner label shows cached
-  session-account quota immediately with a spinner until its refresh completes;
-  Accounts retains its detailed rows. ChatGPT probes run only on demand
+  with 1-token requests. The web three-dot menu lists all visible Claude and codex
+  accounts in a compact final block: agent, short label, 5-hour bar and weekly
+  percentage, with the context's accounts first and highlighted and a warning at
+  90%. Labels add domain or organisation only on collision within an agent; full
+  identifiers remain in tooltips. Host `jailbee quota` prints the short label and
+  full identifier when they differ. Hovering, focusing or tapping the reader's
+  runner label shows all cached accounts immediately, its context account first,
+  with a spinner until refresh completes; Accounts retains its detailed rows. ChatGPT probes run only on demand
   (CLI, or web menu/runner tooltip/Accounts opening), with
   a 15-minute per-account cache; periodic gathers never probe. Host CLI and web
   share a cache; containers cache locally. Readings respect repository scope.

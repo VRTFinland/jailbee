@@ -1640,8 +1640,9 @@ compact cards in activity order and **New container…**. Back or Escape returns
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
 menus and live links. Session popups put actions before siblings.
-An outside press closes a popup. Activity ordering comes from shared dashboard
-state, not frontend gathering.
+Escape or an outside press closes a top-level popup; inside a repository submenu,
+Escape returns to the repository list first. Activity ordering comes from shared
+dashboard state, not frontend gathering.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's

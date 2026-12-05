@@ -80,7 +80,9 @@ const quotaAgent = computed(() => {
     // Account membership is resolved on the host; runner descriptions are display text.
     return null
 })
-const quotaRows = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value))
+const quotaRepoContainers = computed(() => route.name === 'repo' && props.context === 'containers'
+    ? dashboard?.state.view?.repos.find(repo => repo.prefix === String(route.params.prefix))?.containers.map(row => row.name) ?? [] : [])
+const quotaRows = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value, quotaRepoContainers.value))
 const quotaClock = ref(Date.now())
 let quotaTimer: ReturnType<typeof setTimeout> | undefined
 const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value) })

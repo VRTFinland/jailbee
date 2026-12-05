@@ -352,13 +352,22 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
 
     def read_quota(groups, incus, *, probe_codex):
         calls.append(([g.prefix for g in groups], probe_codex))
-        return [observed]
+        from dataclasses import replace
+
+        return [
+            observed,
+            replace(observed, agent="claude", account="alex@example.com#11111111"),
+            replace(observed, agent="claude", account="alex@other.com#22222222"),
+        ]
 
     monkeypatch.setattr("jailbee.state_service.gatherer._collect_quota", read_quota)
     quota_reply = client.action_view("quota")
     assert quota_reply.error is None
     assert calls == [(["alpha"], True)]
-    assert len(quota_reply.rows) == 1
+    assert len(quota_reply.rows) == 3
+    assert [row.get("display_label") for row in quota_reply.rows] == [
+        "shared", "alex@example.com", "alex@other.com"
+    ]
     assert quota_reply.rows[0]["windows"][0]["used_percentage"] == 42
     assert quota_reply.rows[0]["repos"] == ["alpha"]
     assert quota_reply.rows[0]["containers"] == ["alpha-one"]

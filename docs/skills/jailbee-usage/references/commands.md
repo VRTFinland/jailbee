@@ -2984,7 +2984,7 @@ not inline in Quick settings. Up to three notifications precede an All
 notifications link: questions and ongoing work first, then newest completed items.
 Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
 missing and expired windows stay unknown. Labels use the email local part, adding
-the domain and organisation prefix only on collision; the full identifier remains
+the domain and organisation prefix only on collision within the same agent; the full identifier remains
 in a tooltip. Click an account for the unchanged full Accounts view. A
 current-context window at least 90% marks the trigger. In the reader, hover, focus
 or tap the underlined runner label to see all accounts immediately, with the
@@ -2996,7 +2996,10 @@ Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.
-The terminal `jailbee quota` command uses the same short account labels.
+The host `jailbee quota` command uses the same short account labels, followed by
+`(full identifier)` when they differ, for example `claude dev (dev@example.test)`.
+On repository routes, accounts used by that repository's containers are current
+and sorted first. The terminal dashboard has no quota surface.
 
 Remote repository removal requires `remote.ssh.repo_remove: true` or
 `remote.web.repo_remove: true` (both default to `false`) and command-policy

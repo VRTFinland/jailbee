@@ -50,6 +50,13 @@ const rows = computed(() => menuRows(path.value.at(-1)?.items ?? entries.value))
 const panel = ref<HTMLElement>()
 watch(() => route?.fullPath, () => { open.value = false })
 watch(open, value => { if (!value) { path.value = [] } })
+watch(selectedRepo, async repo => {
+    if (!repo && path.value.at(-1)?.repoPrefix) {
+        path.value.pop()
+        await nextTick()
+        panel.value?.querySelector<HTMLElement>('a[href], button:not(:disabled)')?.focus()
+    }
+})
 function navigate(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
     const hotkey = Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-hotkey]:not(:disabled):not([aria-disabled="true"])') ?? [])
@@ -122,7 +129,7 @@ function select(id: string) {
                 <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
                 <template v-if="!path.length && !selectedRepo">
                     <template v-if="level === 'global' || level === 'repository'">
-                        <MenuRow heading section-start>Repositories</MenuRow>
+                        <MenuRow v-if="level === 'global' || visibleRepos.length" heading section-start>Repositories</MenuRow>
                         <MenuRow v-for="sibling in visibleRepos" :key="sibling.prefix"
                             :data-submenu="sibling.prefix" action icon="folder"
                             :current="repo?.prefix === sibling.prefix" @click="enterRepo(sibling)"><span class="ui-menu-label">{{ sibling.prefix }}</span><span class="ui-menu-key" /><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span></MenuRow>

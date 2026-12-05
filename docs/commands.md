@@ -979,6 +979,10 @@ A dashboard whose terminal is running `jailbee tmux` or
 ### Agent quota
 
 `jailbee quota` shows live Claude and ChatGPT subscription windows on the host.
+Each host row prints a short account label followed by the full identifier in
+parentheses when they differ, for example `claude dev (dev@example.test)`.
+Labels expand with the domain or organisation prefix only to distinguish accounts
+of the same agent.
 Inside a container it shows the current agent; `-P PROFILE` selects a LiteLLM
 profile and `--json` emits JSON. `jailbee litellm quota` remains available for
 the proxy. On demand, a ChatGPT check probes the cheapest eligible route first
@@ -991,12 +995,13 @@ without windows do not hide known readings for the same grant. Unknown windows
 are not zero; expired windows are omitted, and the host lists
 the observation time and age. Container reads never request host account inventory.
 
-The web three-dot menu (Ctrl+K / Cmd+K) shows quota above its notification
-summary: the current container or session account, up to three accounts used by
-the current repository's containers, or up to three accounts in use globally. Each row opens Accounts, which shows every
-visible account row. The 5-hour and weekly bars show percentages, reset times
-in tooltips and observation age; a current-context window at or above 90% marks
-the menu trigger. Opening the menu or Accounts requests quota on demand. The
+The web three-dot menu (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
+in a compact block after notifications. Accounts used by the current container,
+session or repository's containers come first and are highlighted. Each line shows
+the agent, short label (full identifier in a tooltip), 5-hour bar and weekly
+percentage; missing or expired windows remain unknown. Each row opens Accounts,
+which retains detailed rows with reset tooltips and observation age. A
+current-context window at or above 90% marks the menu trigger. Opening the menu or Accounts requests quota on demand. The
 state service's periodic gather only reads cached ChatGPT windows, never probes;
 Claude statusline readings continue to be collected in the background. Repository exclusions also remove
 private account memberships. The terminal dashboard does not show quota.

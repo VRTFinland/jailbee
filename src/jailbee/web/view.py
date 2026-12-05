@@ -98,15 +98,10 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
     specs = visible_fields(now, containers, shown)
     from jailbee.accounts.models import account_display_labels
 
-    visible_quota = [
-        row
-        for row in snapshot.quota
-        if any(
-            g.prefix in row.repos and any(c.name in row.containers for c in g.containers)
-            for g in allowed
-        )
-    ]
-    labels = account_display_labels([row.account for row in visible_quota])
+    from jailbee.quota import scoped_rows
+
+    visible_quota = scoped_rows(snapshot.quota, allowed)
+    labels = account_display_labels([(row.agent, row.account) for row in visible_quota])
     return FrontPageView(
         quota=[
             AccountQuotaView(
@@ -114,15 +109,8 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                 account=row.account,
                 display_label=label,
                 group=row.group,
-                repos=[prefix for prefix in row.repos if scope.allows(prefix)],
-                containers=[
-                    name
-                    for name in row.containers
-                    if any(
-                        g.prefix in row.repos and any(c.name == name for c in g.containers)
-                        for g in allowed
-                    )
-                ],
+                repos=list(row.repos),
+                containers=list(row.containers),
                 observed_at=row.observed_at,
                 windows=[
                     QuotaWindowView(

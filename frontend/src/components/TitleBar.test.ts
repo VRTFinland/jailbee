@@ -217,18 +217,32 @@ describe("TitleBar breadcrumbs", () => {
             {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
         ]})
         await router.push('/')
+        const view = structuredClone(samples.front_page.view) as FrontPageView
+        view.repos.push({...structuredClone(view.repos[0]!), prefix: 'beta'})
+        view.repository_activity_order = ['alpha', 'beta']
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
         const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', crumbs: [
             {label: 'My repository', to: {name: 'repo', params: {prefix: 'alpha'}}},
-        ]}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD as symbol]: {state: {view: samples.front_page.view}} as unknown as Dashboard}}})
+        ]}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         const user = userEvent.setup()
         const trigger = getByRole(wrapper.element, 'button', {name: 'My repository'})
         await user.click(trigger)
         const popup = getByRole(document.body, 'dialog', {name: 'My repository'})
         expect(getByRole(popup, 'link', {name: 'Open repository view'})).toBe(document.activeElement)
+        const firstRepo = popup.querySelector<HTMLElement>('button[data-submenu]')!
+        await user.keyboard('{ArrowDown}')
+        expect(document.activeElement).toBe(firstRepo)
         await user.keyboard('{Enter}')
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/repos/alpha')
+        expect(document.activeElement).toBe(getByRole(popup, 'link', {name: 'Open repository view'}))
+        await user.keyboard('{ArrowDown}')
+        const firstCardLink = popup.querySelector<HTMLElement>('[data-container] a[href]')!
+        expect(document.activeElement).toBe(firstCardLink)
+        await user.keyboard('{ArrowUp}{Enter}')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/repos/beta')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
     it("lists scoped live sessions with state, age and current destination, and keeps missing context navigable", async () => {

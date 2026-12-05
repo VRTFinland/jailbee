@@ -2304,7 +2304,28 @@
    },
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
-   "quota": [],
+   "quota": [
+    {
+     "account": "alex@example.com#12345678",
+     "agent": "claude",
+     "containers": [
+      "alpha-one"
+     ],
+     "display_label": "alex",
+     "group": null,
+     "observed_at": "2026-11-21T12:00:00Z",
+     "repos": [
+      "alpha"
+     ],
+     "windows": [
+      {
+       "name": "five_hour",
+       "resets_at": "2026-11-21T13:00:00Z",
+       "used_percentage": 42.0
+      }
+     ]
+    }
+   ],
    "repos": [
     {
      "containers": [

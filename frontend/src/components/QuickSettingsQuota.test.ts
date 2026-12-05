@@ -6,7 +6,7 @@ import {DASHBOARD, Dashboard} from '../dashboard'
 import type {FrontPageView, QuotaRow} from '../protocol'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
-const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
+const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, display_label: account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
     it('requests quota only when the menu opens', async () => {
@@ -65,14 +65,17 @@ describe('quick settings quota', () => {
         try {
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
-            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
-            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+            const alphaRows = Array.from(document.querySelectorAll('[aria-label="Quota"] button'))
+            expect(alphaRows.map(row => row.getAttribute('aria-label'))).toEqual(['Quota for codex local', 'Quota for claude other'])
+            expect(alphaRows[0]!.getAttribute('aria-current')).toBe('true')
             await router.push('/repos/beta')
             await flushPromises()
             await wrapper.get('button.quick-trigger').trigger('click')
             await flushPromises()
-            expect(document.querySelector('[aria-label="Quota for codex local"]')).not.toBeNull()
-            expect(document.querySelector('[aria-label="Quota for claude other"]')).not.toBeNull()
+            const rows = Array.from(document.querySelectorAll('[aria-label="Quota"] button'))
+            expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['Quota for claude other', 'Quota for codex local'])
+            expect(rows[0]!.getAttribute('aria-current')).toBe('true')
+            expect(rows[1]!.hasAttribute('aria-current')).toBe(false)
         } finally { wrapper.unmount() }
     })
     it('uses quota membership rather than a child runner description', async () => {

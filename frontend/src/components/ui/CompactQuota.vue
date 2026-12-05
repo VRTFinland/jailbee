@@ -3,7 +3,7 @@ import {computed, useId} from 'vue'
 import {useClock} from '../../composables/useClock'
 import type {QuotaRow} from '../../protocol'
 
-const props = defineProps<{row: QuotaRow; action?: boolean; now?: number}>()
+const props = defineProps<{row: QuotaRow & {current?: boolean}; action?: boolean; now?: number}>()
 const emit = defineEmits<{click: []}>()
 const now = useClock(() => props.now)
 const descriptionId = useId()

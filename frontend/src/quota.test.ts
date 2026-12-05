@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import {quotaForContext, quotaWarning} from './quota'
 import type {QuotaRow} from './protocol'
 
-const row = (agent: string, account: string, containers: string[], percent: number): QuotaRow => ({agent, account, group: null, repos: ['repo'], containers, observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
+const row = (agent: string, account: string, containers: string[], percent: number): QuotaRow => ({agent, account, display_label: account, group: null, repos: ['repo'], containers, observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 const rows = [row('claude', 'a', ['box'], 89.9), row('codex', 'b', ['box'], 90), row('claude', 'c', ['other'], 100), row('claude', 'unused', [], 100), row('claude', 'd', ['other'], 1)]
 
 describe('quota context', () => {

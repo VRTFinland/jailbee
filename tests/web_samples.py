@@ -471,7 +471,20 @@ def protocol(home: Path) -> dict[str, Any]:
     (project / f"{SAMPLE_SESSION}.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in SAMPLE_RECORDS)
     )
-    initial = snapshot_of(repo_group("alpha", container("alpha-one")))
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow
+    from tests.web_fakes import START
+
+    initial = replace(
+        snapshot_of(repo_group("alpha", container("alpha-one"))),
+        quota=[AccountQuota(
+            "claude", "alex@example.com#12345678", None, ("alpha",), ("alpha-one",),
+            START, (QuotaWindow("five_hour", 42, START + timedelta(hours=1)),),
+        )],
+    )
     full = RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"))
     with _client({"alpha": [("claude", home)]}, initial=initial, action_policy=full) as client:
         transcript = _get(client, f"/api/repos/alpha/sessions/claude/{SAMPLE_SESSION}?meta=hidden")
