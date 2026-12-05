@@ -307,11 +307,11 @@ describe("App", () => {
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
-        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
+        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished'})
         // The service answers the one request with the entries gone and their notices resolved.
         await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
@@ -358,8 +358,9 @@ describe("App", () => {
         const listed = sheet.findAll('.notification-row').filter(row => row.attributes('data-kind') !== 'running')
         const count = Number(/^\((\d+)\) JailBee$/.exec(document.title)?.[1] ?? 0)
         expect(count).toBe(listed.length)
-        expect(count).toBe(7)
-        // Every counted item is in the sheet, and the resolved notice is not.
+        expect(count).toBe(3)
+        // Informational rows remain reachable only inside the collapsed archive.
+        await sheet.get('button.disclosure').trigger('click')
         for (const title of ['stop beta', 'start delta', 'Action succeeded: start alpha-one', 'alpha-one: session s1 is waiting', 'alpha-one: session s2 has questions', 'Build finished', 'gone-child: done']) {
             expect(sheet.text()).toContain(title)
         }
@@ -690,11 +691,11 @@ describe("App", () => {
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
-        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
+        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})

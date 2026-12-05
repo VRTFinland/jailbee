@@ -97,8 +97,14 @@ before editing `## Unreleased`.
   Global ancestors; ordinary card and terminal context menus omit them.
   Web three-dot menus share one structure on every page: theme, scale and a
   Settings shortcut, content width, the current compact card where applicable,
-  up to three notifications (pending questions and ongoing work first, then the
-  newest completed events), All notifications and compact quota last.
+  up to five important notifications (questions, waiting agents and failures),
+  Dismiss all, All notifications and compact quota last. Informational done,
+  cancelled and message entries no longer count or colour the badge; the sheet
+  keeps them in a collapsed Archive with Clear archive. They expire after one
+  hour by default, configurable through the global
+  `dashboard.notifications.archive_expiry` duration (`0` or `never` disables it).
+  Failures stay until dismissed; questions and waiting agents never expire
+  ([#232](https://github.com/VRTFinland/jailbee/issues/232)).
   The title bar is always visible; the Show title bar preference is removed and
   previously saved hidden values are ignored, keeping every action reachable.
   Container actions live in breadcrumb/card menus, and session actions in

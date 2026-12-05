@@ -69,6 +69,7 @@ import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
+import NotificationArchive from "../components/NotificationArchive.vue"
 import NotificationSettingsTable from "../components/NotificationSettingsTable.vue"
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
@@ -150,6 +151,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
 const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
+const archiveOpen = reactive<Record<string, boolean>>({})
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -377,7 +379,7 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Notification trigger</h3>
                         <div class="samples">
                             <MenuButton label="Menu, quiet" />
-                            <MenuButton label="Menu, 1 finished" severity="info" />
+                            <MenuButton label="Menu, 1 archived notification" />
                             <MenuButton label="Menu, 1 question waiting" severity="attention" />
                             <MenuButton label="Menu, 1 failed" severity="failed" />
                             <MenuButton label="Menu, 1 running" running />
@@ -410,6 +412,9 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
                             </ListRow>
+                        </ul>
+                        <NotificationArchive v-model:open="archiveOpen[`${palette.id}-${theme.id}-${profile.id}`]" :count="2">
+                        <ul class="notification-rows-sample">
                             <ListRow title="Build finished" secondary="A long notification detail that wraps across multiple lines and remains fully available in its tooltip when the row is clamped." clamp-secondary>
                                 <template #leading><NotificationMark kind="done" label="finished" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
@@ -419,6 +424,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="git pull child-1" :items="[]" dismissable /></template>
                             </ListRow>
                         </ul>
+                        </NotificationArchive>
                     </div>
 
                     <div class="group">
