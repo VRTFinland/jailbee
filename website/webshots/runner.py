@@ -470,6 +470,9 @@ class _Steps:
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
             entries = page.locator("section.entry.user, section.entry.assistant")
+            # Send has no session argument; derive the visible reader from its
+            # route so the step also waits for the transcript echo, not just HTTP.
+            viewing_session = "/sessions/" in page.url
             previous_entries = entries.count() if viewing_session else 0
             with page.expect_response(
                 lambda response: (
