@@ -210,6 +210,27 @@ def test_question_notice_of_a_destroyed_container_is_dropped(notification_socket
 QUESTION = {"question_source": "message-1", "question_title": "Deploy?", "questions_known": True}
 
 
+def test_one_session_omits_even_a_known_title():
+    from dataclasses import replace
+
+    from jailbee.state_service.notifications import NotificationProducer
+
+    gathered = Gathered()
+    gathered.push("waiting", **QUESTION)
+    snapshot = gathered.take()
+    container = snapshot.groups[0].containers[0]
+    summary = container.agent_status[0]
+    container.agent_status = (
+        replace(summary, sessions=(replace(summary.sessions[0], title="Review deployment"),)),
+    )
+    producer = NotificationProducer()
+    producer.observe(snapshot)
+    assert {n.title for n in producer.entries.values()} == {
+        "alpha-one: is waiting",
+        "alpha-one: has questions",
+    }
+
+
 def test_multiple_sessions_use_short_titles_without_changing_identity():
     from dataclasses import replace
 
