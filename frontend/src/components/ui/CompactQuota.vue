@@ -43,6 +43,7 @@ button.compact-quota { min-height: var(--md-target-row); cursor: pointer; }
 .compact-fill { display: block; height: 100%; background: var(--md-indicator-load-ok); }
 .compact-fill[data-high] { background: var(--md-indicator-load-hi); }
 .compact-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-profile="eink"] .compact-quota[data-current], [data-theme="eink"] .compact-quota[data-current] { outline: 1px solid var(--md-on-surface); font-weight: var(--md-type-emphasis-weight); }
 [data-profile="eink"] .compact-track, [data-theme="eink"] .compact-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
 @media (forced-colors: active) { .compact-track { outline: 1px solid currentColor; } .compact-fill { background: currentColor; } }
 </style>

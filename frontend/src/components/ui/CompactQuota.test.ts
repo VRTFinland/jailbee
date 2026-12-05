@@ -14,6 +14,14 @@ describe('CompactQuota', () => {
         const other = mount(CompactQuota, {props: {row, now}})
         expect(other.find('[aria-current]').exists()).toBe(false)
     })
+    it('shows only the five-hour window as a meter and labels high usage', () => {
+        const wrapper = mount(CompactQuota, {props: {row: {...row, windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-10T12:00:00Z'}, ...row.windows]}, now}})
+        const meters = wrapper.findAll('[role="meter"]')
+        expect(meters).toHaveLength(1)
+        expect(meters[0]!.attributes('aria-valuenow')).toBe('95')
+        expect(wrapper.text()).toContain('5h 95% · High')
+        expect(wrapper.text()).toContain('7d 42%')
+    })
     it('labels account-scoped reported windows without inventing missing windows or models', async () => {
         const wrapper = mount(CompactQuota, {props: {row, now, action: true}})
         expect(wrapper.text()).toContain('codexwork')
