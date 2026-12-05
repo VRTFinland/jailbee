@@ -2175,6 +2175,65 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
         thread.join(timeout=5)
 
 
+def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import save
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import ActionEntry
+    from tests.test_state_server import Running, wait_until
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    now = datetime.now(UTC)
+    for entry_id in range(102):
+        timestamp = now - timedelta(days=8) if entry_id == 0 else now
+        save(
+            engine,
+            ActionEntry(
+                entry_id,
+                ["false"],
+                str(tmp_path),
+                "target",
+                "web",
+                "none",
+                str(tmp_path),
+                "repo",
+                finished=True,
+                state="failed",
+                status=1,
+                started_at=timestamp,
+                finished_at=timestamp,
+            ),
+        )
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        wait_until(lambda: client.action_connection() is not None, "failure replay")
+        assert set(client.action_entries()) == set(range(102))
+        client.dismiss_action(0)
+        wait_until(lambda: 0 not in client.action_entries(), "dismissed failure")
+    finally:
+        client.close()
+    running.server._stopping = True
+    running.thread.join(timeout=5)
+    assert not running.thread.is_alive()
+    paths.socket_path().unlink(missing_ok=True)
+    Running(FakeGatherer(), paths.socket_path(), engine=engine)
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        wait_until(lambda: client.action_connection() is not None, "failure replay after restart")
+        assert set(client.action_entries()) == set(range(1, 102))
+    finally:
+        client.close()
+
+
 def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     from sqlalchemy import create_engine
 

@@ -496,7 +496,12 @@ def test_unresolved_one_shot_notices_expire_after_the_retention_but_waiting_does
     gathered = Gathered()
     gathered.push("waiting")
     assert producer.observe(gathered.pending.get_nowait())
-    assert sorted(entry.type for entry in producer.entries.values()) == ["agent", "waiting"]
+    assert sorted(entry.type for entry in producer.entries.values()) == [
+        "action_failed",
+        "agent",
+        "waiting",
+    ]
+    assert not producer.entries["old-failure"].resolved
     assert "recent-agent" in producer.entries
 
 
@@ -534,6 +539,32 @@ def test_unresolved_one_shot_notices_are_capped_per_container_and_overall():
     assert len(one_shot) == MAX_UNRESOLVED_ONE_SHOT
     assert f"c{containers - 1}-{MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER - 1}" in producer.entries
     assert len(producer.entries) == MAX_UNRESOLVED_ONE_SHOT + 1
+
+
+def test_failed_notices_survive_one_shot_caps_and_old_gathers():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer = NotificationProducer(archive_expiry=None)
+    for index in range(250):
+        producer.publish(
+            UserNotification(
+                f"failure-{index}",
+                "action_failed",
+                "alpha-one",
+                None,
+                "failure",
+                None,
+                T0 - timedelta(days=8) + timedelta(seconds=index),
+            )
+        )
+    producer.publish(UserNotification("agent", "agent", "alpha-one", None, "agent", None, T0))
+    producer.observe(Snapshot(1, T0, True, []))
+    assert (
+        sum(e.type == "action_failed" and not e.resolved for e in producer.entries.values()) == 250
+    )
+    assert "failure-0" in producer.entries
+    assert producer.resolve("failure-0")
+    assert producer.entries["failure-0"].resolved
 
 
 def _cooling(producer):
