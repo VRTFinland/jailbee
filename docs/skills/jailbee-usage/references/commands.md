@@ -2996,7 +2996,7 @@ Accounts requests quota on demand. Periodic state-service gathers never probe
 ChatGPT; they only serve cached windows. Claude statusline collection continues
 in the background. Web repository scope removes excluded accounts and memberships
 before delivery.
-Terminal dashboard quota labels use the same short account labels.
+The terminal `jailbee quota` command uses the same short account labels.
 
 Remote repository removal requires `remote.ssh.repo_remove: true` or
 `remote.web.repo_remove: true` (both default to `false`) and command-policy
