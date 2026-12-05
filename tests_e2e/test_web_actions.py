@@ -144,6 +144,7 @@ def test_repository_credential_group_completes_command_question(
     server.push(snapshot("alpha-one", seq=3))
     expect(question).to_have_count(0)
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(queue.get_by_text("done · alpha", exact=True)).to_be_visible()
     choose_row_action(queue, "account group set", "Show log")
     expect(page.get_by_text("This repo now uses group `personal`.", exact=True)).to_be_visible()
@@ -193,6 +194,7 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(queue.get_by_text("Cancelled · one", exact=True)).to_be_visible()
 
 
@@ -362,6 +364,7 @@ def test_confirmed_merge_shows_progress_until_done(
     expect(log).to_be_visible()
     log.get_by_role("button", name="Close", exact=True).click()
     sheet = open_notifications(page)
+    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(sheet.get_by_text("done · one", exact=True)).to_be_visible()
 
 
@@ -424,6 +427,7 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
     assert request.argv[0] == "merge"
+    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     # One row for the one run (titled by the verb and the short container name).
     expect(sheet.get_by_role("button", name="Dismiss merge one", exact=True)).to_have_count(1)
     expect(sheet.get_by_text("timed out")).to_have_count(0)
@@ -474,12 +478,12 @@ def test_phone_restarts_from_card_and_observes_completion(
         entry, finished=True, status=0, state="done"
     )
     server.push(snapshot("alpha-one"))
-    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
+    expect(trigger).to_have_attribute("aria-label", "Quick settings")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
     expect(
         page.get_by_role("button", name="Actions for one", exact=True).locator(".menu-button-ring")
     ).to_have_count(0)
-    expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
+    expect(trigger.locator(".menu-button-dot")).to_have_count(0)
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
     expect(page.get_by_role("dialog", name="restart alpha-one", exact=True)).to_be_visible()
@@ -693,6 +697,7 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (2)", exact=True).click()
     expect(queue.get_by_text("done · one", exact=True)).to_be_visible()
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
 
@@ -822,6 +827,10 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
     expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
+    archive = queue.get_by_role("button", name="Archive (1)", exact=True)
+    expect(archive).to_have_attribute("aria-expanded", "false")
+    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
+    archive.click()
     expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     page.wait_for_function(
         "() => { const el = document.querySelector("
@@ -865,6 +874,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(output).to_have_text("first\nsecond\n")
     log.get_by_role("button", name="Continue in background", exact=True).click()
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     # Hold the server's handling of the dismissal: the row must vanish before any reply.
     release = threading.Event()
     handle = source.dismiss_batch
@@ -895,15 +905,15 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         entry, output="first\nsecond\n", finished=True, state="done"
     )
     server.push(snapshot("alpha-one"))
-    expect(queue.get_by_role("button", name="Clear finished", exact=True)).to_be_enabled()
-    queue.get_by_role("button", name="Clear finished", exact=True).click()
+    expect(queue.get_by_role("button", name="Clear archive", exact=True)).to_be_enabled()
+    queue.get_by_role("button", name="Clear archive", exact=True).click()
     wait_until(lambda: not source.entries)
     expect(queue.get_by_text("No notifications.", exact=True)).to_be_visible()
     queue.get_by_role("button", name="Close notifications", exact=True).click()
     expect(queue).to_have_count(0)
 
 
-def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
+def test_clear_archive_removes_rows_at_once_and_keeps_question_and_failure(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
@@ -924,8 +934,10 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     source.questions[3] = ActionQuestion(
         3, 1, Prompt(1, "confirm", "Restore alpha-one?", default=False), True
     )
+    source.entries[4] = replace(base, entry_id=4, argv=["restart", "alpha-one"], state="failed")
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (2)", exact=True).click()
     expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     # Hold the server's handling: the rows must go before any reply.
     release = threading.Event()
@@ -944,18 +956,19 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
-        queue.get_by_role("button", name="Clear finished", exact=True).click()
+        queue.get_by_role("button", name="Clear archive", exact=True).click()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)
         expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
+        expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
         expect(queue.get_by_role("status").filter(has_text="Clearing…")).to_be_visible()
-        expect(queue.get_by_text("1 notification needs an answer and stayed.")).to_be_visible()
     finally:
         release.set()
-    wait_until(lambda: set(source.entries) == {3})
+    wait_until(lambda: set(source.entries) == {3, 4})
     expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
     expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
+    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
 
 
 def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
@@ -1068,6 +1081,7 @@ def test_stop_a_running_entry_from_its_row_menu(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     # A finished entry offers its sole log action directly; only running work offers Stop.
     expect(queue.get_by_role("button", name="Show log: stop one", exact=True)).to_be_visible()
     expect(queue.get_by_role("button", name="Actions for stop one", exact=True)).to_have_count(0)
