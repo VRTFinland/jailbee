@@ -58,13 +58,13 @@ describe("page turns", () => {
         composer.className = "agent-composer"
         document.body.append(composer)
     })
-    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
+    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.body.style.removeProperty("padding-bottom"); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
 
     it.each([
         ["0px", "1", 588], ["20px", "1", 568], ["20px", "1.5", 558], ["42.5px", "0.8", 554], ["28.333333px", "1.2", 554],
     ])("uses the safe area without a composer (inset %s, zoom %s)", (inset, zoom, distance) => {
         document.querySelector(".agent-composer")?.remove()
-        document.documentElement.style.setProperty("--safe-area-bottom", inset)
+        document.body.style.paddingBottom = inset
         document.documentElement.style.setProperty("zoom", zoom)
         const scrollTo = fakeLayout(1750)
         updateSettings({displayProfile: "eink", pageStep: 100})
@@ -713,7 +713,7 @@ describe("e-ink pager: guide, symmetric steps and the readable bottom", () => {
         composer.className = "agent-composer"
         document.body.append(composer)
     })
-    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
+    afterEach(() => { document.querySelector(".agent-composer")?.remove(); document.body.style.removeProperty("padding-bottom"); document.documentElement.style.removeProperty("--safe-area-bottom"); document.documentElement.style.removeProperty("zoom"); updateSettings({displayProfile: "normal"}) })
 
     // 1750px of content: reachable scroll 1162, 500px readable area.
     function setup(pageStep: 50 | 66 | 75 | 90 | 100) {

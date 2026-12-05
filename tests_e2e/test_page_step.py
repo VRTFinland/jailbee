@@ -90,6 +90,15 @@ def test_page_nav_and_composer_respect_physical_safe_area(
     nav = page.get_by_role("button", name="Next page", exact=True)
     expect(nav).to_be_visible()
     assert nav.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
+    runner = page.get_by_role("button", name="Quota for test-model", exact=True)
+    assert runner.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
+    wait_for_scroll_settled(page)
+    before = reading_area(page, 34)
+    page.keyboard.press("m")
+    page.wait_for_function("y => window.scrollY > y", arg=before["y"])
+    wait_for_scroll_settled(page)
+    moved = page.evaluate("window.scrollY") - before["y"]
+    assert moved == pytest.approx(int(before["bottom"] - before["top"]), abs=1)
     page.get_by_role("button", name="Message agent", exact=True).click()
     controls = page.locator(".composer-controls")
     assert controls.evaluate("el => innerHeight - el.getBoundingClientRect().bottom") >= 33.5

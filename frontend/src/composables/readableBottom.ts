@@ -2,7 +2,7 @@ import {rootZoom} from "./rootZoom"
 
 /** Bottom safe area in viewport pixels, accounting for root CSS zoom. */
 export function safeAreaBottom(): number {
-    const value = getComputedStyle(document.documentElement).getPropertyValue("--safe-area-bottom")
+    const value = getComputedStyle(document.body).paddingBottom
     return (parseFloat(value) || 0) * rootZoom()
 }
 
