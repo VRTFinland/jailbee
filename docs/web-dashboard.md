@@ -173,7 +173,8 @@ Click a card (its name or body) to open the container view directly on desktop
 and touch devices. Nothing opens on hover, and there is no intermediate details
 side panel. The address is `#/containers/<container>`; reload and shared links
 open the same view, and browser Back returns to the list. Exception links open
-that view at the relevant section (`?section=mounts` or `?section=exceptions`).
+that view at the relevant section (`?section=mounts`, `?section=attention` for
+network, or `?section=exceptions` for extra egress).
 Clicking a session pill opens that agent session; when some pills are folded into
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
