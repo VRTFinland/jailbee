@@ -19,12 +19,13 @@ if TYPE_CHECKING:
 
 
 def tiny_pdf() -> bytes:
+    stream = b"BT /F1 20 Tf 30 150 Td (Hello PDF) Tj ET\n"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Length 44 >>\nstream\nBT /F1 20 Tf 30 150 Td (Hello PDF) Tj ET\nendstream",
+        f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"endstream",
     ]
     pdf = bytearray(b"%PDF-1.4\n")
     offsets = []
