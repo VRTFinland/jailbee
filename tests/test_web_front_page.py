@@ -1419,9 +1419,9 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
     from jailbee.web.view import front_page_view
 
     accounts = [
-        "alex@example.com#11111111",
-        "alex@example.com#22222222",
-        "alex@other.com#33333333",
+        "alex@example.com#11111111-aaaa-4444-8888-111111111111",
+        "alex@example.com#11111111-bbbb-4444-8888-222222222222",
+        "alex@other.com#33333333-aaaa-4444-8888-333333333333",
         "jane@example.com",
         "unknown-slot",
     ]
@@ -1432,8 +1432,8 @@ def test_quota_payload_disambiguates_colliding_accounts() -> None:
     snapshot = replace(snapshot_of(repo_group("public", container("public-one"))), quota=rows)
     quota = front_page_view(snapshot, RemoteRepoScope(frozenset()), START).model_dump()["quota"]
     assert [row["display_label"] for row in quota] == [
-        "alex@example.com#11111111",
-        "alex@example.com#22222222",
+        "alex@example.com#11111111-a",
+        "alex@example.com#11111111-b",
         "alex@other.com",
         "jane",
         "unknown-slot",

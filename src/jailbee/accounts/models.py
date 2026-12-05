@@ -379,7 +379,23 @@ def account_display_labels(accounts: list[str]) -> list[str]:
     """Shorten account identifiers while disambiguating the visible listing."""
     emails = [account.partition("#")[0] for account in accounts]
     local = [email.partition("@")[0] if "@" in email else email for email in emails]
-    return [
-        (account if emails.count(email) > 1 else email) if local.count(label) > 1 else label
-        for account, email, label in zip(accounts, emails, local, strict=True)
-    ]
+    labels = []
+    for account, email, label in zip(accounts, emails, local, strict=True):
+        if local.count(label) == 1:
+            labels.append(label)
+        elif emails.count(email) == 1 or "#" not in account:
+            labels.append(email)
+        else:
+            organisation = account.partition("#")[2]
+            peers = {
+                other.partition("#")[2]
+                for other in accounts
+                if other.partition("#")[0] == email and other != account
+            }
+            length = min(8, len(organisation))
+            while length < len(organisation) and any(
+                peer.startswith(organisation[:length]) for peer in peers
+            ):
+                length += 1
+            labels.append(f"{email}#{organisation[:length]}")
+    return labels
