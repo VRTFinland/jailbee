@@ -541,8 +541,11 @@ confirmation; N is the number of rows to be cleared and is included in its acces
 name. Questions, waiting agents and running work stay. When no important entries exist, only All notifications is
 listed beneath the heading. The count in Dismiss all (N) reflects every row in the
 sweep, including failures and failed job rows that are not among the five shown. In the reader the group follows the compact
-container card. A row opens the notification list, a side sheet on a desktop and
-a bottom sheet on a phone, with filter chips
+container card. A summary row performs its primary action directly: answer a command
+question, open a waiting session or notice, or show a command's log. Failed job
+rows open their server-offered log. Rows without a primary action and
+**All notifications (N)** open the notification list, a side sheet on a desktop
+and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Notice rows show their creation time; action
 rows show their start time while running and completion time when finished.
 Times are relative through one day (for example, "2 min ago"), then a local date;
@@ -614,9 +617,16 @@ Closing the browser never aborts a running action or answers its question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
-the bottom bar. Only actions allowed for every selected container appear.
-Git actions run sequentially once per repository; parallel lifecycle actions
-launch once per container without waiting for another container's question.
+the bottom bar. Selected cards have a filled check circle and a primary outline,
+including inside orchestrator families; unselected cards have empty circles while
+selecting. The bar shows the count and up to two common actions (Start, Restart,
+Stop, in that priority); **More** contains the rest, with **Destroy** last and
+marked as dangerous. Only actions allowed for every selected container appear.
+Shared actions stay visible while the next selection or state change is resolved;
+ordinary snapshot updates do not refetch them. A missing selected container is
+retained for up to ten seconds; its return refreshes the actions, while a longer
+absence removes it from the selection. Git actions run sequentially once per
+repository; parallel lifecycle actions launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
 
 **Orchestration…** opens the orchestration grant editor, row for row the
@@ -986,18 +996,17 @@ inline **Keep answers** / **Confirm discard answers** confirmation. On the last
 question, the forward control becomes primary **Send**. The **Preview message** eye
 button toggles the outgoing preview above the footer, stays pressed while open and
 takes no extra row while closed; it stays in place across steps. It lists attachment names and sizes too; a disabled Send explains an attachment validation or size failure. Sending from either mode combines the answer lines, a blank
-line and the message draft, with any attachments. In message mode, automatic inclusion requires an edited answer or note, or explicitly opening the set since it arrived. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Newly arrived, unseen questions never join a free message automatically, even if an older answer was edited. Included answers have a remove control that excludes them without discarding them. With no message text, sending a complete answer set from message mode also requires two activations. If only some
-questions are answered, the first activation warns and the second sends; edits
-disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes the included source questions. There is no separate summary or answer-page
+line and the message draft, with any attachments. In message mode, only questions you handled join the message: choosing an option, editing an answer or note, or explicitly confirming a question marks it handled. A preselected recommendation alone does not. The **+ answers to N questions** chip stays visible when new questions arrive; **M left open** counts questions not included. Its remove control excludes answers without discarding them. Untouched recommendations show **+ add answers to N questions**, which opens answers for review. Message-side Send leaves other questions open without a partial-answer warning; sending answers without message text still requires two activations. Answer-side Send accepts untouched recommendations too. If some questions have no value or recommendation, the first activation warns and the second sends only the answered questions; edits disarm the warning, as does five seconds without confirmation. The warning stays visible on touch without requiring button focus. A delivered send completes only the unchanged questions actually sent. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on
 the Send control.
 
 Editing an answer, or moving to another question, starts an answer session
 keyed by session and source message. Like the message draft, it is shared by
 every browser and device signed in to the dashboard: another device shows the
-same answers, notes and "other" texts and opens the panel at the same question,
-within about half a second. Sending or discarding the answers on any device ends
-the session everywhere and removes the panel's answers from the others. Scroll
+same answers, notes, handled state and "other" texts and opens the panel at the same question,
+within about half a second. A partial send removes only the sent questions on every device;
+unsent questions keep their drafts and source labels. The source session ends when its
+last open question is sent; confirmed Discard ends the whole sequence. Scroll
 position, whether the composer is expanded and focus stay per device.
 Older question sets stay answerable, marked earlier, until dismissed or answered.
 The browser also keeps the answer session in its storage, so closing the panel or
@@ -1005,18 +1014,18 @@ reloading preserves it and answers chosen while disconnected are sent on
 reconnect. The browser retains at most 100 drafts and completion history for 100
 sessions, with at most 100 dismissed question sets per session; blocked storage
 falls back to an in-memory draft.
-Questionless follow-up replies never hide unanswered questions. Sending a user
-message, including from the terminal, ends the preceding question sets. Sent numbered
+Questionless follow-up replies and user messages, including messages from the terminal,
+never close offered unanswered questions. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
 transcript as an answer card. Unanswered rows read **(no answer)**; a free message after the answer block renders as Markdown below the card. Other pasted text shows its first three lines and a count of the remaining lines; expanding reveals the complete text. Short pastes need no expansion. A newer parsed
 question set merges with every older set and edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
-an earlier/latest-message label to disambiguate them. Older sets stay until dismissed, answered or gone from the transcript.
+an earlier/latest-message label to disambiguate them. Open questions retain their drafts until answered or discarded.
 Merging preserves the section's open state, current question and input focus. The
 title marks older questions with readable message labels, never raw message ids. Activating the question title reveals its own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
-the context may have moved on. One Send answers the whole sequence in one message;
+the context may have moved on. One Send lists only the question numbers being answered;
 confirmed Discard removes every source draft. Sending a free message (or a later user
 message) keeps the offered questions answerable; every older set stays, marked
 **earlier**, when the agent asks a newer one. All sent or discarded sources stay dismissed after reload,

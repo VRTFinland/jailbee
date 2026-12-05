@@ -76,6 +76,37 @@ def test_quick_menu_dismiss_all_clears_archive_but_keeps_questions(
     assert all(source.user_notifications[notice.key].resolved for notice in notices[1:])
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_quick_menu_notification_opens_target_without_notification_sheet(
+    make_server: Callable[..., E2EServer], page: Page, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 844})
+    server = make_server()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-one")))
+    server.push(snapshot)
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    notice = UserNotification(
+        key="failed:quick-direct",
+        type="action_failed",
+        container="alpha-one",
+        session=None,
+        title="Review failed deployment",
+        body="Inspect the container",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
+    )
+    server.snapshots.only.user_notifications = {notice.key: notice}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    page.get_by_role("button", name="Quick settings", exact=False).click()
+    menu = page.get_by_role("dialog", name="Quick settings", exact=True)
+    menu.locator(".summary-row").filter(has_text=notice.title).click()
+    expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
+    expect(menu).to_have_count(0)
+    expect(page.get_by_role("dialog", name="Notifications", exact=True)).to_have_count(0)
+
+
 def test_long_notification_detail_is_clamped_with_full_tooltip(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:

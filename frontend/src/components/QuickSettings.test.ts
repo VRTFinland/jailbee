@@ -313,7 +313,7 @@ describe("Notification state on the menu button", () => {
         if (source === 'refusal') expect(rows[0]!.text()).toContain('Not permitted')
     })
 
-    it("shows the three newest notifications after display controls and opens the full list", async () => {
+    it("shows important notifications after display controls and opens the command log directly", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [
                 {...runningEntry, timestamp: '2026-12-04T10:00:00Z'},
@@ -332,13 +332,14 @@ describe("Notification state on the menu button", () => {
         expect(panelRows.indexOf(summaries[0]!.element)).toBeGreaterThan(panelRows.indexOf(wrapper.get('.content-width').element))
         expect(wrapper.text()).toContain('All notifications (4)')
         await summaries[0]!.trigger('click')
-        expect(dashboard.state.questionQueueOpen).toBe(true)
-        expect(dashboard.state.notificationFilter).toBe('all')
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(dashboard.state.activeAction).toBe(failedEntry.entry_id)
+        expect(dashboard.state.expandedActions[failedEntry.entry_id]).toBe(true)
         await flushPromises()
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
-    it("opens the whole list from the activity summary without a Notifications item", async () => {
+    it("answers a command question directly without opening the sheet", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.globalActions = dashboard.state.globalActions.filter(item => !('view' in item) || item.view !== 'notifications')
             dashboard.state.actionEntries = [runningEntry, failedEntry]
@@ -348,21 +349,30 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('[aria-label="Notifications"]').exists()).toBe(true)
         expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('failed')
         await wrapper.get('.summary-row').trigger('click')
-        expect(dashboard.state.questionQueueOpen).toBe(true)
-        expect(dashboard.state.notificationFilter).toBe('all')
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(dashboard.state.activeQuestion).toEqual(mergeQuestion)
     })
 
-    it("opens the sheet from a summary row when commands are disabled and only an agent waits", async () => {
-        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+    it("opens a waiting session directly even when commands are disabled", async () => {
+        const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
             dashboard.state.actionsDisabled = true
             dashboard.state.notifications = [{key: 'wait', type: 'waiting', container: 'box', session: 's1', title: 'box: session s1 is waiting', body: null,
                 created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}]
         })
-        // No Notifications item without commands: the summary row is the way in.
+        // Navigation stays available when command execution is disabled.
         expect(wrapper.find('[aria-label="Notifications"]').exists()).toBe(true)
         const summary = wrapper.get('.summary-row')
         expect(summary.text()).toContain('box: session s1 is waiting')
         await summary.trigger('click')
+        await flushPromises()
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(router.currentRoute.value.name).toBe('session')
+        expect(router.currentRoute.value.params).toEqual({prefix: 'alpha', agent: 'claude', sessionId: 's1'})
+    })
+
+    it('falls back to the full panel for a row without a primary action', async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => { dashboard.state.actionNotice = 'Not permitted' })
+        await wrapper.get('.summary-row').trigger('click')
         expect(dashboard.state.questionQueueOpen).toBe(true)
         expect(dashboard.state.notificationFilter).toBe('all')
     })
