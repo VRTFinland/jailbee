@@ -1250,12 +1250,21 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
         client.close()
 
 
-def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
+def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkeypatch):
     from dataclasses import replace
-    from datetime import timedelta
+    from datetime import UTC, datetime, timedelta
 
-    from jailbee.state_service import paths
+    from jailbee.state_service import paths, server as server_module
     from jailbee.state_service.protocol import RunActionBatch
+
+    class Clock(datetime):
+        current = datetime.now(UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+    monkeypatch.setattr(server_module, "datetime", Clock)
 
     class TimedGatherer(FakeGatherer):
         gathered_at = None
@@ -1328,6 +1337,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
         client.refresh()
         _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
         assert set(client.action_entries()) >= {101, 102}
+        Clock.current = future
         gatherer.gathered_at = None
         client.refresh()
         _until(lambda: client.latest() is not None and client.latest().gathered_at != future)
@@ -1337,7 +1347,8 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path):
         first, later = (client.action_entries()[i] for i in (101, 102))
         gatherer.gathered_at = future
         client.refresh()
-        _until(lambda: 102 not in client.action_entries())
+        _until(lambda: client.latest() is not None and client.latest().gathered_at == future)
+        assert 102 not in client.action_entries()
         assert first.finished_at is not None
         assert later.started_at is not None
         assert later.started_at >= first.finished_at
