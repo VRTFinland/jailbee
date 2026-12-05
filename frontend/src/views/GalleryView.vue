@@ -582,7 +582,7 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
-                        <h4>Container view disclosures</h4>
+                        <h4 class="sample-title">Container view disclosures</h4>
                         <ContainerDetails :details="DETAILS_SAMPLE" part="attention" />
                         <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="Uptime 2h · Tokens 124k · 2 exceptions" />
                         <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
