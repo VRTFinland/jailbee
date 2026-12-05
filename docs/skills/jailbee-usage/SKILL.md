@@ -965,11 +965,14 @@ account, with observation age. Claude readings come from active sessions without
 a request; ChatGPT costs one 1-token proxy request per account. Inside a container,
 `jailbee quota [-P NAME] [--json]` selects the current agent;
 `jailbee litellm quota [-P NAME] [--json]` retains its proxy-only behavior.
-Web Quick settings ends with compact quota and live update age, omitting missing
-or expired windows. Hover, focus or tap the reader's runner label for cached
-session-account quota plus an updating spinner during on-demand refresh; Escape
-or outside tap dismisses it. Quota remains account-scoped, not model-scoped;
-Accounts keeps its detailed rows.
+Web Quick settings and the reader's runner tooltip list every visible Claude and
+codex account, with the current context's account first and highlighted. Each
+compact line has the agent, short account label, 5h bar and 7d percentage; missing
+or expired windows stay unknown. Labels use the email local part, adding domain
+and organisation prefix only to disambiguate, with the full identifier in a
+tooltip. Hover, focus or tap the runner label for cached quota plus an updating
+spinner during on-demand refresh; Escape or outside tap dismisses it. Quota
+remains account-scoped, not model-scoped; Accounts keeps its detailed rows.
 Choose a gateway profile with `claude-jb -P NAME` (or `--profile NAME`), then
 `JAILBEE_LITELLM_PROFILE`, then `litellm.default_profile` (`codex`), which a
 repo's host-local override may change for its own containers. The host also
@@ -1197,9 +1200,13 @@ and quota. Questions and ongoing work take priority, followed by the newest
 completed items, up to three in total.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
-(default off). The logo menu starts with **Dashboard**, then Settings (including
-Accounts and the unavailable terminal-only Global config), Actions, Help and
-Repositories. Notifications remains in the three-dot menu. Side panels reach the
+(default off). The logo menu starts with **Dashboard**, all Repositories in
+activity order (current marked), then Settings (including Accounts and the
+unavailable terminal-only Global config), Actions and Help. The repository
+breadcrumb lists Open repository view, all other repositories, then repository
+actions. Repository rows open an in-place submenu with Open repository view,
+compact container cards and New container…; Back returns to the list. There is
+no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container
 page's Children section also uses compact cards with their own action menus.
 Both dashboards call the container merge action **Merge this container into…**.
