@@ -151,16 +151,17 @@ describe("SessionView", () => {
     it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent'}, {...row, account: 'other-box', containers: ['elsewhere']} ]}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent'}, {...row, account: 'other-box', containers: ['elsewhere']}, row]}
         const cancel = vi.fn()
         const refresh = vi.spyOn(dashboard, 'refreshQuota').mockReturnValue(cancel)
         const {wrapper, router} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, {...transcript, profile})), dashboard)
         await wrapper.get('button.runner-label').trigger('mouseenter')
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
-        expect(tip.textContent).toContain('session-work')
-        expect(tip.textContent).toContain('other-agent')
-        expect(tip.textContent).toContain('other-box')
+        expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['session-work', 'other-agent', 'other-box'])
+        const current = tip.querySelectorAll('[aria-current="true"]')
+        expect(current).toHaveLength(1)
+        expect(current[0]!.textContent).toContain('session-work')
         expect(refresh).toHaveBeenCalledTimes(1)
         await router.push('/repos/alpha/sessions/claude/s-2')
         await flushPromises()
