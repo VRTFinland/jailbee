@@ -396,8 +396,11 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Write message"]').trigger("click")
         await wrapper.get('textarea').setValue("My own reply")
+        await wrapper.get('[aria-label="Remove answers from message"]').trigger('click')
         await wrapper.get('textarea').trigger("keydown", {key: "Enter"})
         await flushPromises()
+        const post = fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
+        expect(post?.[1]?.body).toBe(JSON.stringify({text: 'My own reply'}))
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         wrapper.unmount()
         const reloaded = await mountSession(fetchMock)
@@ -511,7 +514,8 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(false)
         expect(scroll).toHaveBeenCalled()
-        expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Message agent'}))
+        expect(getByRole(wrapper.element, 'textbox', {name: 'Answer'})).toBeTruthy()
+        expect(document.activeElement).toBe(document.body)
         expect(fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))?.[1]?.body).toBe(JSON.stringify({text: 'Q1: First team'}))
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: First team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
@@ -591,7 +595,7 @@ describe("SessionView", () => {
         const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts.map(([, init]) => init?.body)).toEqual([JSON.stringify({text: 'Q1: b'}), JSON.stringify({text: 'Q1: b'})])
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
-        expect(queryByRole(wrapper.element, 'tooltip')).toBeNull()
+        expect(getByRole(wrapper.element, 'tooltip').textContent).toBe('Waiting for transcript')
     })
 
     it('sends the currently selected answer', async () => {
@@ -632,7 +636,7 @@ describe("SessionView", () => {
             updateSettings({agentContext: "collapsed"})
         }
         await flushPromises()
-        if (reset !== "new questions") expect(wrapper.get('[aria-label^="Send (Enter)"]').attributes("disabled")).toBeDefined()
+        if (reset !== "new questions") expect(wrapper.get('button[aria-label="Send answers: Sending…"]').attributes("disabled")).toBeDefined()
         resolve(jsonResponse(200, {code: "delivered", message: ""}))
         await flushPromises()
         if (reset === "new questions") {
@@ -641,7 +645,10 @@ describe("SessionView", () => {
             expect(wrapper.get('[aria-label="Show Q2 in conversation"]').attributes('title')).toContain("New owner")
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === "POST" && String(input).endsWith("/messages"))).toHaveLength(1)
-        expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
+        if (reset === "new questions") {
+            expect(getByRole(wrapper.element, "textbox", {name: "Answer"})).toBeTruthy()
+            expect(document.activeElement).toBe(document.body)
+        } else expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 
     it("does not fetch an invalid summary when leaving the session route", async () => {
