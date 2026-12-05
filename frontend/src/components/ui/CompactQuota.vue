@@ -31,7 +31,7 @@ const windows = computed(() => ['five_hour', 'seven_day'].map(name => ({
 </template>
 
 <style scoped>
-.compact-quota { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--md-space-4) var(--md-space-8); width: 100%; min-width: 0; padding: var(--md-space-8) var(--md-space-16); border: 0; background: transparent; color: var(--md-on-surface); text-align: left; font: inherit; font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
+.compact-quota { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--md-space-4) var(--md-space-8); width: 100%; min-width: 0; padding: var(--md-space-8) var(--md-space-16); border: 0; background: transparent; color: var(--md-on-surface); text-align: left; font: inherit; font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
 button.compact-quota { min-height: var(--md-target-row); cursor: pointer; }
 .compact-agent { white-space: nowrap; }
 .compact-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -39,7 +39,7 @@ button.compact-quota { min-height: var(--md-target-row); cursor: pointer; }
 .compact-window[data-window="five_hour"] { grid-column: 3; }
 .compact-window[data-window="seven_day"] { grid-column: 4; }
 .compact-window { display: flex; align-items: center; gap: var(--md-space-8); min-width: 0; }
-.compact-track { flex: 1; min-width: var(--md-space-16); height: var(--md-space-4); background: var(--md-surface-container-highest); border-radius: var(--md-shape-extra-small); overflow: hidden; }
+.compact-track { flex: none; width: var(--md-space-24); min-width: var(--md-space-16); height: var(--md-space-4); background: var(--md-surface-container-highest); border-radius: var(--md-shape-extra-small); overflow: hidden; }
 .compact-fill { display: block; height: 100%; background: var(--md-indicator-load-ok); }
 .compact-fill[data-high] { background: var(--md-indicator-load-hi); }
 .compact-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
