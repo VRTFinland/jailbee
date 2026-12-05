@@ -519,11 +519,11 @@ def test_archive_expiry_global_config():
     from jailbee.global_config import GlobalConfig
 
     assert GlobalConfig().dashboard.notifications.archive_expiry_seconds == 3600
-    for value, seconds in [("30m", 1800), ("24h", 86400), (0, None), ("0", None), ("never", None)]:
+    for value, seconds in [("30m", 1800), ("24h", 86400), ("7d", 604800), (0, None), ("0", None), ("0s", None), ("0m", None), ("0h", None), ("0d", None), ("never", None)]:
         cfg = GlobalConfig.model_validate(
             {"dashboard": {"notifications": {"archive_expiry": value}}}
         )
         assert cfg.dashboard.notifications.archive_expiry_seconds == seconds
-    for value in ("invalid", "-1h", "1d", 4, True):
+    for value in ("invalid", "-1h", "1w", 4, True):
         with pytest.raises(ValueError):
             GlobalConfig.model_validate({"dashboard": {"notifications": {"archive_expiry": value}}})

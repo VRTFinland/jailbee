@@ -18,6 +18,7 @@ BOUNDED_ONE_SHOT_TYPES = ONE_SHOT_TYPES - {"action_failed"}
 
 MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER = 20
 MAX_UNRESOLVED_ONE_SHOT = 200
+MAX_FAILED_NOTICES = 100
 """Bounds on live one-shot notices, oldest dropped first: nothing but the user
 resolves one, so a runaway container could otherwise hold thousands, each
 change persisted and shipped in full to every client."""
@@ -68,6 +69,7 @@ class NotificationProducer:
     ) -> None:
         self.archive_expiry = archive_expiry
         self.entries = {entry.key: entry for entry in entries}
+        self._initial_failure_prune = self._cap_failures()
         self._hook_bodies: dict[str, str] = {}
         self._pending_hooks: dict[str, tuple[datetime, str]] = {}
         self._session_keys: dict[tuple[str, str | None, str | None, str, str | None], str] = {}
@@ -118,7 +120,19 @@ class NotificationProducer:
         self.entries[entry.key] = entry
         if held is None and entry.type in BOUNDED_ONE_SHOT_TYPES and not entry.resolved:
             self._cap_one_shot(entry.container)
+        if entry.type == "action_failed":
+            self._cap_failures()
         return True
+
+    def _cap_failures(self) -> bool:
+        failures = sorted(
+            (entry for entry in self.entries.values() if entry.type == "action_failed"),
+            key=lambda entry: (entry.created_at, entry.key),
+            reverse=True,
+        )
+        for entry in failures[MAX_FAILED_NOTICES:]:
+            del self.entries[entry.key]
+        return len(failures) > MAX_FAILED_NOTICES
 
     def _cap_one_shot(self, container: str) -> None:
         live = sorted(
@@ -192,7 +206,8 @@ class NotificationProducer:
         shown_questions: set[str] = set()
         cooling: set[str] = set()
         seen_sessions: set[tuple[str, ...]] = set()
-        changed = False
+        changed = self._initial_failure_prune
+        self._initial_failure_prune = False
         self._pending_hooks = {
             key: pending
             for key, pending in self._pending_hooks.items()

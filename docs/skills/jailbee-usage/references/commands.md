@@ -834,9 +834,9 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Three-dot menus share theme, scale and Settings
-controls, content width, the current compact card where applicable, up to three
-notifications with All notifications, and compact quota last. Questions and
-ongoing work take priority, followed by the newest completed items. Container
+controls, content width, the current compact card where applicable, up to five
+important notifications with All notifications, and compact quota last. Questions
+waiting agents and refusals take priority, followed by the newest failures. Container
 and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
@@ -1715,16 +1715,22 @@ repo groups live now, with its column order and row sort (in `state.sqlite`'s `v
 column keys are gone in 2.0 (see
 [Configuration](../../../config.md#ls--remembered-columns)).
 
-Archive entries expire one hour after creation by default. Set host-global
-`dashboard.notifications.archive_expiry` in `~/.config/jailbee/global.yaml` to
-a duration such as `30m` or `24h`, or `0` / `never` to disable expiry. Restart
-the state service to apply changes. Questions, waiting agents and failures do
-not expire; failures remain until dismissed. Resolved notices retain the existing
-seven-day / 100-entry limit; informational command history keeps its 100-entry cap. Archive
-entries never raise a badge. The web three-dot menu lists up to five important
-notifications; **Dismiss all** clears archive entries and dismissable failures,
-never unanswered questions, waiting agents or running work. The sheet keeps
-informational rows in a collapsed **Archive (N)** with **Clear archive**.
+Archive entries expire one hour after they finish and enter the archive by default.
+Set host-global `dashboard.notifications.archive_expiry` in
+`~/.config/jailbee/global.yaml` to a duration using `s`, `m`, `h` or `d` (for example `30m`, `24h` or `7d`), or
+`0`, any zero duration such as `0s` / `0m` / `0h` / `0d`, or `never` to disable expiry. To apply changes, close
+every terminal dashboard and every browser tab showing the web dashboard, then
+wait about a minute for the state service to exit; the next dashboard starts it
+with the new setting. Questions and waiting agents do not expire. Failed/interrupted
+actions retain the 100 newest per repository without an age cutoff; `action_failed`
+notices retain 100 globally, and older failures may be evicted without dismissal.
+Resolved notices retain the existing seven-day / 100-entry limit; informational
+command history keeps its 100-entry cap. Archive entries never raise a badge. The
+web three-dot menu lists up to five important notifications; **Dismiss all (N)**
+clears all eligible archive entries, failures and failed job rows, including unseen
+rows, never unanswered questions, waiting agents or running work. N is the number
+of swept rows and appears in the accessible name. The sheet keeps informational
+rows in a collapsed **Archive (N)** with **Clear archive**.
 
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
@@ -1749,7 +1755,7 @@ present when the dashboard starts are not shown; reconnects do not repeat
 already delivered keys during a dashboard run. In the web dashboard, one-shot
 notices (agent messages, child reports, finished actions) clear when their
 session or container is opened or the notification is clicked. Informational
-archive notices follow the configured archive expiry; failures remain until dismissed.
+archive notices follow the configured archive expiry. Failed/interrupted actions retain the 100 newest per repository without an age cutoff; `action_failed` notices retain 100 globally, and older failures may be evicted without dismissal.
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
 notification and exits 0 without waiting for delivery. Title/body limits are
@@ -1771,15 +1777,17 @@ before the first question. The web server acknowledges each action request at on
 Preparing stays until the first question, finish or refusal, and shows a neutral
 **Still waiting for the server…** line after 30 s without acknowledgement (no
 error notice). Web action menus are pushed when they change, never re-requested. Cancel records **Cancelled**, not a failed action; Stop
-still records **interrupted**. Clear finished batches finished actions,
-notifications and failed job records in one request. Job dismissal is view-only
-and never changes the underlying job. The web sidebar hides rows immediately,
+still records **interrupted**. **Clear archive** clears finished informational
+history; **Dismiss all (N)** batches eligible archive entries, dismissable failed
+actions and failed job records, including rows not visible in the five-item menu.
+N is the total swept count and appears in the button's accessible name. Job
+dismissal is view-only and never changes the underlying job. The web sidebar hides rows immediately,
 shows **Clearing…**, and restores rejected rows with their reason. Terminal-started
 finished entries can also be dismissed from the web within repository scope. Slow
 confirmations never restore dismissed rows; explicit refusals show their reason.
 Dismissing a browser-local notice is final.
-Web Clear finished is unavailable with commands disabled and audits each accepted
-or refused row. Preparing's close button and Escape both cancel; once a question
+Web **Dismiss all (N)** is unavailable with commands disabled and audits each accepted
+or refused row. **Clear archive** remains separate and clears only informational history. Preparing's close button and Escape both cancel; once a question
 arrives, Later leaves it pending instead.
 
 The first Web Outbox load shows skeleton rows and a Refresh spinner; manual
@@ -2991,8 +2999,12 @@ after notifications, with the current context's account first and highlighted. T
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
 content width and the current compact container card outside the dashboard.
 Container and session actions stay in breadcrumb/card and session-status menus,
-not inline in Quick settings. Up to three notifications precede an All
-notifications link: questions and ongoing work first, then newest completed items.
+not inline in Quick settings. Up to five important notifications precede an All notifications link: questions
+waiting agents and refusals first, then newest failures. **Dismiss all (N)** sweeps all
+eligible archive entries, failures and failed job rows, including unseen rows;
+N gives the total number of rows swept and appears in its accessible name. Failed/interrupted actions retain
+the 100 newest per repository without an age cutoff, and `action_failed` notices
+retain 100 globally; older failures may be evicted without dismissal.
 Each compact quota line shows agent, short label, a 5-hour bar and 7-day percentage;
 missing and expired windows stay unknown. Labels use the email local part, adding
 the domain and organisation prefix only on collision; the full identifier remains

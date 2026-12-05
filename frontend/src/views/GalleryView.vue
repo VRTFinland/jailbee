@@ -151,7 +151,9 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
 const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
-const archiveOpen = reactive<Record<string, boolean>>({})
+const archiveOpen = reactive<Record<string, boolean>>(Object.fromEntries(
+    PALETTES.flatMap(a => THEMES.flatMap(t => PROFILES.map(p => [`${a.id}-${t.id}-${p.id}`, true]))),
+))
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(

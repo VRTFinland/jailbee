@@ -89,11 +89,39 @@ def test_load_preserves_old_finished_archive_actions(db_engine):
                 "repo",
                 finished=True,
                 state=state,
-                created_at=old,
                 finished_at=old,
             ),
         )
     assert {entry.entry_id for entry in actions.load(db_engine)} == {1, 2, 3}
+
+
+def test_prune_caps_failures_separately_per_repo_without_age_cutoff():
+    from dataclasses import replace
+    from datetime import timedelta
+
+    now = datetime.now(UTC)
+    entries = [
+        ActionEntry(
+            i,
+            ["test"],
+            "/",
+            "target",
+            "web",
+            "none",
+            "/repo",
+            "repo",
+            finished=True,
+            state="failed" if i % 2 else "interrupted",
+            finished_at=now - timedelta(days=30, seconds=i),
+        )
+        for i in range(150)
+    ]
+    entries += [replace(entries[0], entry_id=200, repo_root="/other")]
+    entries += [replace(entries[0], entry_id=201, state="done")]
+    entries += [replace(entries[0], entry_id=202, state="running", finished=False)]
+    kept, evicted = actions.prune_finished(entries, now=now)
+    assert {e.entry_id for e in kept} == set(range(100)) | {200, 201, 202}
+    assert evicted == set(range(100, 150))
 
 
 def test_prune_preserves_failed_and_interrupted_beyond_age_and_count():

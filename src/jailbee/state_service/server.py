@@ -889,7 +889,6 @@ class StateServer:
         entry = replace(
             entry,
             owner_id=client.dashboard_id,
-            created_at=datetime.now(UTC),
             request_id=request.request_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
@@ -1424,8 +1423,8 @@ class StateServer:
             return
         cutoff = now - expiry
         for entry_id, entry in list(self._actions.items()):
-            # Older persisted rows have no creation time.
-            created = entry.created_at or entry.started_at or entry.finished_at
+            # An action enters the archive only once it finishes.
+            created = entry.finished_at
             if (
                 entry.finished
                 and (

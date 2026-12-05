@@ -46,12 +46,15 @@ const countLabel = computed(() => `${props.followCount} new ${props.followCount 
 // The shared action queue supplies the trigger's dot/ring and summary rows.
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const newestNotifications = computed(() => notificationMenuRows(notifications.value))
-const hasSweepable = computed(() => notifications.value.some(sweepable))
-function dismissAll() {
+const sweepCount = computed(() => notifications.value.filter(sweepable).length)
+const hasSweepable = computed(() => sweepCount.value > 0)
+async function dismissAll() {
     if (!dashboard || dashboard.state.clearingFinished) return
     const plan = sweepPlan(notifications.value)
     if (plan.refusal) dashboard.state.actionNotice = null
     dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
+    await nextTick()
+    panel()?.querySelector<HTMLElement>('[data-action="all-notifications"]')?.focus()
 }
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
@@ -413,14 +416,14 @@ onBeforeUnmount(() => {
             <div role="group" aria-label="Notifications" class="session-divider">
                 <div class="menu-row notification-heading">
                     <MenuRow heading>Notifications</MenuRow>
-                    <Button v-if="hasSweepable" variant="text" :disabled="dashboard?.state.clearingFinished" @click="dismissAll">Dismiss all</Button>
+                    <Button v-if="hasSweepable" variant="text" :disabled="dashboard?.state.clearingFinished" @click="dismissAll">Dismiss all ({{ sweepCount }})</Button>
                 </div>
                 <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotifications('all')">
                     <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
                     <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
                     <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />
                 </MenuRow>
-                <MenuRow action class="menu-row" @click="openNotifications('all')">All notifications ({{ notifications.length }}) →</MenuRow>
+                <MenuRow action class="menu-row" data-action="all-notifications" @click="openNotifications('all')">All notifications ({{ notifications.length }}) →</MenuRow>
             </div>
             <div v-if="quotaRows.length" role="group" aria-label="Quota" class="session-divider">
                 <MenuRow heading class="menu-row">Quota</MenuRow>

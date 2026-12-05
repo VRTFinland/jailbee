@@ -3104,15 +3104,22 @@ dashboard:
 ```
 
 `archive_expiry` resolves informational messages and dismisses completed or cancelled
-actions after their creation age exceeds the duration (for example `30m`, `1h`,
-or `24h`). Questions, waiting sessions and failures are not expired. Set `0` or
-`never` to disable this expiry. Failures (including interrupted commands) stay
-until dismissed. Resolved notices retain the existing seven-day / 100-entry
-limit; finished command history retains at most 100 entries per repository. The state service reads the
-setting at startup; restart the service for changes. Archive entries never count
-in the dashboard badge. The web menu shows up to five important entries and
-**Dismiss all** clears archive entries and dismissable failures. The full sheet
-keeps informational entries in a collapsed **Archive** with **Clear archive**.
+actions after their archive-entry age (from completion) exceeds the duration (for
+example `30m`, `1h`, `24h` or `7d`; duration units are `s`, `m`, `h` and `d`).
+Questions, waiting sessions and failures are not expired. Set `0`, any zero duration
+such as `0s` / `0m` / `0h` / `0d`, or `never` to disable this expiry. Failed
+and interrupted actions are retained up to the 100 newest per repository, with
+no age cutoff; `action_failed` notices are retained up to 100 globally. Older
+failures can therefore be evicted even if not dismissed. Resolved notices retain
+the existing seven-day / 100-entry limit; informational command history retains
+its 100-entry cap. To apply a setting change, close every terminal dashboard and
+every browser tab showing the web dashboard, then wait about a minute for the
+state service to exit; the next dashboard starts it with the new setting. Archive
+entries never count in the dashboard badge. The web menu shows up to five important
+entries and **Dismiss all (N)** clears archive entries and all dismissable failures
+and failed job rows, including unseen rows; N is the number of rows swept and is
+included in the accessible name. The full sheet keeps informational entries in a
+collapsed **Archive** with **Clear archive**.
 
 `auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
 `DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.
