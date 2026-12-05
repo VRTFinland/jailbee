@@ -1261,15 +1261,6 @@ watch(
     background: var(--md-surface-container-low);
     border-radius: var(--md-shape-small);
 }
-.prose :deep(.question-option-selected code) {
-    color: inherit;
-    background: color-mix(in srgb, currentColor var(--md-selected-code-tint), transparent);
-}
-[data-theme="eink"] .prose :deep(.question-option-selected code),
-[data-profile="eink"] .prose :deep(.question-option-selected code) {
-    background: transparent;
-    outline: var(--md-selected-code-outline) solid currentColor;
-}
 .prose :deep(pre) {
     margin: var(--md-space-12) 0;
     padding: var(--md-space-8) var(--md-space-16);
