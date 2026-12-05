@@ -190,10 +190,6 @@
    "html": "<div class=\"highlight\"><pre><span></span><span class=\"p\">{</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;command&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;python3 -c \\&quot;for i in range(1, 401): print(f&#39;line {i}: TOY-LONG-OUTPUT&#39;)\\&quot;&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;description&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;Print 400 numbered lines via Python&quot;</span>\n<span class=\"p\">}</span>\n</pre></div>\n",
    "id": "0000001f-0000-4000-8000-00000000001f:0"
   },
-  "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/00000026-0000-4000-8000-000000000026%3A0": {
-   "html": "<pre class=\"meta\">This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n&lt;system-reminder&gt;\n&lt;tools-used-before-summary&gt;Bash, Edit, Read&lt;/tools-used-before-summary&gt;\n&lt;/system-reminder&gt;\nSummary:\n1. Primary Request and Intent:\n   - Turn 1 (CORPUS-TOOLS): Read `calc.py`, fix the bug in `add()` with the Edit tool, run `python3 test_calc.py` via Bash, and report the result in one sentence. Completed.\n   - Turn 2 (CORPUS-FAILING): Read `missing.txt` (which does not exist), run `python3 no_such_script.py` via Bash, and report both errors in one sentence each without attempting fixes. Completed.\n   - Turn 3 (CORPUS-LONG-OUTPUT): Run `python3 -c &quot;for i in range(1, 401): print(f&#x27;line {i}: TOY-LONG-OUTPUT&#x27;)&quot;` exactly as given, not piped through tail, head or other filters, so all output is visible, then report its last line. Command executed; the final report of the last line has not yet been written as text.\n\n2. Key Technical Concepts:\n   - Bug fix via exact string replacement (Edit tool).\n   - Running Python test scripts and interpreting exit status and stderr.\n   - Deliberate failure cases: reading a nonexistent file and running a nonexistent script.\n   - Full, unfiltered command output from a Python one-liner.\n\n3. Files and Code Sections:\n   - `/work/toy/calc.py`\n      - Contains the toy calculator. Module docstring is `&quot;&quot;&quot;A toy calculator. TOY-MARKER-CALC&quot;&quot;&quot;`.\n      - Edited. Before:\n        ```python\n        def add(a, b):\n            return a - b\n        ```\n        After:\n        ```python\n        def add(a, b):\n            return a + b\n        ```\n      - `mul(a, b)` returns `a * b` and was not changed.\n   - `/work/toy/test_calc.py`\n      - Run only, not read or modified. Output was `TOY-TESTS-PASSED`.\n   - `/work/toy/missing.txt`\n      - Does not exist. Read attempt returned &quot;File does not exist&quot;.\n   - `/work/toy/no_such_script.py`\n      - Does not exist. Execution returned exit code 2 with &quot;can&#x27;t open file ... [Errno 2] No such file or directory&quot;.\n\n4. Errors and fixes:\n   - The `add()` bug (`a - b` instead of `a + b`) was fixed with Edit. The test suite then passed.\n   - The intentional failures in turn 2 were reported as-is and not fixed, per the user&#x27;s instruction.\n   - No unexpected errors occurred.\n\n5. Problem Solving:\n   - Bug in `add()` resolved; `test_calc.py` passes.\n   - Both expected failures were confirmed and reported.\n   - The 400-line output was produced in full.\n\n6. All user messages:\n   - &quot;CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool and report the result in one sentence.&quot;\n   - &quot;CORPUS-FAILING: Use the Read tool on missing.txt (it does not exist), then run `python3 no_such_script.py` with the Bash tool. Report both errors in one sentence each; do not try to fix them.&quot;\n   - &quot;CORPUS-LONG-OUTPUT: Run exactly this command with the Bash tool, unchanged and not piped through tail, head or any other filter, so that I see all of its output: `python3 -c &quot;for i in range(1, 401): print(f&#x27;line {i}: TOY-LONG-OUTPUT&#x27;)&quot;`. Then tell me its last line.&quot;\n   - &quot;CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.&quot; (the summary request; no tool use allowed)\n\n7. Pending Tasks:\n   - Report the last line of the 400-line output as text: `line 400: TOY-LONG-OUTPUT`.\n\n8. Current Work:\n   - The turn-3 Bash command ran and printed lines 1 through 400, each in the form `line N: TOY-LONG-OUTPUT`. The final line is `line 400: TOY-LONG-OUTPUT`. The user&#x27;s request was to tell them that last line, which has not been written yet.\n\n9. Optional Next Step:\n   - Reply in text with the last line of the output, `line 400: TOY-LONG-OUTPUT`. This follows directly from the user&#x27;s most recent work request (&quot;Then tell me its last line.&quot;). No tool calls are needed for this step.\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /home/user/.claude/projects/-work-toy/00000001-0000-4000-8000-000000000001.jsonl\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with &quot;I&#x27;ll continue&quot; or similar. Pick up the last task as if the break never happened.\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.</pre>",
-   "id": "00000026-0000-4000-8000-000000000026:0"
-  },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/00000029-0000-4000-8000-000000000029%3A0": {
    "html": "<pre class=\"meta\">&lt;command-name&gt;/compact&lt;/command-name&gt;\n            &lt;command-message&gt;compact&lt;/command-message&gt;\n            &lt;command-args&gt;&lt;/command-args&gt;</pre>",
    "id": "00000029-0000-4000-8000-000000000029:0"
@@ -435,18 +431,13 @@
      "timestamp": "2026-11-23T13:48:25.309000Z"
     },
     {
-     "answers": null,
-     "expandable": true,
-     "html": "",
-     "id": "00000026-0000-4000-8000-000000000026:0",
-     "image": null,
-     "kind": "user",
-     "label": "Agent context",
+     "id": "00000024-0000-4000-8000-000000000024:compact",
+     "kind": "compaction",
      "message_id": null,
-     "meta": true,
-     "pasted": null,
-     "text": null,
-     "timestamp": "2026-11-23T13:48:38.639000Z"
+     "post_tokens": 4292,
+     "pre_tokens": 28188,
+     "timestamp": "2026-11-23T13:48:38.647000Z",
+     "trigger": "manual"
     },
     {
      "answers": null,
@@ -754,6 +745,15 @@
      "timestamp": "2026-11-23T13:48:25.309000Z"
     },
     {
+     "id": "00000024-0000-4000-8000-000000000024:compact",
+     "kind": "compaction",
+     "message_id": null,
+     "post_tokens": 4292,
+     "pre_tokens": 28188,
+     "timestamp": "2026-11-23T13:48:38.647000Z",
+     "trigger": "manual"
+    },
+    {
      "answers": null,
      "expandable": false,
      "html": "",
@@ -1045,18 +1045,13 @@
      "timestamp": "2026-11-23T13:48:25.309000Z"
     },
     {
-     "answers": null,
-     "expandable": false,
-     "html": "<pre class=\"meta\">This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n&lt;system-reminder&gt;\n&lt;tools-used-before-summary&gt;Bash, Edit, Read&lt;/tools-used-before-summary&gt;\n&lt;/system-reminder&gt;\nSummary:\n1. Primary Request and Intent:\n   - Turn 1 (CORPUS-TOOLS): Read `calc.py`, fix the bug in `add()` with the Edit tool, run `python3 test_calc.py` via Bash, and report the result in one sentence. Completed.\n   - Turn 2 (CORPUS-FAILING): Read `missing.txt` (which does not exist), run `python3 no_such_script.py` via Bash, and report both errors in one sentence each without attempting fixes. Completed.\n   - Turn 3 (CORPUS-LONG-OUTPUT): Run `python3 -c &quot;for i in range(1, 401): print(f&#x27;line {i}: TOY-LONG-OUTPUT&#x27;)&quot;` exactly as given, not piped through tail, head or other filters, so all output is visible, then report its last line. Command executed; the final report of the last line has not yet been written as text.\n\n2. Key Technical Concepts:\n   - Bug fix via exact string replacement (Edit tool).\n   - Running Python test scripts and interpreting exit status and stderr.\n   - Deliberate failure cases: reading a nonexistent file and running a nonexistent script.\n   - Full, unfiltered command output from a Python one-liner.\n\n3. Files and Code Sections:\n   - `/work/toy/calc.py`\n      - Contains the toy calculator. Module docstring is `&quot;&quot;&quot;A toy calculator. TOY-MARKER-CALC&quot;&quot;&quot;`.\n      - Edited. Before:\n        ```python\n        def add(a, b):\n            return a - b\n        ```\n        After:\n        ```python\n        def add(a, b):\n            return a + b\n        ```\n      - `mul(a, b)` returns `a * b` and was not changed.\n   - `/work/toy/test_calc.py`\n      - Run only, not read or modified. Output was `TOY-TESTS-PASSED`.\n   - `/work/toy/missing.txt`\n      - Does not exist. Read attempt returned &quot;File does not exist&quot;.\n   - `/work/toy/no_such_script.py`\n      - Does not exist. Execution returned exit code 2 with &quot;can&#x27;t open file ... [Errno 2] No such file or directory&quot;.\n\n4. Errors and fixes:\n   - The `add()` bug (`a - b` instead of `a + b`) was fixed with Edit. The test suite then passed.\n   - The intentional failures in turn 2 were reported as-is and not fixed, per the user&#x27;s instruction.\n   - No unexpected errors occurred.\n\n5. Problem Solving:\n   - Bug in `add()` resolved; `test_calc.py` passes.\n   - Both expected failures were confirmed and reported.\n   - The 400-line output was produced in full.\n\n6. All user messages:\n   - &quot;CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool and report the result in one sentence.&quot;\n   - &quot;CORPUS-FAILING: Use the Read tool on missing.txt (it does not exist), then run `python3 no_such_script.py` with the Bash tool. Report both errors in one sentence each; do not try to fix them.&quot;\n   - &quot;CORPUS-LONG-OUTPUT: Run exactly this command with the Bash tool, unchanged and not piped through tail, head or any other filter, so that I see all of its output: `python3 -c &quot;for i in range(1, 401): print(f&#x27;line {i}: TOY-LONG-OUTPUT&#x27;)&quot;`. Then tell me its last line.&quot;\n   - &quot;CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.&quot; (the summary request; no tool use allowed)\n\n7. Pending Tasks:\n   - Report the last line of the 400-line output as text: `line 400: TOY-LONG-OUTPUT`.\n\n8. Current Work:\n   - The turn-3 Bash command ran and printed lines 1 through 400, each in the form `line N: TOY-LONG-OUTPUT`. The final line is `line 400: TOY-LONG-OUTPUT`. The user&#x27;s request was to tell them that last line, which has not been written yet.\n\n9. Optional Next Step:\n   - Reply in text with the last line of the output, `line 400: TOY-LONG-OUTPUT`. This follows directly from the user&#x27;s most recent work request (&quot;Then tell me its last line.&quot;). No tool calls are needed for this step.\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /home/user/.claude/projects/-work-toy/00000001-0000-4000-8000-000000000001.jsonl\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with &quot;I&#x27;ll continue&quot; or similar. Pick up the last task as if the break never happened.\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.</pre>",
-     "id": "00000026-0000-4000-8000-000000000026:0",
-     "image": null,
-     "kind": "user",
-     "label": "Agent context",
+     "id": "00000024-0000-4000-8000-000000000024:compact",
+     "kind": "compaction",
      "message_id": null,
-     "meta": true,
-     "pasted": null,
-     "text": null,
-     "timestamp": "2026-11-23T13:48:38.639000Z"
+     "post_tokens": 4292,
+     "pre_tokens": 28188,
+     "timestamp": "2026-11-23T13:48:38.647000Z",
+     "trigger": "manual"
     },
     {
      "answers": null,
