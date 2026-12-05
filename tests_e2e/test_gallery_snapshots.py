@@ -47,9 +47,11 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
             gallery.evaluate("el => el.style.opacity = '0'")
             # Keep the emulated viewport untouched. Playwright's screenshot
             # preparation can restore an old scroll after a beyond-viewport capture.
-            screenshot = base64.b64decode(session.send(
-                "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
-            )["data"])
+            screenshot = base64.b64decode(
+                session.send(
+                    "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
+                )["data"]
+            )
         finally:
             session.detach()
             gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
@@ -723,9 +725,11 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     opacity = gallery.evaluate("el => el.style.opacity")
     try:
         gallery.evaluate("el => el.style.opacity = '0'")
-        screenshot = base64.b64decode(gallery_cdp.send(
-            "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
-        )["data"])
+        screenshot = base64.b64decode(
+            gallery_cdp.send(
+                "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
+            )["data"]
+        )
     finally:
         gallery.evaluate("(el, value) => el.style.opacity = value", opacity)
     assert overlay.bounding_box() == box
