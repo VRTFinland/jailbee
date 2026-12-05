@@ -394,6 +394,13 @@ def test_selected_option_inline_code_contrast(
     open_questions(
         page, make_server, tmp_path, monkeypatch, latest=latest, theme=theme, profile=profile
     )
+    # E-ink mode normalizes persisted dark/e-ink settings to the e-ink theme.
+    # Scope the intended combination explicitly, as gallery panels do, so the
+    # profile selector is tested independently from the theme selector.
+    page.locator("html").evaluate(
+        "(el, scope) => { el.dataset.theme = scope.theme; el.dataset.profile = scope.profile; }",
+        {"theme": theme, "profile": profile},
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("radio", name=f"a) Use `{code_text}`").check()
     code = page.locator(".question-highlight .question-option-selected code")
