@@ -8,6 +8,8 @@ import FilePathHeader from "./ui/FilePathHeader.vue"
 import IconButton from "./ui/IconButton.vue"
 import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
+import PageNav from "./PageNav.vue"
+import {usePager} from "../composables/usePager"
 import type {FileEntry} from "../fileTypes"
 
 const props = defineProps<{container: string; line?: string}>()
@@ -52,18 +54,15 @@ watch(size, (value, previous) => {
 watch([path, line], () => {
     if (size.value === "minimized") size.value = restoredSize.value
 })
-function turnPage(event: Event, direction: number) {
-    const target = event.currentTarget as HTMLElement
-    const dialog = target.matches('[role="dialog"]') ? target : target.closest<HTMLElement>('[role="dialog"]')
-    if (dialog) dialog.scrollTop += direction * dialog.clientHeight
-}
-function pageKey(event: KeyboardEvent) {
-    if (settings.displayProfile !== "eink" || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key !== "PageUp" && event.key !== "PageDown") return
-    event.preventDefault()
-    event.stopPropagation()
-    turnPage(event, event.key === "PageDown" ? 1 : -1)
-}
+const header = ref<HTMLElement | null>(null)
+const scroller = () => header.value?.closest<HTMLElement>('[role="dialog"]') ?? null
+const pager = usePager(
+    () => header.value?.getBoundingClientRect().height ?? 0,
+    () => 0,
+    () => settings.pageStep / 100,
+    scroller,
+    () => !!path.value && size.value !== "minimized" && !!scroller(),
+)
 const open = computed({
     get: () => !!path.value,
     set: (value: boolean) => {
@@ -93,8 +92,8 @@ function action(value: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="pageKey">
-        <header class="file-header">
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header>
+        <header ref="header" class="file-header">
             <div class="file-heading">
                 <FilePathHeader :path="path" @navigate="navigate" />
                 <div class="file-window-controls">
@@ -118,10 +117,7 @@ function action(value: string) {
                 </div>
             </div>
         </header>
-        <div v-if="settings.displayProfile === 'eink'" class="file-page-margins">
-            <button class="file-page-margin previous" type="button" aria-label="Previous file page" tabindex="-1" @click="turnPage($event, -1)" />
-            <button class="file-page-margin next" type="button" aria-label="Next file page" tabindex="-1" @click="turnPage($event, 1)" />
-        </div>
+        <PageNav :pager="pager" file />
         <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>
@@ -151,24 +147,4 @@ function action(value: string) {
     font-size: var(--md-type-label-small-size);
     overflow-wrap: anywhere;
 }
-.file-page-margins {
-    position: sticky;
-    top: calc(var(--md-target-min) + var(--md-target-min));
-    height: 0;
-    z-index: var(--md-layer-raised);
-    pointer-events: none;
-}
-.file-page-margin {
-    position: absolute;
-    top: 0;
-    height: calc(100dvh - var(--title-bar-height) - var(--md-target-min) * 2 - var(--md-space-32));
-    width: var(--md-layout-page-tap-zone);
-    pointer-events: auto;
-    background: none;
-    border: none;
-    padding: 0;
-    z-index: var(--md-layer-raised);
-}
-.file-page-margin.previous { left: 0; }
-.file-page-margin.next { right: 0; }
 </style>

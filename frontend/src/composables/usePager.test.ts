@@ -2,7 +2,7 @@ import {enableAutoUnmount, mount} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {defineComponent, h, ref} from "vue"
 import PageNav from "../components/PageNav.vue"
-import {reloadSettings, updateSettings} from "../settings"
+import {reloadSettings, settings, updateSettings} from "../settings"
 import {usePager, type Pager} from "./usePager"
 
 enableAutoUnmount(afterEach)
@@ -59,6 +59,26 @@ describe("page turns", () => {
         document.body.append(guard)
     })
     afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
+
+    it("turns an element instead of the transcript window", () => {
+        const windowScroll = fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 50})
+        const element = document.createElement("div")
+        Object.defineProperties(element, {clientHeight: {value: 400}, scrollHeight: {value: 1200}})
+        vi.spyOn(element, "getBoundingClientRect").mockReturnValue({top: 100, bottom: 500, height: 400} as DOMRect)
+        const ElementHarness = defineComponent({
+            setup(_, {expose}) {
+                const pager = usePager(() => 100, () => 0, () => settings.pageStep / 100, () => element)
+                expose({pager})
+                return () => h(TestNav, {pager})
+            },
+        })
+        const wrapper = mount(ElementHarness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        pager.next()
+        expect(element.scrollTop).toBe(150)
+        expect(windowScroll).not.toHaveBeenCalled()
+    })
 
     it("renders no page controls in the normal profile", () => {
         fakeLayout(1750)

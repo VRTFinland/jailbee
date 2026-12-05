@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type {Pager} from "../composables/usePager"
 import {settings} from "../settings"
+import {rootZoom} from "../composables/rootZoom"
 import PageGuide from "./PageGuide.vue"
 
-defineProps<{pager: Pager}>()
+withDefaults(defineProps<{pager: Pager; file?: boolean}>(), {file: false})
 </script>
 
 <template>
@@ -11,14 +12,16 @@ defineProps<{pager: Pager}>()
         <button
             type="button"
             class="tap-zone back"
-            aria-label="Previous page"
+            :style="pager.bounds.value ? {left: `${pager.bounds.value.left / rootZoom()}px`, top: `${pager.bounds.value.top / rootZoom()}px`, bottom: `auto`, height: `${(pager.bounds.value.bottom - pager.bounds.value.top) / rootZoom()}px`} : undefined"
+            :aria-label="file ? 'Previous file page' : 'Previous page'"
             tabindex="-1"
             @click="pager.prev()"
         />
         <button
             type="button"
             class="tap-zone forward"
-            aria-label="Next page"
+            :style="pager.bounds.value ? {left: `${pager.bounds.value.right / rootZoom()}px`, transform: `translateX(-100%)`, top: `${pager.bounds.value.top / rootZoom()}px`, bottom: `auto`, height: `${(pager.bounds.value.bottom - pager.bounds.value.top) / rootZoom()}px`} : undefined"
+            :aria-label="file ? 'Next file page' : 'Next page'"
             tabindex="-1"
             @click="pager.next()"
         />
@@ -31,7 +34,7 @@ defineProps<{pager: Pager}>()
     position: fixed;
     top: 0;
     bottom: var(--guard-bottom);
-    width: 8vw;
+    width: min(8vw, var(--md-layout-page-tap-zone));
     z-index: auto;
     padding: 0;
     background: none;

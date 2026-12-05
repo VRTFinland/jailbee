@@ -5,6 +5,7 @@
 import {computed, onBeforeUnmount, onMounted, onUpdated, ref, watch, type ComputedRef, type Ref} from "vue"
 
 import {settings} from "../settings"
+import {rootZoom} from "./rootZoom"
 import {readableBottom} from "./readableBottom"
 
 export interface Pager {
@@ -13,6 +14,7 @@ export interface Pager {
     pageCount: ComputedRef<number>
     /** Fixed viewport positions matching the backward and forward page steps. */
     guideTops: ComputedRef<number[]>
+    bounds: Ref<{left: number; right: number; top: number; bottom: number} | null>
     next(): void
     prev(): void
     /** Jump to the last page that contains transcript content. */
@@ -40,7 +42,13 @@ export function usePager(
     topInset: () => number = () => 0,
     trailingSpace: () => number = () => 0,
     step: () => number = () => settings.pageStep / 100,
+    container: () => HTMLElement | null = () => null,
+    active: () => boolean = () => true,
 ): Pager {
+    const scrollY = () => container()?.scrollTop ?? window.scrollY
+    const scrollHeight = () => container()?.scrollHeight ?? document.documentElement.scrollHeight
+    const viewportHeight = () => container()?.clientHeight ?? window.innerHeight
+    const bounds = ref<{left: number; right: number; top: number; bottom: number} | null>(null)
     const availableHeight = ref(1)
     function pageHeight(): number {
         return availableHeight.value
@@ -53,8 +61,9 @@ export function usePager(
         if (step() >= 1) return []
         // Match the integer turn distance, except at 50%: the merged guide
         // stays at the true midpoint (half a pixel from the step on odd heights).
-        const upper = readableTop.value + readableHeight.value - pageHeight()
-        const lower = readableTop.value + pageHeight()
+        const distance = pageHeight() * (container() ? rootZoom() : 1)
+        const upper = readableTop.value + readableHeight.value - distance
+        const lower = readableTop.value + distance
         return step() === 0.5 ? [readableTop.value + readableHeight.value / 2] : [upper, lower]
     })
     // A jump can start a new grid at a reply rather than the document origin.
@@ -73,10 +82,10 @@ export function usePager(
 
     function currentPage(): number {
         // Only the real bottom is the last page: short of it, Next must still reach the rest.
-        if (window.scrollY >= maxScroll.value - SUBPIXEL_SLACK) {
+        if (scrollY() >= maxScroll.value - SUBPIXEL_SLACK) {
             return pageCount.value - 1
         }
-        const index = Math.floor((window.scrollY + gridShift.value) / pageHeight())
+        const index = Math.floor((scrollY() + gridShift.value) / pageHeight())
         return Math.max(0, Math.min(pageCount.value - 2, index))
     }
 
@@ -84,12 +93,16 @@ export function usePager(
         // Integer steps survive browser scroll-offset rounding without advancing
         // past the readable area or falling back onto the previous page.
         readableTop.value = topInset()
-        readableHeight.value = Math.max(1, readableBottom() - readableTop.value)
-        const height = Math.max(1, Math.floor(readableHeight.value * step()))
-        const scrollHeight = document.documentElement.scrollHeight
-        const reachable = Math.max(0, scrollHeight - window.innerHeight)
-        const contentEnd = scrollHeight - Math.max(0, trailingSpace())
-        lastStop.value = Math.min(reachable, Math.max(0, Math.ceil(contentEnd - readableBottom())))
+        const box = container()?.getBoundingClientRect()
+        readableHeight.value = Math.max(1, box ? box.height - topInset() : readableBottom() - readableTop.value)
+        const nextBounds = box ? {left: box.left, right: box.right, top: box.top + topInset(), bottom: box.bottom} : null
+        if (JSON.stringify(bounds.value) !== JSON.stringify(nextBounds)) bounds.value = nextBounds
+        if (box) readableTop.value = box.top + topInset()
+        const height = Math.max(1, Math.floor(readableHeight.value * step() / (box ? rootZoom() : 1)))
+        const total = scrollHeight()
+        const reachable = Math.max(0, total - viewportHeight())
+        const contentEnd = total - Math.max(0, trailingSpace())
+        lastStop.value = box ? reachable : Math.min(reachable, Math.max(0, Math.ceil(contentEnd - readableBottom())))
         if (height !== availableHeight.value) {
             availableHeight.value = height
             gridShift.value = 0
@@ -108,17 +121,20 @@ export function usePager(
         // A sticky header can move up as a turn scrolls its outer padding away.
         // Keep that turn's start as the new grid anchor, not inside page zero.
         const keepAnchor = top < previousTop && fraction === previousFraction && index > 0
-            && Math.abs(window.scrollY - (index * pageHeight() - gridShift.value)) <= SUBPIXEL_SLACK
+            && Math.abs(scrollY() - (index * pageHeight() - gridShift.value)) <= SUBPIXEL_SLACK
         measure()
         if (keepAnchor) {
             // Keep the shift within one page so page zero remains reachable.
-            gridShift.value = (index * pageHeight() - window.scrollY) % pageHeight()
+            gridShift.value = (index * pageHeight() - scrollY()) % pageHeight()
         }
         page.value = currentPage()
     }, {flush: "sync"})
 
     function scrollToY(y: number) {
-        window.scrollTo(0, Math.max(0, Math.min(maxScroll.value, y)))
+        const target = Math.max(0, Math.min(maxScroll.value, y))
+        const el = container()
+        if (el) el.scrollTop = target
+        else window.scrollTo(0, target)
         page.value = currentPage()
     }
 
@@ -133,7 +149,7 @@ export function usePager(
 
     function goToPosition(y: number) {
         measure()
-        const target = Math.max(0, Math.min(Math.round(y), document.documentElement.scrollHeight - window.innerHeight))
+        const target = Math.max(0, Math.min(Math.round(y), scrollHeight() - viewportHeight()))
         const index = Math.ceil(target / pageHeight())
         gridShift.value = index * pageHeight() - target
         anchorStop.value = target
@@ -143,16 +159,19 @@ export function usePager(
     /** One page-step in either direction from where the view really is. */
     function turn(forward: boolean) {
         measure()
-        scrollToY(window.scrollY + (forward ? 1 : -1) * pageHeight())
+        scrollToY(scrollY() + (forward ? 1 : -1) * pageHeight())
     }
 
     function turnKey(event: KeyboardEvent) {
-        if (settings.displayProfile !== "eink" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+        if (!active() || settings.displayProfile !== "eink" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
         if (!(["n", "m", "PageUp", "PageDown"].includes(event.key))) return
         const target = event.target
         if (target instanceof Element && target.closest("input:not([type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])")) return
-        if (document.querySelector('[role="dialog"], dialog[open]')) return
+        const dialogs = [...document.querySelectorAll('[role="dialog"], dialog[open]')]
+        const owner = container()?.closest('[role="dialog"], dialog[open]')
+        if (dialogs.some(dialog => dialog !== owner && !dialog.classList.contains("ui-dialog-minimized"))) return
         event.preventDefault()
+        if (container()) event.stopImmediatePropagation()
         measure()
         const forward = event.key === "m" || event.key === "PageDown"
         turn(forward)
@@ -163,6 +182,8 @@ export function usePager(
     function observeBoundaries() {
         if (!observer) return
         const current = new Set(document.querySelectorAll(".agent-composer, .answer-panel-layout, .bottom-guard"))
+        const el = container()
+        if (el) current.add(el)
         for (const boundary of boundaries) {
             if (!current.has(boundary)) {
                 observer.unobserve(boundary)
@@ -178,10 +199,18 @@ export function usePager(
     }
     // Fixed bottom panels can resize without changing the body's dimensions.
     // A session loads its composer asynchronously, so refresh targets on updates.
-    onUpdated(observeBoundaries)
+    onUpdated(() => {
+        observeBoundaries()
+        const el = container()
+        if (el && observer && !boundaries.has(el)) {
+            observer.observe(el)
+            boundaries.add(el)
+        }
+        measure()
+    })
     onMounted(() => {
         measure()
-        window.addEventListener("scroll", syncFromScroll, {passive: true})
+        window.addEventListener("scroll", syncFromScroll, {passive: true, capture: true})
         window.addEventListener("resize", syncFromScroll)
         window.addEventListener("keydown", turnKey)
         if (typeof ResizeObserver !== "undefined") {
@@ -191,7 +220,7 @@ export function usePager(
         }
     })
     onBeforeUnmount(() => {
-        window.removeEventListener("scroll", syncFromScroll)
+        window.removeEventListener("scroll", syncFromScroll, true)
         window.removeEventListener("resize", syncFromScroll)
         window.removeEventListener("keydown", turnKey)
         observer?.disconnect()
@@ -201,6 +230,7 @@ export function usePager(
         page,
         pageCount,
         guideTops,
+        bounds,
         next: () => turn(true),
         prev: () => turn(false),
         end: () => {
@@ -210,7 +240,7 @@ export function usePager(
         },
         goToElement: (el) => {
             measure()
-            const top = el.getBoundingClientRect().top + window.scrollY
+            const top = el.getBoundingClientRect().top + scrollY() - (container()?.getBoundingClientRect().top ?? 0)
             goToPosition(top - topInset())
         },
         goToPosition,

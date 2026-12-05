@@ -4,8 +4,11 @@ import {useRoute, useRouter} from "vue-router"
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
 import type {FileEntry} from "../fileTypes"
+import PageNav from "../components/PageNav.vue"
+import {usePager} from "../composables/usePager"
 import FileDrawer from "../components/FileDrawer.vue"
 
+const pager = usePager(() => document.querySelector(".title-bar")?.getBoundingClientRect().bottom ?? 0)
 const route = useRoute()
 const router = useRouter()
 const name = computed(() => String(route.params.name))
@@ -41,6 +44,7 @@ function navigate(next: string) {
         <main class="page">
             <ContainerFileReader :container="name" :path="path" :controls="false" @entry="entry = $event" @navigate="navigate" />
         </main>
+        <PageNav :pager="pager" />
         <FileDrawer :container="name" />
     </div>
 </template>

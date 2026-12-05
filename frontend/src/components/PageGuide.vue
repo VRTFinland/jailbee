@@ -7,7 +7,7 @@ defineProps<{pager: Pager}>()
 
 <template>
     <div v-for="top in pager.guideTops.value" :key="top" class="page-guide" aria-hidden="true"
-        :style="{top: `${top / rootZoom()}px`}" />
+        :style="{top: `${top / rootZoom()}px`, ...(pager.bounds.value ? {left: `${pager.bounds.value.left / rootZoom()}px`, right: `auto`, width: `${(pager.bounds.value.right - pager.bounds.value.left) / rootZoom()}px`} : {})}" />
 </template>
 
 <style scoped>
