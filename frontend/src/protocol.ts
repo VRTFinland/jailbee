@@ -92,7 +92,7 @@ export interface ActionMenuItem {id: string; label: string; section: string; dan
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */
-export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string; context?: string; section?: string; items: ActionMenuEntry[]}
+export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string; context?: string; section?: string; items: ActionMenuEntry[]; child_containers?: string[]}
 /** A menu entry the server sends: an action leaf or a group of leaves. */
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */

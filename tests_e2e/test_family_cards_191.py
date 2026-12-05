@@ -67,6 +67,36 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     assert len(server.snapshots.only.runs) == 2
 
 
+@pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
+def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, surface: str) -> None:
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent", "work"),
+                container(
+                    "work-child", "work", child=ChildView("work-parent", "working", (), False, ())
+                ),
+            )
+        )
+    )
+    logged_in.goto(f"{server.url}/#/containers/work-parent")
+    if surface == "breadcrumb":
+        logged_in.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="parent", exact=True
+        ).click()
+        popup = logged_in.get_by_role("dialog", name="parent", exact=True)
+        popup.get_by_role("button", name="Child containers (1)", exact=True).click()
+    else:
+        logged_in.locator('[data-container="work-parent"]').first.get_by_role(
+            "button", name="Actions for parent"
+        ).click()
+        popup = logged_in.get_by_role("menu")
+        popup.get_by_role("menuitem", name="Child containers (1)", exact=True).click()
+    popup.locator('[data-container="work-child"] .list-row-link').click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
+
+
 @pytest.mark.parametrize("width", [390, 1440])
 def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, width: int) -> None:
     long_name = "work-" + "extraordinary-container-name-" * 8

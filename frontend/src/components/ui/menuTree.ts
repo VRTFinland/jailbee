@@ -13,7 +13,7 @@ import MENU_ICONS from "./menu-icons.json"
 export type {MenuSection}
 
 export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
-export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]}
+export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]; childContainers?: string[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; quick?: boolean; items: MenuEntry[]}
 export type MenuEntry = MenuItem | MenuSubmenu | MenuGroup
@@ -46,7 +46,7 @@ export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: M
         const filter = (entries: readonly ActionMenuEntry[]): ActionMenuEntry[] => entries.flatMap<ActionMenuEntry>(entry => {
             if (!isGroup(entry)) return entry.disabled ? [] : [entry]
             const children = filter(entry.items)
-            return children.length ? [{...entry, items: children}] : []
+            return children.length || entry.child_containers?.length ? [{...entry, items: children}] : []
         })
         items = filter(items)
     }
@@ -58,7 +58,7 @@ export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: M
             const section = member.section ?? ""
             if (section === prefix) {
                 entries.push(isGroup(member)
-                    ? {kind: "submenu", label: member.label, ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), items: level(member.items, "")}
+                    ? {kind: "submenu", label: member.label, ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), items: level(member.items, ""), ...(member.child_containers ? {childContainers: member.child_containers} : {})}
                     : leafEntry(member))
                 continue
             }

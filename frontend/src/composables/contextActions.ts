@@ -12,7 +12,7 @@ export function presentContextActions(entries: readonly ActionMenuEntry[]): Acti
     return entries.flatMap<ActionMenuEntry>(entry => {
         if ('items' in entry) {
             const items = presentContextActions(entry.items)
-            return items.length ? [{...entry, items}] : []
+            return items.length || entry.child_containers?.length ? [{...entry, items}] : []
         }
         return entry.view === 'lock' && !hasLock ? [] : [entry]
     })

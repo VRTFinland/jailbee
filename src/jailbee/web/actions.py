@@ -491,6 +491,36 @@ class BrowserActions:
                     group,
                     container.name,
                 )
+                children = [
+                    row
+                    for row in group.containers
+                    if row.child is not None
+                    and row.child.orchestrator == container.name
+                    and row.name != container.name
+                ]
+                if children:
+                    from jailbee.web.view import _sessions
+
+                    snapshot = self.ctx.hub.latest()
+                    assert snapshot is not None
+                    children.sort(
+                        key=lambda row: min(
+                            (
+                                session.activity_age_seconds
+                                for session in _sessions(row, snapshot.gathered_at)
+                                if session.activity_age_seconds is not None
+                            ),
+                            default=float("inf"),
+                        )
+                    )
+                    entry = {
+                        "label": f"Child containers ({len(children)})",
+                        "icon": "orchestration",
+                        "items": [],
+                        "child_containers": [row.name for row in children],
+                    }
+                    containers[container.name].insert(0, entry)
+                    card_containers[container.name].insert(0, entry)
                 own_sessions[container.name] = context_wire(
                     context_menu_tree("session", **{**args, "include_ancestors": False}),
                     group,

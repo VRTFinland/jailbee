@@ -36,6 +36,37 @@ def send(ws, kind, **fields):
     ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
 
 
+def test_child_submenu_is_first_and_orders_children_by_activity():
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.orchestration.view import ChildView
+    from tests.test_web_menu_layout import menus_for
+    from tests.web_fakes import container, repo_group
+
+    child = ChildView("alpha-parent", "working", (), False, ())
+
+    def row(name, age):
+        stamp = START - timedelta(seconds=age)
+        session = SessionMark("busy", since=stamp, last_event_at=stamp)
+        summary = AgentSummary("claude", "busy", stamp, None, 1, sessions=(session,))
+        return container(name, child=child, agent_status=(summary,))
+
+    group = repo_group(
+        "alpha",
+        container("alpha-parent"),
+        row("alpha-old", 600),
+        row("alpha-new", 10),
+        container("alpha-other"),
+    )
+    menus = menus_for(group)
+    for key in ("containers", "card_containers"):
+        entries = menus[key]["alpha-parent"]
+        assert entries[0]["label"] == "Child containers (2)"
+        assert entries[0]["child_containers"] == ["alpha-new", "alpha-old"]
+        assert not any("child_containers" in item for item in menus[key]["alpha-other"])
+
+
 @pytest.mark.parametrize("kind,name", [("containers", "alpha-one"), ("repositories", "alpha")])
 @pytest.mark.parametrize(
     "mode,allow,excluded,unlocked,reason",
