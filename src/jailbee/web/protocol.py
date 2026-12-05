@@ -104,7 +104,7 @@ from jailbee.state_service.protocol import UserNotification
 # 57 (#230 review) renders a leading answer block as answers and only its trailing
 #    content as html/pasted; old clients hide that remainder when answers exist.
 # 58 (#233) adds display_label to account quota rows; account retains the full identity.
-PROTOCOL_VERSION = 58
+PROTOCOL_VERSION = 59
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
