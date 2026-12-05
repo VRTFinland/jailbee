@@ -141,6 +141,14 @@ describe('breadcrumb sibling switcher', () => {
         await user.keyboard('{Escape}')
         expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: repo.prefix}))
     })
+    it('refreshes cards from a new snapshot while the repository submenu stays open', async () => {
+        const {wrapper, dialog, user} = await popup('global')
+        await user.click(getByRole(dialog, 'button', {name: repo.prefix}))
+        const changed = {...repo, containers: [{...row, name: 'fresh-container', short_name: 'fresh-container'}]}
+        await wrapper.setProps({repos: [changed]})
+        expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container'))).toEqual(['fresh-container'])
+        expect(getByRole(dialog, 'button', {name: 'Back'})).toBeTruthy()
+    })
     it('keeps a repository card menu open until its action executes', async () => {
         const {dialog, user, run} = await popup('global')
         await user.click(getByRole(dialog, 'button', {name: repo.prefix}))

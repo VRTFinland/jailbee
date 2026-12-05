@@ -26,9 +26,9 @@ const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
 const actions = useContextActions()
 const dashboard = useDashboard()
-type PathEntry = MenuSubmenu & {repo?: RepoRow}
+type PathEntry = MenuSubmenu & {repoPrefix?: string}
 const path = ref<PathEntry[]>([])
-const selectedRepo = computed(() => path.value.at(-1)?.repo)
+const selectedRepo = computed(() => props.repos.find(repo => repo.prefix === path.value.at(-1)?.repoPrefix))
 const repoContainers = computed(() => {
     const age = (container: ContainerRow) => Math.min(...(container.card?.sessions ?? []).flatMap(session => session.activity_age_seconds == null ? [] : [session.activity_age_seconds]))
     return [...(selectedRepo.value?.containers ?? [])].sort((a, b) => age(a) - age(b))
@@ -85,7 +85,7 @@ async function enter(label: string) {
     panel.value?.querySelector<HTMLElement>('button:not([data-back])')?.focus()
 }
 async function enterRepo(repo: RepoRow) {
-    path.value.push({kind: "submenu", label: repo.prefix, items: [], repo})
+    path.value.push({kind: "submenu", label: repo.prefix, items: [], repoPrefix: repo.prefix})
     await nextTick()
     panel.value?.querySelector<HTMLElement>('a[href]')?.focus()
 }
