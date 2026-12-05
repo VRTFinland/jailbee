@@ -3,7 +3,7 @@
 import json
 import logging
 from dataclasses import asdict, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 from sqlalchemy.engine import Engine
@@ -15,14 +15,12 @@ from jailbee.state_service.protocol import ActionEntry
 log = logging.getLogger(__name__)
 _ADAPTER = TypeAdapter(ActionEntry)
 MAX_FINISHED_ACTIONS = 100
-MAX_FINISHED_AGE = timedelta(days=7)
 
 
 def prune_finished(
     entries: list[ActionEntry], *, now: datetime
 ) -> tuple[list[ActionEntry], set[int]]:
     """Bound informational history; failures stay until explicitly dismissed."""
-    cutoff = now - MAX_FINISHED_AGE
     finished = sorted(
         (
             entry
@@ -36,11 +34,7 @@ def prune_finished(
     keep = set()
     for entry in finished:
         count = counts.get(entry.repo_root, 0)
-        if (
-            count < MAX_FINISHED_ACTIONS
-            and entry.finished_at is not None
-            and entry.finished_at >= cutoff
-        ):
+        if count < MAX_FINISHED_ACTIONS:
             keep.add(entry.entry_id)
             counts[entry.repo_root] = count + 1
     return [

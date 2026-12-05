@@ -13,7 +13,6 @@ from jailbee.state_service.protocol import Snapshot, UserNotification
 
 MAX_RESOLVED = 100
 MAX_RESOLVED_AGE = timedelta(days=7)
-"""Also the age at which an unresolved informational one-shot notice expires."""
 
 BOUNDED_ONE_SHOT_TYPES = ONE_SHOT_TYPES - {"action_failed"}
 
@@ -344,6 +343,7 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if (
                 entry.type in BOUNDED_ONE_SHOT_TYPES
+                and entry.type not in ARCHIVE_NOTICE_TYPES
                 and not entry.resolved
                 and entry.created_at < cutoff
             ):

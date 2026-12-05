@@ -848,6 +848,50 @@ def test_archive_expiry_resolves_only_old_informational_notices():
     assert producer.entries["agent"].resolved
 
 
+@pytest.mark.parametrize("expiry", [timedelta(hours=720), None])
+def test_old_archive_action_survives_restart_until_configured_expiry(db_engine, expiry):
+    from jailbee.db import actions
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.server import StateServer
+
+    old = datetime.now(UTC) - timedelta(days=8)
+    for i, state in enumerate(("done", "cancelled", "failed"), 1):
+        actions.save(db_engine, ActionEntry(
+            i, ["test"], "/", "target", "web", "none", "/repo", "repo",
+            finished=True, state=state, created_at=old, finished_at=old,
+        ))
+    server = StateServer(Gathered(), engine=db_engine, archive_expiry=expiry)
+    assert set(server._actions) == {1, 2, 3}
+    server._engine = None
+    server.expire_archive_actions(old + timedelta(days=8))
+    assert set(server._actions) == {1, 2, 3}
+    if expiry is not None:
+        server.expire_archive_actions(old + expiry)
+        assert set(server._actions) == {1, 2, 3}
+        server.expire_archive_actions(old + expiry + timedelta(seconds=1))
+        assert set(server._actions) == {3}
+
+
+@pytest.mark.parametrize("expiry", [timedelta(hours=720), None])
+def test_old_archive_notice_survives_restart_until_configured_expiry(db_engine, expiry):
+    from jailbee.db import notifications
+    from jailbee.state_service.notifications import NotificationProducer
+
+    notice = UserNotification("a", "agent", "a", None, "a", None, T0 - timedelta(days=8))
+    notifications.save(db_engine, [notice])
+    producer = NotificationProducer(notifications.load(db_engine), archive_expiry=expiry)
+    producer.observe(Snapshot(1, T0, True, []))
+    notifications.save(db_engine, list(producer.entries.values()))
+    restarted = NotificationProducer(notifications.load(db_engine), archive_expiry=expiry)
+    restarted.observe(Snapshot(2, T0, True, []))
+    assert not restarted.entries["a"].resolved
+    if expiry is not None:
+        restarted.observe(Snapshot(3, notice.created_at + expiry, True, []))
+        assert not restarted.entries["a"].resolved
+        restarted.observe(Snapshot(4, notice.created_at + expiry + timedelta(seconds=1), True, []))
+        assert restarted.entries.get("a") is None or restarted.entries["a"].resolved
+
+
 def test_archive_expiry_can_be_disabled():
     from jailbee.state_service.notifications import NotificationProducer
 
