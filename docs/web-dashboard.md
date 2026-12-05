@@ -481,10 +481,10 @@ Prune) and Build base image; the Network and Diagnostics submenus match the
 terminal dashboard's repository menu. Repository **Network → Egress…** opens a
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
-then a **Repositories** list in activity order, marking the current repository,
-and then **Settings** (Settings, Accounts, Global config, Lock now when configured,
-Keyboard shortcuts), **Actions** (Stop all, Resume) and Help. Global config is unavailable on the web: its tooltip directs you to a
-local terminal. Notifications stays in the three-dot menu, not the logo
+then **Settings** (Settings, Accounts, Global config, Lock now when configured,
+Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and finally a
+**Repositories** list in activity order, marking the current repository. Global
+config is unavailable on the web: its tooltip directs you to a local terminal. Notifications stays in the three-dot menu, not the logo
 menu. Global actions remain available in the logo menu under the same policy;
 Resume appears only when recovery candidates exist. The front-page filter is in
 the title bar. A container card's status chip (stopped,
@@ -525,7 +525,8 @@ motion or the e-ink display profile the ring is static and dashed, and in e-ink
 the dot is black. The menu lists up to five important entries, questions and
 waiting agents and refusals first, then newest failures, followed by **All notifications (N)**.
 Running work stays on the cards and in the full sheet, not in this menu list.
-**Dismiss all (N)** in the Notifications heading immediately clears archive entries
+The delete-sweep icon button in the Notifications heading, named **Dismiss all (N)**
+in its accessible label and tooltip, immediately clears archive entries
 and all dismissable failures and failed job rows, including unseen rows, without
 confirmation; N is the number of rows to be cleared and is included in its accessible
 name. Questions, waiting agents and running work stay. When no important entries exist, only All notifications is
@@ -1660,10 +1661,11 @@ The compact title bar keeps every breadcrumb level. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
 popup then shows the current container's compact card before that level's actions
 without ancestors and its siblings. Category headings across menus use the same
-style as the logo menu. The repository popup lists every other repository in
-activity order after **Open repository view**, then the repository actions. The
-logo lists Dashboard, all repositories (marking the current one), then global
-actions. Neither list has a recent-repository cap or a More row. A repository row
+style as the logo menu. The repository popup starts with **Open repository view**
+and repository actions, then lists every other repository in activity order under
+**Repositories**. The logo lists Dashboard and global actions, then all repositories
+under **Repositories** (marking the current one). Neither list has a recent-repository
+cap or a More row. A repository row
 opens an in-place submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. The container popup shows

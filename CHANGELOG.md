@@ -98,7 +98,8 @@ before editing `## Unreleased`.
   Web three-dot menus share one structure on every page: theme, scale and a
   Settings shortcut, content width, the current compact card where applicable,
   up to five important notifications (questions, waiting agents and failures),
-  Dismiss all (with the number it clears), All notifications and compact quota
+  an icon-only Dismiss all (with the number it clears in its accessible name and
+  tooltip), All notifications and compact quota
   last. Informational done, cancelled and message entries no longer count or
   colour the badge; the sheet keeps them in a collapsed Archive with Clear
   archive. They expire after one hour by default (actions count from completion),
@@ -118,8 +119,9 @@ before editing `## Unreleased`.
   are in the web Outbox dialog, not a separate terminal menu action.
   Web breadcrumbs expose per-level actions
   ([#219](https://github.com/VRTFinland/jailbee/issues/219)); repository popups
-  start with Open repository view, list all other repositories in activity order,
-  then repository actions. Repository rows in both menus open in-place submenus
+  start with Open repository view and repository actions, then list all other
+  repositories in activity order under Repositories. Repository rows in both menus
+  open in-place submenus
   with compact container cards and New container…; Back or Escape returns to the
   list. Container popups show Open container view and their own compact card
   before actions and other containers with live controls. Dashboard cards open the container
@@ -156,8 +158,9 @@ before editing `## Unreleased`.
   Global > Desktop notifications: on/off and Settings > Notifications; other
   notification preferences remain read-only remotely
   ([#229](https://github.com/VRTFinland/jailbee/issues/229)).
-  The logo lists Dashboard, all repositories by recent activity (current marked),
-  then Settings, Actions and Help, with no duplicate Notifications entry. Reader
+  The logo lists Dashboard, Settings, Actions and Help, then all repositories by
+  recent activity under Repositories (current marked), with no duplicate
+  Notifications entry. Reader
   menus keep settings and notifications separate from container actions;
   unavailable actions use tooltip/touch explanations and an
   optional per-browser hide setting. Both dashboards clarify merge direction as

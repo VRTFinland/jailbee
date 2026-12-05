@@ -10,7 +10,7 @@ async function openSessionActions() {
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
-import {getByRole} from "@testing-library/dom"
+import {getByRole, queryByRole} from "@testing-library/dom"
 import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import ActionToasts from './ActionToasts.vue'
@@ -250,12 +250,15 @@ describe("Notification state on the menu button", () => {
             dashboard.state.actionEntries = [runningEntry, {...doneEntry, dismissable: false}]
             dashboard.state.commandQuestions = [mergeQuestion]
         })
-        expect(wrapper.text()).not.toContain('Dismiss all')
+        expect(queryByRole(wrapper.element, 'button', {name: /^Dismiss all/})).toBeNull()
         dashboard.state.actionEntries = [doneEntry]
         dashboard.state.clearingFinished = true
         await flushPromises()
-        const button = wrapper.findAll('button').find(button => button.text() === 'Dismiss all (1)')!
-        expect(button.attributes('disabled')).toBeDefined()
+        const button = getByRole(wrapper.element, 'button', {name: 'Dismiss all (1)'}) as HTMLButtonElement
+        expect(button.getAttribute('title')).toBe('Dismiss all (1)')
+        expect(button.textContent).toBe('')
+        expect(button.querySelector('svg')).not.toBeNull()
+        expect(button.disabled).toBe(true)
     })
 
     it('dismisses only safe notifications and keeps the button in keyboard order', async () => {
@@ -268,8 +271,10 @@ describe("Notification state on the menu button", () => {
         const panel = wrapper.get('[role="dialog"]')
         ;(wrapper.get('button[aria-label="Settings"]').element as HTMLElement).focus()
         await panel.trigger('keydown', {key: 'ArrowDown'})
-        expect(document.activeElement?.textContent).toContain('Dismiss all (3)')
-        await (document.activeElement as HTMLElement).click()
+        expect(document.activeElement).toBe(getByRole(wrapper.element, 'button', {name: 'Dismiss all (3)'}))
+        ;(document.activeElement as HTMLElement).click()
+        await flushPromises()
+        expect(document.activeElement).toBe(wrapper.get('[data-action="all-notifications"]').element)
         expect(clear).toHaveBeenCalledWith([failedEntry.entry_id, doneEntry.entry_id], [], [])
         expect(dashboard.state.actionNotice).toBeNull()
         expect(dashboard.state.commandQuestions).toHaveLength(1)

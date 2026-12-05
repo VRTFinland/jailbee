@@ -282,7 +282,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   A pending question with no entry yet still counts as a waiting question.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
-  controls in QuickSettings. Other pages leave that slot empty; the title bar has exactly one menu, QuickSettings. The menu begins with theme, scale and Settings controls and content width, followed by the current compact container card when present, up to five important notifications (questions, waiting agents and refusals first, then newest failures), a Dismiss all (N) text button in the Notifications heading (N counts every sweepable row, including hidden failures and failed jobs), and an All notifications row. Dismiss all clears archive entries and dismissable failures, never questions, waiting agents or running work; focus then moves to All notifications. Clear archive moves focus to the sheet heading when its control disappears. Done, cancelled and message entries do not count or colour the badge; the notification sheet keeps them behind a collapsed Archive disclosure with Clear archive. The Notification rows gallery shares the real `NotificationArchive` component. Quota follows last. Container actions belong to breadcrumb and card menus, not the quick settings surface. Ordinary card menus omit ancestors, while compact-card nested menus retain them. Settings, Lock now (only with a configured lock) and Keyboard shortcuts belong to Global. Session navigation retains three recent live
+  controls in QuickSettings. Other pages leave that slot empty; the title bar has exactly one menu, QuickSettings. The menu begins with theme, scale and Settings controls and content width, followed by the current compact container card when present, up to five important notifications (questions, waiting agents and refusals first, then newest failures), a delete-sweep icon button in the Notifications heading with Dismiss all (N) as its accessible name and tooltip (N counts every sweepable row, including hidden failures and failed jobs), and an All notifications row. Dismiss all clears archive entries and dismissable failures, never questions, waiting agents or running work; focus then moves to All notifications. Clear archive moves focus to the sheet heading when its control disappears. Done, cancelled and message entries do not count or colour the badge; the notification sheet keeps them behind a collapsed Archive disclosure with Clear archive. The Notification rows gallery shares the real `NotificationArchive` component. Quota follows last. Container actions belong to breadcrumb and card menus, not the quick settings surface. Ordinary card menus omit ancestors, while compact-card nested menus retain them. Settings, Lock now (only with a configured lock) and Keyboard shortcuts belong to Global. Session navigation retains three recent live
   sessions (browser-local history, activity fallback), More sessions grouped by
   waiting/working/idle with a waiting badge. All session surfaces render the server's ordered actions: Restart session, Close session…, Jump to…, Jump to end, More sessions, then recent-session rows. The status menu and breadcrumb dispatch Close through the same confirmation, and menu titles clamp to two lines with complete tooltips. Restart always confirms through the command prompt channel and navigates to the fresh session; the container-level restart targets the current session when reading a session in that container; otherwise the CLI resolves or prompts for the session. In-place submenus have
   a back row; Escape backs out one level and closing resets the view. Entering
@@ -306,9 +306,9 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   repository with server-offered actions retains its heading so New container
   remains reachable. Repository heading menus reuse `Menu` + `IconButton` with
   server-owned ids and sections (through `actionMenuEntries`), in both the front page and repository view; no new primitive.
-  The logo popup starts with Dashboard (current on the front page), then all
-  repositories in activity order (current marked), the server-owned Settings
-  and Actions groups, and Help.
+  The logo popup starts with Dashboard (current on the front page), then the
+  server-owned Settings and Actions groups and Help, and finally all repositories
+  under a Repositories heading in activity order (current marked).
   Global config remains an unavailable terminal-only leaf. Notifications belongs
   to the three-dot summary, not the logo. Repository popups use the same
   Repositories heading style. Global
@@ -347,8 +347,9 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   handling, with fresh-token and cache-read totals shown separately. No per-card
   queries: compact history stays bounded to 32 samples. Unknown data stays absent.
 - Keep every breadcrumb level: root, repo, known container, session, subagent.
-  Repository popovers start with Open repository view, list all other repositories
-  in activity order, then repository actions. There is no recent cap or More row.
+  Repository popovers start with Open repository view and repository actions,
+  then list all other repositories in activity order under Repositories. There is
+  no recent cap or More row.
   In both logo and repository popovers, a repository row opens an in-place submenu
   with Open repository view, its compact container cards in activity order and
   New container…; Back returns to the list. The whole popup scrolls, with no inner

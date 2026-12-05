@@ -166,13 +166,16 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(logo.locator("[data-submenu]")).to_have_count(2)
     expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
     expect(logo.locator(".ui-menu-row-heading")).to_have_text(
-        ["Repositories", "Settings", "Actions"]
+        ["Settings", "Actions", "Repositories"]
     )
     expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
     expect(logo.get_by_role("button", name="work", exact=True)).to_have_attribute(
         "aria-current", "true"
     )
     expect(logo.get_by_role("button", name="Settings", exact=True)).to_be_visible()
+    assert logo.locator("a[href], button, [role='heading']").evaluate_all(
+        "els => els.slice(-3).map(el => el.textContent.trim())"
+    ) == ["Repositories", "other", "work"]
     assert_own_context(logo, absent=("Repository", "Global"))
     page.keyboard.press("Escape")
     trigger = breadcrumb.get_by_role("button", name="work", exact=True)
@@ -184,6 +187,9 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
     expect(popup.get_by_role("button", name="Session history", exact=True)).to_be_visible()
     expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
+    assert popup.locator("a[href], button, [role='heading']").evaluate_all(
+        "els => els.slice(-2).map(el => el.textContent.trim())"
+    ) == ["Repositories", "other"]
     assert_own_context(popup, absent=("Repository", "Global"))
     box = popup.bounding_box()
     assert box is not None and 0 <= box["x"] and box["x"] + box["width"] <= width

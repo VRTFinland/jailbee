@@ -127,6 +127,7 @@ function select(id: string) {
                     <MenuRowList :rows="newContainerRows" @select="selectNewContainer" />
                 </template>
                 <MenuRowList v-if="!selectedRepo && (path.length || (level !== 'global' && level !== 'repository'))" :rows="rows" :leading-divider="!path.length && !selectedRepo && level === 'container'" @select="select" @open="enter" />
+                <MenuRowList v-if="!path.length && !selectedRepo && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
                 <template v-if="!path.length && !selectedRepo">
                     <template v-if="level === 'global' || level === 'repository'">
                         <MenuRow v-if="level === 'global' || visibleRepos.length" heading section-start>Repositories</MenuRow>
@@ -152,7 +153,6 @@ function select(id: string) {
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>
-                <MenuRowList v-if="!path.length && !selectedRepo && (level === 'global' || level === 'repository')" :rows="rows" :leading-divider="true" @select="select" @open="enter" />
             </div>
         </template>
     </Dialog>

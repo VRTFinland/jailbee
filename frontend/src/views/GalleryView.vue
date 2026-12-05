@@ -391,6 +391,8 @@ function typeStyle(token: string): Record<string, string> {
                             <MenuButton label="Menu, 1 running, 1 question waiting" running severity="attention" />
                             <MenuButton label="Menu (tonal), 1 failed" variant="tonal" severity="failed" />
                             <Spinner label="running sample" />
+                            <IconButton icon="delete-sweep" label="Dismiss all (8)" />
+                            <IconButton icon="delete-sweep" label="Dismiss all (8)" disabled />
                         </div>
                         <div class="samples">
                             <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />

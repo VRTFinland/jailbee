@@ -92,7 +92,7 @@ describe('breadcrumb sibling switcher', () => {
         const buttons = getAllByRole(dialog, 'button').filter(button => button.hasAttribute('data-submenu'))
         expect(buttons.map(button => button.textContent?.trim())).toEqual([repo.prefix, 'other'])
         expect(buttons[0]!.getAttribute('aria-current')).toBe('true')
-        expect(dialog.textContent!.indexOf(repo.prefix)).toBeLessThan(dialog.textContent!.indexOf('Own action'))
+        expect(Array.from(dialog.querySelectorAll('a[href], button, [role="heading"]')).map(row => row.textContent?.trim())).toEqual(['Dashboard', 'Own action', 'Repositories', repo.prefix, 'other'])
         await user.click(buttons[1]!)
         await user.click(getByRole(dialog, 'link', {name: 'Open repository view'}))
         await flushPromises()
@@ -113,7 +113,7 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.querySelector('[role="heading"]')).toBeNull()
         expect(dialog.textContent).not.toContain('No repositories')
     })
-    it('lists every other repository in activity order before actions', async () => {
+    it('lists every other repository in activity order after actions', async () => {
         const {wrapper, dialog} = await popup('repository')
         await wrapper.setProps({repos: ['a', 'b', 'c', repo.prefix, 'd'].map(prefix => ({...repo, prefix}))})
         const links = getAllByRole(dialog, 'link')
@@ -122,7 +122,8 @@ describe('breadcrumb sibling switcher', () => {
         expect(buttons.map(button => button.textContent?.trim())).toEqual(['a', 'b', 'c', 'd'])
         expect(dialog.textContent).not.toContain('More')
         const action = getByRole(dialog, 'button', {name: 'Own action'})
-        for (const button of buttons) expect(button.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(Array.from(dialog.querySelectorAll('a[href], button, [role="heading"]')).map(row => row.textContent?.trim())).toEqual(['Open repository view', 'Own action', 'Repositories', 'a', 'b', 'c', 'd'])
+        for (const button of buttons) expect(action.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
     it('orders repository cards by most recent session without changing the supplied order', async () => {
         const {wrapper, dialog, user} = await popup('global')

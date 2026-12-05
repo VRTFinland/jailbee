@@ -418,7 +418,7 @@ onBeforeUnmount(() => {
             <div role="group" aria-label="Notifications" class="session-divider">
                 <div class="menu-row notification-heading">
                     <MenuRow heading>Notifications</MenuRow>
-                    <Button v-if="hasSweepable" variant="text" :disabled="dashboard?.state.clearingFinished" @click="dismissAll">Dismiss all ({{ sweepCount }})</Button>
+                    <IconButton v-if="hasSweepable" icon="delete-sweep" :label="`Dismiss all (${sweepCount})`" :disabled="dashboard?.state.clearingFinished" @click="dismissAll" />
                 </div>
                 <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotifications('all')">
                     <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
