@@ -587,6 +587,26 @@ describe("answer sessions shared with other devices", () => {
         scope.stop()
     })
 
+    it("preserves a locally sent label when an earlier remote source claims the same ordinal", async () => {
+        const {state, sources, remote, scope, ack, updates} = connected()
+        const oldText = `${text}\n${newer}`
+        sources.value = [{id: 'old', text: oldText}]
+        await nextTick()
+        sources.value.push({id: 'latest', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        const sent = state.sequence.value!
+        state.complete({...sent, set: {questions: [sent.set.questions[0]!]}, answers: [sent.answers[0]!]})
+        vi.advanceTimersByTime(500)
+        ack('old', updates().find(update => update.key.message_id === 'old')!.client_revision)
+        remote('aaa', JSON.stringify({sourceOrder: 0, sentOrdinal: 1, sourceText: oldText, answers: [{value: 'a', note: ''}, {value: '', note: ''}], completed: ['12']}), 3)
+        const labels = () => Object.fromEntries(state.sequence.value!.set.questions.filter(q => q.older).map(q => [q.sourceId, q.sourceLabel]))
+        expect(labels()).toEqual({old: 'earlier message 1', aaa: 'earlier message 2'})
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(Object.fromEntries(reloaded.state.sequence.value!.set.questions.filter(q => q.older).map(q => [q.sourceId, q.sourceLabel]))).toEqual({old: 'earlier message 1', aaa: 'earlier message 2'})
+        reloaded.scope.stop()
+    })
+
     it("keeps a sent earlier label on an open source after partial completion and reload", async () => {
         const source = {id: 'old', text: `${text}\n${newer}`}
         const first = setup(ref([source]))

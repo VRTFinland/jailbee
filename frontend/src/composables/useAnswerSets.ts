@@ -64,6 +64,18 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const staleAwaiting = new Set<string>()
     const sourceOrder = new Map<string, number>()
     const sourceOrdinals = new Map<string, number>()
+    function reserveOrdinal(id: string, requested: number): number {
+        const existing = sourceOrdinals.get(id)
+        if (existing !== undefined) return existing
+        const used = new Set(sourceOrdinals.values())
+        let ordinal = requested
+        if (used.has(ordinal)) {
+            ordinal = 1
+            while (used.has(ordinal)) ordinal++
+        }
+        sourceOrdinals.set(id, ordinal)
+        return ordinal
+    }
     /** The open question as `sourceId:number`, as last chosen here or on another device. */
     const openQuestion = ref<string | null>(null)
     /** Message ids whose kept copy browser storage refused. */
@@ -171,6 +183,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     function discardStale(id: string) {
         edited.delete(id)
         offered.delete(id)
+        sourceOrdinals.delete(id)
         unstored.delete(id)
         store.discard({...current, messageId: id})
         const item = sets.value.find(set => set.id === id)
@@ -230,7 +243,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         if (offered.has(id)) { sync.cancel(id); offered.delete(id) }
         if (draft.sourceOrder !== undefined && !sourceOrder.has(id)) sourceOrder.set(id, draft.sourceOrder)
         rememberSource(id)
-        if (draft.sentOrdinal !== undefined) sourceOrdinals.set(id, draft.sentOrdinal)
+        if (draft.sentOrdinal !== undefined) draft.sentOrdinal = reserveOrdinal(id, draft.sentOrdinal)
         const item = sets.value.find(candidate => candidate.id === id)
         if (item) { item.answers = draft.answers; item.completed = draft.completed; item.handled = draft.handled; item.reused = draft.reused }
         else sets.value.push({id, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled, reused: draft.reused})
@@ -295,7 +308,6 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         const drafts = store.list(current)
         for (const draft of drafts) {
             if (draft.sourceOrder !== undefined) sourceOrder.set(draft.messageId, draft.sourceOrder)
-            if (draft.sentOrdinal !== undefined) sourceOrdinals.set(draft.messageId, draft.sentOrdinal)
         }
         // Legacy drafts have no stored age; transcript order wins where available.
         for (const draft of drafts.filter(draft => !sources().some(source => source.id === draft.messageId))) rememberSource(draft.messageId)
@@ -305,6 +317,13 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             if (!set || !validAnswers(set, draft.answers) || [...draft.completed ?? [], ...draft.handled ?? []].some(number => !set.questions.some(question => question.number === number)) || dismissed.has(draft.messageId)) {
                 store.discard({...current, messageId: draft.messageId})
                 continue
+            }
+            if (draft.sentOrdinal !== undefined) {
+                const ordinal = reserveOrdinal(draft.messageId, draft.sentOrdinal)
+                if (ordinal !== draft.sentOrdinal) {
+                    draft.sentOrdinal = ordinal
+                    store.save({...current, messageId: draft.messageId}, draft, store.dirty({...current, messageId: draft.messageId}), store.base({...current, messageId: draft.messageId}))
+                }
             }
             sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers, completed: draft.completed, handled: draft.handled, reused: draft.reused})
             edited.add(draft.messageId)
@@ -384,7 +403,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     /** Record `ids` as finished here: the completion history, and off the panel. */
     function markDone(ids: string[]) {
-        for (const id of ids) dismissed.add(id)
+        for (const id of ids) { dismissed.add(id); sourceOrdinals.delete(id) }
         const retained = history.write(stateKey, [...dismissed])
         dismissed.clear()
         retained.forEach(id => dismissed.add(id))
@@ -431,7 +450,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         const finished: string[] = []
         for (const question of sent.set.questions) {
             const match = /^earlier message (\d+)$/.exec(question.sourceLabel)
-            if (match) sourceOrdinals.set(question.sourceId, Number(match[1]))
+            if (match) reserveOrdinal(question.sourceId, Number(match[1]))
         }
         for (const item of sets.value) {
             for (const question of item.set.questions) {
