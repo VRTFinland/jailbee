@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from jailbee.global_config import GlobalConfig
-from jailbee.orchestration import actions, labels, messages
+from jailbee.orchestration import labels, messages
 from jailbee.orchestration.actions import ActionContext, Node, Outcome, done, refused
 from jailbee.orchestration.grant import Grant
 from jailbee.orchestration.protocol import MessageManifest
@@ -58,10 +58,6 @@ def _orch(tmp_path: Path, children: list[Node]) -> ActionContext:
 
 def _child_of_orch() -> Node:
     return _node("fix-1", **{labels.SPAWNED_BY: "myrepo-orch"})
-
-
-def test_handler_registered_by_importing_actions_only() -> None:
-    assert callable(actions.HANDLERS["message"])
 
 
 def test_handler_registered_without_importing_messages() -> None:
