@@ -263,6 +263,25 @@ def test_run(nodes: list[str], log: Path) -> dict[str, Any]:
 
 
 def run(plan: list[dict[str, Any]], output: Path) -> None:
+    """Restore sources when interrupted, then restore the caller's signal policy."""
+    def interrupted(signum: int, frame: object) -> None:
+        # Do not let a second termination interrupt the source restoration.
+        for termination in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(termination, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    previous = {termination: signal.getsignal(termination)
+                for termination in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        for termination in previous:
+            signal.signal(termination, interrupted)
+        _run(plan, output)
+    finally:
+        for termination, handler in previous.items():
+            signal.signal(termination, handler)
+
+
+def _run(plan: list[dict[str, Any]], output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     results = []
     with tempfile.TemporaryDirectory(prefix="jb-mutation-") as temporary:

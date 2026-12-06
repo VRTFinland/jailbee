@@ -307,6 +307,54 @@ sys.exit({returncode})
     assert result["status"] == expected
 
 
+@pytest.mark.parametrize("termination", [signal.SIGTERM, signal.SIGHUP])
+def test_termination_restores_source_and_removes_cache(tmp_path, termination):
+    import socket
+
+    path = tmp_path / "src/jailbee/sample.py"
+    path.parent.mkdir(parents=True)
+    original = b"value = 1\n"
+    path.write_bytes(original)
+    ready, child = socket.socketpair()
+    code = '''
+import importlib.util, os, pathlib, signal, socket, sys
+spec = importlib.util.spec_from_file_location("audit", sys.argv[1])
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+sock = socket.socket(fileno=int(sys.argv[2]))
+path = pathlib.Path("src/jailbee/sample.py")
+def execute(nodes, log):
+    cache = path.parent / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    (cache / "stale.pyc").write_bytes(b"old")
+    sock.sendall(b"mutated")
+    signal.pause()
+audit.test_run = execute
+audit.run(__import__("json").loads(sys.argv[3]), pathlib.Path("result.json"))
+'''
+    with ready, child:
+        process = subprocess.Popen(
+            [sys.executable, "-c", code, str(SCRIPT), str(child.fileno()),
+             json.dumps(_plan_for(path))],
+            cwd=tmp_path, pass_fds=(child.fileno(),),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+        )
+        try:
+            ready.settimeout(10)
+            assert ready.recv(7) == b"mutated"
+            assert path.read_bytes() == b"value = 2\n"
+            process.send_signal(termination)
+            process.communicate(timeout=10)
+            assert process.returncode not in (0, -termination)
+            assert path.read_bytes() == original
+            assert not (path.parent / "__pycache__").exists()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+
+
 def test_test_run_truncated_xml_is_not_a_kill(tmp_path, monkeypatch):
     _fake_pytest(
         tmp_path,
