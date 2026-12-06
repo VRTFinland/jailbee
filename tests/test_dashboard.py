@@ -2296,7 +2296,14 @@ def test_dispatch_action_forces_the_attach_verbs(mocker, tmp_path):
         )
 
 
-def test_dispatch_action_rechecks_remote_policy_before_subprocess(mocker, tmp_path):
+@pytest.mark.parametrize(
+    "verb",
+    [
+        pytest.param("stop", id="container-stop"),
+        pytest.param("outbox browse", id="outbox-browse"),
+    ],
+)
+def test_dispatch_action_rechecks_remote_policy_before_subprocess(mocker, tmp_path, verb):
     from jailbee.config.models_remote import RemoteCommandPolicy, RemoteSSHConfig
     from jailbee.remote_ssh.router import RouteError
 
@@ -2305,7 +2312,7 @@ def test_dispatch_action_rechecks_remote_policy_before_subprocess(mocker, tmp_pa
     with pytest.raises(RouteError):
         ddispatch._dispatch_action(
             _dispatch_target(tmp_path),
-            "stop",
+            verb,
             "alpha-x",
             transport="ssh",
             ssh_policy=policy,
@@ -5794,23 +5801,6 @@ def test_every_container_verb_has_a_guard_case(tmp_path):
     # a new verb must be offered by this fixture (and so parametrized below)
     assert offered & tsession.dact.CONTAINER_VERBS == tsession.dact.CONTAINER_VERBS
     assert set(_CONTAINER_VERB_CASES) == tsession.dact.CONTAINER_VERBS
-
-
-def test_outbox_dispatch_rechecks_ssh_policy(mocker, tmp_path):
-    from jailbee.config.models_remote import RemoteCommandPolicy, RemoteSSHConfig
-    from jailbee.remote_ssh.router import RouteError
-
-    child = mocker.patch.object(tsession.subprocess, "run")
-    policy = RemoteSSHConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git merge"]))
-    with pytest.raises(RouteError):
-        ddispatch._dispatch_action(
-            _dispatch_target(tmp_path),
-            "outbox browse",
-            "alpha-x",
-            transport="ssh",
-            ssh_policy=policy,
-        )
-    child.assert_not_called()
 
 
 def test_gui_remote_action_menu_offers_app_launches():

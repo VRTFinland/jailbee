@@ -638,9 +638,17 @@ def test_container_groups_reports_the_repos_group_for_an_unlabelled_container(
     ]
 
 
-def test_container_groups_skips_the_golden_instance(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "names",
+    [
+        pytest.param(("myrepo-a", "myrepo-base--golden"), id="golden-instance"),
+        pytest.param(("stranger-a", "myrepo-a"), id="unknown-repo"),
+    ],
+)
+def test_container_groups_ignores_unrelated_instances(monkeypatch, tmp_path, names):
+    """Golden images and unknown repos must not be assigned to an account group."""
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    rows = [_raw("myrepo-a"), _raw("myrepo-base--golden")]
+    rows = [_raw(name) for name in names]
     assert groups.container_groups(_gcfg(group="work"), rows, ["myrepo"]) == [
         ("myrepo-a", "myrepo", "work")
     ]
@@ -688,16 +696,6 @@ def test_container_groups_attributes_a_container_to_its_longest_prefix(monkeypat
     rows = [_raw("app-web-x")]
     assert groups.container_groups(gcfg, rows, ["app", "app-web"]) == [
         ("app-web-x", "app-web", "two")
-    ]
-
-
-def test_container_groups_ignores_a_container_of_an_unknown_repo(monkeypatch, tmp_path):
-    """Nothing on the host says which group an unregistered repo resolves to,
-    and guessing one would put a container under the wrong login."""
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    rows = [_raw("stranger-a"), _raw("myrepo-a")]
-    assert groups.container_groups(_gcfg(group="work"), rows, ["myrepo"]) == [
-        ("myrepo-a", "myrepo", "work")
     ]
 
 

@@ -200,57 +200,24 @@ def test_acl_egress_all_allow(mock_resolve):
     assert actions and all(a == "allow" for a in actions), actions
 
 
-def test_acl_egress_allows_dhcpv4(mock_resolve):
-    """Default-deny ACL must allow DHCPv4 client→server."""
+@pytest.mark.parametrize(
+    ("direction", "port"),
+    [
+        pytest.param("egress", "67", id="egress-dhcpv4"),
+        pytest.param("egress", "547", id="egress-dhcpv6"),
+        pytest.param("ingress", "68", id="ingress-dhcpv4"),
+        pytest.param("ingress", "546", id="ingress-dhcpv6"),
+    ],
+)
+def test_acl_allows_dhcp(mock_resolve, direction, port):
+    """Default-deny ACLs allow client requests and server replies for both IP versions."""
     cfg = load_config(FIXTURES / "full_config.yaml")
     acl_yaml = allowlist_acl_yaml(cfg, build_egress_entries(cfg.effective_egress_allow()))
     parsed = yaml.safe_load(acl_yaml)
     dhcp = [
         r
-        for r in parsed["egress"]
-        if r.get("destination_port") == "67" and r.get("protocol") == "udp"
-    ]
-    assert len(dhcp) == 1
-    assert dhcp[0]["action"] == "allow"
-
-
-def test_acl_egress_allows_dhcpv6(mock_resolve):
-    """Default-deny ACL must allow DHCPv6 client→server."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    acl_yaml = allowlist_acl_yaml(cfg, build_egress_entries(cfg.effective_egress_allow()))
-    parsed = yaml.safe_load(acl_yaml)
-    dhcp = [
-        r
-        for r in parsed["egress"]
-        if r.get("destination_port") == "547" and r.get("protocol") == "udp"
-    ]
-    assert len(dhcp) == 1
-    assert dhcp[0]["action"] == "allow"
-
-
-def test_acl_ingress_allows_dhcpv4(mock_resolve):
-    """Default-deny ingress must allow DHCPv4 server→client reply."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    acl_yaml = allowlist_acl_yaml(cfg, build_egress_entries(cfg.effective_egress_allow()))
-    parsed = yaml.safe_load(acl_yaml)
-    dhcp = [
-        r
-        for r in parsed["ingress"]
-        if r.get("destination_port") == "68" and r.get("protocol") == "udp"
-    ]
-    assert len(dhcp) == 1
-    assert dhcp[0]["action"] == "allow"
-
-
-def test_acl_ingress_allows_dhcpv6(mock_resolve):
-    """Default-deny ingress must allow DHCPv6 server→client reply."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    acl_yaml = allowlist_acl_yaml(cfg, build_egress_entries(cfg.effective_egress_allow()))
-    parsed = yaml.safe_load(acl_yaml)
-    dhcp = [
-        r
-        for r in parsed["ingress"]
-        if r.get("destination_port") == "546" and r.get("protocol") == "udp"
+        for r in parsed[direction]
+        if r.get("destination_port") == port and r.get("protocol") == "udp"
     ]
     assert len(dhcp) == 1
     assert dhcp[0]["action"] == "allow"

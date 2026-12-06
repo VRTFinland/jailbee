@@ -153,30 +153,35 @@ def test_resolve_pr_gh_not_installed(tmp_path, mocker):
         resolve_pr(tmp_path, 1234, remote="origin")
 
 
-def test_resolve_pr_not_authenticated(tmp_path, mocker):
+@pytest.mark.parametrize(
+    ("number", "stderr", "expected"),
+    [
+        pytest.param(
+            1234,
+            "gh: not logged in to github.com\n",
+            "authenticated",
+            id="not-authenticated",
+        ),
+        pytest.param(9999, "no pull requests found for 9999\n", "not found", id="not-found"),
+        pytest.param(
+            1234,
+            "error: OAuth app authorization rules blocked this request\n",
+            "OAuth app authorization rules",
+            id="authorization-is-not-authentication",
+        ),
+    ],
+)
+def test_resolve_pr_classifies_gh_errors(tmp_path, mocker, number, stderr, expected):
     from jailbee.pr import PrResolveError, resolve_pr
 
     def fake_run(cmd, **kwargs):
         if "get-url" in cmd:
             return _completed(stdout="git@github.com:acme/widgets.git\n")
-        return _completed(returncode=1, stderr="gh: not logged in to github.com\n")
+        return _completed(returncode=1, stderr=stderr)
 
     mocker.patch("subprocess.run", side_effect=fake_run)
-    with pytest.raises(PrResolveError, match="authenticated"):
-        resolve_pr(tmp_path, 1234, remote="origin")
-
-
-def test_resolve_pr_not_found(tmp_path, mocker):
-    from jailbee.pr import PrResolveError, resolve_pr
-
-    def fake_run(cmd, **kwargs):
-        if "get-url" in cmd:
-            return _completed(stdout="git@github.com:acme/widgets.git\n")
-        return _completed(returncode=1, stderr="no pull requests found for 9999\n")
-
-    mocker.patch("subprocess.run", side_effect=fake_run)
-    with pytest.raises(PrResolveError, match="not found"):
-        resolve_pr(tmp_path, 9999, remote="origin")
+    with pytest.raises(PrResolveError, match=expected):
+        resolve_pr(tmp_path, number, remote="origin")
 
 
 @pytest.mark.parametrize(
@@ -851,23 +856,6 @@ def test_create_pr_author_error_is_not_misclassified_as_auth(tmp_path, mocker):
     )
     with pytest.raises(PrCreateError, match="Author is required"):
         create_pr(tmp_path, head="h", base="b", title="t", body="b", remote="origin")
-
-
-def test_resolve_pr_authorization_error_not_misclassified(tmp_path, mocker):
-    """'authorization' contains 'auth' but not 'authentication'; falls through to generic error."""
-    from jailbee.pr import PrResolveError, resolve_pr
-
-    def fake_run(cmd, **kwargs):
-        if "get-url" in cmd:
-            return _completed(stdout="git@github.com:acme/widgets.git\n")
-        return _completed(
-            returncode=1,
-            stderr="error: OAuth app authorization rules blocked this request\n",
-        )
-
-    mocker.patch("subprocess.run", side_effect=fake_run)
-    with pytest.raises(PrResolveError, match="OAuth app authorization rules"):
-        resolve_pr(tmp_path, 1234, remote="origin")
 
 
 # ---------------------------------------------------------------------------

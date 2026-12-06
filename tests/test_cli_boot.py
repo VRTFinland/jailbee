@@ -115,38 +115,23 @@ def test_start_background_spawns_worker_without_restart_flag(tmp_path, mocker):
     assert "--restart" not in argv
 
 
-def test_background_forwards_no_autostart_to_the_worker(tmp_path, mocker):
+@pytest.mark.parametrize(
+    ("verb", "flag"),
+    [
+        pytest.param("restart", "--no-autostart", id="restart-no-autostart"),
+        pytest.param("start", "--no-wait", id="start-no-wait"),
+        pytest.param("restart", "--wait", id="restart-wait"),
+    ],
+)
+def test_background_forwards_flags_to_the_worker(tmp_path, mocker, verb, flag):
+    """The worker must receive flags that control its autostart and wait boundary."""
     _setup(tmp_path, mocker)
     popen = _patch_popen(mocker)
 
-    result = runner.invoke(app, ["restart", "feat-a", "--background", "--no-autostart"])
+    result = runner.invoke(app, [verb, "feat-a", "--background", flag])
 
     assert result.exit_code == 0, result.output
-    assert "--no-autostart" in popen.call_args.args[0]
-
-
-def test_background_forwards_no_wait_to_the_worker(tmp_path, mocker):
-    """With `--background` the wait flags stay meaningful: they move the
-    boundary the *worker* observes, so they have to reach its argv. Dropped
-    here, `--no-wait` is silently a no-op and every stage it deferred runs
-    blocking inside the worker."""
-    _setup(tmp_path, mocker)
-    popen = _patch_popen(mocker)
-
-    result = runner.invoke(app, ["start", "feat-a", "--background", "--no-wait"])
-
-    assert result.exit_code == 0, result.output
-    assert "--no-wait" in popen.call_args.args[0]
-
-
-def test_background_forwards_wait_to_the_worker(tmp_path, mocker):
-    _setup(tmp_path, mocker)
-    popen = _patch_popen(mocker)
-
-    result = runner.invoke(app, ["restart", "feat-a", "--background", "--wait"])
-
-    assert result.exit_code == 0, result.output
-    assert "--wait" in popen.call_args.args[0]
+    assert flag in popen.call_args.args[0]
 
 
 def test_background_without_the_flags_forwards_neither(tmp_path, mocker):

@@ -5210,19 +5210,27 @@ def test_diff_from_container_stat_only_uses_snippet(mocker, make_cfg, tmp_path):
     assert "--stat" not in cmd
 
 
-def test_diff_from_container_includes_submodule_diff(mocker, make_cfg, tmp_path):
-    """git diff is run with --submodule=diff so submodule content shows inline."""
+@pytest.mark.parametrize(
+    ("color", "diff_output", "expected_flag"),
+    [
+        pytest.param(False, "diff output", "--submodule=diff", id="submodule-diff"),
+        pytest.param(True, "", "--color=always", id="forced-color"),
+    ],
+)
+def test_diff_from_container_includes_patch_flags(
+    mocker, make_cfg, tmp_path, color, diff_output, expected_flag
+):
     from jailbee.sync import diff_from_container
 
     cfg = make_cfg(tmp_path, default_branch="main")
     full = f"{cfg.container_prefix}-feat"
     incus = _stub_diff_env(mocker, cfg, full)
-    incus.exec.side_effect = ["", "diff output"]
+    incus.exec.side_effect = ["", diff_output]
 
-    diff_from_container(cfg, incus, "feat", mode="committed", color=False)
+    diff_from_container(cfg, incus, "feat", mode="committed", color=color)
 
     cmd = incus.exec.call_args_list[-1].args[1]
-    assert "--submodule=diff" in cmd
+    assert expected_flag in cmd
 
 
 def test_diff_from_container_wt_includes_submodule_diff(mocker, make_cfg, tmp_path):
@@ -5238,19 +5246,6 @@ def test_diff_from_container_wt_includes_submodule_diff(mocker, make_cfg, tmp_pa
 
     cmd = incus.exec.call_args.args[1]
     assert "--submodule=diff" in cmd
-
-
-def test_diff_from_container_color_adds_color_always(mocker, make_cfg, tmp_path):
-    from jailbee.sync import diff_from_container
-
-    cfg = make_cfg(tmp_path, default_branch="main")
-    full = f"{cfg.container_prefix}-feat"
-    incus = _stub_diff_env(mocker, cfg, full)
-    incus.exec.side_effect = ["", ""]
-
-    diff_from_container(cfg, incus, "feat", mode="committed", color=True)
-    cmd = incus.exec.call_args_list[-1].args[1]
-    assert "--color=always" in cmd
 
 
 def test_diff_from_container_rejects_mount_mode(mocker, make_cfg, tmp_path):

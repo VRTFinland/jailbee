@@ -227,25 +227,19 @@ def test_base_profile_prepends_repo_relative_container_path(make_cfg, tmp_path):
     )
 
 
-def test_base_profile_container_path_keeps_an_absolute_entry_verbatim(make_cfg, tmp_path):
-    cfg = make_cfg(tmp_path, container_prefix="myrepo", container={"path": ["/opt/vendor/bin"]})
+@pytest.mark.parametrize(
+    ("entry", "prefix"),
+    [
+        pytest.param("/opt/vendor/bin", "/opt/vendor/bin:/usr/local/sbin:", id="absolute"),
+        pytest.param("~/bin", "/home/dev/bin:", id="tilde"),
+        pytest.param("./scripts/", "/home/dev/myrepo/scripts:", id="normalize"),
+    ],
+)
+def test_base_profile_container_path_resolves_entries(make_cfg, tmp_path, entry, prefix):
+    """Resolve against the container home/repo, not host paths, and normalize segments."""
+    cfg = make_cfg(tmp_path, container_prefix="myrepo", container={"path": [entry]})
     parsed = yaml.safe_load(base_profile_yaml(cfg))
-    assert parsed["config"]["environment.PATH"].startswith("/opt/vendor/bin:/usr/local/sbin:")
-
-
-def test_base_profile_container_path_expands_a_leading_tilde(make_cfg, tmp_path):
-    """`~` is the container user's home, not the host's: these are container
-    paths, and the host never resolves them."""
-    cfg = make_cfg(tmp_path, container_prefix="myrepo", container={"path": ["~/bin"]})
-    parsed = yaml.safe_load(base_profile_yaml(cfg))
-    assert parsed["config"]["environment.PATH"].startswith("/home/dev/bin:")
-
-
-def test_base_profile_container_path_normalises_an_entry(make_cfg, tmp_path):
-    """A trailing slash or a `.` segment must not reach PATH verbatim."""
-    cfg = make_cfg(tmp_path, container_prefix="myrepo", container={"path": ["./scripts/"]})
-    parsed = yaml.safe_load(base_profile_yaml(cfg))
-    assert parsed["config"]["environment.PATH"].startswith("/home/dev/myrepo/scripts:")
+    assert parsed["config"]["environment.PATH"].startswith(prefix)
 
 
 def test_base_profile_container_env_path_overrides_container_path(make_cfg, tmp_path):

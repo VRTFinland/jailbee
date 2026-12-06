@@ -132,9 +132,16 @@ def test_run_init_creates_jetbrains_subdirs_when_enabled(tmp_path):
     assert (tmp_path / "shared" / "jetbrains-data").is_dir()
 
 
-def test_run_init_creates_jetbrains_idea_subdir_when_enabled(tmp_path):
-    """With jetbrains.enabled + share_idea (default), <shared_dir>/jetbrains-idea
-    is created so the per-container bind has a source path."""
+@pytest.mark.parametrize(
+    "subdir",
+    [
+        pytest.param("jetbrains-idea", id="jetbrains-idea"),
+        pytest.param("claude", id="claude-config"),
+        pytest.param("claude-install", id="claude-install"),
+    ],
+)
+def test_run_init_creates_enabled_integration_subdir(tmp_path, subdir):
+    """Enabled integrations have a host directory for their shared bind source."""
     cfg = load_config(FIXTURES / "full_config.yaml")
     cfg = cfg.model_copy(update={"shared_dir": tmp_path / "shared"})
     incus = MagicMock()
@@ -145,7 +152,7 @@ def test_run_init_creates_jetbrains_idea_subdir_when_enabled(tmp_path):
 
     run_init(cfg, incus)
 
-    assert (tmp_path / "shared" / "jetbrains-idea").is_dir()
+    assert (tmp_path / "shared" / subdir).is_dir()
 
 
 def test_run_init_does_not_create_jetbrains_idea_subdir_when_share_idea_off(tmp_path):
@@ -183,39 +190,6 @@ def test_run_init_does_not_create_jetbrains_idea_subdir_when_jetbrains_disabled(
     run_init(cfg, incus)
 
     assert not (tmp_path / "shared" / "jetbrains-idea").exists()
-
-
-def test_run_init_creates_claude_subdir_when_enabled(tmp_path):
-    """With claude.enabled, <shared_dir>/claude is created."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    cfg = cfg.model_copy(update={"shared_dir": tmp_path / "shared"})
-    # full_config.yaml sets claude.enabled: true already.
-    incus = MagicMock()
-    incus.profile_exists.return_value = False
-    incus.network_acl_exists.return_value = False
-    incus.network_get.return_value = ""
-    incus.network_exists.return_value = True
-
-    run_init(cfg, incus)
-
-    assert (tmp_path / "shared" / "claude").is_dir()
-
-
-def test_run_init_creates_claude_install_subdir_when_enabled(tmp_path):
-    """With claude.enabled, <shared_dir>/claude-install is created as the
-    shared Claude version-store bind source."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    cfg = cfg.model_copy(update={"shared_dir": tmp_path / "shared"})
-    # full_config.yaml sets claude.enabled: true already.
-    incus = MagicMock()
-    incus.profile_exists.return_value = False
-    incus.network_acl_exists.return_value = False
-    incus.network_get.return_value = ""
-    incus.network_exists.return_value = True
-
-    run_init(cfg, incus)
-
-    assert (tmp_path / "shared" / "claude-install").is_dir()
 
 
 def test_run_init_creates_user_shared_cache_dirs(tmp_path):

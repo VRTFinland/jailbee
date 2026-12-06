@@ -2743,30 +2743,21 @@ def test_sweep_orphan_extra_acls_deletes_acls_with_no_container(make_cfg, tmp_pa
     incus.network_acl_delete.assert_called_once_with("myrepo-gone-extra")
 
 
-def test_sweep_leaves_another_repos_extra_acls_alone(make_cfg, tmp_path, mocker):
+@pytest.mark.parametrize(
+    "acl",
+    [
+        pytest.param("other-repo-x-extra", id="another-repo"),
+        pytest.param("myrepo-extra", id="hand-made-degenerate"),
+    ],
+)
+def test_sweep_leaves_unowned_extra_acls_alone(make_cfg, tmp_path, mocker, acl):
+    """Other repos and names with no container component are not ours to delete."""
     from jailbee.apply import _sweep_orphan_extra_acls
 
     cfg = make_cfg(tmp_path / "myrepo")
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
-    incus.network_acl_list.return_value = ["other-repo-x-extra"]
-
-    assert _sweep_orphan_extra_acls(cfg, incus) == []
-    incus.network_acl_delete.assert_not_called()
-
-
-def test_sweep_leaves_a_hand_made_degenerate_acl_alone(make_cfg, tmp_path, mocker):
-    """`<prefix>-extra` — prefix and suffix with nothing in between — is not
-    a name any real jailbee container can produce (`extra_acl_name` always
-    has a container name component before the `-extra` suffix). A hand-made
-    ACL happening to be named exactly that must survive the sweep: it is an
-    Incus object jailbee cannot recreate if wrongly deleted."""
-    from jailbee.apply import _sweep_orphan_extra_acls
-
-    cfg = make_cfg(tmp_path / "myrepo")
-    incus = mocker.MagicMock()
-    incus.list_containers.return_value = []
-    incus.network_acl_list.return_value = ["myrepo-extra"]
+    incus.network_acl_list.return_value = [acl]
 
     assert _sweep_orphan_extra_acls(cfg, incus) == []
     incus.network_acl_delete.assert_not_called()

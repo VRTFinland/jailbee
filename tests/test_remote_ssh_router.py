@@ -1263,13 +1263,23 @@ def test_every_leaf_is_classified_with_gui_on_too() -> None:
     assert gui_paths <= (router._CONTAINER_COMMANDS | router._GUI_APP_COMMANDS)
 
 
-def test_route_threads_the_gui_flag_to_the_command_policy(repo, engine: Engine) -> None:
+@pytest.mark.parametrize(
+    ("flag", "command", "refusal"),
+    [
+        pytest.param("rdp", "--repo project chrome feat", "opens a window", id="gui"),
+        pytest.param("network", "--repo project net loose feat", "manages the host", id="network"),
+        pytest.param("mounts", "--repo project mount aws feat", "manages the host", id="mounts"),
+    ],
+)
+def test_route_threads_unlock_flags_to_command_policy(
+    repo, engine: Engine, flag, command, refusal
+) -> None:
     off = RemoteSSHConfig(exec=True, commands=RemoteCommandPolicy(mode="full"))
-    on = off.model_copy(update={"rdp": True})
+    on = off.model_copy(update={flag: True})
 
-    with pytest.raises(RouteError, match="opens a window"):
-        route("--repo project chrome feat", off, engine=engine)
-    assert route("--repo project chrome feat", on, engine=engine).kind == "command"
+    with pytest.raises(RouteError, match=refusal):
+        route(command, off, engine=engine)
+    assert route(command, on, engine=engine).kind == "command"
 
 
 def test_remote_unlocks_default_unlocks_nothing() -> None:
@@ -1377,15 +1387,6 @@ def test_remote_unlocks_network_unlocks_widening_only() -> None:
     assert {"chrome", "net loose"} <= both
 
 
-def test_route_threads_the_network_flag_to_the_command_policy(repo, engine: Engine) -> None:
-    off = RemoteSSHConfig(exec=True, commands=RemoteCommandPolicy(mode="full"))
-    on = off.model_copy(update={"network": True})
-
-    with pytest.raises(RouteError, match="manages the host"):
-        route("--repo project net loose feat", off, engine=engine)
-    assert route("--repo project net loose feat", on, engine=engine).kind == "command"
-
-
 def test_every_leaf_is_classified_with_network_on_too() -> None:
     from jailbee.remote_ssh import router
 
@@ -1407,15 +1408,6 @@ def test_remote_unlocks_mounts_from_either_switch(tmp_path) -> None:
         mount_roots=[RemoteMountRoot(path=tmp_path.resolve())], orchestration="off"
     )
     assert RemoteUnlocks.of(roots).commands() == frozenset({"mount"})
-
-
-def test_route_threads_the_mounts_flag_to_the_command_policy(repo, engine: Engine) -> None:
-    off = RemoteSSHConfig(exec=True, commands=RemoteCommandPolicy(mode="full"))
-    on = off.model_copy(update={"mounts": True})
-
-    with pytest.raises(RouteError, match="manages the host"):
-        route("--repo project mount aws feat", off, engine=engine)
-    assert route("--repo project mount aws feat", on, engine=engine).kind == "command"
 
 
 def test_allowlist_still_has_to_name_mount() -> None:

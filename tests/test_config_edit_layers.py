@@ -230,17 +230,18 @@ def test_an_explicit_null_in_the_repo_layer_is_also_a_set_value(tmp_path):
     assert origins[("browsers", "chrome", "url")] == layers.Origin("repo", None)
 
 
-def test_an_explicit_empty_list_in_the_repo_layer_resets_not_appends(tmp_path):
-    """An explicit empty list in the repo layer resets, discarding global entries.
-
-    `deep_merge` treats `egress_allow: []` in the repo config as a reset
-    that discards the global list entirely, not as an append that would add
-    to it. So `inherited_entries` returns `()` for a repo layer holding an
-    explicit empty list, even if the global layer has entries — nothing is
-    inherited when the list is explicitly reset.
-    """
-    _write(tmp_path / "global.yaml", "egress_allow:\n  - a.example\n  - b.example\n")
-    _write(tmp_path / "repo.yaml", "egress_allow: []\n")
+@pytest.mark.parametrize(
+    ("repo_value", "global_yaml"),
+    [
+        pytest.param("[]", "egress_allow:\n  - a.example\n  - b.example\n", id="empty-list"),
+        pytest.param("null", "egress_allow:\n  - a.example\n", id="null"),
+        pytest.param("a.example", "egress_allow:\n  - a.example\n", id="scalar"),
+    ],
+)
+def test_repo_list_reset_discards_global_entries(tmp_path, repo_value, global_yaml):
+    """An empty list, null or scalar replaces the global list instead of appending."""
+    _write(tmp_path / "global.yaml", global_yaml)
+    _write(tmp_path / "repo.yaml", f"egress_allow: {repo_value}\n")
     got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
 
     assert layers.inherited_entries(_spec("egress_allow"), got, "repo") == ()
@@ -261,30 +262,6 @@ def test_host_level_list_paths_inherit_nothing(tmp_path):
     got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
 
     assert layers.inherited_entries(_spec("ls.hide"), got, "repo") == ()
-
-
-def test_an_explicit_null_in_the_repo_layer_discards_the_global_list(tmp_path):
-    """`null` is a reset too — it just takes `deep_merge`'s other branch.
-
-    Only two lists hit the append rule. A `None` overlay falls through to
-    the scalar/type-mismatch branch where the overlay simply wins, so the
-    global entries are gone; the same is true of any non-list value a
-    hand-edited file might hold there.
-    """
-    _write(tmp_path / "global.yaml", "egress_allow:\n  - a.example\n")
-    _write(tmp_path / "repo.yaml", "egress_allow: null\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-
-    assert layers.inherited_entries(_spec("egress_allow"), got, "repo") == ()
-
-
-def test_a_non_list_in_the_repo_layer_discards_the_global_list(tmp_path):
-    """A hand-broken scalar where a list belongs also wins outright."""
-    _write(tmp_path / "global.yaml", "egress_allow:\n  - a.example\n")
-    _write(tmp_path / "repo.yaml", "egress_allow: a.example\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-
-    assert layers.inherited_entries(_spec("egress_allow"), got, "repo") == ()
 
 
 def test_apply_changes_does_not_mutate_the_input():

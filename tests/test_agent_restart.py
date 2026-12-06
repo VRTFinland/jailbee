@@ -323,12 +323,38 @@ def _restart_case(
     return result, incus, opened
 
 
-def test_restart_preserves_equivalent_alias_and_context(mocker):
+@pytest.mark.parametrize(
+    ("launch_model", "model", "first_model", "expected"),
+    [
+        pytest.param(
+            "opus[1m]",
+            "claude-opus-4-6",
+            "claude-opus-4-6",
+            "'opus[1m]'",
+            id="equivalent-alias",
+        ),
+        pytest.param(
+            "opus[1m]",
+            "claude-opus-4-5",
+            "claude-opus-4-6",
+            "claude-opus-4-5[1m]",
+            id="same-family-switch",
+        ),
+        pytest.param(
+            "claude-opus-4-6[1m]",
+            "claude-opus-4-6",
+            "claude-opus-4-6",
+            "claude-opus-4-6[1m]",
+            id="full-launch-id",
+        ),
+    ],
+)
+def test_restart_preserves_or_updates_model(mocker, launch_model, model, first_model, expected):
     result, _, opened = _restart_case(
-        mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-6", first_model="claude-opus-4-6"
+        mocker, ["claude", "--model", launch_model], model, first_model=first_model
     )
     assert result.code == "restarted"
-    assert "'opus[1m]'" in opened.call_args.args[3]
+    assert expected in opened.call_args.args[3]
 
 
 def test_restart_switched_model_keeps_context(mocker):
@@ -366,25 +392,6 @@ def test_restart_identity_change_never_kills(mocker, changed):
     assert "changed before restart" in result.message
     incus.exec.assert_not_called()
     opened.assert_not_called()
-
-
-def test_restart_same_family_switch_uses_latest(mocker):
-    result, _, opened = _restart_case(
-        mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5", first_model="claude-opus-4-6"
-    )
-    assert result.code == "restarted"
-    assert "claude-opus-4-5[1m]" in opened.call_args.args[3]
-
-
-def test_restart_preserves_full_launch_id(mocker):
-    result, _, opened = _restart_case(
-        mocker,
-        ["claude", "--model", "claude-opus-4-6[1m]"],
-        "claude-opus-4-6",
-        first_model="claude-opus-4-6",
-    )
-    assert result.code == "restarted"
-    assert "claude-opus-4-6[1m]" in opened.call_args.args[3]
 
 
 def test_restart_switch_before_first_reply_overrides_different_family_alias(mocker):

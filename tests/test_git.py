@@ -109,20 +109,23 @@ def test_detect_default_branch_main(mocker, tmp_path):
     assert call_args.kwargs["cwd"] == tmp_path
 
 
-def test_detect_default_branch_dev(mocker, tmp_path):
+@pytest.mark.parametrize(
+    ("returncode", "stdout", "stderr", "expected"),
+    [
+        pytest.param(0, "origin/dev\n", "", "dev", id="dev"),
+        pytest.param(1, "", "fatal: ...", "main", id="nonzero-fallback"),
+        pytest.param(0, "origin/feature/x\n", "", "feature/x", id="nested-branch"),
+    ],
+)
+def test_detect_default_branch_remote_head_variants(
+    mocker, tmp_path, returncode, stdout, stderr, expected
+):
     mock_run = mocker.patch("jailbee.git.subprocess.run")
     mock_run.return_value = CompletedProcess(
-        args=[], returncode=0, stdout="origin/dev\n", stderr=""
+        args=[], returncode=returncode, stdout=stdout, stderr=stderr
     )
 
-    assert detect_default_branch(tmp_path, "origin") == "dev"
-
-
-def test_detect_default_branch_fallback_on_nonzero(mocker, tmp_path):
-    mock_run = mocker.patch("jailbee.git.subprocess.run")
-    mock_run.return_value = CompletedProcess(args=[], returncode=1, stdout="", stderr="fatal: ...")
-
-    assert detect_default_branch(tmp_path, "origin") == "main"
+    assert detect_default_branch(tmp_path, "origin") == expected
 
 
 def test_detect_default_branch_fallback_on_oserror(mocker, tmp_path):
@@ -132,17 +135,6 @@ def test_detect_default_branch_fallback_on_oserror(mocker, tmp_path):
     )
 
     assert detect_default_branch(tmp_path, "origin") == "main"
-
-
-def test_detect_default_branch_strips_origin_prefix(mocker, tmp_path):
-    """`git symbolic-ref --short refs/remotes/origin/HEAD` outputs `origin/main`."""
-    mock_run = mocker.patch("jailbee.git.subprocess.run")
-    mock_run.return_value = CompletedProcess(
-        args=[], returncode=0, stdout="origin/feature/x\n", stderr=""
-    )
-
-    # Strip leading "origin/" prefix only
-    assert detect_default_branch(tmp_path, "origin") == "feature/x"
 
 
 def test_detect_default_branch_unexpected_output(mocker, tmp_path):
