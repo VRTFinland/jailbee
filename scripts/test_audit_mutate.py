@@ -145,7 +145,8 @@ def make_plan(coverage_file: Path, count: int) -> list[dict[str, Any]]:
     plan: list[dict[str, Any]] = []
     for module in MODULES:
         path = Path("src/jailbee") / module
-        source = path.read_text()
+        raw_source = path.read_bytes()
+        source = raw_source.decode("utf-8")
         contexts = data.contexts_by_lineno(str(path.resolve()))
         buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for edit in candidates(source):
@@ -171,7 +172,7 @@ def make_plan(coverage_file: Path, count: int) -> list[dict[str, Any]]:
             if not tests:
                 continue
             edit.update(
-                module=module, tests=tests, sha256=hashlib.sha256(source.encode()).hexdigest()
+                module=module, tests=tests, sha256=hashlib.sha256(raw_source).hexdigest()
             )
             buckets[edit["kind"]].append(edit)
         # Spread each operator across functions and lines before round-robin sampling.

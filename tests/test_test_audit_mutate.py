@@ -72,13 +72,15 @@ def test_candidates_generate_each_operator(source: str, kind: str, before: str, 
     assert any(e["kind"] == kind and e["before"] == before and e["after"] == after for e in edits)
 
 
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
 def test_make_plan_only_includes_run_contexts_on_covered_lines(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newline: bytes
 ) -> None:
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "src/jailbee/sample.py"
     path.parent.mkdir(parents=True)
-    path.write_text("def f(x):\n    a = 1\n    return x == 2\n")
+    raw = b"def f(x):\n    a = 1\n    return x == 2\n".replace(b"\n", newline)
+    path.write_bytes(raw)
     monkeypatch.setattr(audit, "MODULES", ("sample.py",))
 
     class CoverageData:
@@ -97,6 +99,14 @@ def test_make_plan_only_includes_run_contexts_on_covered_lines(
     assert plan
     assert {e["line"] for e in plan} == {3}
     assert all(e["tests"] == ["tests/test_a.py::test_a"] for e in plan)
+    assert all(e["sha256"] == hashlib.sha256(raw).hexdigest() for e in plan)
+    for edit in plan:
+        assert raw[edit["start"] : edit["end"]].decode() == edit["before"]
+    monkeypatch.setattr(audit, "test_run", lambda *args: {"status": "survived", "failed": []})
+    output = tmp_path / "result.json"
+    audit.run(plan[:1], output)
+    assert json.loads(output.read_text())[0]["status"] == "survived"
+    assert path.read_bytes() == raw
 
 
 def _fake_pytest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str) -> None:
