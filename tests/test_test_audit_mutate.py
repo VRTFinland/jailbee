@@ -69,7 +69,9 @@ def test_candidates_generate_each_operator(source: str, kind: str, before: str, 
     assert any(e["kind"] == kind and e["before"] == before and e["after"] == after for e in edits)
 
 
-def test_make_plan_only_includes_run_contexts_on_covered_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_make_plan_only_includes_run_contexts_on_covered_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "src/jailbee/sample.py"
     path.parent.mkdir(parents=True)
@@ -103,20 +105,34 @@ def _fake_pytest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str) -> 
     monkeypatch.chdir(tmp_path)
 
 
-def test_test_run_purges_cache_disables_bytecode_and_captures_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_pytest(tmp_path, monkeypatch, '''\nimport os, pathlib, sys
+def test_test_run_purges_cache_disables_bytecode_and_captures_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_pytest(
+        tmp_path,
+        monkeypatch,
+        """\nimport os, pathlib, sys
 assert os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"
 assert not pathlib.Path("src/jailbee/pkg/__pycache__").exists()
 xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
-pathlib.Path(xml).write_text('<testsuite><testcase classname="tests.test_x.TestC" name="test_bad[param]"><failure/></testcase><testcase classname="tests.test_x" name="test_other"><failure/></testcase><testcase classname="tests.test_x" name="test_ok"/></testsuite>')
+pathlib.Path(xml).write_text(
+    '<testsuite><testcase classname="tests.test_x.TestC" '
+    'name="test_bad[param]"><failure/></testcase>'
+    '<testcase classname="tests.test_x" name="test_other"><failure/></testcase>'
+    '<testcase classname="tests.test_x" name="test_ok"/></testsuite>'
+)
 sys.exit(1)
-''')
+""",
+    )
     cache = tmp_path / "src/jailbee/pkg/__pycache__"
     cache.mkdir(parents=True)
     (cache / "stale.pyc").write_bytes(b"old")
     result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "killed"
-    assert set(result["failed"]) == {"tests.test_x.TestC::test_bad[param]", "tests.test_x::test_other"}
+    assert set(result["failed"]) == {
+        "tests.test_x.TestC::test_bad[param]",
+        "tests.test_x::test_other",
+    }
     assert not cache.exists()
 
 
@@ -129,16 +145,26 @@ def test_test_run_no_tests_is_not_a_kill(tmp_path: Path, monkeypatch: pytest.Mon
 
 def _plan_for(path: Path) -> list[dict]:
     original = path.read_bytes()
-    return [{"module": "sample.py", "id": "sample:1", "start": original.index(b"1"),
-             "end": original.index(b"1") + 1, "after": "2", "sha256": hashlib.sha256(original).hexdigest(),
-             "tests": ["tests/test_sample.py::test_value"]}]
+    return [
+        {
+            "module": "sample.py",
+            "id": "sample:1",
+            "start": original.index(b"1"),
+            "end": original.index(b"1") + 1,
+            "after": "2",
+            "sha256": hashlib.sha256(original).hexdigest(),
+            "tests": ["tests/test_sample.py::test_value"],
+        }
+    ]
 
 
-def test_run_restores_exact_original_bytes_on_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_restores_exact_original_bytes_on_exception(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "src/jailbee/sample.py"
     path.parent.mkdir(parents=True)
-    original = '# ä\r\nvalue = 1\r\n'.encode()
+    original = "# ä\r\nvalue = 1\r\n".encode()
     path.write_bytes(original)
 
     def fail(nodes: list[str], log: Path) -> dict:
@@ -151,7 +177,9 @@ def test_run_restores_exact_original_bytes_on_exception(tmp_path: Path, monkeypa
     assert path.read_bytes() == original
 
 
-def test_run_confirms_survivor_and_checks_restored_baseline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_confirms_survivor_and_checks_restored_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "src/jailbee/sample.py"
     path.parent.mkdir(parents=True)
@@ -168,9 +196,11 @@ def test_run_confirms_survivor_and_checks_restored_baseline(tmp_path: Path, monk
     audit.run(_plan_for(path), output)
     result = json.loads(output.read_text())
     assert result[0]["status"] == "survived"
-    assert calls == [(["tests/test_sample.py::test_value"], b"value = 2\n"),
-                     (["tests/test_sample.py"], b"value = 2\n"),
-                     (["tests/test_sample.py"], original)]
+    assert calls == [
+        (["tests/test_sample.py::test_value"], b"value = 2\n"),
+        (["tests/test_sample.py"], b"value = 2\n"),
+        (["tests/test_sample.py"], original),
+    ]
     assert path.read_bytes() == original
 
 
@@ -199,24 +229,32 @@ def test_survivor_confirmation_includes_files_beyond_selected_node_limit(tmp_pat
 
 
 def test_test_run_fixture_error_is_not_a_kill(tmp_path, monkeypatch):
-    _fake_pytest(tmp_path, monkeypatch, '''
+    _fake_pytest(
+        tmp_path,
+        monkeypatch,
+        """
 import pathlib, sys
 xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
 pathlib.Path(xml).write_text('<testsuite><testcase name="test_x"><error/></testcase></testsuite>')
 sys.exit(1)
-''')
+""",
+    )
     result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []
 
 
 def test_test_run_truncated_xml_is_not_a_kill(tmp_path, monkeypatch):
-    _fake_pytest(tmp_path, monkeypatch, '''
+    _fake_pytest(
+        tmp_path,
+        monkeypatch,
+        """
 import pathlib, sys
 xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
 pathlib.Path(xml).write_text("<testsuite>")
 sys.exit(1)
-''')
+""",
+    )
     result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []

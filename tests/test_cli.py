@@ -5985,7 +5985,8 @@ def test_net_strict_resolves_short_name_before_switching(tmp_path, mocker, make_
     mocker.patch("jailbee.incus.Incus", return_value=incus)
     mocker.patch("jailbee.autostart_status.live_run", return_value=None)
     switch = mocker.patch(
-        "jailbee.net_switch.switch_mode", return_value=SwitchResult(mode="strict", mirror_available=True)
+        "jailbee.net_switch.switch_mode",
+        return_value=SwitchResult(mode="strict", mirror_available=True),
     )
 
     result = runner.invoke(app, ["net", "strict", "feat-x"])

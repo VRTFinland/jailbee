@@ -149,20 +149,38 @@ def make_plan(coverage_file: Path, count: int) -> list[dict[str, Any]]:
         contexts = data.contexts_by_lineno(str(path.resolve()))
         buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for edit in candidates(source):
-            if module == "cli.py" and edit["function"] not in ("_switch", "net_strict", "net_loose"):
-                continue
-            if module == "lifecycle.py" and edit["function"] not in (
-                "destroy_container", "_destroy_container_locked", "current_network_mode"
+            if module == "cli.py" and edit["function"] not in (
+                "_switch",
+                "net_strict",
+                "net_loose",
             ):
                 continue
-            tests = sorted({c.removesuffix("|run") for c in contexts.get(edit["line"], []) if c.endswith("|run")})
+            if module == "lifecycle.py" and edit["function"] not in (
+                "destroy_container",
+                "_destroy_container_locked",
+                "current_network_mode",
+            ):
+                continue
+            tests = sorted(
+                {
+                    c.removesuffix("|run")
+                    for c in contexts.get(edit["line"], [])
+                    if c.endswith("|run")
+                }
+            )
             if not tests:
                 continue
-            edit.update(module=module, tests=tests, sha256=hashlib.sha256(source.encode()).hexdigest())
+            edit.update(
+                module=module, tests=tests, sha256=hashlib.sha256(source.encode()).hexdigest()
+            )
             buckets[edit["kind"]].append(edit)
         # Spread each operator across functions and lines before round-robin sampling.
         for values in buckets.values():
-            values.sort(key=lambda e: hashlib.sha256(f"{module}:{e['line']}:{e['after']}".encode()).hexdigest())
+            values.sort(
+                key=lambda e: hashlib.sha256(
+                    f"{module}:{e['line']}:{e['after']}".encode()
+                ).hexdigest()
+            )
         selected: list[dict[str, Any]] = []
         used: set[tuple[int, str]] = set()
         while len(selected) < count and any(buckets.values()):
@@ -187,16 +205,35 @@ def purge() -> None:
 def test_run(nodes: list[str], log: Path) -> dict[str, Any]:
     purge()
     xml = log.with_suffix(".xml")
-    command = [sys.executable, "-m", "pytest", *nodes, "-q", "--tb=short", "--timeout=20", "-p", "no:cacheprovider", f"--junitxml={xml}"]
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        *nodes,
+        "-q",
+        "--tb=short",
+        "--timeout=20",
+        "-p",
+        "no:cacheprovider",
+        f"--junitxml={xml}",
+    ]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", JAILBEE_NO_UPDATE_CHECK="1")
     xml.unlink(missing_ok=True)
+
     # A removed type guard can make YAML consume an unbounded MagicMock.
     # Limit only the test process, never this controller or a later suite.
     def limits() -> None:
         resource.setrlimit(resource.RLIMIT_AS, (3 * 1024**3, 3 * 1024**3))
 
     with log.open("w") as stream:
-        process = subprocess.Popen(command, env=env, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=limits)
+        process = subprocess.Popen(
+            command,
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            preexec_fn=limits,
+        )
         try:
             returncode = process.wait(timeout=120)
         except subprocess.TimeoutExpired:
@@ -245,17 +282,28 @@ def run(plan: list[dict[str, Any]], output: Path) -> None:
                 durable.write_bytes(original)
             if durable.read_bytes() != original:
                 raise ValueError(f"Invalid recovery copy: {durable}")
-            mutated = original[:edit["start"]] + edit["after"].encode() + original[edit["end"]:]
+            mutated = original[: edit["start"]] + edit["after"].encode() + original[edit["end"] :]
             ast.parse(mutated)
             entry = dict(edit)
-            entry["diff"] = "".join(difflib.unified_diff(original.decode().splitlines(True), mutated.decode().splitlines(True), fromfile=str(path), tofile=str(path)))
+            entry["diff"] = "".join(
+                difflib.unified_diff(
+                    original.decode().splitlines(True),
+                    mutated.decode().splitlines(True),
+                    fromfile=str(path),
+                    tofile=str(path),
+                )
+            )
             # Bound the first pass; a survivor's confirmation includes every covering file.
             # Prefer the module's own file, then narrow tests, over broad UI boots.
             own_file = "tests/test_" + Path(edit["module"]).stem + ".py"
             if edit["module"].startswith("orchestration/"):
                 own_file = "tests/test_orchestration_" + Path(edit["module"]).stem + ".py"
-            ordered = sorted(edit["tests"], key=lambda t: (not t.startswith(own_file + "::"), len(t), t))
-            nodes = list(dict.fromkeys(t.split("[", 1)[0] if len(t) > 4000 else t for t in ordered[:40]))
+            ordered = sorted(
+                edit["tests"], key=lambda t: (not t.startswith(own_file + "::"), len(t), t)
+            )
+            nodes = list(
+                dict.fromkeys(t.split("[", 1)[0] if len(t) > 4000 else t for t in ordered[:40])
+            )
             baseline_nodes = nodes
             try:
                 path.write_bytes(mutated)
