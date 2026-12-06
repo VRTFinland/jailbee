@@ -26,7 +26,7 @@ All live in `src/components/ui/`.
 
 | Job | Primitive | Notes |
 |---|---|---|
-| A compact busy indicator | `BusyPill` | Displays an action in progress with its label. |
+| A compact busy indicator | `BusyPill` | Displays an action in progress with its label, using the same small monospace typography as adjacent card session pills. |
 | An action preparing its first question | `PreparingAction` | Shows preparation progress and allows cancellation. |
 | A collapsible tool summary | `Disclosure` | `label`, optional `detail` summary, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. Labels share body typography with or without a summary. Container views use a collapsed Details summary (exceptions first, then uptime and tokens) and a separate Children disclosure, initially open when populated. |
 | A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail with a minimum touch target, and a scrollable original-pixel image in a `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
