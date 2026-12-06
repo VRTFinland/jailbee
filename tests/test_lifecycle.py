@@ -7028,7 +7028,7 @@ def test_work_switch_restores_strict_acl_when_marker_update_fails(make_cfg, tmp_
 
 
 def test_work_switch_strict_marker_failure_is_reported_as_strict_and_retryable(
-    make_cfg, tmp_path, mocker
+    make_cfg, tmp_path, mocker, capsys
 ):
     from jailbee.lifecycle import current_network_mode
     from jailbee.work_network import work_nic
@@ -7056,6 +7056,9 @@ def test_work_switch_strict_marker_failure_is_reported_as_strict_and_retryable(
         switch_network(cfg, incus, name, "strict")
 
     assert current_network_mode(cfg, incus, name) == "strict"
+    warning = capsys.readouterr().out
+    assert f"Network mode mismatch for '{name}'" in warning
+    assert "treating it as strict until reconciled" in warning
     apply_work.assert_called_once_with(cfg, incus, name, mode="strict")
 
 
