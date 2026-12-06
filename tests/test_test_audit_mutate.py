@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
+import signal
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -242,6 +245,66 @@ sys.exit(1)
     result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []
+
+
+def test_stale_plan_refuses_without_changing_source_or_running_tests(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "src/jailbee/sample.py"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"value = 1\n")
+    plan = _plan_for(path)
+    current = b"value = 3\n"
+    path.write_bytes(current)
+    calls = []
+    monkeypatch.setattr(audit, "test_run", lambda *args: calls.append(args))
+
+    with pytest.raises(ValueError, match="Source changed since planning"):
+        audit.run(plan, tmp_path / "result.json")
+
+    assert path.read_bytes() == current
+    assert calls == []
+
+
+def test_failed_restored_baseline_is_recorded_and_aborts_remaining_mutants(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "src/jailbee/sample.py"
+    path.parent.mkdir(parents=True)
+    original = b"value = 1\n"
+    path.write_bytes(original)
+    plan = _plan_for(path) * 2
+    calls = []
+
+    def execute(nodes, log):
+        calls.append(nodes)
+        return {"status": "killed", "failed": ["test_bad"], "log": str(log)}
+
+    monkeypatch.setattr(audit, "test_run", execute)
+    output = tmp_path / "result.json"
+    with pytest.raises(RuntimeError, match="Restored baseline failed"):
+        audit.run(plan, output)
+
+    assert json.loads(output.read_text())[0]["status"] == "baseline-error"
+    assert len(calls) == 2
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("message", "returncode", "expected"),
+    [("Timeout >20.0s", 1, "timeout"), ("MemoryError", 1, "resource-limit"),
+     ("assert False", 2, "error")],
+)
+def test_failure_xml_does_not_turn_timeout_resource_or_exit_error_into_kill(
+    tmp_path, monkeypatch, message, returncode, expected
+):
+    _fake_pytest(tmp_path, monkeypatch, f'''
+import pathlib, sys
+xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
+pathlib.Path(xml).write_text('<testsuite><testcase name="test_bad"><failure/></testcase></testsuite>')
+print({message!r})
+sys.exit({returncode})
+''')
+    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    assert result["status"] == expected
 
 
 def test_test_run_truncated_xml_is_not_a_kill(tmp_path, monkeypatch):
