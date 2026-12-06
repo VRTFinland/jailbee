@@ -126,6 +126,9 @@ def test_resolve_gaierror_raises(mocker):
     with pytest.raises(NetworkResolveError) as excinfo:
         resolve_hostnames(["nosuch.example"])
     assert excinfo.value.hostname == "nosuch.example"
+    assert str(excinfo.value) == (
+        "failed to resolve hostname: 'nosuch.example' (gaierror: no such host)"
+    )
 
 
 def test_resolve_empty_result_raises(mocker):
@@ -133,6 +136,7 @@ def test_resolve_empty_result_raises(mocker):
     with pytest.raises(NetworkResolveError) as excinfo:
         resolve_hostnames(["aaaa-only.example"])
     assert excinfo.value.hostname == "aaaa-only.example"
+    assert str(excinfo.value) == "failed to resolve hostname: 'aaaa-only.example'"
 
 
 # --- build_egress_entries tests ---
