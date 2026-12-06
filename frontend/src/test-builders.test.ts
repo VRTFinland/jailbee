@@ -36,8 +36,8 @@ describe("protocol builders match the recorded server output", () => {
     it("front page: git counts against the host branch and a pull request", () => {
         const columns = pages.git_counts.columns
         const view = snapshotOf([repoGroup("work",
-            container("work-host", "work", {cells: pages.git_counts.repos[0]!.containers[0]!.cells, card: {git: {ahead: 1, behind: 123}}}),
-            container("work-pr", "work", {cells: pages.git_counts.repos[0]!.containers[1]!.cells, card: {git: {ahead: 123, behind: 2, target: "pr", ref_label: "vs PR #7 head"}}}),
+            container("work-host", "work", {actions_key: '[true,"Running",null,"strict","clone",null,null,null,null,"1"]', cells: pages.git_counts.repos[0]!.containers[0]!.cells, card: {git: {ahead: 1, behind: 123}}}),
+            container("work-pr", "work", {actions_key: '[true,"Running",null,"strict","clone",null,null,null,null,"?"]', cells: pages.git_counts.repos[0]!.containers[1]!.cells, card: {git: {ahead: 123, behind: 2, target: "pr", ref_label: "vs PR #7 head"}}}),
         )], {columns}).view
         expect(view).toEqual(pages.git_counts)
     })

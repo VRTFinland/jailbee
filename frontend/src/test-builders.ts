@@ -56,6 +56,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         orchestrator: false,
         phase: null,
         state,
+        actions_key: JSON.stringify([true, state, null, "strict", "clone", null, null, null, null, null]),
         ...row,
         card: {
             cache_read_tokens: null,
