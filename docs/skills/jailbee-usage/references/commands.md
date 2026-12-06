@@ -475,12 +475,15 @@ restart the web server. Chat follows the same switch unless `agent_chat`
 explicitly overrides it.
 The server builds policy-filtered card, container, repository and global menus;
 there is no browser command line. Right-click or the card menu opens container
-actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
+actions. Shift/Ctrl-click or long-press enters bulk selection; Escape closes an
+open menu or dialog first, otherwise it clears selection.
 Selected cards show a check circle and primary outline, including in families;
 unselected cards show empty circles during selection. The bottom bar retains its
 shared actions between updates and offers only verbs permitted for every selected
 container: up to two Start/Restart/Stop controls in that priority and a More menu
-for the rest, with Destroy last and dangerous.
+for the rest, with Destroy last and dangerous. Eligibility changes (including
+alias, network, outbox, host-bound commits and mount mode) refresh shared actions;
+reconnect retries the current selection even with unchanged rows.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state); its summary rows directly answer a question, open a waiting
@@ -831,8 +834,10 @@ The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
 regardless of session count or cell width). Live create jobs also match Running
-and Active and sort as running and active now; their cards show **Creating · phase**.
-Failed or dead creates stay in All with a failed chip instead. A bold `idle 5m` label explains
+and Active and sort as running and busy now, behind agents needing attention;
+their cards show **Creating · phase**. Failed or dead create placeholders stay
+in All with a failed chip instead. Existing containers still match their normal
+Incus state and agent filters after creation fails. A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet

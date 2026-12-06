@@ -107,6 +107,27 @@ def test_live_create_sorts_as_running_and_active_now():
     )
 
 
+@pytest.mark.parametrize("field", ["agent", "agent_compact"])
+def test_live_create_sorts_as_busy_now_after_agents_needing_attention(field):
+    creating = _c("p-create", state="—", job_kind="create", job_phase="cloning", job_live=True)
+    waiting = _c(
+        "p-waiting",
+        agent_status=(AgentSummary("claude", "waiting", NOW - timedelta(minutes=5), None, 1),),
+    )
+    error = _c(
+        "p-error",
+        agent_status=(AgentSummary("claude", "error:quota", NOW - timedelta(minutes=10), None, 1),),
+    )
+    busy = _c(
+        "p-busy",
+        agent_status=(AgentSummary("claude", "busy", NOW - timedelta(seconds=5), None, 1),),
+    )
+    group = RepoGroup("p", "/r", None, [busy, creating, waiting, error])
+    assert _names(ds.sort_groups([group], ds.SortSpec(field), (field,), now=NOW)) == [
+        ["p-error", "p-waiting", "p-create", "p-busy"]
+    ]
+
+
 def test_missing_values_go_last_in_both_directions():
     group = RepoGroup(
         "p",

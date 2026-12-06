@@ -23,7 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from jailbee import table_format
+from jailbee import agent_status, table_format
 from jailbee.dashboard.fork_tree import tree_order
 from jailbee.dashboard.model import RepoGroup
 from jailbee.dashboard.visibility import live_create
@@ -102,7 +102,7 @@ def sort_groups(
         if key is not None:
             keyed = [
                 (
-                    (-1, -now.timestamp())
+                    (agent_status.urgency("busy"), -now.timestamp())
                     if live_create(c) and sort.field in {"agent", "agent_compact"}
                     else key(c),
                     c,

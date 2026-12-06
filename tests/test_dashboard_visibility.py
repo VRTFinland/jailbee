@@ -105,23 +105,27 @@ def test_live_create_matches_running_and_active(phase: str) -> None:
     info.job_live = False
     info.state = "Running"
     info.agent_status = (AgentSummary("claude", "busy", START, None, 1),)
-    assert not container_matches_filter(info, "running", now=START)
-    assert not container_matches_filter(info, "active", now=START)
+    assert container_matches_filter(info, "running", now=START)
+    assert container_matches_filter(info, "active", now=START)
 
 
 @pytest.mark.parametrize("phase,live", [("failed", False), ("cloning", None), ("unknown", True)])
-def test_failed_dead_or_unrecognized_create_is_not_active(phase: str, live: bool | None) -> None:
+@pytest.mark.parametrize("state", ["Running", "Stopped", "—"])
+@pytest.mark.parametrize("busy", [False, True])
+def test_inactive_create_falls_back_to_container_and_agent_state(
+    phase: str, live: bool | None, state: str, busy: bool
+) -> None:
     info = container(
         "alpha-new",
-        state="Running",
+        state=state,
         job_kind="create",
         job_phase=phase,
         job_live=live,
-        agent_status=(AgentSummary("claude", "busy", START, None, 1),),
+        agent_status=(AgentSummary("claude", "busy", START, None, 1),) if busy else (),
     )
     assert container_matches_filter(info, "all", now=START)
-    assert not container_matches_filter(info, "running", now=START)
-    assert not container_matches_filter(info, "active", now=START)
+    assert container_matches_filter(info, "running", now=START) is (state == "Running")
+    assert container_matches_filter(info, "active", now=START) is busy
 
 
 def test_other_jobs_do_not_make_an_agentless_placeholder_active() -> None:

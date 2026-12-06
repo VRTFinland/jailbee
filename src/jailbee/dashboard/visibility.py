@@ -32,8 +32,8 @@ def container_matches_filter(
     """Match state or the same coloured agent marks the dashboard displays."""
     if mode == "all":
         return True
-    if container.job_kind == "create" and container.job_phase is not None:
-        return live_create(container)
+    if live_create(container):
+        return True
     if mode == "running":
         return container.state == "Running"
     return agent_compact_is_active(container.agent_status, now, recent_idle=RECENT_IDLE)

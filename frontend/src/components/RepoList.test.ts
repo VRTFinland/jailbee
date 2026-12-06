@@ -3,7 +3,8 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {defineComponent} from "vue"
 import ContainerFilter from "./ContainerFilter.vue"
-import {getByRole} from "@testing-library/dom"
+import {getByRole, queryByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {reloadSettings, updateSettings} from "../settings"
 import {createMemoryHistory} from "vue-router"
@@ -76,6 +77,96 @@ describe("RepoList", () => {
         expect(requests()).toHaveLength(2)
         expect(wrapper.get('[role="toolbar"]').text()).toContain('Restart')
         expect(wrapper.get('[role="toolbar"]').text()).not.toContain('No shared actions')
+    })
+
+    it.each([true, false])("retries shared actions after reconnect (initial send accepted: %s)", async accepted => {
+        updateSettings({containerFilter: 'all'})
+        let handlers!: SocketHandlers
+        const send = vi.fn((_message: import('../protocol').ClientMessage) => accepted)
+        const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+        const requests = () => send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+        expect(requests()).toHaveLength(1)
+        handlers.onConnectionChange?.(false)
+        send.mockReturnValue(true)
+        handlers.onConnectionChange?.(true)
+        await wrapper.setProps({view: {...view, seq: 2}})
+        expect(requests()).toHaveLength(2)
+        expect(requests()[1].targets).toEqual(['alpha-1'])
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests()[0].request_id, actions: []})
+        expect(dashboard.state.bulkActionsPending).toBe(true)
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests()[1].request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('Restart')
+        expect(dashboard.state.bulkActionsPending).toBe(false)
+        await wrapper.get('[aria-label="Close selection"]').trigger('click')
+        const count = requests().length
+        handlers.onConnectionChange?.(false)
+        handlers.onConnectionChange?.(true)
+        expect(requests()).toHaveLength(count)
+    })
+
+    it("does not recover a selection after its list has unmounted", async () => {
+        updateSettings({containerFilter: 'all'})
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+        wrapper.unmount()
+        const count = send.mock.calls.filter(call => call[0].type === 'get_bulk_actions').length
+        handlers.onConnectionChange?.(false)
+        handlers.onConnectionChange?.(true)
+        expect(send.mock.calls.filter(call => call[0].type === 'get_bulk_actions')).toHaveLength(count)
+    })
+
+    it("backs out of More with Escape without clearing the selection", async () => {
+        updateSettings({containerFilter: 'all'})
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+        const request = send.mock.calls.map(call => call[0]).find(message => message.type === 'get_bulk_actions')
+        handlers.onMessage({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: request.request_id, actions: [{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'destroy', label: 'Destroy', danger: true}]})
+        await flushPromises()
+        const user = userEvent.setup()
+        getByRole(document.body, 'button', {name: 'More'}).focus()
+        await user.keyboard('{Enter}')
+        expect(getByRole(document.body, 'menu')).toBeTruthy()
+        await user.keyboard('{Escape}')
+        await flushPromises()
+        expect(queryByRole(document.body, 'menu')).toBeNull()
+        expect(getByRole(document.body, 'toolbar', {name: 'Selected containers'})).toBeTruthy()
+        await user.keyboard('{Escape}')
+        await flushPromises()
+        expect(queryByRole(document.body, 'toolbar', {name: 'Selected containers'})).toBeNull()
+    })
+
+    it("refetches shared actions when only the server action fingerprint changes", async () => {
+        updateSettings({containerFilter: 'all'})
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"] .list-row-link').trigger('click', {ctrlKey: true})
+        const requests = () => send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+        expect(requests()).toHaveLength(1)
+        const [row, other] = view.repos[0].containers
+        const changed = {...view, repos: [{prefix: 'alpha', containers: [{...row, actions_key: 'changed-policy'}, other]}]}
+        await wrapper.setProps({view: changed})
+        expect(requests()).toHaveLength(2)
+        await wrapper.setProps({view: {...changed, seq: 3}})
+        expect(requests()).toHaveLength(2)
     })
 
     it("refetches shared actions when a temporarily missing target returns", async () => {

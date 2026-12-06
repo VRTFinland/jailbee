@@ -307,6 +307,7 @@ export class Dashboard {
     private readonly views = new Map<string, (reply: ActionView) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
+    private bulkTargets: string[] = []
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
@@ -370,6 +371,7 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                if (connected && this.bulkTargets.length) this.getBulkActions(this.bulkTargets)
                 for (const entry of this.details.values()) {
                     if (!connected) {
                         if (entry.timer) clearTimeout(entry.timer)
@@ -815,6 +817,7 @@ export class Dashboard {
     }
 
     getBulkActions(targets: string[]): void {
+        this.bulkTargets = [...targets]
         const request_id = `bulk-menu-${++this.actionSerial}`
         this.bulkRequest = request_id
         this.state.bulkActionsPending = true

@@ -20,12 +20,15 @@ before editing `## Unreleased`.
   the same presentation as delivered prompts.
 - Container creation, delegation and selection
   ([#235](https://github.com/VRTFinland/jailbee/issues/235)): live create jobs
-  match Running and Active and sort as current activity in the shared dashboard
-  core. Web cards show the creation phase, active/total child counts with a state
+  match Running and Active and sort as current busy activity, behind agents
+  needing attention, in the shared dashboard core. Failed creates leave existing
+  containers subject to their normal state and agent filters. Web cards show the
+  creation phase, active/total child counts with a state
   breakdown, and a Child containers submenu of compact cards in activity order.
   Compact quota meters the weekly window and warns when either window is high.
   Selection and menus: shared actions stay
-  visible between meaningful selection updates and tolerate brief snapshot gaps.
+  visible between meaningful selection updates, refresh on eligibility changes,
+  retry after reconnect and tolerate brief snapshot gaps.
   Selected cards have check circles and primary outlines, including inside
   orchestrator families. The selection bar shows two common lifecycle actions
   and a More menu with Destroy last; quick-menu notification rows directly

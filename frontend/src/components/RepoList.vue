@@ -173,7 +173,7 @@ watch([selected, visibleNames, () => props.view.repos, () => dashboard?.state.ac
         const row = rows.get(name)
         if (row) {
             returned = clearMissing(name) || returned
-            selectedStates.set(name, JSON.stringify([row.state, row.phase, row.job ?? null]))
+            selectedStates.set(name, JSON.stringify([row.actions_key, row.state, row.phase, row.job ?? null]))
         } else if (!missingSelected.has(name)) {
             missingSelected.set(name, setTimeout(() => {
                 missingSelected.delete(name)
@@ -188,10 +188,12 @@ watch([selected, visibleNames, () => props.view.repos, () => dashboard?.state.ac
     }
 })
 function escapeSelection(event: KeyboardEvent) {
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
 onMounted(() => window.addEventListener('keydown', escapeSelection))
 onBeforeUnmount(() => {
+    if (selected.value.length) dashboard?.getBulkActions([])
     window.removeEventListener('keydown', escapeSelection)
     for (const name of missingSelected.keys()) clearMissing(name)
 })
