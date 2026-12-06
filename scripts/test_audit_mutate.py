@@ -203,7 +203,7 @@ def purge() -> None:
         shutil.rmtree(path)
 
 
-def test_run(nodes: list[str], log: Path) -> dict[str, Any]:
+def run_tests(nodes: list[str], log: Path) -> dict[str, Any]:
     purge()
     xml = log.with_suffix(".xml")
     command = [
@@ -327,17 +327,17 @@ def _run(plan: list[dict[str, Any]], output: Path) -> None:
             baseline_nodes = nodes
             try:
                 path.write_bytes(mutated)
-                entry["selected"] = test_run(nodes, logs / f"{index + 1}-selected.log")
+                entry["selected"] = run_tests(nodes, logs / f"{index + 1}-selected.log")
                 if entry["selected"]["status"] == "survived":
                     files = sorted({t.split("::")[0] for t in edit["tests"]})
                     baseline_nodes = files
-                    entry["confirmation"] = test_run(files, logs / f"{index + 1}-confirmation.log")
+                    entry["confirmation"] = run_tests(files, logs / f"{index + 1}-confirmation.log")
                 entry["status"] = entry.get("confirmation", entry["selected"])["status"]
             finally:
                 shutil.copyfile(backup, path)
                 purge()
             # Verify precisely the broadest scope used to classify this edit.
-            entry["restored"] = test_run(baseline_nodes, logs / f"{index + 1}-restored.log")
+            entry["restored"] = run_tests(baseline_nodes, logs / f"{index + 1}-restored.log")
             if entry["restored"]["status"] != "survived":
                 entry["status"] = "baseline-error"
             results.append(entry)

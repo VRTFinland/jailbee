@@ -102,7 +102,7 @@ def test_make_plan_only_includes_run_contexts_on_covered_lines(
     assert all(e["sha256"] == hashlib.sha256(raw).hexdigest() for e in plan)
     for edit in plan:
         assert raw[edit["start"] : edit["end"]].decode() == edit["before"]
-    monkeypatch.setattr(audit, "test_run", lambda *args: {"status": "survived", "failed": []})
+    monkeypatch.setattr(audit, "run_tests", lambda *args: {"status": "survived", "failed": []})
     output = tmp_path / "result.json"
     audit.run(plan[:1], output)
     assert json.loads(output.read_text())[0]["status"] == "survived"
@@ -140,7 +140,7 @@ sys.exit(1)
     cache = tmp_path / "src/jailbee/pkg/__pycache__"
     cache.mkdir(parents=True)
     (cache / "stale.pyc").write_bytes(b"old")
-    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    result = audit.run_tests(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "killed"
     assert set(result["failed"]) == {
         "tests.test_x.TestC::test_bad[param]",
@@ -151,7 +151,7 @@ sys.exit(1)
 
 def test_test_run_no_tests_is_not_a_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_pytest(tmp_path, monkeypatch, "import sys\nsys.exit(5)\n")
-    result = audit.test_run(["tests/missing.py"], tmp_path / "run.log")
+    result = audit.run_tests(["tests/missing.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []
 
@@ -184,7 +184,7 @@ def test_run_restores_exact_original_bytes_on_exception(
         assert path.read_bytes() != original
         raise RuntimeError("test runner broke")
 
-    monkeypatch.setattr(audit, "test_run", fail)
+    monkeypatch.setattr(audit, "run_tests", fail)
     with pytest.raises(RuntimeError, match="test runner broke"):
         audit.run(_plan_for(path), tmp_path / "result.json")
     assert path.read_bytes() == original
@@ -204,7 +204,7 @@ def test_run_confirms_survivor_and_checks_restored_baseline(
         calls.append((nodes, path.read_bytes()))
         return {"status": "survived", "failed": [], "log": str(log)}
 
-    monkeypatch.setattr(audit, "test_run", execute)
+    monkeypatch.setattr(audit, "run_tests", execute)
     output = tmp_path / "result.json"
     audit.run(_plan_for(path), output)
     result = json.loads(output.read_text())
@@ -232,7 +232,7 @@ def test_survivor_confirmation_includes_files_beyond_selected_node_limit(tmp_pat
         calls.append(nodes)
         return {"status": "survived", "failed": [], "log": str(log)}
 
-    monkeypatch.setattr(audit, "test_run", execute)
+    monkeypatch.setattr(audit, "run_tests", execute)
     audit.run(plan, tmp_path / "result.json")
     assert len(calls[0]) == 40
     assert calls[1] == ["tests/test_other.py", "tests/test_sample.py"]
@@ -252,7 +252,7 @@ pathlib.Path(xml).write_text('<testsuite><testcase name="test_x"><error/></testc
 sys.exit(1)
 """,
     )
-    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    result = audit.run_tests(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []
 
@@ -266,7 +266,7 @@ def test_stale_plan_refuses_without_changing_source_or_running_tests(tmp_path, m
     current = b"value = 3\n"
     path.write_bytes(current)
     calls = []
-    monkeypatch.setattr(audit, "test_run", lambda *args: calls.append(args))
+    monkeypatch.setattr(audit, "run_tests", lambda *args: calls.append(args))
 
     with pytest.raises(ValueError, match="Source changed since planning"):
         audit.run(plan, tmp_path / "result.json")
@@ -288,7 +288,7 @@ def test_failed_restored_baseline_is_recorded_and_aborts_remaining_mutants(tmp_p
         calls.append(nodes)
         return {"status": "killed", "failed": ["test_bad"], "log": str(log)}
 
-    monkeypatch.setattr(audit, "test_run", execute)
+    monkeypatch.setattr(audit, "run_tests", execute)
     output = tmp_path / "result.json"
     with pytest.raises(RuntimeError, match="Restored baseline failed"):
         audit.run(plan, output)
@@ -313,8 +313,18 @@ pathlib.Path(xml).write_text('<testsuite><testcase name="test_bad"><failure/></t
 print({message!r})
 sys.exit({returncode})
 ''')
-    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    result = audit.run_tests(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == expected
+
+
+def test_audit_script_is_not_collected_as_pytest_tests():
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", str(SCRIPT), "--collect-only", "-q"],
+        capture_output=True, text=True, timeout=30, check=False,
+        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+    )
+    assert result.returncode == 5, result.stdout + result.stderr
+    assert "no tests collected" in result.stdout
 
 
 @pytest.mark.parametrize("termination", [signal.SIGTERM, signal.SIGHUP])
@@ -339,7 +349,7 @@ def execute(nodes, log):
     (cache / "stale.pyc").write_bytes(b"old")
     sock.sendall(b"mutated")
     signal.pause()
-audit.test_run = execute
+audit.run_tests = execute
 audit.run(__import__("json").loads(sys.argv[3]), pathlib.Path("result.json"))
 '''
     with ready, child:
@@ -376,6 +386,6 @@ pathlib.Path(xml).write_text("<testsuite>")
 sys.exit(1)
 """,
     )
-    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    result = audit.run_tests(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "error"
     assert result["failed"] == []
