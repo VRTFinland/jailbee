@@ -5973,6 +5973,28 @@ def test_net_loose_no_revert_clears_labels(tmp_path, mocker):
     assert "user.jailbee.loose_revert_to" in unset_keys
 
 
+def test_net_strict_resolves_short_name_before_switching(tmp_path, mocker, make_cfg):
+    from jailbee import cli
+    from jailbee.incus import Incus
+    from jailbee.net_switch import SwitchResult
+
+    cfg = make_cfg(tmp_path / "myrepo")
+    mocker.patch.object(cli, "_load_or_exit", return_value=cfg)
+    incus = mocker.Mock(spec=Incus)
+    incus.exists.side_effect = lambda name: name == "myrepo-feat-x"
+    mocker.patch("jailbee.incus.Incus", return_value=incus)
+    mocker.patch("jailbee.autostart_status.live_run", return_value=None)
+    switch = mocker.patch(
+        "jailbee.net_switch.switch_mode", return_value=SwitchResult(mode="strict", mirror_available=True)
+    )
+
+    result = runner.invoke(app, ["net", "strict", "feat-x"])
+
+    assert result.exit_code == 0, result.output
+    switch.assert_called_once_with(cfg, incus, "myrepo-feat-x", "strict", until=None)
+    assert "Container 'feat-x' is now on network: strict" in result.output
+
+
 def test_net_strict_clears_loose_labels(tmp_path, mocker):
     incus, _ = _setup_net_test(tmp_path, mocker, pre_mode="loose")
     result = CliRunner().invoke(app, ["net", "strict", "feat-x"])
