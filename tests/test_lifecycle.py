@@ -6769,7 +6769,7 @@ def test_destroy_with_phase_callback_does_not_render_a_second_live_spinner(
     assert phases == ["stopping", "deleting"]
     incus.stop.assert_called_once_with("c", timeout=120)
     incus.delete.assert_called_once_with("c", force=False)
-    assert "clean shutdown" not in output.getvalue()
+    assert output.getvalue() == ""
 
 
 def test_destroy_container_stopped_skips_stopping_phase(make_cfg, tmp_path, mocker):
