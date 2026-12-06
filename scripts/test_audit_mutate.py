@@ -171,9 +171,7 @@ def make_plan(coverage_file: Path, count: int) -> list[dict[str, Any]]:
             )
             if not tests:
                 continue
-            edit.update(
-                module=module, tests=tests, sha256=hashlib.sha256(raw_source).hexdigest()
-            )
+            edit.update(module=module, tests=tests, sha256=hashlib.sha256(raw_source).hexdigest())
             buckets[edit["kind"]].append(edit)
         # Spread each operator across functions and lines before round-robin sampling.
         for values in buckets.values():
@@ -265,14 +263,17 @@ def run_tests(nodes: list[str], log: Path) -> dict[str, Any]:
 
 def run(plan: list[dict[str, Any]], output: Path) -> None:
     """Restore sources when interrupted, then restore the caller's signal policy."""
+
     def interrupted(signum: int, frame: object) -> None:
         # Do not let a second termination interrupt the source restoration.
         for termination in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(termination, signal.SIG_IGN)
         raise SystemExit(128 + signum)
 
-    previous = {termination: signal.getsignal(termination)
-                for termination in (signal.SIGTERM, signal.SIGHUP)}
+    previous = {
+        termination: signal.getsignal(termination)
+        for termination in (signal.SIGTERM, signal.SIGHUP)
+    }
     try:
         for termination in previous:
             signal.signal(termination, interrupted)

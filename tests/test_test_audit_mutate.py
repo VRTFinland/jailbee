@@ -300,19 +300,28 @@ def test_failed_restored_baseline_is_recorded_and_aborts_remaining_mutants(tmp_p
 
 @pytest.mark.parametrize(
     ("message", "returncode", "expected"),
-    [("Timeout >20.0s", 1, "timeout"), ("MemoryError", 1, "resource-limit"),
-     ("assert False", 2, "error")],
+    [
+        ("Timeout >20.0s", 1, "timeout"),
+        ("MemoryError", 1, "resource-limit"),
+        ("assert False", 2, "error"),
+    ],
 )
 def test_failure_xml_does_not_turn_timeout_resource_or_exit_error_into_kill(
     tmp_path, monkeypatch, message, returncode, expected
 ):
-    _fake_pytest(tmp_path, monkeypatch, f'''
+    _fake_pytest(
+        tmp_path,
+        monkeypatch,
+        f"""
 import pathlib, sys
 xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
-pathlib.Path(xml).write_text('<testsuite><testcase name="test_bad"><failure/></testcase></testsuite>')
+pathlib.Path(xml).write_text(
+    '<testsuite><testcase name="test_bad"><failure/></testcase></testsuite>'
+)
 print({message!r})
 sys.exit({returncode})
-''')
+""",
+    )
     result = audit.run_tests(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == expected
 
@@ -320,7 +329,10 @@ sys.exit({returncode})
 def test_audit_script_is_not_collected_as_pytest_tests():
     result = subprocess.run(
         [sys.executable, "-m", "pytest", str(SCRIPT), "--collect-only", "-q"],
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
     )
     assert result.returncode == 5, result.stdout + result.stderr
@@ -336,7 +348,7 @@ def test_termination_restores_source_and_removes_cache(tmp_path, termination):
     original = b"value = 1\n"
     path.write_bytes(original)
     ready, child = socket.socketpair()
-    code = '''
+    code = """
 import importlib.util, os, pathlib, signal, socket, sys
 spec = importlib.util.spec_from_file_location("audit", sys.argv[1])
 audit = importlib.util.module_from_spec(spec)
@@ -351,13 +363,21 @@ def execute(nodes, log):
     signal.pause()
 audit.run_tests = execute
 audit.run(__import__("json").loads(sys.argv[3]), pathlib.Path("result.json"))
-'''
+"""
     with ready, child:
         process = subprocess.Popen(
-            [sys.executable, "-c", code, str(SCRIPT), str(child.fileno()),
-             json.dumps(_plan_for(path))],
-            cwd=tmp_path, pass_fds=(child.fileno(),),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            [
+                sys.executable,
+                "-c",
+                code,
+                str(SCRIPT),
+                str(child.fileno()),
+                json.dumps(_plan_for(path)),
+            ],
+            cwd=tmp_path,
+            pass_fds=(child.fileno(),),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         )
         try:
@@ -388,7 +408,7 @@ def test_termination_stops_real_test_process_before_restoring_source(tmp_path, t
     package = tmp_path / "fake/pytest"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
-    (package / "__main__.py").write_text('''
+    (package / "__main__.py").write_text("""
 import os, pathlib, signal
 def bounded_exit(*args):
     pathlib.Path("test-process-not-killed").write_text("cleanup was skipped")
@@ -400,14 +420,23 @@ with open("ready.fifo", "w") as ready:
     ready.write("ready")
     ready.flush()
 signal.pause()
-''')
+""")
     fifo = tmp_path / "ready.fifo"
     os.mkfifo(fifo)
     fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
     process = subprocess.Popen(
-        [sys.executable, str(SCRIPT), "run", "--plan", str(plan),
-         "--output", str(tmp_path / "result.json")],
-        cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "run",
+            "--plan",
+            str(plan),
+            "--output",
+            str(tmp_path / "result.json"),
+        ],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         env=dict(os.environ, PYTHONPATH=str(package.parent), PYTHONDONTWRITEBYTECODE="1"),
     )
     child_pid = None
