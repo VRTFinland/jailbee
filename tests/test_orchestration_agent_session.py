@@ -46,13 +46,17 @@ def test_relaunch_restores_session_after_last_window_is_killed(cfg, monkeypatch)
         nonlocal exists
         exists = True
 
+    launch_calls = []
+
     def launch(*args, **kwargs):
         assert exists, "tmux session disappeared with last window"
+        launch_calls.append((args, kwargs))
 
     monkeypatch.setattr(agent_session.tmux, "kill_window", kill)
     monkeypatch.setattr(agent_session.tmux, "ensure_session", ensure)
     monkeypatch.setattr(agent_session.tmux, "launch_step", launch)
     agent_session.relaunch(cfg, incus, "child", "task", runner=None, old_agent="claude")
+    assert len(launch_calls) == 1
 
 
 def test_relaunch_only_prompted_agent_with_shared_environment(tmp_path, monkeypatch):

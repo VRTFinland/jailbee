@@ -158,10 +158,14 @@ def test_preflight_prompts_on_a_terminal(tmp_path, mocker):
     cfg = make_cfg(tmp_path, shared_dir=tmp_path / "shared")
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
     preflight = mocker.patch("jailbee.pool.preflight_pools", return_value=[])
+    confirm = mocker.patch("jailbee.tui.default_confirm", return_value=True)
 
     _preflight_cache_pools(cfg)
 
-    assert preflight.call_args.kwargs["confirm"] is not None
+    callback = preflight.call_args.kwargs["confirm"]
+
+    assert callback("Move cache?") is True
+    confirm.assert_called_once_with("Move cache?")
 
 
 def test_preflight_names_the_pool_and_the_way_out(tmp_path, mocker):

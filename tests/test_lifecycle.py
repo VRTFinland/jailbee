@@ -5072,6 +5072,7 @@ def test_new_container_pr_label_failure_is_non_fatal(tmp_path):
     )
     result = new_container(cfg, incus, opts)
     assert result  # container name returned; creation not aborted
+    incus.config_set.assert_any_call(result, "user.jailbee.pr", "1234")
 
 
 def test_new_container_raises_if_exists(tmp_path):

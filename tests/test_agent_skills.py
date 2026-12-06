@@ -584,7 +584,9 @@ def test_child_skill_keeps_subagents_off_the_inbox() -> None:
 
 def test_child_skill_covers_done_bounce() -> None:
     text = _skill_text(CHILD)
-    assert "uncommitted" in text and "detached" in text
+    assert "uncommitted changes: commit everything before reporting done" in text
+    assert "detached HEAD: check out your branch before reporting done" in text
+    assert "Fix it and send a new `done` under a new id." in text
 
 
 def _github_permission_recipes() -> list[tuple[Path, str]]:
