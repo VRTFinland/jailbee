@@ -127,17 +127,34 @@ def test_creation_pill_matches_session_pill_typography(server: E2EServer, logged
     from jailbee.agent_status import AgentSummary
     from tests.web_fakes import START
 
-    server.push(snapshot_of(repo_group(
-        "work",
-        container("work-creating", "work", state="—", job_kind="create", job_phase="cloning", job_live=True),
-        container("work-working", "work", agent_status=(AgentSummary("claude", "busy", START, None, 1),)),
-    )))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container(
+                    "work-creating",
+                    "work",
+                    state="—",
+                    job_kind="create",
+                    job_phase="cloning",
+                    job_live=True,
+                ),
+                container(
+                    "work-working",
+                    "work",
+                    agent_status=(AgentSummary("claude", "busy", START, None, 1),),
+                ),
+            )
+        )
+    )
     logged_in.goto(server.url)
     busy = logged_in.locator('[data-container="work-creating"] [role="status"]')
     session = logged_in.locator('[data-container="work-working"] .session-pill')
     expect(busy).to_be_visible()
     expect(session).to_be_visible()
-    typography = "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.lineHeight] }"
+    typography = (
+        "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.lineHeight] }"
+    )
     assert busy.evaluate(typography) == session.evaluate(typography)
 
 
