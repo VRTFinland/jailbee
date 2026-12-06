@@ -283,7 +283,10 @@ def render_entry(
         case QueuedMessage():
             user = render_entry(
                 UserMessage(id=entry.id, timestamp=entry.timestamp, text=entry.text),
-                cache, meta, link_base=link_base, raw=False,
+                cache,
+                meta,
+                link_base=link_base,
+                raw=False,
             )
             if not isinstance(user, RenderedUser):
                 return None

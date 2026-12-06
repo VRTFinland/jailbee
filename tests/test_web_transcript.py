@@ -241,19 +241,28 @@ def test_mid_turn_image_prompt_keeps_text_and_settles_queue(
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     text = "Tässä screenshot"
     attachment = {
-        "type": "attachment", "uuid": "image-prompt",
+        "type": "attachment",
+        "uuid": "image-prompt",
         "attachment": {
-            "type": "queued_command", "commandMode": "prompt",
-            "origin": {"kind": "human"}, "source_uuid": "image-command",
+            "type": "queued_command",
+            "commandMode": "prompt",
+            "origin": {"kind": "human"},
+            "source_uuid": "image-command",
             "prompt": [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}},
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="},
+                },
                 {"type": "text", "text": text},
             ],
         },
     }
     removal = {
-        "type": "queue-operation", "operation": "remove", "content": text,
-        "reason": "absorbed_mid_turn", "commandUuid": "image-command",
+        "type": "queue-operation",
+        "operation": "remove",
+        "content": text,
+        "reason": "absorbed_mid_turn",
+        "commandUuid": "image-command",
     }
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": text},
@@ -268,7 +277,9 @@ def test_mid_turn_image_prompt_keeps_text_and_settles_queue(
 def test_queued_paste_uses_user_presentation(client: TestClient, home: Path, body: str) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     prompt = f'<pasted_content id="ab12">\n{body}\n</pasted_content id="ab12">'
-    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": prompt}) + "\n")
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": prompt}) + "\n"
+    )
     [entry] = entries(client)
     assert entry["kind"] == "queued"
     assert "pasted_content" not in json.dumps(entry)
@@ -457,8 +468,11 @@ def test_absorbed_remove_without_attachment_does_not_leave_stale_queue(
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": text},
         {
-            "type": "queue-operation", "operation": "remove", "content": text,
-            "reason": "absorbed_mid_turn", "commandUuid": "missing-command",
+            "type": "queue-operation",
+            "operation": "remove",
+            "content": text,
+            "reason": "absorbed_mid_turn",
+            "commandUuid": "missing-command",
         },
         {"type": "queue-operation", "operation": "enqueue", "content": "ok!"},
         {"type": "queue-operation", "operation": "dequeue"},
@@ -474,7 +488,11 @@ def test_ordinary_user_settles_matching_queue_without_consuming_hidden_front(
 ) -> None:
     path = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
     records = [
-        {"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>pending</task-notification>"},
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "content": "<task-notification>pending</task-notification>",
+        },
         {"type": "queue-operation", "operation": "enqueue", "content": "ok!"},
         *([{"type": "queue-operation", "operation": "dequeue"}] if with_dequeue else []),
         _record(1, "user", "ok!"),
@@ -484,7 +502,9 @@ def test_ordinary_user_settles_matching_queue_without_consuming_hidden_front(
 
 
 @pytest.mark.parametrize("split_delivery", [False, True])
-def test_dequeue_targets_following_user_across_read_boundaries(tmp_path: Path, split_delivery: bool) -> None:
+def test_dequeue_targets_following_user_across_read_boundaries(
+    tmp_path: Path, split_delivery: bool
+) -> None:
     path = tmp_path / "session.jsonl"
     records = [
         {"type": "queue-operation", "operation": "enqueue", "content": "still pending"},
@@ -494,7 +514,10 @@ def test_dequeue_targets_following_user_across_read_boundaries(tmp_path: Path, s
     source = ClaudeSource()
     result = source.read_from(path, 0)
     visible = {entry.id: entry.text for entry in result.entries}
-    batches = [[{"type": "queue-operation", "operation": "dequeue"}], [_record(1, "user", "delivered")]]
+    batches = [
+        [{"type": "queue-operation", "operation": "dequeue"}],
+        [_record(1, "user", "delivered")],
+    ]
     if not split_delivery:
         batches = [batches[0] + batches[1]]
     for batch in batches:
@@ -612,13 +635,28 @@ def test_incremental_queue_reads_only_appended_bytes_after_warmup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "session.jsonl"
-    path.write_text(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "first"}) + "\n")
+    path.write_text(
+        json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "first"}) + "\n"
+    )
     source = ClaudeSource()
     initial = source.read_from(path, 0)
     with path.open("a") as stream:
-        stream.write(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "second"}) + "\n")
+        stream.write(
+            json.dumps({"type": "queue-operation", "operation": "enqueue", "content": "second"})
+            + "\n"
+        )
     warm = source.read_from(path, initial.offset)
-    appended = (json.dumps({"type": "queue-operation", "operation": "remove", "content": "first", "reason": "cancelled"}) + "\n").encode()
+    appended = (
+        json.dumps(
+            {
+                "type": "queue-operation",
+                "operation": "remove",
+                "content": "first",
+                "reason": "cancelled",
+            }
+        )
+        + "\n"
+    ).encode()
     with path.open("ab") as stream:
         stream.write(appended)
     real_read = os.read
@@ -632,7 +670,10 @@ def test_incremental_queue_reads_only_appended_bytes_after_warmup(
     monkeypatch.setattr(os, "read", tracked_read)
     result = source.read_from(path, warm.offset)
     assert sum(read_sizes) == len(appended)
-    assert [(entry.text, entry.removed) for entry in result.entries] == [("first", True), ("second", False)]
+    assert [(entry.text, entry.removed) for entry in result.entries] == [
+        ("first", True),
+        ("second", False),
+    ]
 
 
 def test_queue_removal_and_internal_fifo(client: TestClient, home: Path) -> None:

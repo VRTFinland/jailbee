@@ -139,11 +139,18 @@ def _read_bytes(
         hit = cache.get((path, info.st_dev, info.st_ino, offset))
         state = (
             deepcopy(hit[2])
-            if hit is not None and (info.st_size > hit[0] or (info.st_size == hit[0] and info.st_mtime_ns == hit[1]))
+            if hit is not None
+            and (info.st_size > hit[0] or (info.st_size == hit[0] and info.st_mtime_ns == hit[1]))
             else None
         )
-        if offset and state is None and (
-            b"queue-operation" in data or b"queued_command" in data or any(marker in data for marker in _USER_RECORD)
+        if (
+            offset
+            and state is None
+            and (
+                b"queue-operation" in data
+                or b"queued_command" in data
+                or any(marker in data for marker in _USER_RECORD)
+            )
         ):
             os.lseek(fd, 0, os.SEEK_SET)
             chunks = []
@@ -524,10 +531,14 @@ def _origin_kind(record: dict[str, object]) -> object:
 
 
 def _queue_origin_matches(queued: object, origin: object) -> bool:
-    return queued is None or queued == origin or (queued == "internal-wrapper" and origin != "human")
+    return (
+        queued is None or queued == origin or (queued == "internal-wrapper" and origin != "human")
+    )
 
 
-def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base: int = 0) -> _QueueState:
+def _queue_state(
+    data: bytes, stop: int, state: _QueueState | None = None, base: int = 0
+) -> _QueueState:
     state = state if state is not None else _QueueState()
     pending = state.pending
     absorbed = state.absorbed
@@ -604,7 +615,9 @@ def _queue_state(data: bytes, stop: int, state: _QueueState | None = None, base:
                     "internal-wrapper"
                     if origin is None
                     and (is_meta_wrapper(content) or content.lstrip().startswith("<agent-message"))
-                    else origin.get("kind") if isinstance(origin, dict) else None
+                    else origin.get("kind")
+                    if isinstance(origin, dict)
+                    else None
                 )
                 if record.get("isMeta") is True or (
                     isinstance(origin, dict) and origin.get("kind") != "human"
@@ -646,7 +659,8 @@ def _visible_queue(state: _QueueState) -> list[QueuedMessage]:
         item
         for item in state.pending
         if item.id not in state.hidden
-        and not is_meta_wrapper(item.text) and not item.text.lstrip().startswith("<agent-message")
+        and not is_meta_wrapper(item.text)
+        and not item.text.lstrip().startswith("<agent-message")
     ]
 
 

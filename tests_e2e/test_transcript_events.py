@@ -49,7 +49,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
             "operation": "enqueue",
             "timestamp": "2026-12-05T10:00:00Z",
             "sessionId": session,
-            "content": 'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour</pasted_content id="abcd">',
+            "content": (
+                'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                '</pasted_content id="abcd">'
+            ),
         },
     ]
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
@@ -84,7 +87,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
                     "origin": {"kind": "human"},
                     "humanTurn": True,
                     "source_uuid": "command-1",
-                    "prompt": 'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour</pasted_content id="abcd">',
+                    "prompt": (
+                        'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                        '</pasted_content id="abcd">'
+                    ),
                 },
             },
             {
@@ -92,7 +98,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
                 "operation": "remove",
                 "reason": "absorbed_mid_turn",
                 "commandUuid": "command-1",
-                "content": 'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour</pasted_content id="abcd">',
+                "content": (
+                    'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                    '</pasted_content id="abcd">'
+                ),
             },
         ]:
             stream.write(json.dumps(record) + "\n")
