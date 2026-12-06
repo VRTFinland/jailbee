@@ -81,6 +81,18 @@ def test_cleanup_is_idempotent() -> None:
     assert not mine[0].exists()
 
 
+def test_cleanup_removes_remaining_logs_when_first_was_already_removed(capsys) -> None:
+    mine = _touch_logs("foo")
+    _job("foo", str(mine[0]))
+    snap = host_teardown.snapshot(_incus("foo"), "foo")
+    mine[0].unlink()
+
+    host_teardown.cleanup(snap)
+
+    assert not any(path.exists() for path in mine)
+    assert "Could not clean up background job logs" not in capsys.readouterr().err
+
+
 def test_log_outside_state_logs_dir_or_foreign_name_is_never_removed(tmp_path) -> None:
     stray = tmp_path / "foo-20261101-100000.log"
     stray.write_text("x")

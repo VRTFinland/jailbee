@@ -6745,6 +6745,34 @@ def test_destroy_container_fires_phase_callbacks(make_cfg, tmp_path, mocker):
     incus.delete.assert_called_once()
 
 
+def test_destroy_with_phase_callback_does_not_render_a_second_live_spinner(
+    make_cfg, tmp_path, mocker
+):
+    from io import StringIO
+
+    from rich.console import Console
+
+    from jailbee import tui
+    from jailbee.incus import Incus
+    from jailbee.lifecycle import destroy_container
+
+    cfg = make_cfg(tmp_path / "repo")
+    incus = mocker.MagicMock(spec=Incus)
+    incus.exists.return_value = True
+    incus.list_containers.return_value = [{"name": "c", "status": "Running"}]
+    mocker.patch("jailbee.git.list_refs", return_value=[])
+    output = StringIO()
+    mocker.patch.object(tui, "console", Console(file=output, force_terminal=True))
+    phases = []
+
+    destroy_container(cfg, incus, "c", force=False, on_phase=phases.append)
+
+    assert phases == ["stopping", "deleting"]
+    incus.stop.assert_called_once_with("c", timeout=120)
+    incus.delete.assert_called_once_with("c", force=False)
+    assert output.getvalue() == ""
+
+
 def test_destroy_container_stopped_skips_stopping_phase(make_cfg, tmp_path, mocker):
     from jailbee.incus import Incus
     from jailbee.lifecycle import destroy_container
@@ -7029,7 +7057,7 @@ def test_work_switch_restores_strict_acl_when_marker_update_fails(make_cfg, tmp_
 
 
 def test_work_switch_strict_marker_failure_is_reported_as_strict_and_retryable(
-    make_cfg, tmp_path, mocker
+    make_cfg, tmp_path, mocker, capsys
 ):
     from jailbee.lifecycle import current_network_mode
     from jailbee.work_network import work_nic
@@ -7057,6 +7085,9 @@ def test_work_switch_strict_marker_failure_is_reported_as_strict_and_retryable(
         switch_network(cfg, incus, name, "strict")
 
     assert current_network_mode(cfg, incus, name) == "strict"
+    warning = capsys.readouterr().out
+    assert f"Network mode mismatch for '{name}'" in warning
+    assert "treating it as strict until reconciled" in warning
     apply_work.assert_called_once_with(cfg, incus, name, mode="strict")
 
 

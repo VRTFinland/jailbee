@@ -25,6 +25,19 @@ def _build(stem: str) -> tuple[str, dict[str, str]]:
     return '{"version":1,"actions":[]}', {f"{stem}-1.md": "body"}
 
 
+def test_snapshot_captures_exact_instances_uuid() -> None:
+    incus = _incus("foo", "u-dead")
+    incus.list_containers.return_value.insert(
+        0,
+        {"name": "foo-bar", "config": {"volatile.uuid": "u-live"}},
+    )
+
+    snap = host_teardown.snapshot(incus, "foo")
+
+    assert snap.name == "foo"
+    assert snap.uuid == "u-dead"
+
+
 def test_destroy_deletes_proposals_and_drafts_and_keeps_an_uncertain_journal() -> None:
     root = state_dir() / "orchestration"
     ob = store_db.host_store(root)
