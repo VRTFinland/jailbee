@@ -39,7 +39,7 @@ describe("session answer drafts", () => {
         expect(reloaded.state.sequence.value).toBeNull()
         reloaded.scope.stop()
     })
-    it('keeps source ordinals after an earlier source is completed and pruned', async () => {
+    it('renumbers unsent labels after an earlier source is dismissed', async () => {
         const first = setup()
         first.sources.value.push({id: 'middle', text: newer})
         await nextTick()
@@ -49,10 +49,10 @@ describe("session answer drafts", () => {
         first.state.dismiss(['old'])
         first.sources.value = first.sources.value.filter(source => source.id !== 'old')
         await nextTick()
-        expect(first.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 2')
+        expect(first.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 1')
         first.scope.stop()
         const reloaded = setup(first.sources)
-        expect(reloaded.state.sequence.value!.set.questions.find(q => q.sourceId === 'middle')!.sourceLabel).toBe('earlier message 2')
+        expect(reloaded.state.sequence.value!.set.questions.find(q => q.sourceId === 'latest')!.sourceLabel).toBe('latest message')
         reloaded.scope.stop()
     })
     it('keeps unsent duplicate numbers qualified by source when building a partial send', async () => {
@@ -249,13 +249,13 @@ describe("session answer drafts", () => {
         scope.stop()
     })
 
-    it("persists an untouched newer source when an older merged answer changes", async () => {
+    it("does not persist an untouched newer source when an older merged answer changes", async () => {
         const {state, sources, scope} = setup()
         state.updateAnswers([{value: "b", note: "old"}])
         sources.value.push({id: "new", text: newer})
         await nextTick()
         state.updateAnswers([{value: "b", note: "revised old"}, {value: "", note: ""}])
-        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId).sort()).toEqual(["new", "old"])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId).sort()).toEqual(["old"])
         sources.value.push({id: "latest", text: "❓ **Q14** - **Team**: Who?"})
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["old", "new", "latest"])
@@ -353,7 +353,7 @@ describe("session answer drafts", () => {
         await nextTick()
         state.complete(sent)
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
-        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(['new'])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual([])
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
@@ -447,12 +447,12 @@ describe("session answer drafts", () => {
         expect(state.hasNewer.value).toBe(true)
         scope.stop()
         const reloaded = setup(sources)
-        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["old", "new"])
-        expect(reloaded.state.sequence.value?.set.questions.map(question => question.handled)).toEqual([false, false])
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(reloaded.state.sequence.value?.set.questions.map(question => question.handled)).toEqual([false])
         reloaded.sources.value.push({id: "plain", text: "Status update.\n➡️ a: Recommended"})
         await nextTick()
-        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["old", "new"])
-        expect(reloaded.state.hasNewer.value).toBe(true)
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(reloaded.state.hasNewer.value).toBe(false)
         reloaded.scope.stop()
     })
 
@@ -507,7 +507,39 @@ describe("answer sessions shared with other devices", () => {
     beforeEach(() => { vi.useFakeTimers() })
     afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-    it("shares untouched offered questions and accepts an existing remote draft", () => {
+    it("persists and shares a confirmed untouched recommendation", () => {
+        const {state, updates, scope, sources} = connected()
+        state.markHandled(0)
+        vi.advanceTimersByTime(500)
+        expect(JSON.parse(updates()[0]!.content).handled).toEqual(['12'])
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value!.set.questions[0]!.handled).toBe(true)
+        reloaded.scope.stop()
+    })
+
+    it("keeps untouched offers out of both draft stores", () => {
+        const {updates, sources, scope} = connected()
+        sources.value[0]!.text += '\nMore streaming text'
+        vi.advanceTimersByTime(500)
+        expect(updates()).toEqual([])
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+    })
+
+    it("preserves a local edit through a stale acknowledgement of a remote untouched offer", () => {
+        const {state, remote, updates, ack, scope} = connected()
+        state.updateAnswers([{value: 'b', note: 'mine'}])
+        const offer = shared([{value: 'a', note: ''}])
+        remote('old', offer, 1)
+        vi.advanceTimersByTime(500)
+        ack('old', updates()[0]!.client_revision, true, 0, true)
+        remote('old', offer, 1)
+        expect(state.sequence.value?.answers).toEqual([{value: 'b', note: 'mine'}])
+        scope.stop()
+    })
+
+    it("accepts an existing remote draft without sharing an untouched offer", () => {
         const {state, updates, remote, scope} = connected()
         remote('old', shared([{value: 'b', note: 'remote'}]), 4)
         expect(state.sequence.value?.answers[0]?.note).toBe('remote')
@@ -517,8 +549,77 @@ describe("answer sessions shared with other devices", () => {
         localStorage.clear()
         const fresh = connected()
         vi.advanceTimersByTime(500)
-        expect(JSON.parse(fresh.updates().find(update => update.key.message_id === 'old')!.content)).toMatchObject({sourceText: text, answers: [{value: 'a', note: ''}]})
+        expect(fresh.updates()).toEqual([])
         fresh.scope.stop()
+    })
+
+    it("preserves a local edit when the stale winner offer arrives only after the ack", () => {
+        const {state, remote, updates, ack, scope} = connected()
+        state.updateAnswers([{value: 'b', note: 'mine'}])
+        vi.advanceTimersByTime(500)
+        ack('old', updates()[0]!.client_revision, true, 0, true)
+        remote('old', shared([{value: 'a', note: ''}]), 1)
+        expect(state.sequence.value?.answers).toEqual([{value: 'b', note: 'mine'}])
+        scope.stop()
+    })
+
+    it("labels only open earlier sources uniquely despite remote ordinals and history", async () => {
+        const {state, sources, remote, scope} = connected()
+        state.dismiss(['old'])
+        sources.value.push({id: 'history', text: newer}, {id: 'x', text})
+        await nextTick()
+        sources.value.push({id: 'y', text: newer})
+        await nextTick()
+        sources.value.push({id: 'z', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        remote('y', JSON.stringify({sourceText: newer, answers: [{value: '', note: ''}], sourceOrdinal: 1, handled: ['13']}), 3)
+        const labels = state.sequence.value!.set.questions.filter(q => q.older).map(q => q.sourceLabel)
+        expect(labels).toEqual(['earlier message 1', 'earlier message 2'])
+        scope.stop()
+    })
+
+    it("ignores legacy ordinals from answered history", async () => {
+        createAnswerDraftStore().save({...session, messageId: 'old'}, {sourceText: text, answers: [{value: 'b', note: ''}], sourceOrdinal: 31})
+        const {state, sources, scope} = setup(ref([{id: 'history', text: newer}, {id: 'old', text}]))
+        sources.value.push({id: 'new', text: newer})
+        await nextTick()
+        expect(state.sequence.value!.set.questions.find(q => q.sourceId === 'old')!.sourceLabel).toBe('earlier message 1')
+        scope.stop()
+    })
+
+    it("preserves a locally sent label when an earlier remote source claims the same ordinal", async () => {
+        const {state, sources, remote, scope, ack, updates} = connected()
+        const oldText = `${text}\n${newer}`
+        sources.value = [{id: 'old', text: oldText}]
+        await nextTick()
+        sources.value.push({id: 'latest', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        const sent = state.sequence.value!
+        state.complete({...sent, set: {questions: [sent.set.questions[0]!]}, answers: [sent.answers[0]!]})
+        vi.advanceTimersByTime(500)
+        ack('old', updates().find(update => update.key.message_id === 'old')!.client_revision)
+        remote('aaa', JSON.stringify({sourceOrder: 0, sentOrdinal: 1, sourceText: oldText, answers: [{value: 'a', note: ''}, {value: '', note: ''}], completed: ['12']}), 3)
+        const labels = () => Object.fromEntries(state.sequence.value!.set.questions.filter(q => q.older).map(q => [q.sourceId, q.sourceLabel]))
+        expect(labels()).toEqual({old: 'earlier message 1', aaa: 'earlier message 2'})
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(Object.fromEntries(reloaded.state.sequence.value!.set.questions.filter(q => q.older).map(q => [q.sourceId, q.sourceLabel]))).toEqual({old: 'earlier message 1', aaa: 'earlier message 2'})
+        reloaded.scope.stop()
+    })
+
+    it("keeps a sent earlier label on an open source after partial completion and reload", async () => {
+        const source = {id: 'old', text: `${text}\n${newer}`}
+        const first = setup(ref([source]))
+        first.state.markHandled(1)
+        first.sources.value.push({id: 'new', text: '❓ **Q14** - **Team**: Who?'})
+        await nextTick()
+        const sent = first.state.sequence.value!
+        first.state.complete({...sent, set: {questions: [sent.set.questions[0]!]}, answers: [sent.answers[0]!]})
+        expect(first.state.sequence.value!.set.questions.find(q => q.sourceId === 'old')!.sourceLabel).toBe('earlier message 1')
+        first.scope.stop()
+        const reloaded = setup(first.sources)
+        expect(reloaded.state.sequence.value!.set.questions.find(q => q.sourceId === 'old')!.sourceLabel).toBe('earlier message 1')
+        reloaded.scope.stop()
     })
 
     it("keeps explicit partial completion while a remote offer arrives", async () => {
@@ -758,9 +859,8 @@ describe("answer sessions shared with other devices", () => {
         state.updateAnswers([{value: "b", note: "mine, on an old base"}])
         vi.advanceTimersByTime(500)
         ack("old", updates().at(-1)!.client_revision, true, 0, true)
-        expect(createAnswerDraftStore().list(session)).toEqual([])
-        expect(hasUnsentWork.value).toBe(false)
         remote("old", shared([{value: "a", note: "stored first"}]), 9)
+        expect(hasUnsentWork.value).toBe(false)
         expect(state.sequence.value?.answers).toEqual([{value: "a", note: "stored first"}])
         scope.stop()
     })

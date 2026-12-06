@@ -49,7 +49,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
             "operation": "enqueue",
             "timestamp": "2026-12-05T10:00:00Z",
             "sessionId": session,
-            "content": "Check phone layout too",
+            "content": (
+                'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                '</pasted_content id="abcd">'
+            ),
         },
     ]
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
@@ -61,7 +64,12 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
         "Context compacted · auto · 218k → 20k tokens"
     )
     expect(page.get_by_text("Hidden summary", exact=True)).to_have_count(0)
-    paste_block = page.locator(".pasted-text")
+    queued_paste = page.locator(".entry.queued .pasted-text")
+    expect(queued_paste.locator("pre")).to_have_text("one\ntwo\nthree")
+    expect(page.locator(".entry.queued")).not_to_contain_text("pasted_content")
+    queued_paste.get_by_role("button", name="Show 1 more line").click()
+    expect(queued_paste.locator("pre")).to_have_text("one\ntwo\nthree\nfour")
+    paste_block = page.locator(".entry.user .pasted-text")
     expect(paste_block.locator("pre")).to_have_text("Pasted line 1\nPasted line 2\nPasted line 3")
     toggle = paste_block.get_by_role("button", name="Show 22 more lines")
     toggle.click()
@@ -79,7 +87,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
                     "origin": {"kind": "human"},
                     "humanTurn": True,
                     "source_uuid": "command-1",
-                    "prompt": "Check phone layout too",
+                    "prompt": (
+                        'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                        '</pasted_content id="abcd">'
+                    ),
                 },
             },
             {
@@ -87,7 +98,10 @@ def test_queued_message_becomes_a_user_bubble_beside_compaction_and_full_paste(
                 "operation": "remove",
                 "reason": "absorbed_mid_turn",
                 "commandUuid": "command-1",
-                "content": "Check phone layout too",
+                "content": (
+                    'Check phone layout too\n<pasted_content id="abcd">one\ntwo\nthree\nfour'
+                    '</pasted_content id="abcd">'
+                ),
             },
         ]:
             stream.write(json.dumps(record) + "\n")

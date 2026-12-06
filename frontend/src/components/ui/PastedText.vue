@@ -6,7 +6,8 @@ const props = defineProps<{html: string}>()
 const open = defineModel<boolean>("open", {default: false})
 const lines = computed(() => {
     const document = new DOMParser().parseFromString(props.html, "text/html")
-    return (document.body.textContent ?? "").split("\n")
+    const text = document.body.textContent ?? ""
+    return (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n")
 })
 const remaining = computed(() => Math.max(0, lines.value.length - 3))
 const text = computed(() => (open.value ? lines.value : lines.value.slice(0, 3)).join("\n"))

@@ -70,7 +70,7 @@ function markHandled(index: number) {
 const selectedAnswers = computed(() => props.set?.questions.flatMap((question, index) => {
     const answer = currentAnswers.value[index]
     const changed = answer && (answer.value !== (question.recommendation ?? '') || !!answer.note || !!answer.other)
-    return answer?.value.trim() && (mode.value === 'answer' || question.handled || locallyHandled.value.has(questionKey(question)) || changed) ? [index] : []
+    return answer?.value.trim() && (mode.value === 'answer' || (question.handled ?? locallyHandled.value.has(questionKey(question))) || changed) ? [index] : []
 }) ?? [])
 const included = computed(() => !!props.set && !excluded.value && selectedAnswers.value.length > 0)
 const outgoing = computed(() => [included.value && props.set ? buildAnswerMessage(props.set, currentAnswers.value, selectedAnswers.value) : '', text.value].filter(Boolean).join('\n\n'))

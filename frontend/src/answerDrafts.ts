@@ -18,6 +18,7 @@ export interface DraftKey extends DraftSession {
 export interface AnswerDraft {
   sourceOrder?: number
   sourceOrdinal?: number
+  sentOrdinal?: number
   sourceText: string
   answers: Answer[]
   open?: string
@@ -128,6 +129,7 @@ export function parseDraft(raw: string): AnswerDraft | null {
       ...(draft.completed === undefined ? {} : {completed: draft.completed as string[]}),
       ...(typeof draft.sourceOrder === 'number' && Number.isSafeInteger(draft.sourceOrder) && draft.sourceOrder >= 0 ? {sourceOrder: draft.sourceOrder} : {}),
       ...(typeof draft.sourceOrdinal === 'number' && Number.isSafeInteger(draft.sourceOrdinal) && draft.sourceOrdinal > 0 ? {sourceOrdinal: draft.sourceOrdinal} : {}),
+      ...(typeof draft.sentOrdinal === 'number' && Number.isSafeInteger(draft.sentOrdinal) && draft.sentOrdinal > 0 ? {sentOrdinal: draft.sentOrdinal} : {}),
       sourceText: draft.sourceText, answers: draft.answers.map((item: Answer) => ({ value: item.value, note: item.note, ...(item.other === undefined ? {} : {other: item.other}) })),
       ...(typeof draft.open === 'string' && isQuestionNumber(draft.open) ? {open: draft.open} : {}),
     }

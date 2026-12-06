@@ -1056,7 +1056,11 @@ watch(
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="e in shown" :key="e.id">
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
-                        <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued"><div class="prose" v-html="e.html" /></TranscriptEntry>
+                        <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued">
+                            <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
+                            <TranscriptAttachments v-if="e.html" :html="e.html" :text="e.text" />
+                            <PastedText v-for="(block, index) in (e.pasted ?? [])" :key="index" :html="block" />
+                        </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'user'"
                             :id="entryDomId(e.id)"

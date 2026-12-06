@@ -281,10 +281,22 @@ def render_entry(
     ``raw`` adds a prompt's or an answer's raw ``text`` beside its HTML."""
     match entry:
         case QueuedMessage():
+            user = render_entry(
+                UserMessage(id=entry.id, timestamp=entry.timestamp, text=entry.text),
+                cache,
+                meta,
+                link_base=link_base,
+                raw=False,
+            )
+            if not isinstance(user, RenderedUser):
+                return None
             return RenderedQueued(
                 id=entry.id,
                 timestamp=entry.timestamp,
-                html=render_markdown(entry.text, link_base=link_base, bold_headings=True),
+                html=user.html,
+                text=user.text if ATTACHMENT_MARK in entry.text else None,
+                answers=user.answers,
+                pasted=user.pasted,
                 removed=entry.removed,
             )
         case Compaction():

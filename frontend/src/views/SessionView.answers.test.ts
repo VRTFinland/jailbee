@@ -107,6 +107,21 @@ describe("answer sets from real assistant records", () => {
 })
 
 describe("answering", () => {
+    it('includes a remotely handled recommendation in a message-side send', async () => {
+        const {server, view, panel, posts} = await openAnswers('long_question')
+        const source = view.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
+        await server.deliver({
+            type: 'draft',
+            key: {prefix: 'work', agent: 'claude', session_id: view.session_id, message_id: source.message_id ?? source.id},
+            content: JSON.stringify({sourceText: source.kind === 'assistant' ? source.text : '', answers: [{value: 'a', note: ''}], handled: ['50']}),
+            revision: 1,
+        })
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Context')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        await flushPromises()
+        expect(posts).toEqual(['Q50: a\n\nContext'])
+    })
     it('qualifies the second send when two messages reuse a question number', async () => {
         const {panel, append, posts} = await openAnswers('long_question')
         const incoming = samples.answers.long_question.entries.find(entry => entry.kind === 'assistant' && entry.id === 'entry-2:0')!
@@ -116,7 +131,7 @@ describe("answering", () => {
         await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'First')
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
         await flushPromises()
-        expect(posts[0]).toBe('Q50 (earlier message 2): a\n\nFirst')
+        expect(posts[0]).toBe('Q50 (earlier message 1): a\n\nFirst')
         await append([{kind: 'user', id: 'entry-21:0', timestamp: null, html: '', text: posts[0], meta: false, label: null, expandable: false}])
         await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
         await user().click(getByRole(panel(), 'radio', {name: /a\)/}))

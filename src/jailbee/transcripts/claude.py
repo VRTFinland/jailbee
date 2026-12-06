@@ -20,7 +20,10 @@ import json
 import os
 import re
 import stat
-from dataclasses import replace
+import threading
+from collections import OrderedDict
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -95,7 +98,23 @@ AGENT_ID = re.compile(r"[0-9A-Za-z]{1,64}")
 name, so nothing else is accepted."""
 
 
-def _read_bytes(path: Path, offset: int) -> tuple[int, bytes, bytes] | None:
+@dataclass
+class _QueueState:
+    pending: list[QueuedMessage] = field(default_factory=list)
+    absorbed: set[str] = field(default_factory=set)
+    removed_commands: set[str] = field(default_factory=set)
+    hidden: set[str] = field(default_factory=set)
+    origins: dict[str, object] = field(default_factory=dict)
+    dequeued: tuple[int, QueuedMessage] | None = None
+
+
+type _QueueKey = tuple[Path, int, int, int]
+type _QueueCache = OrderedDict[_QueueKey, tuple[int, int, _QueueState]]
+
+
+def _read_bytes(
+    path: Path, offset: int, cache: _QueueCache
+) -> tuple[int, bytes, bytes, _QueueState | None, os.stat_result] | None:
     """Where the read started and the bytes of a regular file from there on.
 
     None when `path` is not a regular file. An `offset` past the end means the
@@ -117,7 +136,22 @@ def _read_bytes(path: Path, offset: int) -> tuple[int, bytes, bytes] | None:
             chunks.append(chunk)
         data = b"".join(chunks)
         history = b""
-        if offset and (b"queue-operation" in data or b"queued_command" in data):
+        hit = cache.get((path, info.st_dev, info.st_ino, offset))
+        state = (
+            deepcopy(hit[2])
+            if hit is not None
+            and (info.st_size > hit[0] or (info.st_size == hit[0] and info.st_mtime_ns == hit[1]))
+            else None
+        )
+        if (
+            offset
+            and state is None
+            and (
+                b"queue-operation" in data
+                or b"queued_command" in data
+                or any(marker in data for marker in _USER_RECORD)
+            )
+        ):
             os.lseek(fd, 0, os.SEEK_SET)
             chunks = []
             remaining = offset
@@ -132,7 +166,7 @@ def _read_bytes(path: Path, offset: int) -> tuple[int, bytes, bytes] | None:
         return None
     finally:
         os.close(fd)
-    return offset, data, history
+    return offset, data, history, state, info
 
 
 def _is_regular(path: Path) -> bool:
@@ -359,7 +393,7 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
         if not isinstance(attachment, dict) or record.get("isMeta") is True:
             return []
         origin = attachment.get("origin")
-        prompt = attachment.get("prompt")
+        prompt = _result_text(attachment.get("prompt"))
         if (
             attachment.get("type") == "queued_command"
             and attachment.get("commandMode") == "prompt"
@@ -490,19 +524,27 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
 
 def _origin_kind(record: dict[str, object]) -> object:
     origin = record.get("origin")
-    return origin.get("kind") if isinstance(origin, dict) else "human"
+    if isinstance(origin, dict):
+        return origin.get("kind")
+    mode = record.get("commandMode")
+    return mode if isinstance(mode, str) and mode != "prompt" else "human"
 
 
 def _queue_origin_matches(queued: object, origin: object) -> bool:
-    return queued == origin or (queued == "internal-wrapper" and origin != "human")
+    return (
+        queued is None or queued == origin or (queued == "internal-wrapper" and origin != "human")
+    )
 
 
-def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
-    pending: list[QueuedMessage] = []
-    absorbed: set[str] = set()
-    removed_commands: set[str] = set()
-    hidden: set[str] = set()
-    origins: dict[str, object] = {}
+def _queue_state(
+    data: bytes, stop: int, state: _QueueState | None = None, base: int = 0
+) -> _QueueState:
+    state = state if state is not None else _QueueState()
+    pending = state.pending
+    absorbed = state.absorbed
+    removed_commands = state.removed_commands
+    hidden = state.hidden
+    origins = state.origins
     attachment_origins: dict[str, object] = {}
     for line in data[:stop].splitlines(keepends=True):
         if not line.endswith(b"\n") or b"queued_command" not in line:
@@ -515,24 +557,38 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
             source = attachment.get("source_uuid")
             if isinstance(source, str):
                 attachment_origins[source] = _origin_kind(attachment)
-    position = 0
+    position = base
     for line in data.splitlines(keepends=True):
         start = position
         position += len(line)
         if position > stop or not line.endswith(b"\n"):
             break
-        if b"queue-operation" not in line and b"queued_command" not in line:
-            continue
         record = _record(line)
         if record is None:
             continue
         kind = record.get("type")
-        if kind == "attachment":
+        if kind == "user":
+            message = record.get("message")
+            text = _result_text(message.get("content")) if isinstance(message, dict) else ""
+            if state.dequeued is not None and record.get("isMeta") is not True:
+                index, dequeued = state.dequeued
+                state.dequeued = None
+                if dequeued.text == text:
+                    continue
+                if any(item.text == text for item in pending):
+                    # A split append revealed that FIFO settled the wrong item.
+                    pending.insert(index, dequeued)
+            if record.get("isMeta") is not True:
+                for index, item in enumerate(pending):
+                    if item.text == text:
+                        pending.pop(index)
+                        break
+        elif kind == "attachment":
             attachment = record.get("attachment")
             if not isinstance(attachment, dict) or attachment.get("type") != "queued_command":
                 continue
             source = attachment.get("source_uuid")
-            prompt = attachment.get("prompt")
+            prompt = _result_text(attachment.get("prompt"))
             if isinstance(source, str):
                 if source in removed_commands:
                     removed_commands.remove(source)
@@ -546,6 +602,7 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                         pending.pop(index)
                         break
         elif kind == "queue-operation":
+            state.dequeued = None
             operation = record.get("operation")
             content = record.get("content")
             if operation == "enqueue" and isinstance(content, str) and content:
@@ -558,7 +615,9 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
                     "internal-wrapper"
                     if origin is None
                     and (is_meta_wrapper(content) or content.lstrip().startswith("<agent-message"))
-                    else _origin_kind(record)
+                    else origin.get("kind")
+                    if isinstance(origin, dict)
+                    else None
                 )
                 if record.get("isMeta") is True or (
                     isinstance(origin, dict) and origin.get("kind") != "human"
@@ -567,31 +626,41 @@ def _queue_state(data: bytes, stop: int) -> list[QueuedMessage]:
             elif operation == "popAll":
                 pending.clear()
             elif operation == "dequeue" and pending:
-                pending.pop(0)
+                state.dequeued = (0, pending.pop(0))
             elif operation == "remove":
                 source = record.get("commandUuid")
                 if isinstance(source, str) and source in absorbed:
                     absorbed.remove(source)
                     continue
-                origin = _origin_kind(record)
+                origin = (
+                    "internal-wrapper"
+                    if isinstance(content, str)
+                    and (is_meta_wrapper(content) or content.lstrip().startswith("<agent-message"))
+                    else _origin_kind(record)
+                )
                 if isinstance(source, str) and record.get("reason") == "absorbed_mid_turn":
-                    if source not in attachment_origins:
-                        continue
-                    origin = attachment_origins[source]
+                    origin = attachment_origins.get(source, origin)
                     removed_commands.add(source)
                 if isinstance(content, str):
                     for index, item in enumerate(pending):
                         if item.text == content and _queue_origin_matches(origins[item.id], origin):
                             pending.pop(index)
                             break
-    return [item for item in pending if item.id not in hidden]
+    live_ids = {item.id for item in pending}
+    if state.dequeued is not None:
+        live_ids.add(state.dequeued[1].id)
+    state.origins = {key: value for key, value in origins.items() if key in live_ids}
+    state.hidden.intersection_update(live_ids)
+    return state
 
 
-def _visible_queue(items: list[QueuedMessage]) -> list[QueuedMessage]:
+def _visible_queue(state: _QueueState) -> list[QueuedMessage]:
     return [
         item
-        for item in items
-        if not is_meta_wrapper(item.text) and not item.text.lstrip().startswith("<agent-message")
+        for item in state.pending
+        if item.id not in state.hidden
+        and not is_meta_wrapper(item.text)
+        and not item.text.lstrip().startswith("<agent-message")
     ]
 
 
@@ -858,6 +927,10 @@ class ClaudeSource:
 
     name = "claude"
 
+    def __init__(self) -> None:
+        self._queue_cache: _QueueCache = OrderedDict()
+        self._queue_lock = threading.Lock()
+
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)
         if paths is None:
@@ -909,17 +982,28 @@ class ClaudeSource:
         return self.read_from(path, 0)
 
     def read_from(self, path: Path, offset: int) -> ReadResult:
-        read = _read_bytes(path, offset)
+        with self._queue_lock:
+            return self._read_from(path, offset)
+
+    def _read_from(self, path: Path, offset: int) -> ReadResult:
+        read = _read_bytes(path, offset, self._queue_cache)
         if read is None:
             return ReadResult((), offset, offset)
-        offset, data, history = read
+        offset, data, history, state, info = read
         complete = data[: data.rfind(b"\n") + 1]
         end = offset + len(complete)
-        if offset and not history:
+        if offset and state is None and not history:
             return ReadResult(tuple(_parse(complete, offset)), end, offset)
-        snapshot = history + complete
-        previous = _visible_queue(_queue_state(snapshot, offset)) if offset else []
-        pending = _visible_queue(_queue_state(snapshot, end))
+        if state is None:
+            state = _queue_state(history, offset) if offset else _QueueState()
+        previous = _visible_queue(state)
+        state = _queue_state(complete, end, state, offset)
+        pending = _visible_queue(state)
+        key = (path, info.st_dev, info.st_ino, end)
+        self._queue_cache[key] = (info.st_size, info.st_mtime_ns, state)
+        self._queue_cache.move_to_end(key)
+        while len(self._queue_cache) > 64:
+            self._queue_cache.popitem(last=False)
         current_ids = {item.id for item in pending}
         removed = [replace(item, removed=True) for item in previous if item.id not in current_ids]
         entries = _parse(complete, offset)
