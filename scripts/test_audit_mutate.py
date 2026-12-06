@@ -10,8 +10,11 @@ Run from the repository root (coverage is an optional audit dependency)::
       --plan .local/test-audit/mutation/plan.json --module inbox/waiting.py \\
       --output .local/test-audit/mutation/waiting.json
 
-Each run is sequential and foreground. Run one module per shell call. Survivors
-are confirmed against every test file selected by the mutated line's coverage.
+Each run is sequential and foreground. Run one module per shell call. The first
+pass runs at most 40 covering nodes, prioritizing the module's own test file.
+Survivors are confirmed against every file in the line's coverage contexts.
+Never-kill observations apply only to executed tests and sampled mutants, not
+tests omitted by this bound. Resource-limit failures are inconclusive, not kills.
 The original bytes are restored in finally, never through git. Source caches are
 purged before every test process, and bytecode writes are disabled. Results
 include exact diffs, covering tests, failing test ids, and full-file confirmation.
@@ -211,7 +214,9 @@ def test_run(nodes: list[str], log: Path) -> dict[str, Any]:
         except ET.ParseError:
             return dict(status="error", failed=[], log=str(log), returncode=returncode)
         for case in root.iter("testcase"):
-            if case.find("failure") is not None or case.find("error") is not None:
+            if case.find("error") is not None:
+                return dict(status="error", failed=[], log=str(log), returncode=returncode)
+            if case.find("failure") is not None:
                 failed.append(f"{case.get('classname')}::{case.get('name')}")
     text = log.read_text()
     status = "survived" if returncode == 0 else "killed" if returncode == 1 and failed else "error"
@@ -251,18 +256,20 @@ def run(plan: list[dict[str, Any]], output: Path) -> None:
                 own_file = "tests/test_orchestration_" + Path(edit["module"]).stem + ".py"
             ordered = sorted(edit["tests"], key=lambda t: (not t.startswith(own_file + "::"), len(t), t))
             nodes = list(dict.fromkeys(t.split("[", 1)[0] if len(t) > 4000 else t for t in ordered[:40]))
+            baseline_nodes = nodes
             try:
                 path.write_bytes(mutated)
                 entry["selected"] = test_run(nodes, logs / f"{index + 1}-selected.log")
                 if entry["selected"]["status"] == "survived":
                     files = sorted({t.split("::")[0] for t in edit["tests"]})
+                    baseline_nodes = files
                     entry["confirmation"] = test_run(files, logs / f"{index + 1}-confirmation.log")
                 entry["status"] = entry.get("confirmation", entry["selected"])["status"]
             finally:
                 shutil.copyfile(backup, path)
                 purge()
-            # Verify the original with the same selected tests after every edit.
-            entry["restored"] = test_run(nodes, logs / f"{index + 1}-restored.log")
+            # Verify precisely the broadest scope used to classify this edit.
+            entry["restored"] = test_run(baseline_nodes, logs / f"{index + 1}-restored.log")
             if entry["restored"]["status"] != "survived":
                 entry["status"] = "baseline-error"
             results.append(entry)

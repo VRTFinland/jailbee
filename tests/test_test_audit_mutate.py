@@ -108,7 +108,7 @@ def test_test_run_purges_cache_disables_bytecode_and_captures_failures(tmp_path:
 assert os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"
 assert not pathlib.Path("src/jailbee/pkg/__pycache__").exists()
 xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
-pathlib.Path(xml).write_text('<testsuite><testcase classname="tests.test_x.TestC" name="test_bad[param]"><failure/></testcase><testcase classname="tests.test_x" name="test_error"><error/></testcase><testcase classname="tests.test_x" name="test_ok"/></testsuite>')
+pathlib.Path(xml).write_text('<testsuite><testcase classname="tests.test_x.TestC" name="test_bad[param]"><failure/></testcase><testcase classname="tests.test_x" name="test_other"><failure/></testcase><testcase classname="tests.test_x" name="test_ok"/></testsuite>')
 sys.exit(1)
 ''')
     cache = tmp_path / "src/jailbee/pkg/__pycache__"
@@ -116,7 +116,7 @@ sys.exit(1)
     (cache / "stale.pyc").write_bytes(b"old")
     result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
     assert result["status"] == "killed"
-    assert set(result["failed"]) == {"tests.test_x.TestC::test_bad[param]", "tests.test_x::test_error"}
+    assert set(result["failed"]) == {"tests.test_x.TestC::test_bad[param]", "tests.test_x::test_other"}
     assert not cache.exists()
 
 
@@ -170,7 +170,7 @@ def test_run_confirms_survivor_and_checks_restored_baseline(tmp_path: Path, monk
     assert result[0]["status"] == "survived"
     assert calls == [(["tests/test_sample.py::test_value"], b"value = 2\n"),
                      (["tests/test_sample.py"], b"value = 2\n"),
-                     (["tests/test_sample.py::test_value"], original)]
+                     (["tests/test_sample.py"], original)]
     assert path.read_bytes() == original
 
 
@@ -193,8 +193,21 @@ def test_survivor_confirmation_includes_files_beyond_selected_node_limit(tmp_pat
     audit.run(plan, tmp_path / "result.json")
     assert len(calls[0]) == 40
     assert calls[1] == ["tests/test_other.py", "tests/test_sample.py"]
+    assert calls[2] == calls[1]
     backup = tmp_path / "originals" / plan[0]["sha256"]
     assert backup.read_bytes() == b"value = 1\n"
+
+
+def test_test_run_fixture_error_is_not_a_kill(tmp_path, monkeypatch):
+    _fake_pytest(tmp_path, monkeypatch, '''
+import pathlib, sys
+xml = next(x.split("=", 1)[1] for x in sys.argv if x.startswith("--junitxml="))
+pathlib.Path(xml).write_text('<testsuite><testcase name="test_x"><error/></testcase></testsuite>')
+sys.exit(1)
+''')
+    result = audit.test_run(["tests/test_x.py"], tmp_path / "run.log")
+    assert result["status"] == "error"
+    assert result["failed"] == []
 
 
 def test_test_run_truncated_xml_is_not_a_kill(tmp_path, monkeypatch):
