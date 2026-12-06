@@ -375,6 +375,69 @@ audit.run(__import__("json").loads(sys.argv[3]), pathlib.Path("result.json"))
                 process.communicate(timeout=10)
 
 
+@pytest.mark.parametrize("termination", [signal.SIGTERM, signal.SIGHUP])
+def test_termination_stops_real_test_process_before_restoring_source(tmp_path, termination):
+    import select
+
+    path = tmp_path / "src/jailbee/sample.py"
+    path.parent.mkdir(parents=True)
+    original = b"value = 1\n"
+    path.write_bytes(original)
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(_plan_for(path)))
+    package = tmp_path / "fake/pytest"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "__main__.py").write_text('''
+import os, pathlib, signal
+def bounded_exit(*args):
+    pathlib.Path("test-process-not-killed").write_text("cleanup was skipped")
+    os._exit(0)
+signal.signal(signal.SIGALRM, bounded_exit)
+signal.alarm(2)
+pathlib.Path("pytest.pid").write_text(str(os.getpid()))
+with open("ready.fifo", "w") as ready:
+    ready.write("ready")
+    ready.flush()
+signal.pause()
+''')
+    fifo = tmp_path / "ready.fifo"
+    os.mkfifo(fifo)
+    fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
+    process = subprocess.Popen(
+        [sys.executable, str(SCRIPT), "run", "--plan", str(plan),
+         "--output", str(tmp_path / "result.json")],
+        cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=dict(os.environ, PYTHONPATH=str(package.parent), PYTHONDONTWRITEBYTECODE="1"),
+    )
+    child_pid = None
+    try:
+        assert select.select([fd], [], [], 10)[0], "pytest process never became ready"
+        assert os.read(fd, 5) == b"ready"
+        child_pid = int((tmp_path / "pytest.pid").read_text())
+        assert path.read_bytes() == b"value = 2\n"
+        process.send_signal(termination)
+        try:
+            process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pytest.fail("runner did not terminate its active test process and restore source")
+        assert process.returncode == 128 + termination
+        assert not (tmp_path / "test-process-not-killed").exists()
+        assert path.read_bytes() == original
+        with pytest.raises(ProcessLookupError):
+            os.kill(child_pid, 0)
+    finally:
+        os.close(fd)
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=10)
+        if child_pid is not None:
+            try:
+                os.kill(child_pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
 def test_test_run_truncated_xml_is_not_a_kill(tmp_path, monkeypatch):
     _fake_pytest(
         tmp_path,
