@@ -36,7 +36,7 @@ onBeforeUnmount(() => observer?.disconnect())
                         <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
                     </th>
-                    <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" @change="dashboard.saveViewSettings($event, dashboard.state.viewSettings!.sort_field, dashboard.state.viewSettings!.sort_desc)" /></th>
+                    <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewSettings($event, dashboard.state.viewSettings!.sort_field, dashboard.state.viewSettings!.sort_desc)" /></th>
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">

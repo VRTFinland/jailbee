@@ -75,7 +75,7 @@ export interface ContainerDetails {type: "container_details"; v: number; request
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
 export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean}
 export interface ViewSettings {type: "view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; fields: ViewField[]; request_id?: string | null}
-export interface ViewSettingsError {type: "view_settings_error"; v: number; message: string}
+export interface ViewSettingsError {type: "view_settings_error"; v: number; message: string; request_id?: string | null}
 export interface GetViewSettings {type: "get_view_settings"; v: number}
 export interface SetViewSettings {type: "set_view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; request_id?: string}
 export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}

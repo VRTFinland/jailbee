@@ -26,12 +26,13 @@ function viewWith(name: string, seq: number): FrontPageView {
 
 function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
-    const send = vi.fn()
+    const send = vi.fn((_message: any) => true)
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
         return {start() {}, stop() {}, send}
     })
     dashboard.start()
+    handlers!.onConnectionChange?.(true)
     const push = (view: FrontPageView) => {
         handlers!.onMessage({type: "front_page", v: PROTOCOL_VERSION, view})
     }
@@ -218,7 +219,7 @@ describe("FrontPage", () => {
         state.checked = true
         state.dispatchEvent(new Event('change', {bubbles: true}))
         await nextTick()
-        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false})
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false}))
         wrapper.unmount()
     })
     it('does not open a medium-width modal while navigating rows', async () => {
@@ -239,6 +240,48 @@ describe("FrontPage", () => {
         wrapper.unmount()
         vi.unstubAllGlobals()
     })
+    it('keeps rapid column toggles before the server replies', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        for (const label of ['CPU', 'STATE']) {
+            const input = getByRole(dialog, 'checkbox', {name: label}) as HTMLInputElement
+            input.checked = true
+            input.dispatchEvent(new Event('change', {bubbles: true}))
+            await nextTick()
+        }
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'state']}))
+        wrapper.unmount()
+    })
+    it('shows a rejected column change and restores the confirmed selection', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        const input = getByRole(dialog, 'checkbox', {name: 'CPU'}) as HTMLInputElement
+        input.checked = true
+        input.dispatchEvent(new Event('change', {bubbles: true}))
+        await nextTick()
+        expect(getByRole(dialog, 'status').textContent).toContain('Saving')
+        const request = send.mock.calls.at(-1)![0]
+        message({type: 'view_settings_error', v: PROTOCOL_VERSION, request_id: request.request_id, message: 'Rejected'})
+        await nextTick()
+        expect(getByRole(dialog, 'alert').textContent).toBe('Rejected')
+        expect(input.checked).toBe(false)
+        wrapper.unmount()
+    })
     it('reorders columns using accessible buttons', async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, message, send} = setup()
@@ -250,7 +293,7 @@ describe("FrontPage", () => {
         await nextTick()
         await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
         await wrapper.get('button[aria-label="Move STATE up"]').trigger('click')
-        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: null, sort_desc: false})
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: null, sort_desc: false}))
         wrapper.unmount()
     })
     it('reorders enabled columns by dragging without moving name', async () => {
@@ -271,7 +314,7 @@ describe("FrontPage", () => {
         expect(send).not.toHaveBeenCalled()
         await rows[2].trigger('dragstart')
         await rows[1].trigger('drop')
-        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: 'cpu', sort_desc: true})
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: 'cpu', sort_desc: true}))
         wrapper.unmount()
     })
 
