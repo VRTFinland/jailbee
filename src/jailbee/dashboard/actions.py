@@ -192,11 +192,10 @@ def dismiss_picker(prefix: str, advisories: Sequence[RepoAdvisory]) -> Picker:
 def addressed(argv: Sequence[str], flags: Sequence[str], *, transport: Transport) -> list[str]:
     """``argv`` pointed at its repo: ``flags`` (``--config``) go before any ``--``.
 
-    Over SSH nothing is added. The child is addressed by its cwd alone, because
-    a host config path is exactly the host-reaching argument the remote policy
-    refuses (`router.check_arguments`).
+    Remote commands cannot take host config paths. Repository removal looks up
+    its explicit prefix in the registry and does not accept a config option.
     """
-    if transport != "none":
+    if transport != "none" or tuple(argv[:2]) == ("repo", "rm"):
         return list(argv)
     return insert_options_before_separator(list(argv), flags)
 

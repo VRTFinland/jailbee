@@ -345,6 +345,61 @@ def test_real_child_asks_through_the_channel(
     assert "answer True" in "".join(out)
 
 
+@pytest.mark.parametrize("answer", [False, True])
+@pytest.mark.parametrize("stopped_container", [False, True])
+def test_local_repo_removal_confirms_over_the_runner_channel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: bool, stopped_container: bool
+) -> None:
+    # Use the real CLI and inherited prompt socket. Stub only the host inventory
+    # and deletion at the command boundary so the test cannot touch Incus.
+    code = """
+import os
+from pathlib import Path
+from jailbee import cli, entry, lifecycle, repo_remove
+from jailbee.config import Config
+
+cfg = Config(container_prefix='demo')
+containers = ['demo-one'] if os.environ['FIXTURE_STOPPED_CONTAINER'] == '1' else []
+plan = repo_remove.RemovalPlan('demo', cfg, containers, [], [], [], [], None, {}, [], [], [])
+repo_remove.plan_removal = lambda *args, **kwargs: plan
+cli._refuse_if_agent_running_in_repo = lambda *args, **kwargs: []
+lifecycle.list_containers = lambda *args, **kwargs: [
+    lifecycle.ContainerInfo(name, 'Stopped', None, None, None) for name in containers
+]
+def remove(*args, **kwargs):
+    Path('removed').touch()
+    return []
+repo_remove.execute_removal = remove
+entry.main()
+"""
+    monkeypatch.setattr(runner, "cli_argv", lambda argv: [sys.executable, "-c", code, *argv])
+    monkeypatch.delenv("JAILBEE_NONINTERACTIVE", raising=False)
+    monkeypatch.setenv("JAILBEE_CONTEXT", "host")
+    monkeypatch.setenv("FIXTURE_STOPPED_CONTAINER", str(int(stopped_container)))
+    monkeypatch.setenv("COLUMNS", "88")
+    prompts: list[Prompt] = []
+    output: list[str] = []
+
+    def reply(prompt: Prompt) -> bool:
+        prompts.append(prompt)
+        return answer
+
+    result = runner.run_action(
+        ["repo", "rm", "demo"],
+        transport="none",
+        policy=None,
+        cwd=tmp_path,
+        on_prompt=reply,
+        on_output=output.append,
+        address_flags=["--config", str(tmp_path / "config.yaml")],
+    )
+    assert [(p.kind, p.question) for p in prompts] == [("confirm", "Remove repository demo?")], (
+        "".join(output)
+    )
+    assert result.status == (0 if answer else 1), "".join(output)
+    assert (tmp_path / "removed").exists() is answer
+
+
 def test_interrupt_runs_python_finally_cleanup(tmp_path):
     import select
 
