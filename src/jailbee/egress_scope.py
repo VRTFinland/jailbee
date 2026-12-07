@@ -317,6 +317,34 @@ def set_egress_deadlines(incus: Incus, name: str, values: dict[str, str]) -> Non
         incus.config_unset(name, EGRESS_UNTIL)
 
 
+def egress_arguments(
+    arguments: list[str], cfg: Config, incus: Incus, container_option: str | None, *, repo: bool
+) -> tuple[list[str], str | None]:
+    """Separate known container names from entries, including legacy repo invocations."""
+    from jailbee.incus import IncusError
+    from jailbee.lifecycle import find_by_alias, short_name
+
+    if not arguments or (repo and len(arguments) < 2):
+        return arguments, container_option
+    try:
+        instances = incus.list_containers(fast=True)
+    except (IncusError, FileNotFoundError):
+        if repo:
+            return arguments, container_option
+        raise
+    names = {str(row["name"]) for row in instances}
+    matches = [
+        arg for arg in arguments
+        if arg in names or any(short_name(cfg, name) == arg for name in names)
+        or find_by_alias(cfg, instances, arg) is not None
+    ]
+    if len(matches) > 1:
+        raise ValueError(f"multiple container names: {', '.join(matches)}")
+    if matches and container_option is not None and not repo:
+        raise ValueError("pass NAME or --container, not both")
+    return [arg for arg in arguments if arg not in matches], matches[0] if matches else container_option
+
+
 def add_container_entry(
     cfg: Config,
     incus: Incus,

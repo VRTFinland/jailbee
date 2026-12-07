@@ -9650,32 +9650,6 @@ def _egress_target(
     return _resolve_existing(cfg, name)
 
 
-def _egress_arguments(
-    arguments: list[str], cfg: "Config", container_option: str | None, *, repo: bool
-) -> tuple[list[str], str | None]:
-    from jailbee.incus import Incus
-    from jailbee.lifecycle import find_by_alias, short_name
-
-    if repo or not arguments:
-        return arguments, container_option
-    instances = Incus().list_containers(fast=True)
-    names = {str(row["name"]) for row in instances}
-    matches = [
-        arg
-        for arg in arguments
-        if arg in names
-        or any(short_name(cfg, name) == arg for name in names)
-        or find_by_alias(cfg, instances, arg) is not None
-    ]
-    if len(matches) > 1:
-        raise typer.BadParameter(f"multiple container names: {', '.join(matches)}")
-    if matches and container_option is not None:
-        raise typer.BadParameter("pass NAME or --container, not both")
-    return [arg for arg in arguments if arg not in matches], matches[
-        0
-    ] if matches else container_option
-
-
 @egress_app.command("add")
 def egress_add_cmd(
     arguments: Annotated[
@@ -9731,7 +9705,12 @@ def egress_add_cmd(
             raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
-    entries, name = _egress_arguments(entries, cfg, container_option, repo=repo)
+    from jailbee.incus import Incus
+
+    try:
+        entries, name = egress_scope.egress_arguments(entries, cfg, Incus(), container_option, repo=repo)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     entry = None if not entries else entries[0]
     if entry is None:
         from jailbee import prompting
@@ -9748,6 +9727,13 @@ def egress_add_cmd(
     if not entries:
         entries = [entry]
     entries = list(dict.fromkeys(entries))
+    incus = None
+    container = None
+    extras: list[str] = []
+    if not repo and any(item not in cfg.effective_egress_allow() for item in entries):
+        incus, container = _egress_target(name, False, cfg)
+        assert container is not None
+        extras = egress_scope.container_extras(incus, container)
     for item in entries:
         try:
             validate_allow_entry(item)
@@ -9755,6 +9741,7 @@ def egress_add_cmd(
                 not is_wildcard_entry(item)
                 and item not in cfg.effective_egress_allow()
                 and not (repo and item in egress_scope.local_entries(cfg.container_prefix))
+                and not (item in extras and for_ is None and not no_revert)
             ):
                 egress_scope.resolve_entries([item])
         except ValueError as exc:
@@ -9774,7 +9761,8 @@ def egress_add_cmd(
             else:
                 info(f"'{item}' is already allowed by your config — nothing to do.")
         return
-    incus, container = _egress_target(name, repo, cfg)
+    if incus is None:
+        incus, container = _egress_target(name, repo, cfg)
     if not repo:
         from jailbee.network_generation import generation_of
 
@@ -9886,7 +9874,12 @@ def egress_rm_cmd(
             raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
-    entries, name = _egress_arguments(entries, cfg, container_option, repo=repo)
+    from jailbee.incus import Incus
+
+    try:
+        entries, name = egress_scope.egress_arguments(entries, cfg, Incus(), container_option, repo=repo)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     entry = None if not entries else entries[0]
     if entry is None:
         from jailbee import prompting
