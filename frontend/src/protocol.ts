@@ -7,6 +7,8 @@ export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_f
 export interface UserNotification {
     key: string; type: UserNotificationType; container: string; session: string | null
     title: string; body: string | null; created_at: string; resolved: boolean
+    /** Dismissed while still pending: in the archive, still answerable, not attention (#239). */
+    archived?: boolean
     prefix: string; repo_root: string | null; agent: string | null; source: string | null
 }
 export interface UserNotifications {type: 'notifications'; v: number; entries: UserNotification[]}

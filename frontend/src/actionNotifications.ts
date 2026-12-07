@@ -22,6 +22,9 @@ export interface NotificationRow {
     entry?: ActionEntry
     /** The shared completion notice was acknowledged; the command log is still retained. */
     acknowledged?: boolean
+    /** Dismissed while still pending (a question, a waiting agent): in the archive,
+     *  still answerable, no longer attention. Held by the state service. */
+    archived?: boolean
     question?: PendingCommandQuestion
     notice?: UserNotification
     /** A container's background lifecycle job: the container menu's job entries it offers. */
@@ -106,13 +109,16 @@ function entryKind(entry: ActionEntry): NotificationKind {
  *  already stands for it. */
 export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null, notices: UserNotification[] = []): NotificationRow[] {
     const acknowledged = new Set(notices.filter(notice => notice.resolved).map(notice => notice.key))
+    // A command question the user archived: its own notice says so, per question (episode).
+    const archivedQuestions = new Set(notices.filter(notice => notice.archived && !notice.resolved).map(commandQuestionTarget).filter(target => target !== null))
+    const archivedQuestion = (question: PendingCommandQuestion) => archivedQuestions.has(`${question.entry_id}:${question.question_id}`) ? {archived: true} : {}
     const rows: NotificationRow[] = entries.map(entry => {
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         const read = entry.finished && acknowledged.has(actionNoticeKey(entry.entry_id))
         const kind = entryKind(entry)
         return pending
-            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending}
+            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending, ...archivedQuestion(pending)}
             : {key: `entry:${entry.entry_id}`, kind, title: command, detail: kind === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry, ...(read ? {acknowledged: true} : {})}
     })
     for (const question of questions) {
@@ -120,7 +126,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const context = question.prompt.context
         const target = context?.container ?? context?.repo ?? ''
         rows.push({key: `question:${question.entry_id}:${question.question_id}`, kind: 'question', title: question.prompt.question,
-            detail: target || 'Question', target, question})
+            detail: target || 'Question', target, question, ...archivedQuestion(question)})
     }
     if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal, target: ''})
     const listed = new Set(entries.map(entry => actionNoticeKey(entry.entry_id)))
@@ -132,7 +138,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         // A session that waits or asks already has its row; its cooling cache adds none.
         if (notice.type === 'cache_cooling' && (waiting.has(sessionOf(notice)) || asking.has(sessionOf(notice)))) continue
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
-            detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
+            detail: notice.body || notice.container || 'JailBee', target: notice.container, notice, ...(notice.archived ? {archived: true} : {})})
     }
     return sortRows(rows)
 }
@@ -163,12 +169,15 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
 
 /** Important rows require attention; running work and archive entries do not. */
 export function importantNotification(row: NotificationRow): boolean {
+    if (row.archived) return false
     return row.kind === 'question' || row.kind === 'waiting' || (row.kind === 'failed' && !row.acknowledged)
 }
 
-/** Informational rows retained in the archive. */
+/** Rows in the archive: informational ones, acknowledged failures, and questions
+ *  or waiting agents the user dismissed (still answerable). */
 export function archiveNotification(row: NotificationRow): boolean {
-    return row.kind === 'done' || row.kind === 'cancelled' || row.kind === 'message'
+    return !!row.archived || row.kind === 'done' || row.kind === 'cancelled' || row.kind === 'message'
+        || (row.kind === 'failed' && !!row.acknowledged)
 }
 
 /** Urgent queue rows first, then failures by newest timestamp. */
@@ -189,6 +198,8 @@ export function attentionCount(rows: NotificationRow[]): number {
 
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
+    // An archived question or waiting agent still waits for an answer: never swept.
+    if (row.kind === 'question' || row.kind === 'waiting') return false
     if (!archiveNotification(row) && row.kind !== 'failed') return false
     if (row.notice) return true
     if (row.job) return row.kind === 'failed'
@@ -229,11 +240,13 @@ export function seenKey(row: NotificationRow): string {
 }
 
 /** Counts over all rows; severity and `unread` cover important rows not in `seen`.
- *  Questions and waiting agents always count until resolved. */
+ *  Questions and waiting agents always count until resolved or archived. */
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
     const unread = rows.filter(importantNotification).filter(row => row.kind === 'question' || row.kind === 'waiting' || !seen.has(seenKey(row)))
-    const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
+    // Archived questions and waiting agents no longer wait for you.
+    const active = rows.filter(row => !row.archived)
+    const summary = {running: count('running'), waiting: count('waiting', active), questions: count('question', active), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
     const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention' : null
     return {severity, ...summary}
 }

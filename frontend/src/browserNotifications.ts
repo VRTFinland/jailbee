@@ -74,7 +74,8 @@ export class BrowserNotifications {
     }
 
     update(notices: UserNotification[], settings: NotificationSettings, pushActive = false): void {
-        const active = new Set(notices.filter(n => !n.resolved).map(n => n.key))
+        // An archived notice (#239) is still pending but no longer attention: not shown.
+        const active = new Set(notices.filter(n => !n.resolved && !n.archived).map(n => n.key))
         for (const [key, notification] of this.shown) {
             if (!active.has(key) || !settings.browser_enabled || !settings.enabled_types.includes(notices.find(n => n.key === key)!.type)) {
                 notification.close()
@@ -85,7 +86,7 @@ export class BrowserNotifications {
             const signature = this.signature(notice)
             if (this.seen.get(notice.key) === signature) continue
             this.seen.set(notice.key, signature)
-            if (pushActive || notice.resolved || !settings.browser_enabled || !settings.enabled_types.includes(notice.type)
+            if (pushActive || notice.resolved || notice.archived || !settings.browser_enabled || !settings.enabled_types.includes(notice.type)
                 || !document.hidden || !globalThis.isSecureContext || typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
             try {
                 this.shown.get(notice.key)?.close()
