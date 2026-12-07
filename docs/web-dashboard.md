@@ -1723,8 +1723,9 @@ Escape returns to the repository list first.
 **Menu order.** Repositories and containers in the breadcrumb and logo menus
 (Other containers included) are listed most recently used first by default. Use
 is your own activity: opening a repository, container or session view in the
-web dashboard, and starting a dashboard action on a container or repository from
-either dashboard. It is
+web dashboard, starting a dashboard action on a container or repository from
+either dashboard, and attaching, opening a shell or a tmux session on a container
+from the terminal dashboard. Commands run outside a dashboard are not recorded. It is
 recorded on the host for your user, so the order is the same on every device and
 survives a restart of the shared dashboard state. Repositories and containers
 removed for good leave the record. **Settings → Menu order** chooses, per
