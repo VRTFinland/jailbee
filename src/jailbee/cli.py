@@ -9657,7 +9657,8 @@ def egress_add_cmd(
         typer.Argument(
             metavar="[ENTRY|NAME]...",
             help=(
-                "Host, IP, CIDR or wildcard, optionally with port; hosts are resolved now. "
+                "Destination as host, host:port, IPv4, CIDR or wildcard. "
+                "Without a port, every port is allowed. Hostnames are resolved now. "
                 "A container NAME may appear anywhere."
             ),
             autocompletion=completion.complete_container,
@@ -9818,7 +9819,7 @@ def egress_add_cmd(
             for item in pending:
                 success(f"'{container}' may now reach {item}.")
         return
-    proxy_failure = None
+    added_wildcards: list[str] = []
     for entry in entries:
         if repo and entry in egress_scope.local_entries(cfg.container_prefix):
             info(f"'{entry}' is already a repo override — nothing to do.")
@@ -9839,17 +9840,9 @@ def egress_add_cmd(
                 raise typer.Exit(1) from exc
             added = f"Added repo override '{entry}' to {local_config_path(cfg.container_prefix)}."
             if is_wildcard_entry(entry):
-                if proxy_failure is not None:
-                    continue
-                if not egress_proxy.proxy_up_or_warn(
-                    incus, storage_pool=cfg.service_storage_pool()
-                ):
-                    proxy_failure = (
-                        f"{added} It is not reachable until the egress proxy runs: "
-                        "run `jailbee apply`."
-                    )
-                    continue
-            success(f"{added} Run `jailbee apply` to push it.")
+                added_wildcards.append(added)
+            else:
+                success(f"{added} Run `jailbee apply` to push it.")
             continue
 
         assert container is not None
@@ -9871,9 +9864,13 @@ def egress_add_cmd(
             info("Open a new shell (or tmux window) to pick up the proxy settings.")
         success(f"'{container}' may now reach {entry}.")
 
-    if proxy_failure is not None:
-        error(proxy_failure)
-        raise typer.Exit(1)
+    if added_wildcards:
+        if not egress_proxy.proxy_up_or_warn(incus, storage_pool=cfg.service_storage_pool()):
+            info(" ".join(added_wildcards))
+            error("Wildcard egress is not reachable until the egress proxy runs: run `jailbee apply`.")
+            raise typer.Exit(1)
+        for added in added_wildcards:
+            success(f"{added} Run `jailbee apply` to push it.")
 
 
 @egress_app.command("rm")
@@ -9883,7 +9880,9 @@ def egress_rm_cmd(
         typer.Argument(
             metavar="[ENTRY|NAME]...",
             help=(
-                "Stored entries to remove, matched literally; a container NAME may appear anywhere."
+                "Stored entries to remove, matched literally as shown by `jailbee net egress ls`. "
+                "Entries from config.yaml alone cannot be removed here. "
+                "A container NAME may appear anywhere."
             ),
             autocompletion=completion.complete_egress_remove,
         ),
