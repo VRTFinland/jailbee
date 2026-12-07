@@ -259,6 +259,7 @@ def complete_egress_remove(ctx: typer.Context, incomplete: str) -> list[str]:
             if isinstance(alias, str) and alias:
                 candidates.add(alias)
     if not repo:
+
         def resolve(word: str) -> str | None:
             if word in by_name:
                 return word
@@ -270,7 +271,9 @@ def complete_egress_remove(ctx: typer.Context, incomplete: str) -> list[str]:
         words = [explicit] if explicit else ctx.params.get("arguments") or []
         targets = [target for word in words if (target := resolve(word)) is not None]
         if len(targets) == 1:
-            extras, _ = egress_scope.parse_extras(by_name[targets[0]].get(egress_scope.EGRESS_EXTRA_KEY))
+            extras, _ = egress_scope.parse_extras(
+                by_name[targets[0]].get(egress_scope.EGRESS_EXTRA_KEY)
+            )
             candidates.update(extras)
     return sorted(candidate for candidate in candidates if candidate.startswith(incomplete))
 

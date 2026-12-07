@@ -9867,7 +9867,9 @@ def egress_add_cmd(
     if added_wildcards:
         if not egress_proxy.proxy_up_or_warn(incus, storage_pool=cfg.service_storage_pool()):
             info(" ".join(added_wildcards))
-            error("Wildcard egress is not reachable until the egress proxy runs: run `jailbee apply`.")
+            error(
+                "Wildcard egress is not reachable until the egress proxy runs: run `jailbee apply`."
+            )
             raise typer.Exit(1)
         for added in added_wildcards:
             success(f"{added} Run `jailbee apply` to push it.")
