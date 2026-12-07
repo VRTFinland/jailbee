@@ -70,7 +70,9 @@ def test_git_accelerator_still_works_inside_container_menu(mocker, tmp_path):
     assert run.natives[3].level == "Git & PR →"
 
 
-@pytest.mark.parametrize(("index", "shortcut"), [(4, "A"), (5, "Q"), (8, "E"), (9, "f2"), (10, "h")])
+@pytest.mark.parametrize(
+    ("index", "shortcut"), [(4, "A"), (5, "Q"), (8, "E"), (9, "f2"), (10, "h")]
+)
 def test_global_entries_do_what_their_existing_shortcuts_do(mocker, tmp_path, index, shortcut):
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.tui import session as tsession

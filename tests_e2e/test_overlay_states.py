@@ -37,7 +37,7 @@ def test_menu_popup_quick_chips_fit_one_row(logged_in: Page, width: int) -> None
     assert all(box is not None for box in boxes)
     assert len({round(box["y"]) for box in boxes if box is not None}) == 1
     assert all(box["width"] >= 44 and box["height"] >= 44 for box in boxes if box is not None)
-    titles = chips.locator('.ui-menu-quick-title')
+    titles = chips.locator(".ui-menu-quick-title")
     expect(titles).to_have_count(6)
     assert titles.all_text_contents() == ["Files", "Sessions", "tmux", "Shell", "Outbox", "Mounts"]
     assert all(

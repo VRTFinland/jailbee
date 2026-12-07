@@ -86,7 +86,14 @@ def _terminal_skeleton(entries: tuple[MenuNode, ...]) -> list[Any]:
             else:
                 out.append((label, _terminal_skeleton(entry.children)))
         else:
-            out.append(PICKER_SUBMENUS.get(entry.label, "Orchestration…" if entry.dynamic and entry.verb == "orchestration" else entry.label))
+            out.append(
+                PICKER_SUBMENUS.get(
+                    entry.label,
+                    "Orchestration…"
+                    if entry.dynamic and entry.verb == "orchestration"
+                    else entry.label,
+                )
+            )
     return out
 
 

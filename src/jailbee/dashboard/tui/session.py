@@ -3327,7 +3327,9 @@ class DashboardSession:
                 self.set_notice(f"No change to snapshot {tag} is permitted here")
                 return None
             if isinstance(picker, MenuPicker):
-                actions = replace(actions, back=replace(picker, start_index=picker.entries.index(entry)))
+                actions = replace(
+                    actions, back=replace(picker, start_index=picker.entries.index(entry))
+                )
             return actions
         if picker.purpose == "container-snapshot-action":
             if entry.value not in (dact.RESTORE, dact.DELETE):
