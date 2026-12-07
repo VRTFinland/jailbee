@@ -141,7 +141,8 @@ class PushDelivery:
                 notices = source.notifications()
                 if generation != current_generation:
                     # Replay is authoritative history, including on service reconnect:
-                    # never re-announce it, but close what resolved while away.
+                    # never re-announce it, but close what resolved or was
+                    # archived while away.
                     try:
                         await asyncio.to_thread(
                             self.ctx.push_subscriptions.prune_mutes,
@@ -155,7 +156,7 @@ class PushDelivery:
                         log.warning(
                             "Could not prune muted web notifications (%s)", type(exc).__name__
                         )
-                    changed = [n for n in notices.values() if n.resolved]
+                    changed = [n for n in notices.values() if n.resolved or n.archived]
                 else:
                     changed = [n for key, n in notices.items() if seen.get(key) != n]
                 # A notice dropped without a resolved update is resolved too.
@@ -198,6 +199,9 @@ class PushDelivery:
                 await asyncio.to_thread(
                     self.ctx.push_subscriptions.unmute, notice.key, notice.created_at.isoformat()
                 )
+            elif notice.archived:
+                # Archived (#239): still pending, but no longer attention.
+                await self._close(notice)
             else:
                 await self._announce(notice)
 

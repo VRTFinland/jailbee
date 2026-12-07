@@ -28,6 +28,17 @@ def action_notification(entry: ActionEntry) -> UserNotification:
     )
 
 
+def action_entry_id(key: str) -> int | None:
+    """The entry id an action notice key (``action_key``) names, or None."""
+    if not key.startswith('["action",'):
+        return None
+    try:
+        _, entry = json.loads(key)
+        return int(entry)
+    except (TypeError, ValueError):
+        return None
+
+
 def command_question_id(key: str) -> tuple[int, int] | None:
     if not key.startswith('["command_question",'):
         return None

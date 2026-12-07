@@ -117,7 +117,8 @@ from jailbee.update_check import UpdateNotice
 # 83 initially added action creation timestamps for archive expiry; review removed
 #    them before release because archive age starts at completion instead.
 # 84 lets push dismissal resolve only the specific notice episode it displayed.
-PROTOCOL = 84
+# 85 adds UserNotification.archived and DismissNotification (#239 dismiss model).
+PROTOCOL = 85
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -263,6 +264,10 @@ class UserNotification:
     repo_root: str | None = None
     agent: str | None = None
     source: str | None = None
+    archived: bool = False
+    """Dismissed while still pending (a question, a waiting agent): in the
+    archive, still answerable, no longer attention and never pushed again.
+    Holds for this episode; a new question or wait arrives active."""
 
 
 @dataclass(frozen=True)
@@ -270,6 +275,20 @@ class ResolveNotification:
     key: str
     request_id: str = ""
     created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class DismissNotification:
+    """The user dismissed a notice; the service picks the outcome by its kind.
+
+    A pending question or waiting agent is archived (still pending), a failure
+    acknowledged, any other notice resolved. An action key (``["action", id]``)
+    of a failed entry without a notice of its own acknowledges that entry.
+    Answered by a :class:`ResolveNotificationReply` with the same request id.
+    """
+
+    key: str
+    request_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -511,6 +530,7 @@ Message = (
     | GatherError
     | Notifications
     | ResolveNotification
+    | DismissNotification
     | ResolveNotificationReply
     | DraftUpdate
     | DraftRefused
@@ -565,6 +585,7 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
+    DismissNotification: "dismiss_notification",
     ResolveNotificationReply: "resolve_notification_reply",
     DraftUpdate: "draft_update",
     DraftRefused: "draft_refused",

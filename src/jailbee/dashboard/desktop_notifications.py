@@ -75,7 +75,8 @@ class TerminalNotifier:
         if self._dbus is not None:
             self._dbus.poll()
         for entry in entries.values():
-            if entry.resolved:
+            if entry.resolved or entry.archived:
+                # An archived notice (#239) is still pending but no longer attention.
                 self._seen.add(entry.key)
                 if self._dbus is not None:
                     self._dbus.resolve(entry.key)

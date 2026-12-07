@@ -95,6 +95,10 @@ Background actions run in the per-user state service through the shared action
 runner, not in the terminal dashboard. Every connected dashboard in the same
 repository scope sees the entries and live output; connecting later includes the
 output so far. Dismissing a finished entry clears it in every dashboard.
+Dismissing a pending question or a waiting agent archives it instead: it stays
+pending and answerable, in every dashboard's archive, but no longer counts as
+attention and is not pushed again. Dismissing a failure acknowledges it into the
+archive.
 Merge, pull and PR push run like other background actions: their output stays
 in the queue, failures show a notice with the last output line and a failed
 entry, and running actions do not block terminal hand-offs.

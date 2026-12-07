@@ -214,6 +214,17 @@ describe("Notification state on the menu button", () => {
         expect(trigger(wrapper).attributes('aria-label')).toBe(label)
     })
 
+    it("ignores an archived question: no dot while it stays answerable in the archive", async () => {
+        const archived = {key: '["command_question","9","1"]', type: 'questions' as const, container: '', session: null, title: 'jailbee merge', body: 'Merge child-3?',
+            created_at: '2026-11-28T12:00:00Z', resolved: false, archived: true, prefix: 'alpha', repo_root: null, agent: null, source: null}
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.notifications = [archived]
+        })
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(trigger(wrapper).attributes('aria-label')).toBe('Quick settings')
+    })
+
     it('lists running jobs outside the important cap and spins only while listed', async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.commandQuestions = Array.from({length: 5}, (_, i) => ({...mergeQuestion, entry_id: 20 + i}))

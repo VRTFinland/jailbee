@@ -79,6 +79,30 @@ describe("Notification sheet", () => {
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2'])
     })
 
+    it('files archived questions and acknowledged failures in the archive, still answerable', async () => {
+        const {panel, titles, sent, dashboard} = sheet(dashboard => {
+            dashboard.state.notifications = [
+                notice({key: '["command_question","9","1"]', type: 'questions', container: '', title: 'jailbee merge', archived: true}),
+                notice({key: '["action","2"]', type: 'action_failed', resolved: true}),
+                notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'has questions', archived: true}),
+            ]
+        }, false)
+        await flushPromises()
+        expect(titles()).toEqual(['destroy feat-x'])
+        const disclosure = panel().get('button.disclosure[aria-expanded="false"]')
+        expect(disclosure.text()).toBe('Archive (4)')
+        await disclosure.trigger('click')
+        const archive = () => panel().get('[aria-label="Archive"]').findAll('.notification-row').map(row => row.get('.list-row-title').text())
+        expect(archive()).toEqual(['Merge child-3?', 'has questions', 'fork review-2', 'git pull child-1'])
+        // Answerable from the archive.
+        await panel().get('[aria-label="Archive"]').get('.notification-row button[aria-label="Answer: Merge child-3?"]').trigger('click')
+        await flushPromises()
+        expect(dashboard.state.activeQuestion).toMatchObject({entry_id: 9, question_id: 1})
+        // Clear archive leaves the questions alone.
+        await panel().get('button[aria-label="Clear archive"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [2, 3], notice_keys: []})
+    })
+
     it("shows local exact and relative notice and action times, refreshed without a new snapshot", async () => {
         vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
         vi.setSystemTime(new Date('2026-11-28T12:02:00Z'))
