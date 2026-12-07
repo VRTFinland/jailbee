@@ -20,8 +20,7 @@ from jailbee.dashboard.settings import (
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
 
 
-# What occupies the slot under the table. Overlays are mutually exclusive by
-# construction — no combination of them is a representable state.
+# What occupies the active overlay slot. Notifications can temporarily cover it.
 @dataclass(frozen=True)
 class CommandState:
     """The ``!`` command line is open; its text and completions live in `CommandBox`."""

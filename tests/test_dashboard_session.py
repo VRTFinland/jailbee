@@ -20,6 +20,36 @@ from tests.dashboard_fixtures import ci, wide_group
 from tests.dashboard_pilot import SyncJobs, bare_session, make_app
 
 
+@pytest.mark.parametrize(
+    "open_overlay",
+    [
+        pytest.param(lambda s: tsession.OutboxState("Outbox", ()), id="outbox"),
+        pytest.param(lambda s: "help", id="help"),
+        pytest.param(lambda s: s.open_settings_overlay(), id="settings"),
+        pytest.param(lambda s: tsession.CommandState(), id="command"),
+        pytest.param(lambda s: TextPrompt("example", "Prompt", "Answer"), id="prompt"),
+        pytest.param(lambda s: Picker("example", "Picker", ()), id="picker"),
+        pytest.param(lambda s: tsession.EgressState("alpha", None, ()), id="egress"),
+        pytest.param(lambda s: tsession.da.AccountsState((), prefix="alpha"), id="accounts"),
+        pytest.param(lambda s: MenuState("alpha-x", []), id="container-menu"),
+        pytest.param(lambda s: tmenu.RepoMenuState("alpha", []), id="repo-menu"),
+        pytest.param(lambda s: tmenu.GlobalMenuState([]), id="global-menu"),
+    ],
+)
+def test_notifications_can_open_over_each_overlay_and_escape_back(mocker, tmp_path, open_overlay):
+    session, _ = bare_session(mocker, [_outbox_group(tmp_path)])
+    parent = session.overlay = open_overlay(session)
+
+    session.overlay_global_key("queue")
+    assert isinstance(session.view().overlay, Picker)
+    assert session.view().overlay.title == "Notifications"
+
+    session.queue_changed()
+    session.overlay_global_key("queue")  # reopening never makes the queue its own parent
+    session.overlay_cancel()
+    assert tsession.overlay_key(session.view().overlay) == tsession.overlay_key(parent)
+
+
 def test_attention_notifications_toast_once_and_not_in_queue(mocker):
     from datetime import UTC, datetime
 

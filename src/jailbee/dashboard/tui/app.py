@@ -615,6 +615,8 @@ class DashboardApp(App[int], inherit_bindings=False):
                     outcome = await box.handle_key(key)
                     if isinstance(outcome, Message):
                         self._apply(outcome)
+        elif parse_key(event.key) == "queue":
+            self._after(self.session.overlay_global_key("queue"))
         else:
             outcome = await box.handle_key(event)
             if isinstance(outcome, Message):

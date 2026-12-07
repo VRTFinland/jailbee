@@ -120,6 +120,15 @@ def test_help_closes_and_the_dashboard_stays(mocker, tmp_path, close):
     assert run.steps_taken > 2  # still running: the padding Ctrl-C quit it
 
 
+def test_queue_opens_over_a_typed_command_and_restores_the_draft(mocker, tmp_path):
+    run = drive(
+        mocker, ["!", "a", "Q", "escape"], [alpha_group(tmp_path)], screens=True
+    )
+    assert run.natives[2] is not None and run.natives[2].text == "a"
+    assert "Notifications" in run.screens[3]
+    assert run.natives[4] is not None and run.natives[4].text == "a"
+
+
 def test_ctrl_c_in_help_quits(mocker, tmp_path):
     run = drive(mocker, ["h", "ctrl+c"], [alpha_group(tmp_path)])
     assert run.rc == 0 and run.steps_taken == 2

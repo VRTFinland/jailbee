@@ -273,6 +273,7 @@ class DashboardView:
     # The notification queue's badge counts; None while the queue is empty.
     queue: QueueCounts | None = None
     queue_frame: int = 0
+    queue_parent: Overlay | None = None
     # Content rows scrolled off the top of the details panel.
     details_scroll: int = 0
     # The details panel's chosen content height; None: the built-in one.

@@ -283,7 +283,9 @@ DOUBLE_CLICK_KINDS: frozenset[str] = frozenset({"row", "repo"})
 
 # With a native overlay open, only these keys are the dashboard's own; every
 # other key belongs to the overlay (see `DashboardApp._route_key`).
-OVERLAY_GLOBAL_TOKENS: frozenset[str] = frozenset({"quit", "help", "settings", "interrupt"})
+OVERLAY_GLOBAL_TOKENS: frozenset[str] = frozenset(
+    {"quit", "help", "settings", "interrupt", "queue"}
+)
 
 
 MERGE_PICK_KEYS = "space mark · enter merge · esc cancel"
@@ -600,6 +602,7 @@ class DashboardSession:
         self.merge_pick: MergePick | None = None
         self.bulk_batches: list[BulkBatch] = []
         self.overlay: Overlay | None = None
+        self.queue_parent: Overlay | None = None
         # Every action started through the action runner, until dismissed.
         self.queue = NotificationQueue()
         self._clearing_entries: set[int] = set()
@@ -843,6 +846,7 @@ class DashboardSession:
             git_enabled=self.git_enabled,
             enabled=self.enabled,
             overlay=self.overlay,
+            queue_parent=self.queue_parent,
             notice=self._display_container_names(notice) if notice else notice,
             notice_wraps=notice_wraps,
             update=self.update,
@@ -1293,8 +1297,21 @@ class DashboardSession:
         )
 
     def open_queue(self) -> None:
-        """The badge or its key: show the queue list."""
+        """Show the queue without losing the overlay it covers."""
+        if not self._in_queue(self.overlay):
+            self.queue_parent = self.overlay
         self.overlay = self.queue_picker()
+
+    @staticmethod
+    def _in_queue(overlay: Overlay | None) -> bool:
+        return isinstance(overlay, Picker) and overlay.purpose in (
+            "queue", "queue-entry", "queue-job"
+        )
+
+    def _return_from_queue(self) -> None:
+        self.overlay, self.queue_parent = self.queue_parent, None
+        self._close_vanished_overlay()
+        self._rebuild_open_menu()
 
     def _queue_chosen(self, picker: Picker, entry: PickerEntry) -> Overlay | None:
         if picker.purpose == "queue-job":
@@ -3234,6 +3251,8 @@ class DashboardSession:
                 del self._outbox_running[controller.container]
         if self._outbox_shown(controller, state):
             self.overlay = state
+        elif controller is self.outbox and overlay_key(self.queue_parent) == overlay_key(state):
+            self.queue_parent = state
         elif state.status and state.status != previous:
             self.set_notice(state.status[-1], seconds=FAILURE_NOTICE_SECONDS)
 
@@ -4227,7 +4246,7 @@ class DashboardSession:
             and isinstance(self.overlay.back, EgressState)
             else None
         )
-        if egress_panel is None:
+        if egress_panel is None and _egress_panel(self.queue_parent) is None:
             # The menu an Egress panel's Esc returns to outlives the
             # panel only while it (or its question) is open — however
             # it closed: a vanished target, a failed change, `q`.
@@ -4355,6 +4374,11 @@ class DashboardSession:
         assert isinstance(picker, Picker)
         self.overlay = picker.back
         self.overlay = self.submit_picker(picker, entry)
+        if self._in_queue(picker) and not self._in_queue(self.overlay):
+            if picker.purpose == "queue" and entry.value == "close":
+                self._return_from_queue()
+            else:
+                self.queue_parent = None
 
     def overlay_cancel(self) -> None:
         """Esc on the open overlay: one level back, or closed."""
@@ -4366,6 +4390,8 @@ class DashboardSession:
             self._remember_outbox_marks()
             self.overlay = self.outbox_parent
             self.outbox_parent = None
+        elif isinstance(overlay, Picker) and overlay.purpose == "queue":
+            self._return_from_queue()
         elif isinstance(overlay, Picker):
             self.overlay = overlay.back
             self.set_notice("Cancelled")
@@ -4383,14 +4409,16 @@ class DashboardSession:
         if isinstance(self.overlay, OutboxState):
             self._remember_outbox_marks()
         self.overlay = None
+        self.queue_parent = None
         self.egress_parent = None
         self.outbox_parent = None
 
     def overlay_global_key(self, token: str) -> Outcome:
         """A dashboard-wide key (:data:`OVERLAY_GLOBAL_TOKENS`) while a native overlay is open.
 
-        Ctrl-C quits, `q` closes the overlay and everything behind it, `h`
-        toggles help and F2/`S` settings — exactly as with a drawn overlay. A
+        `Q` opens Notifications over the current overlay. Ctrl-C quits, `q`
+        closes the overlay and everything behind it, `h` toggles help and
+        F2/`S` settings. A
         picker answers Ctrl-C and `q` itself (they cancel the step), so they
         never get here from one.
         """
@@ -4398,9 +4426,13 @@ class DashboardSession:
             return "quit"
         if token == "quit":
             self.close_overlay()
+        elif token == "queue":
+            self.open_queue()
         elif token == "help":
+            self.queue_parent = None
             self.overlay = None if self.overlay == "help" else "help"
         elif token == "settings":
+            self.queue_parent = None
             self.overlay = (
                 None if isinstance(self.overlay, SettingsState) else self.open_settings_overlay()
             )
