@@ -458,7 +458,10 @@ The service also records the user's recent use of repositories and containers
 (`state_service/recent_use.py`, stored in the state database's `recent_use`
 table). A dashboard reports use with a `Visit` message through
 `StateClient.visit`; the service records one for each action it hosts on a
-repository or container. A visit outside the client's repository scope, or to a
+repository or container. The terminal dashboard's hand-offs (shell, tmux, an
+app) stay local to it, so it reports one visit itself when a hand-off ends
+after starting; a refused or failed-to-start hand-off, a cancelled menu and
+commands run outside a dashboard record nothing. A visit outside the client's repository scope, or to a
 target not gathered, is ignored. Each snapshot carries the order, most recent
 first, as `recent_repositories` and `recent_containers`, filtered like the rest of
 the snapshot for a scoped client. Targets missing from several gathers over a few

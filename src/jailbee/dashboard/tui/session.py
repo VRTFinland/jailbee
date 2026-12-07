@@ -1674,12 +1674,29 @@ class DashboardSession:
         except OSError:
             self._report_vanished_repo(repo)
             return
+        if is_attach_style([*verb.split(), target]):
+            self.record_use([target])
         if rc != 0:
             self.set_notice(f"'jailbee {verb} {target}' exited {rc}")
         elif dispatch_style(verb) == "report":
             # A clean run returns without a pause, so this is all that says it ran.
             self.set_notice(f"'jailbee {verb} {target}' done")
         self.client.refresh()  # an action likely changed state — refresh ASAP
+
+    def record_use(self, words: Sequence[str]) -> None:
+        """Count a terminal hand-off as use of the container ``words`` name.
+
+        Called once a hand-off (shell, tmux, an app) has run to its end
+        without being refused or failing to start; the exit code does not
+        matter, as a shell's is its last command's. Hand-offs stay local to
+        this frontend, so it reports them itself. Best effort, like every
+        visit; words naming no listed container record nothing.
+        """
+        for word in words:
+            group = _find_group(self.groups, word)
+            if group is not None:
+                self.client.visit(group.prefix, word)
+                return
 
     def open_egress(self, prefix: str, container: str | None) -> EgressState | None:
         """Load one scoped view after checking the read permission."""
@@ -4312,6 +4329,7 @@ class DashboardSession:
         except OSError:
             self._report_vanished_repo(repo)
             return
+        self.record_use(argv)
         if rc != 0:
             self.set_notice(f"'jailbee {' '.join(argv)}' exited {rc}")
         self.client.refresh()

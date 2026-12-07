@@ -78,6 +78,7 @@ import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
+import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
@@ -558,6 +559,7 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                             <SessionPill state="mystery" :age="null" />
                             <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
                             <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
+                            <SessionPillPlaceholder />
                         </div>
                     </div>
 

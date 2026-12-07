@@ -149,12 +149,15 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
             popup.get_by_role("link", name="Open repository view", exact=True).click()
         else:
             breadcrumb.get_by_role("button", name=label, exact=True).click()
+            # The row also carries its pill's name ("No status" when not live).
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
-                "link", name=label, exact=True
+                "link", name=label
             ).click()
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()
+        # Let the reloaded app finish its first navigation, or it lands on top of the next goto.
+        expect(page.locator(".title-bar")).to_be_visible()
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])

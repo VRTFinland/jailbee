@@ -26,6 +26,9 @@ import {
     settings,
     availableThemes,
     THEME_LABELS,
+    TOAST_DURATIONS,
+    TOAST_DURATION_LABELS,
+    type ToastDuration,
     updateSettings,
 } from "../settings"
 import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "./menuOrder"
@@ -172,6 +175,10 @@ function number(event: Event): number {
                 <span>Browser notifications</span>
                 <Switch label="Browser notifications" :model-value="dashboard?.state.notificationSettings?.browser_enabled ?? false" :disabled="notificationControlsDisabled" @update:model-value="enableBrowserNotifications" />
             </label>
+            <Select native label="Toast duration" aria-label="Toast duration" class="setting-field" :model-value="String(settings.toastDuration)"
+                :options="TOAST_DURATIONS.map(value => ({value: String(value), label: TOAST_DURATION_LABELS[value]}))"
+                @update:model-value="updateSettings({toastDuration: TOAST_DURATIONS.find(value => String(value) === $event) as ToastDuration})" />
+            <p class="muted">Toast duration is saved on this device.</p>
             <NotificationSettingsTable v-if="dashboard?.state.notificationSettings" :settings="dashboard.state.notificationSettings"
                 :disabled="dashboard.state.notificationSettingsPending" :desktop-disabled="notificationControlsDisabled || !dashboard.state.notificationSettings.browser_enabled"
                 @change="toggleNotificationType" />

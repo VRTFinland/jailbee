@@ -11,6 +11,7 @@ import {useSubmenus} from "./ui/useSubmenus"
 import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
+import SessionPillPlaceholder from "./ui/SessionPillPlaceholder.vue"
 import SessionTitle from "./ui/SessionTitle.vue"
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
@@ -136,7 +137,7 @@ function select(id: string) {
                             <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
-                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /></MenuRow>
+                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /><SessionPillPlaceholder /></MenuRow>
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>

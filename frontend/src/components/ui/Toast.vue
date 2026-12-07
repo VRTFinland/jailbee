@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {onMounted, onUnmounted, watch} from 'vue'
+import {settings} from '../../settings'
 import Button from './Button.vue'
 import IconButton from './IconButton.vue'
 import NotificationMark from './NotificationMark.vue'
 
 const props = defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'info'; detail?: string; notification?: boolean; expire?: boolean}>()
 const emit = defineEmits<{open: []; close: []}>()
-let remaining = 5000
+/** Milliseconds a toast stays, or Infinity until dismissed. */
+function duration() { return settings.toastDuration === 'until-dismissed' ? Infinity : settings.toastDuration * 1000 }
+let remaining = duration()
 let started = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let hovered = false
@@ -19,7 +22,7 @@ function pause() {
     }
 }
 function resume() {
-    if (!props.expire || hovered || focused || timer !== undefined) return
+    if (!props.expire || remaining === Infinity || hovered || focused || timer !== undefined) return
     started = Date.now()
     timer = setTimeout(() => { timer = undefined; emit('close') }, remaining)
 }
@@ -33,7 +36,7 @@ function leaveFocus(event: FocusEvent) {
 }
 onMounted(resume)
 onUnmounted(pause)
-watch(() => [props.label, props.detail], () => { pause(); remaining = 5000; resume() })
+watch(() => [props.label, props.detail], () => { pause(); remaining = duration(); resume() })
 </script>
 
 <template>

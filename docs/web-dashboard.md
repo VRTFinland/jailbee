@@ -690,7 +690,7 @@ terminal dashboard retains its Mounts submenu.
 Action feedback and attention notifications share one stack of up to three
 floating toasts. Selected notification types raise a toast once; questions,
 waiting agents, failed actions and explicit agent messages default on. Existing
-notifications on connection do not replay. Every toast expires after five seconds, pausing while hovered or
+notifications on connection do not replay. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5 s, 10 s, 20 s or until dismissed, saved per device), pausing while hovered or
 focused and resuming with its remaining time; the stack limit can displace it
 sooner. Open navigates to the notification's target. Actions show only their
 final result, not a running or pending-question toast. Toast types are configurable;
@@ -1712,8 +1712,9 @@ Escape returns to the repository list first.
 **Menu order.** Repositories and containers in the breadcrumb and logo menus
 (Other containers included) are listed most recently used first by default. Use
 is your own activity: opening a repository, container or session view in the
-web dashboard, and starting a dashboard action on a container or repository from
-either dashboard. It is
+web dashboard, starting a dashboard action on a container or repository from
+either dashboard, and attaching, opening a shell or a tmux session on a container
+from the terminal dashboard. Commands run outside a dashboard are not recorded. It is
 recorded on the host for your user, so the order is the same on every device and
 survives a restart of the shared dashboard state. Repositories and containers
 removed for good leave the record. **Settings → Menu order** chooses, per

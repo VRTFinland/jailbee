@@ -560,7 +560,7 @@ actions and agent messages default on; successful actions, child reports and
 cache cooling default off. The independent Desktop column controls browser/push
 notifications and requires the Browser notifications master switch. Toast choices
 work without HTTPS or browser notification support; the Notifications list keeps
-every type regardless of either column. Every toast expires after five seconds,
+every type regardless of either column. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5, 10, 20 s or until dismissed; per device),
 pausing while hovered or focused and resuming with its remaining time. Actions
 show their final result, not a running or pending-question toast. Open navigates
 to the target. The ⋮ menu open at its notifications or
