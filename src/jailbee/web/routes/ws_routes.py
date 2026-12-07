@@ -78,6 +78,7 @@ from jailbee.web.protocol import (
     Unlocked,
     Unsubscribe,
     UserNotifications,
+    Visit,
     decode_client,
     encode,
 )
@@ -897,6 +898,9 @@ async def _receive(
                     task.add_done_callback(forget)
                 elif isinstance(message, DraftUpdate):
                     await drafts.update(message)
+                elif isinstance(message, Visit):
+                    if ctx.scope.allows(message.prefix) and ctx.hub.connected:
+                        ctx.hub.source.visit(message.prefix, message.container)
                 elif not isinstance(message, ClientAuth):
                     if isinstance(message, Subscribe):
                         # Before following: a push in between must not show it twice.

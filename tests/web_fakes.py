@@ -120,6 +120,11 @@ class FakeSnapshotSource:
         outcomes = {key: out for (key, writer), out in shared.outcomes.items() if writer == origin}
         return DraftView(dict(shared.store.entries), outcomes, self.draft_connection)
 
+    visits: list[tuple[str, str | None]] = field(default_factory=list)
+
+    def visit(self, prefix: str, container: str | None = None) -> None:
+        self.visits.append((prefix, container))
+
     def update_draft(self, update: Any) -> int:
         if self.drafts_down:
             from jailbee.state_service import StateServiceUnavailable
