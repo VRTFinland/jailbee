@@ -1215,11 +1215,12 @@ important notifications (questions, waiting agents and refusals first, then newe
 All notifications and quota.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
-(default off). The logo menu starts with **Dashboard**, all Repositories in
-activity order (current marked), then Settings (including Accounts and the
-unavailable terminal-only Global config), Actions and Help. The repository
-breadcrumb lists Open repository view, all other repositories, then repository
-actions. Repository rows open an in-place submenu with Open repository view,
+(default off). The logo menu starts with **Dashboard**, then Settings (including
+Accounts and the unavailable terminal-only Global config), Actions and Help; on
+the front page it also lists all Repositories in activity order. The repository
+breadcrumb lists Open repository view, an **Actions** submenu with the repository
+actions, then all repositories (current marked). The container breadcrumb shows
+its compact card (actions in its ⋮ menu) and Other containers. Repository rows open an in-place submenu with Open repository view,
 compact container cards and New container…; Back returns to the list. There is
 no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container

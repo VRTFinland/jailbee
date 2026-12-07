@@ -7,6 +7,8 @@ import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import ContainerView from "./ContainerView.vue"
+import userEvent from "@testing-library/user-event"
+import {getByRole} from "@testing-library/dom"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
@@ -572,12 +574,15 @@ async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
     await flushPromises()
     await flushPromises()
 }
-async function pressRow(wrapper: ReturnType<typeof mount>, label: string) {
-    await wrapper.findAll('[role="dialog"] button').find(button => button.text().trim() === label)!.trigger('click')
+async function openCardAction(wrapper: ReturnType<typeof mount>, labels: string[]) {
+    const card = wrapper.get<HTMLElement>('[role="dialog"] [data-container="alpha-1"]').element
+    const user = userEvent.setup()
+    await user.click(getByRole(card, 'button', {name: 'Actions for 1'}))
+    for (const label of labels) await user.click(getByRole(document.body, 'menuitem', {name: label}))
     await flushPromises()
 }
 
-it('opens scoped egress rules from the container menu and sends remove/add without forms', async () => {
+it('opens scoped egress rules from the breadcrumb card menu and sends remove/add without forms', async () => {
     updateSettings({liveSessionsOnly: false})
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []
@@ -597,9 +602,8 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     await openContainerMenu(wrapper)
     const popup = wrapper.get<HTMLElement>('[role="dialog"]').element
     expect(popup.querySelector('[data-container="alpha-1"]')).not.toBeNull()
-    expect(popup.textContent).not.toContain('Egress…')
-    await pressRow(wrapper, 'Network')
-    await pressRow(wrapper, 'Egress…')
+    expect(popup.textContent).not.toContain('Network')
+    await openCardAction(wrapper, ['Network', 'Egress…'])
     const request = sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'egress')!
     expect(request).toMatchObject({view: 'egress', name: 'alpha-1'})
     const remove = {id: 'remove-extra', label: 'Remove', section: 'Network', danger: false}
@@ -630,8 +634,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     await flushPromises()
     expect(wrapper.find('[aria-label="Egress for alpha-1"]').exists()).toBe(false)
     await openContainerMenu(wrapper)
-    await pressRow(wrapper, 'Network')
-    await pressRow(wrapper, 'Egress…')
+    await openCardAction(wrapper, ['Network', 'Egress…'])
     const next = sent.filter(m => m.type === 'get_action_view').at(-1)!
     handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: next.request_id, error: null, rows: [], add})
     await flushPromises()

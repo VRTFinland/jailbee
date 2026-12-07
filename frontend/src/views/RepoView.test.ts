@@ -194,7 +194,9 @@ describe("RepoView", () => {
         )
         await wrapper.get('nav button[aria-label="JailBee"]').trigger("click")
         await flushPromises()
-        expect(wrapper.get('[role="dialog"]').text()).toContain('No repositories')
+        // Off the front page the logo leaves repositories to the repository crumb.
+        expect(wrapper.get('[role="dialog"]').text()).toContain('Dashboard')
+        expect(wrapper.get('[role="dialog"]').text()).not.toContain('Repositories')
         expect(router.currentRoute.value.name).toBe("repo")
         wrapper.unmount()
     })
