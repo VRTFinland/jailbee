@@ -85,7 +85,11 @@ never silently narrowed. The host user is not bound by it.
 
 **Archive**:
 Informational done, cancelled and message notifications that do not count as
-attention and are subject to expiry.
+attention and are subject to expiry. It also holds dismissed important
+notifications: archived questions and waiting agents, and acknowledged
+failures. These stay actionable (an archived question is still answerable) but
+no longer count as attention and are not pushed again; a new question or wait
+arrives active.
 
 **Important notification**:
 A question, waiting agent, failed action or refusal that needs the user's attention.
