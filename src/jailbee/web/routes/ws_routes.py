@@ -352,13 +352,14 @@ async def _push(
             last_snapshot = snapshot
             from jailbee.dashboard.columns import seed_view_state
 
-            async with ctx.card_settings_lock:
-                if ctx.view_state is None:
-                    ctx.view_state = await run_in_threadpool(
-                        seed_view_state, ctx.deps.engine, "web"
-                    )
-                view_state = ctx.view_state
-                last_view_revision = ctx.view_settings_revision
+            if ctx.view_state is None:
+                async with ctx.card_settings_lock:
+                    if ctx.view_state is None:
+                        ctx.view_state = await run_in_threadpool(
+                            seed_view_state, ctx.deps.engine, "web"
+                        )
+            view_state = ctx.view_state
+            last_view_revision = ctx.view_settings_revision
             page = FrontPage(
                 view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
             )
