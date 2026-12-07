@@ -127,7 +127,7 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
     for path, label, target in [
         (f"{base}/subagents/{SUBAGENT_ID}", SESSION_TITLE, base),
         (base, "work", "/repos/work"),
-        ("/repos/other", "JailBee", "/repos/work"),
+        ("/repos/other", "other", "/repos/work"),
     ]:
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
@@ -141,9 +141,10 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
                 "link", name="Open repository view", exact=True
             ).click()
-        elif label == "JailBee":
+        elif label == "other":
+            # The repository crumb, not the logo, lists repositories off the front page.
             breadcrumb.get_by_role("button", name=label, exact=True).click()
-            popup = page.get_by_role("dialog", name="JailBee", exact=True)
+            popup = page.get_by_role("dialog", name=label, exact=True)
             popup.get_by_role("button", name="work", exact=True).click()
             popup.get_by_role("link", name="Open repository view", exact=True).click()
         else:
