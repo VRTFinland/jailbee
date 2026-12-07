@@ -372,6 +372,19 @@ describe('breadcrumb sibling switcher', () => {
         expect(Array.from(titles).filter(el => el.textContent === title)).toHaveLength(2)
         for (const el of titles) expect(el.getAttribute('title')).toBe(el.textContent)
     })
+    it('gives the current session a "No status" placeholder pill only when it has no live state', async () => {
+        const {wrapper, dialog} = await popup('session')
+        const live = structuredClone(row)
+        live.card!.sessions[0]!.session_id = 'live'
+        await wrapper.setProps({row: live, session: {agent: 'claude', id: 'ended', title: 'Ended session'}})
+        const placeholders = dialog.querySelectorAll('[aria-label="No status"]')
+        expect(placeholders).toHaveLength(1)
+        expect(placeholders[0]!.closest('a')?.textContent).toContain('Ended session')
+        expect(placeholders[0]!.classList.contains('session-pill')).toBe(true)
+        expect(dialog.querySelectorAll('.session-pill:not([aria-label="No status"])').length).toBeGreaterThanOrEqual(1)
+        await wrapper.setProps({session: {agent: 'claude', id: 'live'}})
+        expect(dialog.querySelector('[aria-label="No status"]')).toBeNull()
+    })
     it('session lists addressable sibling sessions, marks current and delegates session actions', async () => {
         const {wrapper, dialog, user} = await popup('session')
         expect(getAllByRole(dialog, 'link').every(link => link.getAttribute('href')?.includes('/sessions/'))).toBe(true)
