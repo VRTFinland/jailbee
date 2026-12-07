@@ -72,7 +72,7 @@ def test_notification_actions_button_meets_card_right_edge(
     )
     timestamp.hover()
     assert timestamp.inner_text()
-    button = row.get_by_role("button", name="Actions for restart one", exact=True)
+    button = row.get_by_role("button", name="Show log: restart one", exact=True)
     expect(button).to_be_visible()
     page.wait_for_function(
         "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
@@ -891,8 +891,8 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     chips.get_by_role("button", name="Failed 0", exact=True).click()
     expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
     chips.get_by_role("button", name="All", exact=True).click()
-    # Ongoing work has a menu but no dismiss button; a finished entry has both.
-    expect(queue.get_by_role("button", name="Actions for restart one", exact=True)).to_be_visible()
+    # Ongoing work has direct controls but no dismiss button.
+    expect(queue.get_by_role("button", name="Show log: restart one", exact=True)).to_be_visible()
     expect(queue.get_by_role("button", name="Dismiss restart one", exact=True)).to_have_count(0)
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
     choose_row_action(queue, "restart one", "Show log")

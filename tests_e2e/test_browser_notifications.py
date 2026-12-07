@@ -101,7 +101,7 @@ def test_quick_menu_notification_opens_target_without_notification_sheet(
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     page.get_by_role("button", name="Quick settings", exact=False).click()
     menu = page.get_by_role("dialog", name="Quick settings", exact=True)
-    menu.locator(".summary-row").filter(has_text=notice.title).click()
+    menu.locator(".summary-row").filter(has_text=notice.title).get_by_role("button").click()
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
     expect(menu).to_have_count(0)
     expect(page.get_by_role("dialog", name="Notifications", exact=True)).to_have_count(0)
