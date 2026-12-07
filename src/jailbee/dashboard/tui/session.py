@@ -1305,7 +1305,9 @@ class DashboardSession:
     @staticmethod
     def _in_queue(overlay: Overlay | None) -> bool:
         return isinstance(overlay, Picker) and overlay.purpose in (
-            "queue", "queue-entry", "queue-job"
+            "queue",
+            "queue-entry",
+            "queue-job",
         )
 
     def _return_from_queue(self) -> None:
