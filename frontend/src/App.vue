@@ -95,14 +95,14 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
     } else if (prefs) browserNotifications.update(notices ?? [], prefs, active)
 }, {deep: true})
 // Retain observed ids across reconnects, including notices suppressed at arrival.
-watch(() => [route.name, route.params, dashboard?.state.questionQueueOpen] as const, () => dashboard?.setToastRoute({name: route.name, params: {...route.params}}), {immediate: true, deep: true})
+watch(() => [route.name, route.params, dashboard?.notificationListOpen] as const, () => dashboard?.setToastRoute({name: route.name, params: {...route.params}}), {immediate: true, deep: true})
 const toastHistory = new Map<string, UserNotification>()
 let toastPrimed = false
 watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications] as const, ([synced, notices]) => {
     if (!synced || !dashboard) return
     const current = notices ?? []
     if (toastPrimed) {
-        for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.state.questionQueueOpen, route, dashboard.state.view)) {
+        for (const notice of attentionToasts([...toastHistory.values()], current, dashboard.notificationListOpen, route, dashboard.state.view)) {
             const display = displayNotification(notice, name => containerName(dashboard.state.view, name, true))
             dashboard.addNotificationToast(display, display.title)
         }
