@@ -1307,7 +1307,9 @@ def test_add_unresolvable_later_entry_writes_nothing(tmp_path, mocker):
     from jailbee.egress import NetworkResolveError
 
     _repo(tmp_path, mocker)
-    mocker.patch("jailbee.egress_scope.resolve_entries", side_effect=[[], NetworkResolveError("bad")])
+    mocker.patch(
+        "jailbee.egress_scope.resolve_entries", side_effect=[[], NetworkResolveError("bad")]
+    )
     add = mocker.patch("jailbee.egress_scope.add_container_entry")
     result = runner.invoke(app, ["net", "egress", "add", "a.org", "b.org"])
     assert result.exit_code == 1

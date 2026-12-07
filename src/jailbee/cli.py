@@ -9661,20 +9661,26 @@ def _egress_arguments(
     instances = Incus().list_containers(fast=True)
     names = {str(row["name"]) for row in instances}
     matches = [
-        arg for arg in arguments
-        if arg in names or any(short_name(cfg, name) == arg for name in names)
+        arg
+        for arg in arguments
+        if arg in names
+        or any(short_name(cfg, name) == arg for name in names)
         or find_by_alias(cfg, instances, arg) is not None
     ]
     if len(matches) > 1:
         raise typer.BadParameter(f"multiple container names: {', '.join(matches)}")
     if matches and container_option is not None:
         raise typer.BadParameter("pass NAME or --container, not both")
-    return [arg for arg in arguments if arg not in matches], matches[0] if matches else container_option
+    return [arg for arg in arguments if arg not in matches], matches[
+        0
+    ] if matches else container_option
 
 
 @egress_app.command("add")
 def egress_add_cmd(
-    arguments: Annotated[list[str] | None, typer.Argument(help="Entries and optional container name.")] = None,
+    arguments: Annotated[
+        list[str] | None, typer.Argument(help="Entries and optional container name.")
+    ] = None,
     container_option: Annotated[
         str | None,
         typer.Option(
@@ -9745,8 +9751,11 @@ def egress_add_cmd(
     for item in entries:
         try:
             validate_allow_entry(item)
-            if (not is_wildcard_entry(item) and item not in cfg.effective_egress_allow()
-                and not (repo and item in egress_scope.local_entries(cfg.container_prefix))):
+            if (
+                not is_wildcard_entry(item)
+                and item not in cfg.effective_egress_allow()
+                and not (repo and item in egress_scope.local_entries(cfg.container_prefix))
+            ):
                 egress_scope.resolve_entries([item])
         except ValueError as exc:
             error(str(exc))
@@ -9754,8 +9763,11 @@ def egress_add_cmd(
         except NetworkResolveError as exc:
             error(f"{exc}\nNothing was stored.")
             raise typer.Exit(1) from exc
-    if all(item in cfg.effective_egress_allow() or
-           (repo and item in egress_scope.local_entries(cfg.container_prefix)) for item in entries):
+    if all(
+        item in cfg.effective_egress_allow()
+        or (repo and item in egress_scope.local_entries(cfg.container_prefix))
+        for item in entries
+    ):
         for item in entries:
             if repo and item in egress_scope.local_entries(cfg.container_prefix):
                 info(f"'{item}' is already a repo override — nothing to do.")
@@ -9769,11 +9781,17 @@ def egress_add_cmd(
         assert container is not None
         extras = egress_scope.container_extras(incus, container)
         raw = next((row for row in incus.list_containers() if row.get("name") == container), {})
-        if any(is_wildcard_entry(item) and item not in extras
-               and item not in cfg.effective_egress_allow() for item in entries):
+        if any(
+            is_wildcard_entry(item)
+            and item not in extras
+            and item not in cfg.effective_egress_allow()
+            for item in entries
+        ):
             if generation_of(cfg, raw) != "work":
-                error("container-scope wildcards need the work network "
-                      "(run `jailbee net migrate`), or add it with --repo")
+                error(
+                    "container-scope wildcards need the work network "
+                    "(run `jailbee net migrate`), or add it with --repo"
+                )
                 raise typer.Exit(2)
     for entry in entries:
         if repo and entry in egress_scope.local_entries(cfg.container_prefix):
@@ -9797,17 +9815,25 @@ def egress_add_cmd(
             if is_wildcard_entry(entry) and not egress_proxy.proxy_up_or_warn(
                 incus, storage_pool=cfg.service_storage_pool()
             ):
-                error(f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`.")
+                error(
+                    f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
+                )
                 raise typer.Exit(1)
             success(f"{added} Run `jailbee apply` to push it.")
             continue
 
         assert container is not None
-        if entry in egress_scope.container_extras(incus, container) and for_ is None and not no_revert:
+        if (
+            entry in egress_scope.container_extras(incus, container)
+            and for_ is None
+            and not no_revert
+        ):
             info(f"'{entry}' is already an override on '{container}' — nothing to do.")
             continue
         try:
-            env_changed = egress_scope.add_container_entry(cfg, incus, container, entry, until=until, resolved=True)
+            env_changed = egress_scope.add_container_entry(
+                cfg, incus, container, entry, until=until, resolved=True
+            )
         except egress_scope.ContainerEntryError as exc:
             error(str(exc))
             raise typer.Exit(exc.exit_code) from exc
@@ -9818,7 +9844,9 @@ def egress_add_cmd(
 
 @egress_app.command("rm")
 def egress_rm_cmd(
-    arguments: Annotated[list[str] | None, typer.Argument(help="Entries and optional container name.")] = None,
+    arguments: Annotated[
+        list[str] | None, typer.Argument(help="Entries and optional container name.")
+    ] = None,
     container_option: Annotated[
         str | None,
         typer.Option(
@@ -9907,8 +9935,10 @@ def egress_rm_cmd(
     for item in entries:
         if item not in available:
             if item in cfg.effective_egress_allow():
-                error(f"'{item}' comes from your config, not from an override. "
-                      f"Edit {_egress_config_source(cfg, config)} and run `jailbee apply`.")
+                error(
+                    f"'{item}' comes from your config, not from an override. "
+                    f"Edit {_egress_config_source(cfg, config)} and run `jailbee apply`."
+                )
             else:
                 error(f"'{item}' is not an override.")
             raise typer.Exit(1)

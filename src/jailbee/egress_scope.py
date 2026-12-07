@@ -318,7 +318,13 @@ def set_egress_deadlines(incus: Incus, name: str, values: dict[str, str]) -> Non
 
 
 def add_container_entry(
-    cfg: Config, incus: Incus, name: str, entry: str, *, until: datetime | None = None, resolved: bool = False
+    cfg: Config,
+    incus: Incus,
+    name: str,
+    entry: str,
+    *,
+    until: datetime | None = None,
+    resolved: bool = False,
 ) -> bool:
     """Store and materialise an override; return whether proxy env changed."""
     from jailbee import egress_proxy
