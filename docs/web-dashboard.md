@@ -280,11 +280,22 @@ connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.
 This does not change the terminal dashboard's list.
 
-On the front page and repository lists, an orchestrator and its children form a
-labelled family group with an equal-width grid of cards. The orchestrator comes
-first; the header names it and counts children. Unlisted parents leave ordinary
-cards with a child badge. Names have no terminal tree glyphs. Child counts and container
-pages include children across all visible repositories; excluded repositories
+On the front page, **Show cards** / **Show list** next to the container filter
+switches layouts. The browser remembers an explicit choice on this device. Until
+you choose, the front page uses a list at 900 px and wider, and cards on narrower
+screens or with the e-ink display profile. The list shows the dashboard columns in
+a compact table, with a creation phase for containers still being created. Use the
+chevron on a repository heading to fold or unfold its rows, or the container name
+to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bulk
+actions work as on cards. Selection, the filter and folded repositories stay in
+place when you switch layouts.
+
+In the list, the tree indents children under their orchestrator. On cards,
+an orchestrator and its children form a labelled family group with an equal-width
+grid. The orchestrator comes first; the header names it and counts children.
+Unlisted parents leave ordinary cards with a child badge. Card names have no
+terminal tree glyphs. Child counts and container pages include children across all
+visible repositories; excluded repositories
 never contribute to counts. The orchestrator card shows active / total children,
 using the Active filter predicate; its tooltip breaks down orchestration states.
 Each child shows its state and runner when known.

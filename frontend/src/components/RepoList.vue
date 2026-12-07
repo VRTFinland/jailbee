@@ -1,39 +1,20 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import {useRouter} from "vue-router"
 import SelectionBar from './ui/SelectionBar.vue'
 import type {FrontPageView} from "../protocol"
-import {settings, updateSettings} from "../settings"
+import {settings, updateSettings, type ContainerLayout} from "../settings"
 import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
-import RepoCounts from "./ui/RepoCounts.vue"
-import {cardStatus} from "./ui/status"
+import ContainerList from "./ContainerList.vue"
+import RepoHeading from "./RepoHeading.vue"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
-import Menu from "./ui/Menu.vue"
-import {actionMenuEntries, flatMenuItems, type MenuEntry} from "./ui/menuTree"
-import {presentContextActions, useContextActions} from '../composables/contextActions'
-import ContextActionViews from './ContextActionViews.vue'
-import IconButton from "./ui/IconButton.vue"
-
+import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
 const dashboard = useDashboard()
-const router = useRouter()
-const SESSION_HISTORY = "client:session-history"
-/** The repository menu: the server's actions (none while commands are disabled), then the client-side Session history page link. */
-function repoItems(prefix: string): MenuEntry[] {
-    const actions = actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[prefix] ?? []), dashboard?.state.menuSections)
-    return actions
-}
-const contextActions = useContextActions()
-function selectRepoItem(prefix: string, value: string) {
-    const item = flatMenuItems(dashboard?.state.repositoryMenus[prefix] ?? []).find(item => item.id === value)
-    if (item) { contextActions.select(item); return }
-    if (value === SESSION_HISTORY) void router.push({name: "repo-sessions", params: {prefix}})
-    else void dashboard?.runMenuItem(value)
-}
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
+    layout?: ContainerLayout
     showHeadings?: boolean
     showFilterNotice?: boolean
     /** Keep a repository with no matching container (its heading carries the actions menu). */
@@ -48,6 +29,10 @@ const selection = computed(() => settings.containerFilter === "all" ? null
     : props.view.filters?.[settings.containerFilter] ?? {visible: [], context: []})
 const context = computed(() => new Set(selection.value?.context ?? []))
 const expanded = ref<Record<string, boolean>>({})
+const folded = ref(new Set<string>())
+function toggleFold(prefix: string) {
+    if (!folded.value.delete(prefix)) folded.value.add(prefix)
+}
 const quiet = computed(() => {
     const visible = new Set(selection.value?.visible ?? [])
     return Object.fromEntries(ordered.value.map(repo => {
@@ -104,9 +89,11 @@ const ordered = computed(() => props.view.repos.map(repo => {
     })}
 }))
 const repos = computed(() => {
-    if (!selection.value) return ordered.value
+    // The table follows the snapshot order; cards keep their stable reading order.
+    const source = props.layout === "list" ? props.view.repos : ordered.value
+    if (!selection.value) return source
     const visible = new Set(selection.value.visible)
-    return ordered.value.map(repo => ({...repo,
+    return source.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
     })).filter(repo => props.keepEmpty || repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
 })
@@ -140,9 +127,10 @@ function families(rows: ContainerRow[]) {
 const selecting = ref(false)
 const selected = ref<string[]>([])
 let anchor: string | null = null
-const visibleNames = computed(() => repos.value.flatMap(repo => repo.containers.map(row => row.name)))
+const filteredNames = computed(() => repos.value.flatMap(repo => repo.containers.map(row => row.name)))
+const visibleNames = computed(() => repos.value.flatMap(repo => folded.value.has(repo.prefix) ? [] : repo.containers.map(row => row.name)))
 function closeSelection() { selecting.value = false; if (selected.value.length) selected.value = []; anchor = null }
-function selectCard(name: string, gesture: {shiftKey: boolean; ctrlKey: boolean}) {
+function selectRow(name: string, gesture: RowSelectionGesture) {
     selecting.value = true
     const names = visibleNames.value
     if (gesture.shiftKey && anchor && names.includes(anchor)) {
@@ -161,10 +149,10 @@ function clearMissing(name: string) {
     return missingSelected.delete(name)
 }
 let lastRequest = ''
-watch([selected, visibleNames, () => props.view.repos, () => dashboard?.state.actionsDisabled], () => {
+watch([selected, filteredNames, () => props.view.repos, () => dashboard?.state.actionsDisabled], () => {
     if (dashboard?.state.actionsDisabled) { closeSelection(); return }
     const rows = new Map(props.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row] as const)))
-    const retained = selected.value.filter(name => !rows.has(name) || visibleNames.value.includes(name))
+    const retained = selected.value.filter(name => !rows.has(name) || filteredNames.value.includes(name))
     if (retained.length !== selected.value.length) { selected.value = retained; return }
     for (const name of selectedStates.keys()) if (!selected.value.includes(name)) selectedStates.delete(name)
     for (const name of missingSelected.keys()) if (!selected.value.includes(name)) clearMissing(name)
@@ -197,44 +185,40 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', escapeSelection)
     for (const name of missingSelected.keys()) clearMissing(name)
 })
-function counts(rows: ContainerRow[]) {
-    const states = rows.map(row => cardStatus(row).status)
-    return {waiting: states.filter(state => state === 'waiting').length,
-        working: states.filter(state => state === 'busy').length,
-        error: states.filter(state => state === 'error').length}
-}
 </script>
 
 <template>
-    <ContextActionViews :actions="contextActions" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
-    <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
-        <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}">
-            <span class="repo-title">
-                <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
-                <RepoCounts v-bind="counts(repo.containers)" />
-            </span>
-            <Menu v-if="dashboard" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="selectRepoItem(repo.prefix, $event)">
-                <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
-            </Menu>
-        </h2>
-        <p v-if="repo.containers.length === 0 && (showHeadings || !quiet[repo.prefix]?.count)" class="muted empty">{{ settings.containerFilter === 'all' ? 'No containers.' : 'No matching containers.' }}</p>
-        <ul v-else class="rows">
-            <template v-for="group in families(repo.containers)" :key="group.row.name">
-                <li v-if="group.children.length" class="family" :data-family="group.row.name">
-                    <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
-                    <ul class="family-rows">
-                        <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
-                    </ul>
-                </li>
-                <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)" />
+    <ContainerList v-if="layout === 'list' && repos.length" :columns="view.columns" :repos="repos" :folded="folded"
+        :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
+        :selecting="selecting" :selected="selected" @select="selectRow">
+        <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
+    </ContainerList>
+    <template v-else>
+        <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
+            <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}">
+                <RepoHeading :repo="repo" :folded="layout === undefined ? undefined : folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" />
+            </h2>
+            <template v-if="!folded.has(repo.prefix)">
+                <p v-if="repo.containers.length === 0 && (showHeadings || !quiet[repo.prefix]?.count)" class="muted empty">{{ settings.containerFilter === 'all' ? 'No containers.' : 'No matching containers.' }}</p>
+                <ul v-else class="rows">
+                    <template v-for="group in families(repo.containers)" :key="group.row.name">
+                        <li v-if="group.children.length" class="family" :data-family="group.row.name">
+                            <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
+                            <ul class="family-rows">
+                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectRow(c.name, $event)" />
+                            </ul>
+                        </li>
+                        <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectRow(group.row.name, $event)" />
+                    </template>
+                </ul>
+                <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
+                    {{ quiet[repo.prefix].count }} quiet {{ quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="quiet[repo.prefix].stopped"> · {{ quiet[repo.prefix].stopped }} stopped</template>
+                </Button>
             </template>
-        </ul>
-        <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
-            {{ quiet[repo.prefix].count }} quiet {{ quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="quiet[repo.prefix].stopped"> · {{ quiet[repo.prefix].stopped }} stopped</template>
-        </Button>
-    </section>
+        </section>
+    </template>
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
@@ -253,16 +237,9 @@ function counts(rows: ContainerRow[]) {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);
 }
-.repo-heading { display: flex; align-items: center; gap: var(--md-space-12); }
-/* The name and counts wrap among themselves; the actions button stays on their
-   line, so it never adds a line of its own when it arrives. */
-.repo-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-12); min-width: 0; }
-.repo-title a { overflow-wrap: anywhere; }
-/* Reserve the actions button's height before the menus arrive, which can take
-   seconds: a heading growing then shifts every card under an e-ink page turn. */
+/* Reserve the actions button's height before menus arrive. */
 .repo-heading.live { min-height: var(--md-target-min); }
-.repo-heading a { color: inherit; text-decoration: none; }
-.repo-heading a:hover { text-decoration: underline; }
+.table-heading { margin: 0; }
 .muted { color: var(--md-on-surface-variant); }
 /* As many columns as fit, 300px at least (no column cap); a phone gets one. */
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--md-space-8); }

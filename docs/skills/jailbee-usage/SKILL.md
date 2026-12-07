@@ -1196,6 +1196,10 @@ For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
 footer with **Show all**; repository pages retain local quiet-container expansion.
+On the front page, **Show cards** / **Show list** next to the filter switches
+layouts and remembers the choice on this device. The default is list from 900 px
+and cards on narrower screens or e-ink. Both layouts keep the same filter,
+selection and folded repositories.
 For compact cards, direct card navigation to the container view, shared Card/Panel
 settings (Panel controls the inline details), and Claude
 context meters, agent timelines and token totals/rate plots, read the

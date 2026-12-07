@@ -7,6 +7,7 @@ import Menu, {type MenuItem} from "./Menu.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
+import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import MetricPopover from "./MetricPopover.vue"
@@ -56,22 +57,12 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     childMarker?: boolean; compact?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
     runner?: string | null}>()
-const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]; navigate: []}>()
-let pressTimer: ReturnType<typeof setTimeout> | undefined
-let pressStart: {x: number; y: number} | undefined
-let suppressClick = false
-function cancelPress() { clearTimeout(pressTimer); pressTimer = undefined; pressStart = undefined }
-function selectClick(event: MouseEvent) {
+const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []}>()
+const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
+function rowClick(event: MouseEvent) {
     if (props.compact && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
-    if (suppressClick) {
-        suppressClick = false
-        event.preventDefault(); event.stopImmediatePropagation()
-    } else if (props.selectionEnabled && (props.selecting || event.shiftKey || event.ctrlKey || event.metaKey)) {
-        event.preventDefault(); event.stopImmediatePropagation()
-        emit('select', {shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
-    } else if ((event.target as HTMLElement).closest?.('[data-metric-trigger]')) {
-        // The figure is its own hover/focus target (it paints above the row's link),
-        // so a plain click on it navigates like the rest of the row.
+    if (!selectClick(event) && (event.target as HTMLElement).closest?.('[data-metric-trigger]')) {
+        // The figure paints above the link but a plain click still navigates.
         void router.push(containerRoute.value)
     }
 }
@@ -79,24 +70,6 @@ function statusNavigate() {
     if (props.selectionEnabled && props.selecting) emit('select', {shiftKey: false, ctrlKey: false})
     else void router.push(containerRoute.value)
 }
-function beginPress(event: PointerEvent) {
-    suppressClick = false
-    if (!props.selectionEnabled || event.button !== 0) return
-    const target = event.target as HTMLElement
-    if (target.closest('button, input, a, [data-metric-trigger], [data-status-gesture]') && !target.closest('.list-row-link')) return
-    cancelPress()
-    pressStart = {x: event.clientX, y: event.clientY}
-    pressTimer = setTimeout(() => {
-        suppressClick = true
-        actionOpen.value = false
-        emit('select', {shiftKey: false, ctrlKey: false})
-    }, 550)
-}
-function movePress(event: PointerEvent) {
-    if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress()
-}
-watch(() => props.selecting, selecting => { if (selecting) actionOpen.value = false })
-onBeforeUnmount(cancelPress)
 const descriptionId = useId()
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
@@ -117,16 +90,6 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
         default: return true
     }
 }
-const actionOpen = ref(false)
-function contextMenu(event: MouseEvent) {
-    if (props.compact) return
-    if (props.selecting || suppressClick || pressTimer && pointerType === 'touch') { event.preventDefault(); return }
-    if (!dashboard?.state.actionMenus[props.row.name]?.length) return
-    event.preventDefault()
-    actionOpen.value = true
-}
-let pointerType: string | undefined
-function pointer(event: PointerEvent) { pointerType = event.pointerType }
 const containerRoute = computed(() => ({name: 'container', params: {name: props.row.name}}))
 /** Exception links address the same details sections in the container view. */
 function sectionRoute(section: string) {
@@ -217,10 +180,10 @@ const childBreakdown = computed(() => [
 </script>
 
 <template>
-    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerleave="cancelPress" @pointerdown="pointer">
+        @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
         <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><span v-if="row.orchestrator && row.child_count" class="ui-pill" data-child-count :title="childBreakdown" :aria-label="childBreakdown">⎈ {{ row.active_child_count ?? 0 }}/{{ row.child_count }}</span><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" @click.stop="emit('navigate')" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>

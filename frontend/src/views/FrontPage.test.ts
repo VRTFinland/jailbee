@@ -55,6 +55,159 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it.each([
+        {width: 1280, eink: false, list: true},
+        {width: 390, eink: false, list: false},
+        {width: 1280, eink: true, list: false},
+    ])("defaults to list=$list at $width px (e-ink=$eink)", async ({width, eink, list}) => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(width >= 900px)" && width >= 900,
+            addEventListener() {}, removeEventListener() {},
+        }))
+        updateSettings({einkMode: eink})
+        const {wrapper} = setup()
+        try {
+            await nextTick()
+            expect(wrapper.find('table[aria-label="Containers"]').exists()).toBe(list)
+            expect(wrapper.find('li[data-container="alpha-1"]').exists()).toBe(!list)
+        } finally {
+            wrapper.unmount()
+        }
+    })
+
+    it("remembers the title bar layout choice across reloads, overriding width and e-ink", async () => {
+        updateSettings({einkMode: true})
+        const initial = setup().wrapper
+        const toggle = () => initial.get('header button[aria-label="Show list"]')
+        expect(initial.find('header button[aria-label="Container filter: All"]').exists()).toBe(true)
+        await toggle().trigger('click')
+        expect(initial.find('table[aria-label="Containers"]').exists()).toBe(true)
+        initial.unmount()
+
+        reloadSettings()
+        const reloaded = setup().wrapper
+        expect(reloaded.find('table[aria-label="Containers"]').exists()).toBe(true)
+        await reloaded.get('header button[aria-label="Show cards"]').trigger('click')
+        expect(reloaded.find('li[data-container="alpha-1"]').exists()).toBe(true)
+        reloaded.unmount()
+
+        updateSettings({einkMode: false})
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {},
+        }))
+        reloadSettings()
+        const desktop = setup().wrapper
+        expect(desktop.find('li[data-container="alpha-1"]').exists()).toBe(true)
+        desktop.unmount()
+    })
+
+    it("renders repository headings and a linked family tree with the snapshot's cells", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, router} = setup()
+        const view = orchestrationView()
+        view.columns.push({name: 'doing', header: 'DOING'})
+        const rows = view.repos[0].containers
+        rows[0].agent = 'waiting'
+        rows[0].cells.push('Review requested')
+        rows[1].agent = 'busy'
+        rows[1].cells.push('Running tests')
+        rows[2].create_phase = 'Provisioning'
+        push(view)
+        await nextTick()
+
+        const table = wrapper.get('table')
+        expect(table.findAll('th[scope="col"]').map(cell => cell.text()).slice(0, 2)).toEqual(['NAME', 'DOING'])
+        const group = table.get('tbody[data-repo="alpha"]')
+        const header = group.get('th[scope="rowgroup"]')
+        expect(header.text()).toContain('1 waiting')
+        expect(header.text()).toContain('1 working')
+        expect(header.find('button[aria-label="Actions for repository alpha"]').exists()).toBe(true)
+        expect(group.findAll('tr[data-container]').map(row => row.attributes('data-container'))).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
+        expect(group.get('[data-container="alpha-orch"]').text()).not.toContain('└')
+        const child = group.get('[data-container="alpha-task-a"]')
+        expect(child.text()).toContain('└')
+        expect(child.text()).toContain('Running tests')
+        expect(group.get('[data-container="alpha-task-b"]').text()).toContain('Creating · Provisioning')
+        const link = child.get('a')
+        expect(link.text()).toBe('task-a')
+        await link.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-task-a')
+        wrapper.unmount()
+    })
+
+    it('keeps the active filter and folded repositories when switching layouts', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'active'})
+        const {wrapper, push} = setup()
+        const view = orchestrationView()
+        view.filters = {active: {visible: ['alpha-orch', 'alpha-task-a'], context: ['alpha-orch']}}
+        push(view)
+        await nextTick()
+        const button = (label: string) => getByRole(wrapper.element, 'button', {name: label})
+        expect(wrapper.find('[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        button('Collapse repository alpha').click()
+        await nextTick()
+        expect(wrapper.findAll('[data-container]')).toHaveLength(0)
+        button('Show cards').click()
+        await nextTick()
+        expect(wrapper.findAll('[data-container]')).toHaveLength(0)
+        expect(button('Expand repository alpha').getAttribute('aria-expanded')).toBe('false')
+        button('Expand repository alpha').click()
+        await nextTick()
+        expect(wrapper.find('li[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        button('Show list').click()
+        await nextTick()
+        expect(wrapper.find('tr[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('uses the same row actions and bulk selection in list and cards', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, send, message, router} = setup()
+        const view = orchestrationView()
+        push(view)
+        message(contextMenus({commands: true, names: view.repos[0].containers.map(row => row.name)}))
+        await nextTick()
+
+        const row = (name: string) => wrapper.get(`tr[data-container="${name}"]`)
+        const trigger = 'button[aria-label="Actions for orch"]'
+        expect(row('alpha-orch').find(trigger).exists()).toBe(true)
+        await row('alpha-orch').get(trigger).trigger('click')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+        await row('alpha-orch').trigger('contextmenu')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+
+        await row('alpha-orch').get('a').trigger('click', {ctrlKey: true})
+        await row('alpha-orch').get(trigger).trigger('click')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+        await row('alpha-task-b').trigger('click', {shiftKey: true})
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        await wrapper.get('header button[aria-label="Show cards"]').trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        expect(wrapper.findAll('li.selected[data-container]')).toHaveLength(3)
+        await wrapper.get('header button[aria-label="Show list"]').trigger('click')
+        expect(wrapper.findAll('tr.selected[data-container]')).toHaveLength(3)
+        message({type: 'action_state', v: PROTOCOL_VERSION, entries: [{
+            entry_id: 123, argv: ['restart', 'alpha-orch'], target: 'alpha-orch', origin: 'Phone', state: 'running', finished: false,
+        }]})
+        await nextTick()
+        expect(row('alpha-orch').get('[role="status"]').text()).toContain('restart')
+        const current = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions').at(-1)
+        expect(current.targets).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: current.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        await nextTick()
+        getByRole(wrapper.get<HTMLElement>('[role="toolbar"]').element, 'button', {name: 'Restart'}).click()
+        expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'run_bulk_action', verb: 'restart', targets: current.targets})
+        wrapper.unmount()
+    })
+
     it("opens a repository's Session history from its heading menu while commands are disabled", async () => {
         const {wrapper, router} = setup()
         await wrapper.get('[aria-label="Actions for repository alpha"]').trigger("click")

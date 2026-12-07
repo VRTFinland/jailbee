@@ -6,9 +6,10 @@ import {computed, ref} from "vue"
 import RepoList from "../components/RepoList.vue"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
+import {useMediaQuery} from "../composables/usePhoneWidth"
 import {useSlowView} from "../composables/useSlowView"
 import {useDashboard} from "../dashboard"
-import {settings} from "../settings"
+import {settings, updateSettings} from "../settings"
 
 const props = withDefaults(defineProps<{refreshMs?: number}>(), {refreshMs: 60_000})
 
@@ -16,6 +17,9 @@ const dashboard = useDashboard()
 const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
 const eink = computed(() => settings.displayProfile === "eink")
+const wide = useMediaQuery("(width >= 900px)")
+const layout = computed(() => settings.containerLayout ?? (wide.value && !eink.value ? "list" : "cards"))
+const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
 // E-ink: the list is a displayed copy refreshed slowly or on demand.
 const {shown: view, refresh} = useSlowView(
     () => dashboard?.state.view ?? null,
@@ -28,7 +32,11 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 
 <template>
     <div>
-        <TitleBar @readable-top="readableTop = $event" title="JailBee" context="containers"><ContainerFilter /></TitleBar>
+        <TitleBar @readable-top="readableTop = $event" title="JailBee" context="containers">
+            <IconButton :icon="alternateLayout === 'cards' ? 'cards' : 'all'" :label="`Show ${alternateLayout}`"
+                @click="updateSettings({containerLayout: alternateLayout})" />
+            <ContainerFilter />
+        </TitleBar>
         <div class="page">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
@@ -38,7 +46,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main>
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
                 <template v-else>
-                    <RepoList :view="view" :show-filter-notice="false" />
+                    <RepoList :view="view" :layout="layout" :show-filter-notice="false" />
                 </template>
             </main>
             <PageNav :pager="pager" />

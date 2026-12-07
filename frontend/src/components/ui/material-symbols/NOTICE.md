@@ -25,6 +25,7 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 | edit-square | edit_square |
 | active | bolt |
 | all | view_list |
+| cards | grid_view |
 | chat | chat_bubble |
 | question | question_mark |
 | menu | more_vert |

@@ -851,9 +851,16 @@ Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
 The filter control also works on e-ink. The Settings overlay shows the device name and
 Log out, which returns to login. The terminal dashboard is unchanged.
-The front page and repository container lists group orchestrators and children in
-equal-size cards under a family header naming the orchestrator and child count;
-web names omit terminal tree glyphs. Orchestrator cards show active/total children,
+On the front page, **Show cards** / **Show list** next to the filter switches
+layouts and remembers the choice in this browser. Until set, the default is list
+at 900 px and wider, cards on narrower screens or in the e-ink display profile.
+The list uses the dashboard columns and indents children under their orchestrator.
+Repository chevrons fold or unfold their rows; container name links open their
+pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
+Switching layouts preserves the filter, selection and folded repositories.
+In the card layout, orchestrators and children appear in equal-size cards under
+a family header naming the orchestrator and child count, without terminal tree
+glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
 Their context menus begin with **Child containers (N)**, an in-place submenu of
 compact child cards in activity order; selecting a card opens that container.
