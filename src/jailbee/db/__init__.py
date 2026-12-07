@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 41
+CURRENT_SCHEMA_VERSION = 42
 
 
 def state_dir() -> Path:
@@ -466,6 +466,10 @@ def _migrate_to_v41(conn: Connection) -> None:
         conn.exec_driver_sql("ALTER TABLE background_op ADD COLUMN pid_start INTEGER")
 
 
+def _migrate_to_v42(conn: Connection) -> None:
+    """v41 -> v42 adds web_push_mutes through create_all."""
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -508,6 +512,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     39: _migrate_to_v39,
     40: _migrate_to_v40,
     41: _migrate_to_v41,
+    42: _migrate_to_v42,
 }
 
 

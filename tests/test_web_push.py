@@ -218,6 +218,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         factory.only.user_notifications[notice.key] = updated
         factory.only.on_update()
         wait_until(lambda: len(sent) == 1)
+        assert len(str(sent[0][1].pop("dismiss"))) == 64
         assert sent[0][1] == {
             "kind": "notification",
             "tag": "waiting:s",
@@ -433,6 +434,7 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
     by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
     for name in ("locked", "idle"):
         tag = by_name[name]["tag"]
+        assert len(str(by_name[name].pop("dismiss"))) == 64
         assert by_name[name] == {
             "kind": "notification",
             "tag": tag,

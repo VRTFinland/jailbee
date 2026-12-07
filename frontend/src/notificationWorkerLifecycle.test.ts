@@ -17,13 +17,19 @@ function worker() {
         location: {origin: 'https://dashboard.example'},
         clients: {matchAll: vi.fn(async () => [{visibilityState: 'visible'}])},
     }
-    new Function('self', source)(self)
+    const fetch = vi.fn(async () => ({status: 204}))
+    new Function('self', 'fetch', source)(self, fetch)
     async function push(payload: unknown) {
         let pending: Promise<unknown> | undefined
         handlers.get('push')!({data: {json: () => payload}, waitUntil: (promise: Promise<unknown>) => {pending = promise}})
         await pending
     }
-    return {self, matching, unrelated, push}
+    async function dismiss(notification: object) {
+        let pending: Promise<unknown> | undefined
+        handlers.get('notificationclose')!({notification, waitUntil: (promise: Promise<unknown>) => {pending = promise}})
+        await pending
+    }
+    return {self, matching, unrelated, push, dismiss, fetch}
 }
 
 describe('service worker notification cleanup', () => {
@@ -33,6 +39,20 @@ describe('service worker notification cleanup', () => {
         expect(matching.close).toHaveBeenCalledOnce()
         expect(unrelated.close).not.toHaveBeenCalled()
         expect(self.registration.showNotification).not.toHaveBeenCalled()
+    })
+
+    it('posts the swiped tag and its proof to the worker scope without ambient credentials', async () => {
+        const {self, push, dismiss, fetch} = worker()
+        self.clients.matchAll.mockResolvedValue([])
+        await push({kind: 'notification', tag: 'waiting:s', title: 'Needs input', dismiss: 'proof'})
+        const [, options] = self.registration.showNotification.mock.calls[0]!
+        await dismiss(options)
+        expect(fetch).toHaveBeenCalledWith('https://dashboard.example/api/push/dismiss', {
+            method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({tag: 'waiting:s', proof: 'proof'}),
+        })
+        await dismiss({tag: 'old'})
+        expect(fetch).toHaveBeenCalledOnce()
     })
 
     it('also closes the opaque tag a locked push was shown under', async () => {

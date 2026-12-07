@@ -23,7 +23,7 @@ self.addEventListener('push', event => {
             body: typeof payload.body === 'string' ? payload.body : '',
             icon: new URL('icon-192.png', self.registration.scope).href,
             badge: new URL('badge-96.png', self.registration.scope).href,
-            tag: payload.tag, data: {url: target.href},
+            tag: payload.tag, data: {url: target.href, ...(typeof payload.dismiss === 'string' ? {dismiss: payload.dismiss} : {})},
         })
     })())
 })
@@ -39,6 +39,14 @@ self.addEventListener('notificationclick', event => {
             await client.focus()
         } else await self.clients.openWindow(target.href)
     })())
+})
+self.addEventListener('notificationclose', event => {
+    const {tag, data} = event.notification
+    if (!tag || typeof data?.dismiss !== 'string') return
+    event.waitUntil(fetch(new URL('api/push/dismiss', self.registration.scope).href, {
+        method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({tag, proof: data.dismiss}),
+    }).catch(() => undefined))
 })
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))

@@ -72,6 +72,7 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
             json={"browser_enabled": True, "enabled_types": []},
         )
         client.portal.call(ctx.push_delivery.deliver, replace(notice, resolved=True))
+        assert len(sent[0][1].pop("dismiss")) == 64
         assert [payload for _, payload in sent] == [
             {
                 "kind": "notification",
@@ -300,6 +301,41 @@ def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tu
         )
     )
     return app, factory
+
+
+@pytest.mark.parametrize("kind", ["questions", "agent"])
+def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path, kind: str) -> None:
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    ctx = app.state.web
+    with TestClient(app) as client:
+        for name in ("phone", "desktop"):
+            headers = _enroll(
+                client, ctx.sessions.create(name), f"https://fcm.googleapis.com/fcm/send/{name}"
+            )
+            client.put(
+                "/api/session/notifications",
+                headers=headers,
+                json={"browser_enabled": True, "enabled_types": [kind]},
+            )
+        source = factory.only
+        notice = replace(NOTICE, type=kind, prefix="alpha")
+        source.user_notifications[notice.key] = notice
+        client.portal.call(ctx.push_delivery.deliver, notice)
+        assert len(sent) == 2
+        payload = sent[0]
+        path = "/api/push/dismiss"
+        assert client.post(path, json={"tag": payload["tag"], "proof": "invalid"}).status_code == 403
+        result = client.post(path, json={"tag": payload["tag"], "proof": payload.get("dismiss", "")})
+        assert result.status_code == 204, result.text
+        wait_until(lambda: any(p["kind"] == "close" for p in sent))
+        assert source.user_notifications[notice.key].resolved is (kind == "agent")
+        if kind == "questions":
+            assert [p["kind"] for p in sent] == ["notification", "notification", "close"]
+            client.portal.call(ctx.push_delivery.deliver, replace(notice, body="Edited"))
+            assert len(sent) == 3
 
 
 def test_a_notice_for_an_excluded_repo_is_never_pushed(tmp_path: Path) -> None:

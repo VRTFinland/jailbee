@@ -132,6 +132,15 @@ class WebPushReceipt(SQLModel, table=True):
     tag: str = Field(primary_key=True)
 
 
+class WebPushMute(SQLModel, table=True):
+    """An unresolved notice episode whose system notifications were swiped away."""
+
+    __tablename__ = "web_push_mutes"
+
+    tag: str = Field(primary_key=True)
+    episode: str
+
+
 NOTIFICATION_CLEANUP_TRIGGERS = (
     "CREATE TRIGGER IF NOT EXISTS web_notification_settings_revoke "
     "AFTER DELETE ON web_session BEGIN "

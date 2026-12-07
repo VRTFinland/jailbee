@@ -3,6 +3,7 @@
 import asyncio
 
 from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
 
 from jailbee.web.deps import Context, RequireSession
 from jailbee.web.push_subscriptions import PushSubscription
@@ -14,6 +15,20 @@ def login_id(authed: RequireSession) -> int:
     if authed.session.id <= 0:
         raise HTTPException(status_code=403, detail="A logged-in device is required")
     return authed.session.id
+
+
+class PushDismissal(BaseModel):
+    tag: str = Field(min_length=1, max_length=4096)
+    proof: str = Field(max_length=64)
+
+
+@router.post("/dismiss", status_code=204)
+async def dismiss(body: PushDismissal, ctx: Context) -> Response:
+    # The worker has no login token: the delivery proof authenticates precisely
+    # one displayed notification from a live subscribed login.
+    if not await ctx.push_delivery.dismiss(body.tag, body.proof):
+        raise HTTPException(status_code=403, detail="Invalid notification dismissal")
+    return Response(status_code=204)
 
 
 @router.get("/key")

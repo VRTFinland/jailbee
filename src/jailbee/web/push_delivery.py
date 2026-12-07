@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -84,6 +85,7 @@ class PushDelivery:
         # connection -> (session id, login token hash or None, visible)
         self._presence: dict[object, tuple[int, str | None, bool]] = {}
         self._enrolled = asyncio.Event()
+        self._delivery = asyncio.Lock()
         self._tag_secret: bytes | None = None
 
     def _secret(self) -> bytes:
@@ -163,24 +165,71 @@ class PushDelivery:
         A close ignores visibility and type filters: it only removes what this
         device was already pushed. All provider work is outside DB scopes.
         """
+        async with self._delivery:
+            if notice.resolved:
+                await self._close(notice)
+                await asyncio.to_thread(
+                    self.ctx.push_subscriptions.unmute, notice.key, notice.created_at.isoformat()
+                )
+            else:
+                await self._announce(notice)
+
+    async def _close(self, notice: UserNotification, *, skip: PushTarget | None = None) -> None:
         store = self.ctx.push_subscriptions
         targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
-        if notice.resolved:
-            opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
+        opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
+        for target in targets:
+            if target != skip and await asyncio.to_thread(store.was_shown, target, notice.key):
+                await self._send(target, {"kind": "close", "tag": notice.key, "also": [opaque]})
+        await asyncio.to_thread(store.forget, notice.key)
+
+    @staticmethod
+    def _dismiss_proof(secret: bytes, target: PushTarget, tag: str, episode: str) -> str:
+        data = json.dumps([target.login, target.subscription.endpoint, target.subscription.keys.auth,
+                           tag, episode], separators=(",", ":")).encode()
+        return hmac.new(secret, b"dismiss-v1\0" + data, hashlib.sha256).hexdigest()
+
+    async def dismiss(self, tag: str, proof: str) -> bool:
+        """Authorize only the live enrollment and exact notice shown by this worker."""
+        if len(proof) != 64 or not proof.isascii():
+            return False
+        async with self._delivery:
+            source = self.ctx.hub.source
+            if source.notification_connection() is None:
+                return False
+            secret = await asyncio.to_thread(self._secret)
+            notice = next((n for n in source.notifications().values()
+                           if not n.resolved and self.ctx.scope.allows(n.prefix)
+                           and (n.key == tag or opaque_tag(secret, n.key) == tag)), None)
+            if notice is None or notice.type not in ONE_SHOT_TYPES | {"questions", "waiting", "cache_cooling"}:
+                return False
+            store = self.ctx.push_subscriptions
+            episode = notice.created_at.isoformat()
+            targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
             for target in targets:
-                if await asyncio.to_thread(store.was_shown, target, notice.key):
-                    # The device may hold the notice under its own key (pushed
-                    # unlocked) or the opaque tag (pushed while locked).
-                    await self._send(
-                        target,
-                        {
-                            "kind": "close",
-                            "tag": notice.key,
-                            "also": [opaque],
-                        },
-                    )
-            await asyncio.to_thread(store.forget, notice.key)
+                expected = self._dismiss_proof(secret, target, tag, episode)
+                if hmac.compare_digest(expected, proof) and await asyncio.to_thread(
+                    store.was_shown, target, notice.key
+                ):
+                    if notice.type in ONE_SHOT_TYPES:
+                        if not await asyncio.to_thread(source.resolve_notification, notice.key):
+                            return False
+                    else:
+                        # System dismissal is not an answer or a dashboard acknowledgement.
+                        await asyncio.to_thread(store.mute, notice.key, episode)
+                    await self._close(notice, skip=target)
+                    return True
+            return False
+
+    async def _announce(self, notice: UserNotification) -> None:
+        store = self.ctx.push_subscriptions
+        episode = notice.created_at.isoformat()
+        if await asyncio.to_thread(store.muted, notice.key, episode):
             return
+        targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
+        if not targets:
+            return
+        secret = await asyncio.to_thread(self._secret)
         visible_at_arrival = [t for t in targets if self._target_visible(t)]
         for target in targets:
             # A locked screen shows nothing, whatever visibility its tab last
@@ -197,10 +246,11 @@ class PushDelivery:
             ):
                 continue
             payload = (
-                locked_payload(notice, await asyncio.to_thread(self._secret))
+                locked_payload(notice, secret)
                 if locked
                 else notification_payload(notice)
             )
+            payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
             if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)
 
