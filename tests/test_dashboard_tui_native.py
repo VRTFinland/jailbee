@@ -2203,8 +2203,11 @@ def test_menu_cursor_follows_the_same_action_when_a_heading_appears(mocker, tmp_
     )
     run = drive(
         mocker,
-        [lambda app: setattr(app.session, "overlay", before), "down",
-         lambda app: setattr(app.session, "overlay", after)],
+        [
+            lambda app: setattr(app.session, "overlay", before),
+            "down",
+            lambda app: setattr(app.session, "overlay", after),
+        ],
         [alpha_group(tmp_path)],
     )
     assert run.natives[2] == NativeState("menu", 1)

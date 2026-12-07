@@ -1453,7 +1453,8 @@ def test_live_container_submenu_keeps_the_parent_menu_layout(mocker, tmp_path, v
     group = every_verb_group(tmp_path)
     listing = (
         '[{"name":"db","state":"ready","window":null,"since":null,"detail":""}]'
-        if verb == "services" else _SNAPS_JSON
+        if verb == "services"
+        else _SNAPS_JSON
     )
     _fake_snapshot_ls(mocker, tsession.da.CliResult(True, "done", listing))
     geometry = []
@@ -1464,8 +1465,11 @@ def test_live_container_submenu_keeps_the_parent_menu_layout(mocker, tmp_path, v
 
     steps = container_menu_keys(group, verb)
     run = drive(
-        mocker, [*steps[:-1], measure, steps[-1], measure, "q"],
-        [group], size=(180, 40), screens=True,
+        mocker,
+        [*steps[:-1], measure, steps[-1], measure, "q"],
+        [group],
+        size=(180, 40),
+        screens=True,
     )
     assert run.natives[-2].kind == "menu"
     assert geometry[0] == geometry[1]

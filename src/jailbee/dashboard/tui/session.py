@@ -3317,7 +3317,9 @@ class DashboardSession:
             if entry.value == dact.CREATE_NAMED:
                 prompt = dact.snapshot_tag_prompt(container)
                 if isinstance(picker, MenuPicker):
-                    prompt = replace(prompt, back=replace(picker, start_index=picker.entries.index(entry)))
+                    prompt = replace(
+                        prompt, back=replace(picker, start_index=picker.entries.index(entry))
+                    )
                 return prompt
             tag = dact.snapshot_tag(entry.value)
             if tag is None:
@@ -3997,7 +3999,8 @@ class DashboardSession:
                 target=picker.target,
                 carry=(kind,),
                 back=replace(picker, start_index=picker.entries.index(entry))
-                if isinstance(picker, MenuPicker) else None,
+                if isinstance(picker, MenuPicker)
+                else None,
             )
         if picker.purpose == "container-mount-ttl":
             repo = self.repo_for(picker.target, "container")
