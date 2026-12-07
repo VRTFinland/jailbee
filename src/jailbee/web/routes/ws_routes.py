@@ -353,7 +353,11 @@ async def _push(
             from jailbee.dashboard.columns import seed_view_state
 
             async with ctx.card_settings_lock:
-                view_state = await run_in_threadpool(seed_view_state, ctx.deps.engine, "web")
+                if ctx.view_state is None:
+                    ctx.view_state = await run_in_threadpool(
+                        seed_view_state, ctx.deps.engine, "web"
+                    )
+                view_state = ctx.view_state
                 last_view_revision = ctx.view_settings_revision
             page = FrontPage(
                 view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
@@ -760,27 +764,22 @@ async def _receive(
         from dataclasses import replace
 
         from jailbee.dashboard.columns import all_column_names, normalize_columns, seed_view_state
-        from jailbee.dashboard.sorting import SortSpec, active_sort
-        from jailbee.db.view_prefs import ViewState, save_view_state
-        from jailbee.lifecycle import ContainerInfo, ls_field_specs
-        from jailbee.table_format import FieldSpec
-
-        def load() -> tuple[ViewState, SortSpec, list[FieldSpec[ContainerInfo]]]:
-            state = seed_view_state(ctx.deps.engine, "web")
-            now = ctx.deps.clock()
-            specs = ls_field_specs(now=now, all_repos=False)
-            sort = active_sort(
-                SortSpec(state.sort_field, state.sort_desc), state.columns or (), now=now
-            )
-            return state, sort, specs
+        from jailbee.db.view_prefs import save_view_state
+        from jailbee.lifecycle import ls_field_specs
+        from jailbee.web.protocol import ViewField
 
         async with ctx.card_settings_lock:
             try:
-                state, sort, specs = await run_in_threadpool(load)
+                if ctx.view_state is None:
+                    ctx.view_state = await run_in_threadpool(
+                        seed_view_state, ctx.deps.engine, "web"
+                    )
+                state = ctx.view_state
+                specs = ls_field_specs(now=ctx.deps.clock(), all_repos=False)
+                sortable = {spec.name for spec in specs if spec.sort is not None}
                 if isinstance(message, SetViewSettings):
                     if any(name not in all_column_names() for name in message.columns):
                         raise ValueError("Unknown column name")
-                    sortable = {spec.name for spec in specs if spec.sort is not None}
                     if message.sort_field is not None and message.sort_field not in sortable:
                         raise ValueError("Unknown or non-sortable sort column")
                     state = replace(
@@ -790,19 +789,20 @@ async def _receive(
                         sort_desc=message.sort_desc,
                     )
                     await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
-                    state, sort, specs = await run_in_threadpool(load)
+                    ctx.view_state = state
+                valid_sort = state.sort_field in sortable
                 result = ViewSettings(
                     columns=list(state.columns or ()),
-                    sort_field=sort.field,
-                    sort_desc=sort.desc,
+                    sort_field=state.sort_field if valid_sort else None,
+                    sort_desc=state.sort_desc if valid_sort else False,
                     request_id=getattr(message, "request_id", None),
                     fields=[
-                        {
-                            "name": spec.name,
-                            "label": spec.header,
-                            "sortable": spec.sort is not None,
-                            "sort_desc_first": spec.sort_desc_first,
-                        }
+                        ViewField(
+                            name=spec.name,
+                            label=spec.header,
+                            sortable=spec.sort is not None,
+                            sort_desc_first=spec.sort_desc_first,
+                        )
                         for spec in specs
                     ],
                 )
@@ -811,14 +811,23 @@ async def _receive(
                         if await check():
                             await listener.send_quietly(result)
                     ctx.view_settings_revision += 1
-                    ctx.hub._fan_out()
+                    ctx.hub.wake_subscribers()
                 else:
                     await outbox.send(result)
             except ValueError as exc:
-                await outbox.send(ViewSettingsError(message=str(exc)))
+                await outbox.send(
+                    ViewSettingsError(
+                        message=str(exc), request_id=getattr(message, "request_id", None)
+                    )
+                )
             except Exception:
                 log.exception("view settings failed")
-                await outbox.send(ViewSettingsError(message="View settings unavailable"))
+                await outbox.send(
+                    ViewSettingsError(
+                        message="View settings unavailable",
+                        request_id=getattr(message, "request_id", None),
+                    )
+                )
 
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:

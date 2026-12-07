@@ -472,18 +472,26 @@ class SetViewSettings(_Message):
     request_id: str | None = Field(default=None, max_length=128)
 
 
+class ViewField(BaseModel):
+    name: str
+    label: str
+    sortable: bool
+    sort_desc_first: bool
+
+
 class ViewSettings(_Message):
     type: Literal["view_settings"] = "view_settings"
     columns: list[str]
     sort_field: str | None
     sort_desc: bool
-    fields: list[dict[str, str | bool]]
+    fields: list[ViewField]
     request_id: str | None = None
 
 
 class ViewSettingsError(_Message):
     type: Literal["view_settings_error"] = "view_settings_error"
     message: str
+    request_id: str | None = None
 
 
 class GetCardSettings(_Message):
