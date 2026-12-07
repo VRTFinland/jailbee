@@ -83,10 +83,17 @@ def test_container_page_children_are_live_compact_cards_with_menus(
 
 
 def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: Page) -> None:
-    server.push(snapshot_of(repo_group(
-        "work", container("work-parent", "work"),
-        container("work-child", "work", child=ChildView("work-parent", "working", (), False, ())),
-    )))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent", "work"),
+                container(
+                    "work-child", "work", child=ChildView("work-parent", "working", (), False, ())
+                ),
+            )
+        )
+    )
     logged_in.goto(f"{server.url}/#/containers/work-parent")
     card = logged_in.locator('[data-container="work-child"].compact')
     card.get_by_role("button", name="Actions for child").click()
