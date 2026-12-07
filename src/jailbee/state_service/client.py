@@ -61,6 +61,7 @@ from jailbee.state_service.protocol import (
     Notifications,
     ProtocolError,
     Refresh,
+    DismissNotification,
     ResolveNotification,
     ResolveNotificationReply,
     RunAction,
@@ -251,6 +252,22 @@ class StateClient:
     def resolve_notification(
         self, key: str, timeout: float = 5, *, created_at: datetime | None = None
     ) -> bool:
+        return self._notification_request(
+            lambda request_id: ResolveNotification(key, request_id, created_at), timeout
+        )
+
+    def dismiss_notification(self, key: str, timeout: float = 5) -> bool:
+        """Dismiss a notice as the user's X does: archive a pending question or
+        waiting agent, acknowledge a failure, resolve anything else."""
+        return self._notification_request(
+            lambda request_id: DismissNotification(key, request_id), timeout
+        )
+
+    def _notification_request(
+        self,
+        message: Callable[[str], ResolveNotification | DismissNotification],
+        timeout: float,
+    ) -> bool:
         event = threading.Event()
         replies: list[ResolveNotificationReply] = []
         with self._lock:
@@ -260,7 +277,7 @@ class StateClient:
             request_id = f"resolve-{self._details_serial}"
             self._resolutions[request_id] = (event, replies)
         try:
-            self._send(ResolveNotification(key, request_id, created_at))
+            self._send(message(request_id))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("notification resolution timed out")
             if not replies:
