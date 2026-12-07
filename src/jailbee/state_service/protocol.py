@@ -117,7 +117,9 @@ from jailbee.update_check import UpdateNotice
 # 83 initially added action creation timestamps for archive expiry; review removed
 #    them before release because archive age starts at completion instead.
 # 84 lets push dismissal resolve only the specific notice episode it displayed.
-PROTOCOL = 84
+# 85 (#239) adds Visit and the snapshot's recent-use order: Snapshot.recent_repositories
+#    and .recent_containers.
+PROTOCOL = 85
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -200,6 +202,11 @@ class Snapshot:
     quota: list[AccountQuota] = field(default_factory=list)
     repository_activity_order: list[str] = field(default_factory=list)
     dismissed_jobs: list[str] = field(default_factory=list)
+    # The user's recent use, most recent first: repository prefixes, and per
+    # repository its container names. Host-wide like the activity order:
+    # consumers filter by their caller's repo scope.
+    recent_repositories: list[str] = field(default_factory=list)
+    recent_containers: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -240,6 +247,15 @@ class ActionViewReply:
     request_id: str
     rows: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+
+
+@dataclass(frozen=True)
+class Visit:
+    """The user used a repository, or one of its containers (``container``):
+    a frontend opened its view, or handed off a terminal to it."""
+
+    prefix: str
+    container: str | None = None
 
 
 @dataclass(frozen=True)
@@ -535,6 +551,7 @@ Message = (
     | DismissBatchReply
     | CancelAction
     | ActionDismissed
+    | Visit
 )
 
 _NAMES: dict[type[Any], str] = {
@@ -573,6 +590,7 @@ _NAMES: dict[type[Any], str] = {
     ContainerDetailsReply: "container_details_reply",
     ActionViewQuery: "action_view_query",
     ActionViewReply: "action_view_reply",
+    Visit: "visit",
 }
 _TYPES: dict[str, type[Any]] = {name: cls for cls, name in _NAMES.items()}
 

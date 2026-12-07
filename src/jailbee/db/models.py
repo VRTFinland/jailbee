@@ -96,6 +96,18 @@ class MessageDraftRow(SQLModel, table=True):
     payload: str
 
 
+class RecentUseRow(SQLModel, table=True):
+    """The user's last use of a repository (``container`` "") or of one of
+    its containers (`jailbee.state_service.recent_use`). ``used_at`` is an
+    ISO-8601 timestamp with its offset."""
+
+    __tablename__ = "recent_use"
+
+    prefix: str = Field(primary_key=True)
+    container: str = Field(primary_key=True)
+    used_at: str
+
+
 class WebNotificationSettingsRow(SQLModel, table=True):
     """Per-login notification preferences, keyed by `WebSession.id` (never the token).
 
