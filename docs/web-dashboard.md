@@ -296,13 +296,15 @@ to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bul
 actions work as on cards. Selection, the filter and folded repositories stay in
 place when you switch layouts. Click a list row to inspect it in the right-hand
 details pane; double-click the row or follow its name link to open the container.
-Collapse or expand the pane and drag its left edge to resize it. Its visibility
-and width are remembered on this device. On narrower windows the
-pane opens as a dismissible overlay. The table hides lower-priority columns
-first, then scrolls horizontally with the container name pinned.
+Collapse or expand the pane and drag its left edge to resize it. With the
+resize handle focused, Left and Right resize the pane, and Home and End set its
+minimum and maximum width. Its visibility and width are remembered on this
+device. On narrower windows the pane opens as a dismissible overlay. The table
+hides lower-priority columns first, then scrolls horizontally with the container
+name pinned.
 
-In list view, `j`/`k` or the arrow
-keys move the cursor and update the pane, Enter opens the container, Space toggles
+In list view, `j`/`k` or Up and Down
+move the cursor and update the pane, Enter opens the container, Space toggles
 its bulk selection, and `/` focuses the container filter. These shortcuts do not
 intercept browser modifier shortcuts or keys entered in fields.
 

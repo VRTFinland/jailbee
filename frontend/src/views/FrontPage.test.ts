@@ -55,6 +55,65 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it('handles list keys from a focused sort header without taking horizontal arrows', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, message, router} = setup()
+        const view = orchestrationView()
+        push(view)
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+        ]})
+        document.body.append(wrapper.element)
+        try {
+            await nextTick()
+            const header = getByRole(wrapper.element, 'button', {name: /^NAME$/})
+            header.focus()
+            const press = async (value: string) => {
+                const event = new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true})
+                header.dispatchEvent(event)
+                await nextTick()
+                return event.defaultPrevented
+            }
+            expect(await press('j')).toBe(true)
+            expect(await press('ArrowRight')).toBe(false)
+            expect(await press('ArrowLeft')).toBe(false)
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+            expect(await press('Enter')).toBe(true)
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        } finally { wrapper.unmount() }
+    })
+
+    it('previews drag widths without saving until release and supports keyboard resizing', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
+        const {wrapper} = setup()
+        const handle = wrapper.get('[role="separator"][aria-label="Resize container details"]')
+        const pane = wrapper.get('aside[aria-label="Container details"]').element as HTMLElement
+        const pointer = (target: EventTarget, kind: string, x: number) => {
+            const event = new MouseEvent(kind, {clientX: x, button: 0, bubbles: true, cancelable: true})
+            Object.defineProperty(event, 'pointerId', {value: 1})
+            target.dispatchEvent(event)
+        }
+        const saved = () => localStorage.getItem('jailbee.detailsPaneWidth')
+        try {
+            pointer(handle.element, 'pointerdown', 600)
+            pointer(window, 'pointermove', 555)
+            await nextTick()
+            expect(pane.style.width).toBe('405px')
+            expect(saved()).toBe('360')
+            pointer(window, 'pointerup', 555)
+            expect(saved()).toBe('405')
+            await handle.trigger('keydown', {key: 'ArrowLeft'})
+            expect(pane.style.width).toBe('421px')
+            expect(saved()).toBe('421')
+            pointer(handle.element, 'pointerdown', 600)
+            pointer(window, 'pointermove', 580)
+            pointer(window, 'pointercancel', 580)
+            await nextTick()
+            expect(pane.style.width).toBe('421px')
+            expect(saved()).toBe('421')
+        } finally { wrapper.unmount() }
+    })
     it('keeps the cursor on the same container after reorder and remembers pane controls', async () => {
         updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
         const {wrapper, push} = setup()

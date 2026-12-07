@@ -11,6 +11,8 @@ import RepoList from "../components/RepoList.vue"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import {useMediaQuery} from "../composables/usePhoneWidth"
+import {useContainerLayout} from "../composables/useContainerLayout"
+import {rootZoom} from "../composables/rootZoom"
 import {useSlowView} from "../composables/useSlowView"
 import {useDashboard} from "../dashboard"
 import {settings, updateSettings} from "../settings"
@@ -21,8 +23,7 @@ const dashboard = useDashboard()
 const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
 const eink = computed(() => settings.displayProfile === "eink")
-const wide = useMediaQuery("(width >= 900px)")
-const layout = computed(() => settings.containerLayout ?? (wide.value && !eink.value ? "list" : "cards"))
+const layout = useContainerLayout()
 const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
 // E-ink: the list is a displayed copy refreshed slowly or on demand.
 const {shown: view, refresh} = useSlowView(
@@ -50,17 +51,54 @@ watch([cursor, paneOpen, layout], ([name, open, currentLayout], _old, onCleanup)
     onCleanup(() => cancel?.())
 })
 function openContainer(name: string) { void router.push({name: 'container', params: {name}}) }
+const minPaneWidth = 280
+const maxPaneWidth = 800
+const draftPaneWidth = ref<number | null>(null)
+const paneWidth = computed(() => draftPaneWidth.value ?? settings.detailsPaneWidth)
+const clampPaneWidth = (width: number) => Math.round(Math.max(minPaneWidth, Math.min(maxPaneWidth, width)))
 let stopResize: (() => void) | undefined
 onBeforeUnmount(() => stopResize?.())
+watch([docked, paneOpen, layout], () => stopResize?.())
 function resizePane(event: PointerEvent) {
+    if (event.button !== 0) return
     stopResize?.()
-    const start = event.clientX, width = settings.detailsPaneWidth
-    const move = (e: PointerEvent) => updateSettings({detailsPaneWidth: Math.max(280, Math.min(800, width + start - e.clientX))})
-    const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop) }
-    stopResize = stop
+    const start = event.clientX
+    const width = (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width
+    const zoom = rootZoom()
+    const initial = width ? width / zoom : settings.detailsPaneWidth
+    const proposed = (e: PointerEvent) => clampPaneWidth(initial + (start - e.clientX) / zoom)
+    const move = (e: PointerEvent) => {
+        if (e.pointerId === event.pointerId) draftPaneWidth.value = proposed(e)
+    }
+    const release = (e: PointerEvent) => {
+        if (e.pointerId !== event.pointerId) return
+        if (draftPaneWidth.value !== null) updateSettings({detailsPaneWidth: proposed(e)})
+        stopResize?.()
+    }
+    const cancel = (e: PointerEvent) => {
+        if (e.pointerId === event.pointerId) stopResize?.()
+    }
+    stopResize = () => {
+        draftPaneWidth.value = null
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', release)
+        window.removeEventListener('pointercancel', cancel)
+        stopResize = undefined
+    }
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', cancel)
+}
+function resizePaneKey(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+    const widths: Record<string, number> = {
+        ArrowLeft: paneWidth.value + 16, ArrowRight: paneWidth.value - 16,
+        Home: minPaneWidth, End: maxPaneWidth,
+    }
+    if (!Object.hasOwn(widths, event.key)) return
+    event.preventDefault()
+    stopResize?.()
+    updateSettings({detailsPaneWidth: clampPaneWidth(widths[event.key])})
 }
 const status = computed(() => dashboard?.state.status ?? null)
 const connected = computed(() => dashboard?.state.connected ?? false)
@@ -85,8 +123,11 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                     <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :show-filter-notice="false" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
-                    <aside v-if="docked && paneOpen" class="details-pane" aria-label="Container details" :style="{width: `${settings.detailsPaneWidth}px`}">
-                        <div class="resize" @pointerdown.prevent="resizePane" />
+                    <aside v-if="docked && paneOpen" id="list-details" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
+                        <div class="resize ui-focus-ring" role="separator" tabindex="0" aria-orientation="vertical"
+                            aria-label="Resize container details" aria-controls="list-details" :aria-valuemin="minPaneWidth"
+                            :aria-valuemax="maxPaneWidth" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
+                            @pointerdown.prevent="resizePane" @keydown="resizePaneKey" />
                         <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
                         <ListDetails :name="cursor" :row="cursorRow" :details="details" :error="detailsError" @open="openContainer" />
                     </aside>

@@ -863,12 +863,13 @@ Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
 Switching layouts preserves the filter, selection and folded repositories. Click
 a list row to inspect it in the right-hand details pane; double-click the row or
-follow its name link to open the container. Collapse or expand the pane and drag
-its left edge to resize it; visibility and width are remembered on this device. On narrower windows the
-pane opens as a dismissible overlay. The table hides lower-priority columns
-first, then scrolls horizontally with the container name pinned.
+follow its name link to open the container. Drag the pane's left edge or
+focus its resize handle and press Left or Right to resize it. Home and End set
+the minimum and maximum width. Visibility and width are remembered on this
+device. On narrower windows the pane opens as a dismissible overlay. The table
+hides lower-priority columns first, then scrolls with the container name pinned.
 
-In list view, `j`/`k` and arrows move the cursor and update the pane, Enter opens
+In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
 it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
 modifier shortcuts retain their normal keys.
 

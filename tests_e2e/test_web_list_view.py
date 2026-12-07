@@ -13,8 +13,11 @@ def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> 
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
-    expect(page.locator('tr[data-container="work-main"]')).to_be_visible()
+    header = page.get_by_role("button", name="NAME", exact=True)
+    header.click()
+    expect(header).to_be_focused()
     page.keyboard.press("j")
+    page.keyboard.press("ArrowRight")
     expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")

@@ -193,7 +193,7 @@ function escapeSelection(event: KeyboardEvent) {
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
 function listKey(event: KeyboardEvent) {
-    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('button, a'))) return
+    if (props.layout !== 'list') return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key => {
         if (key === '/') {
             document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()
@@ -201,7 +201,7 @@ function listKey(event: KeyboardEvent) {
         }
         const names = visibleNames.value
         const index = names.indexOf(props.cursor ?? '')
-        const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
+        const direction = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
         if (direction && names.length) {
             const next = index < 0 ? (direction > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, index + direction))
             emit('cursor', names[next])

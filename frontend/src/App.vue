@@ -16,6 +16,7 @@ import {rememberResumePath, takeResumePath} from "./router"
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
 import {useComposerDock} from "./composables/composerDock"
+import {provideContainerLayout} from "./composables/useContainerLayout"
 import {settings} from "./settings"
 import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
@@ -31,6 +32,7 @@ import type {UserNotification} from './protocol'
 provide(ANNOUNCEMENT, shallowRef<{text: string} | null>(null))
 const shortcutsOpen = ref(false)
 provide('open-shortcuts', () => { shortcutsOpen.value = true })
+const containerLayout = provideContainerLayout()
 let moveCards: ReturnType<typeof createCardFocus>
 function dashboardKey(event: KeyboardEvent) {
     if (route.meta.public) return
@@ -42,7 +44,8 @@ function dashboardKey(event: KeyboardEvent) {
             trigger?.click()
         },
         help: () => { shortcutsOpen.value = true },
-        move: key => ['front', 'repo', 'containers'].includes(String(route.name)) && !document.querySelector('table[aria-label="Containers"]') ? moveCards(key) : false,
+        move: key => route.name === 'front' ? containerLayout.value === 'cards' && moveCards(key)
+            : (route.name === 'repo' || route.name === 'containers') && moveCards(key),
     })
 }
 onMounted(() => { moveCards = createCardFocus(document.body); window.addEventListener('keydown', dashboardKey, true) })
