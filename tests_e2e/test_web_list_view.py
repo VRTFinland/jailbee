@@ -45,3 +45,19 @@ def test_automatic_layout_follows_resize_until_a_choice_is_saved(
     page.reload()
     expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-zulu", "work"), container("work-alpha", "work"))))
+    table = page.get_by_role("table", name="Containers")
+    name = table.get_by_role("button", name="NAME", exact=True)
+    name.click()
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("alpha")
+    expect(table.get_by_role("columnheader", name="NAME ▲")).to_have_attribute("aria-sort", "ascending")
+    table.get_by_role("button", name="NAME ▲").click()
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("zulu")
+    page.reload()
+    expect(table.get_by_role("columnheader", name="NAME ▼")).to_have_attribute("aria-sort", "descending")
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("zulu")
