@@ -3,6 +3,7 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import CommandQuestions from "./CommandQuestions.vue"
+import QuickNotifications from "./QuickNotifications.vue"
 
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
@@ -22,8 +23,9 @@ describe("Command questions overlay report", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = false
         dashboard.state.actionEntries = [{entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Boox', state: 'failed', finished: true, output: 'boom\n'}]
-        dashboard.state.questionQueueOpen = true
+        dashboard.state.notificationMenuOpen = true
         mounted.push(mount(CommandQuestions, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}}))
+        mounted.push(mount(QuickNotifications, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}}))
         await flushPromises()
         expect(document.querySelector('[aria-label="Action output"]')).toBeNull()
         document.querySelector<HTMLElement>('.row-controls button[aria-label="Show log: fork review-2"]')!.click()

@@ -417,11 +417,11 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <ul class="notification-rows-sample">
                             <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
                                 <template #leading><NotificationMark kind="question" label="question" /></template>
-                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" stop dismissable /></template>
                             </ListRow>
                             <ListRow title="destroy feat-x" secondary="running · feat-x">
                                 <template #leading><NotificationMark kind="running" label="running" /></template>
-                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" stop :dismissable="false" /></template>
                             </ListRow>
                             <ListRow title="fork review-2" secondary="disk quota">
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>

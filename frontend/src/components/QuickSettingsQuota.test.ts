@@ -153,8 +153,8 @@ describe('quick settings quota', () => {
         const panel = document.querySelector('[role="dialog"][aria-label="Quick settings"]')!
         const ordered = [
             panel.querySelector('[aria-label="Display shortcuts"]')!,
-            panel.querySelector('[aria-label="Notifications"]')!,
             panel.querySelector('[aria-label="Quota"]')!,
+            panel.querySelector('[aria-label="Notifications"]')!,
         ]
         const block = panel.querySelector('[aria-label="Quota"]')!
         expect(block.textContent).toContain('5h 90%')

@@ -1025,9 +1025,12 @@ Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
 `auth.enabled: false`, unset commands and orchestration default off instead);
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
 server-built from that policy. The ⋮ menu button shows running actions (ring)
-and unread state (dot); summary rows directly answer a question, open a waiting
-session or notice, or show a command/job log. All notifications and rows without a
-primary action open the shared notification sheet (filters, Answer, Log);
+and unread state (dot), and holds every notification (there is no separate
+panel): grouped under Needs you, Running and Recent, with an Archive at the end.
+A row's click answers a question, opens a waiting session or notice, or shows a
+command/job log; Stop and × sit on the row, other actions in an icon or ⋮ menu.
+× puts a question or waiting agent aside (still answerable) and acknowledges a
+failure into the archive; running work has only Stop;
 command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
@@ -1210,9 +1213,9 @@ default on both surfaces; timeline and tokens default to Panel only. Family card
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
-Its quick menu shows display settings, the compact container card, up to five
-important notifications (questions, waiting agents and refusals first, then newest failures),
-All notifications and quota.
+Its quick menu shows display settings, compact quota without a heading, then all
+notifications (Needs you, Running, Recent and the Archive), whose list scrolls
+under the pinned shortcuts, quota and heading.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
 (default off). The logo menu starts with **Dashboard**, then Settings (including

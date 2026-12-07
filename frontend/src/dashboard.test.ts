@@ -493,6 +493,25 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
+    it("sends a row's X to the dismiss model, keeps the row listed for the archive, and reports a refusal", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissNotification("n1")
+        const request = socket.sent.find(message => message.type === "dismiss_notification") as {request_id: string; key: string; v: number}
+        expect(request).toMatchObject({key: "n1", v: PROTOCOL_VERSION})
+        // The row is archived, not removed: it is never hidden while the service decides.
+        expect(keys(dashboard)).toContain("notice:n1")
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: request.request_id, removed: [], refused: {n1: "Notice unavailable or outside scope"}})
+        expect(dashboard.state.actionNotice).toBe("Notice unavailable or outside scope")
+        dashboard.state.actionNotice = null
+        dashboard.dismissNotification("n1")
+        const again = socket.sent.filter(message => message.type === "dismiss_notification").at(-1) as {request_id: string}
+        socket.deliver({type: "resolve_result", v: PROTOCOL_VERSION, request_id: again.request_id, removed: ["n1"], refused: {}})
+        expect(dashboard.state.actionNotice).toBeNull()
+        socket.accepting = false
+        dashboard.dismissNotification("n1")
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
     it("restores a notice only when its matching resolution is refused", () => {
         const {dashboard, socket} = ready()
         dashboard.resolveNotification("n1")
@@ -683,7 +702,7 @@ describe("Dashboard", () => {
         socket.hello()
         dashboard.state.view = {repos: [{prefix: 'alpha', containers: [{name: 'alpha-one'}]}]} as never
         const target = where === 'host' ? 'Host' : where === 'repo' ? 'alpha' : 'alpha-one'
-        dashboard.state.questionQueueOpen = where === 'drawer'
+        dashboard.state.notificationMenuOpen = where === 'drawer'
         dashboard.setToastRoute({name: where === 'drawer' ? 'front' : where === 'host' ? 'front' : where, params: {name: target, prefix: target}})
         socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
         dashboard.runMenuItem('refresh')
@@ -692,7 +711,7 @@ describe("Dashboard", () => {
         const failed = {entry_id: 7, argv: ['refresh'], target, origin: 'web', state: 'failed', finished: true, status: 1}
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [failed]})
         expect(dashboard.state.toasts).toEqual([])
-        dashboard.state.questionQueueOpen = false
+        dashboard.state.notificationMenuOpen = false
         dashboard.setToastRoute({name: 'elsewhere', params: {}})
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [failed]})
         expect(dashboard.state.toasts).toEqual([])
@@ -713,7 +732,7 @@ describe("Dashboard", () => {
         socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
         const failed = {entry_id: 7, argv: ['refresh'], target: 'alpha-one', origin: 'web', state: 'failed', finished: true, status: 1}
         socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [failed]})
-        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(dashboard.state.notificationMenuOpen).toBe(false)
         expect(dashboard.state.toasts).toEqual([])
         dashboard.stop()
     })

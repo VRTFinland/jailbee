@@ -39,6 +39,17 @@ describe('Notification row controls', () => {
         expect(row.emitted('dismiss')).toEqual([[]])
     })
 
+    it('shows Stop first and × last, around a sole action, never more than three buttons', async () => {
+        const row = mount(NotificationRowControls, {attachTo: document.body, props: {title: 'Merge?', stop: true, dismissable: true, items: [
+            {value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'},
+        ]}})
+        expect(row.findAll('button').map(button => button.attributes('aria-label'))).toEqual(['Stop: Merge?', 'Actions for Merge?', 'Dismiss Merge?'])
+        await row.get('[aria-label="Stop: Merge?"]').trigger('click')
+        expect(row.emitted('stop')).toEqual([[]])
+        expect(row.emitted('select')).toBeUndefined()
+        row.unmount()
+    })
+
     it('keeps multiple actions in their existing menu order', async () => {
         const row = mount(NotificationRowControls, {attachTo: document.body, props: {title: 'Build', items: [
             {value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'},

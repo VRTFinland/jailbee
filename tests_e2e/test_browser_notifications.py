@@ -16,7 +16,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-def test_quick_menu_dismiss_all_clears_archive_but_keeps_questions(
+def test_quick_menu_dismiss_all_archives_questions_and_clears_the_rest(
     make_server: Callable[..., E2EServer], page: Page, width: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
@@ -48,36 +48,38 @@ def test_quick_menu_dismiss_all_clears_archive_but_keeps_questions(
     expect(page).to_have_title("(2) JailBee")
     trigger.click()
     menu = page.get_by_role("dialog", name="Quick settings", exact=True)
-    rows = menu.locator(".summary-row")
-    expect(rows).to_have_count(2)
-    expect(rows.nth(0)).to_contain_text("Review deployment?")
-    expect(rows.nth(1)).to_contain_text("Deploy failed")
-    expect(menu).not_to_contain_text("Build report")
-    expect(menu).not_to_contain_text("Build complete")
-    expect(menu.get_by_role("button", name="All notifications (4) →")).to_be_visible()
-    dismiss = menu.get_by_role("button", name="Dismiss all (3)", exact=True)
-    expect(dismiss).to_have_attribute("title", "Dismiss all (3)")
+    needs = menu.get_by_role("region", name="Needs you", exact=True)
+    recent = menu.get_by_role("region", name="Recent", exact=True)
+    expect(needs.locator(".notification-row")).to_have_count(2)
+    expect(needs.locator(".notification-row").nth(0)).to_contain_text("Review deployment?")
+    expect(needs.locator(".notification-row").nth(1)).to_contain_text("Deploy failed")
+    expect(recent.locator(".notification-row")).to_have_count(2)
+    expect(recent).to_contain_text("Build report")
+    expect(recent).to_contain_text("Build complete")
+    dismiss = menu.get_by_role("button", name="Dismiss all (4)", exact=True)
+    expect(dismiss).to_have_attribute("title", "Dismiss all (4)")
     expect(dismiss).to_have_text("")
     expect(dismiss.locator("svg")).to_be_visible()
     dismiss.focus()
     dismiss.press("Enter")
-    expect(menu.get_by_role("button", name="All notifications (1) →")).to_be_focused()
-    # No confirmation or undo surface: the authenticated batch resolves only safe rows.
+    # No confirmation or undo surface; focus stays in the menu's notifications.
     expect(page.get_by_role("dialog")).to_have_count(1)
-    expect(menu.locator(".summary-row")).to_have_count(1)
-    expect(menu.locator(".summary-row")).to_contain_text("Review deployment?")
-    expect(menu.get_by_role("button", name="All notifications (1) →")).to_be_visible()
-    menu.get_by_role("button", name="All notifications (1) →").click()
-    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
-    expect(sheet.locator(".notification-row")).to_have_count(1)
-    expect(sheet).to_contain_text("Review deployment?")
-    expect(sheet.get_by_role("button", name="Archive", exact=False)).to_have_count(0)
+    expect(menu.locator(".notification-heading")).to_be_focused()
+    expect(page).to_have_title("JailBee")
+    expect(menu.locator(".notification-row")).to_have_count(0)
+    # The question is put aside, never answered: still pending, in the archive.
+    archive = menu.get_by_role("button", name="Archive (1)", exact=True)
+    archive.click()
+    expect(menu.get_by_role("region", name="Archive").locator(".notification-row")).to_contain_text(
+        "Review deployment?"
+    )
     assert source.user_notifications[base.key].resolved is False
+    assert source.user_notifications[base.key].archived is True
     assert all(source.user_notifications[notice.key].resolved for notice in notices[1:])
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-def test_quick_menu_notification_opens_target_without_notification_sheet(
+def test_quick_menu_notification_row_opens_its_target(
     make_server: Callable[..., E2EServer], page: Page, width: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
@@ -101,10 +103,10 @@ def test_quick_menu_notification_opens_target_without_notification_sheet(
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     page.get_by_role("button", name="Quick settings", exact=False).click()
     menu = page.get_by_role("dialog", name="Quick settings", exact=True)
-    menu.locator(".summary-row").filter(has_text=notice.title).get_by_role("button").click()
+    row = menu.locator(".notification-row").filter(has_text=notice.title)
+    row.get_by_role("button", name=f"Open: {notice.title}", exact=True).first.click()
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
     expect(menu).to_have_count(0)
-    expect(page.get_by_role("dialog", name="Notifications", exact=True)).to_have_count(0)
 
 
 def test_long_notification_detail_is_clamped_with_full_tooltip(
@@ -211,9 +213,10 @@ def test_toast_expires_after_five_seconds_paused_during_interaction(
     page.clock.run_for(1_000)
     expect(toast).to_have_count(0)
     sheet = open_notifications(page)
-    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(
-        sheet.locator(".notification-row").filter(has_text="Timed agent message")
+        sheet.get_by_role("region", name="Recent", exact=True)
+        .locator(".notification-row")
+        .filter(has_text="Timed agent message")
     ).to_be_visible()
     assert server.snapshots.only.user_notifications[notice.key].resolved is False
 
@@ -294,7 +297,6 @@ def test_toast_type_choice_persists_without_enabling_desktop_notifications(
     expect(page).to_have_title("JailBee")
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
     sheet = open_notifications(page)
-    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(sheet.locator(".notification-row").filter(has_text=notice.title)).to_be_visible()
     expect(page.locator(".toast").filter(has_text=notice.title)).to_have_count(0)
     page.keyboard.press("Escape")

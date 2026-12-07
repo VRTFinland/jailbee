@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 63
+export const PROTOCOL_VERSION = 64
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -14,6 +14,8 @@ export interface UserNotification {
 export interface UserNotifications {type: 'notifications'; v: number; entries: UserNotification[]}
 export interface NotificationVisibility {type: 'notification_visibility'; v: number; visible: boolean}
 export interface ResolveNotification {type: 'resolve_notification'; v: number; request_id: string; key: string}
+/** A row's X: the service archives a pending question or wait, acknowledges a failure, resolves the rest. Answered by `resolve_result`. */
+export interface DismissNotification {type: 'dismiss_notification'; v: number; request_id: string; key: string}
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -189,7 +191,7 @@ export interface GrantEdit {
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
 /** The user opened a repository, container or session view: recent use, recorded per user on the host. */
 export interface Visit {type: 'visit'; v: number; prefix: string; container?: string | null}
-export type ClientMessage = Visit | NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = Visit | NotificationVisibility | ResolveNotification | DismissNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string

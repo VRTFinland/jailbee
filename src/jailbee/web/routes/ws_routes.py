@@ -50,6 +50,7 @@ from jailbee.web.protocol import (
     ContainerDetailsView,
     DismissActions,
     DismissResult,
+    DismissUserNotification,
     DraftUpdate,
     EditOrchestration,
     FrontPage,
@@ -741,6 +742,48 @@ async def _receive(
                 )
             )
 
+    def dismiss_target(key: str) -> str | None:
+        """The service key ``key`` names when the user may dismiss it here, else None.
+
+        A notice must be listed and in scope. An action key may name a failed
+        entry that has no notice of its own (a stopped command): the entry's
+        scope decides, and the browser's alias becomes the source id.
+        """
+        from jailbee.state_service.action_notifications import action_entry_id, action_key
+
+        entry = ctx.hub.source.notifications().get(key)
+        if entry is not None:
+            return key if ctx.scope.allows(entry.prefix) else None
+        wire = action_entry_id(key)
+        if wire is None or ctx.deps.action_policy.commands.mode == "disabled":
+            return None
+        source = actions.source_id(wire)
+        action = ctx.hub.source.action_entries().get(source)
+        if action is None or not ctx.scope.allows(action.prefix):
+            return None
+        target = action_key(source)
+        notice = ctx.hub.source.notifications().get(target)
+        return target if notice is None or ctx.scope.allows(notice.prefix) else None
+
+    async def dismiss_notice(message: DismissUserNotification) -> None:
+        reason = None
+        try:
+            target = dismiss_target(message.key)
+            if target is None:
+                reason = "Notice unavailable or outside scope"
+            elif not await asyncio.to_thread(ctx.hub.source.dismiss_notification, target):
+                reason = "Notice already dismissed or unavailable"
+        except Exception:
+            log.exception("notification dismissal failed")
+            reason = "Dismissal unavailable; retry"
+        await outbox.send(
+            ResolveResult(
+                request_id=message.request_id,
+                removed=[message.key] if reason is None else [],
+                refused={message.key: reason} if reason else {},
+            )
+        )
+
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
             try:
@@ -811,6 +854,8 @@ async def _receive(
                     ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
                 elif isinstance(message, ResolveUserNotification):
                     lanes.submit("notifications", partial(resolve_notice, message))
+                elif isinstance(message, DismissUserNotification):
+                    lanes.submit("notifications", partial(dismiss_notice, message))
                 elif isinstance(message, GetActionView):
                     task = asyncio.create_task(send_view(message))
                     view_tasks.add(task)

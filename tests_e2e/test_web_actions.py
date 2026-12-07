@@ -12,7 +12,12 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
-from jailbee.state_service.protocol import ActionEntry, ActionQuestion, DismissBatchReply
+from jailbee.state_service.protocol import (
+    ActionEntry,
+    ActionQuestion,
+    DismissBatchReply,
+    UserNotification,
+)
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
@@ -72,7 +77,7 @@ def test_notification_actions_button_meets_card_right_edge(
     )
     timestamp.hover()
     assert timestamp.inner_text()
-    button = row.get_by_role("button", name="Show log: restart one", exact=True)
+    button = row.locator(".row-controls").get_by_role("button", name="Show log: restart one")
     expect(button).to_be_visible()
     page.wait_for_function(
         "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
@@ -144,7 +149,6 @@ def test_repository_credential_group_completes_command_question(
     server.push(snapshot("alpha-one", seq=3))
     expect(question).to_have_count(0)
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(queue.get_by_text("done · alpha", exact=True)).to_be_visible()
     choose_row_action(queue, "account group set", "Show log")
     expect(page.get_by_text("This repo now uses group `personal`.", exact=True)).to_be_visible()
@@ -194,7 +198,6 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(queue.get_by_text("Cancelled · one", exact=True)).to_be_visible()
 
 
@@ -364,7 +367,6 @@ def test_confirmed_merge_shows_progress_until_done(
     expect(log).to_be_visible()
     log.get_by_role("button", name="Close", exact=True).click()
     sheet = open_notifications(page)
-    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     expect(sheet.get_by_text("done · one", exact=True)).to_be_visible()
 
 
@@ -427,7 +429,6 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     server.push(snapshot("alpha-one"))
     sheet = open_notifications(page)
     assert request.argv[0] == "merge"
-    sheet.get_by_role("button", name="Archive (1)", exact=True).click()
     # One row for the one run (titled by the verb and the short container name).
     expect(sheet.get_by_role("button", name="Dismiss merge one", exact=True)).to_have_count(1)
     expect(sheet.get_by_text("timed out")).to_have_count(0)
@@ -704,7 +705,6 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (2)", exact=True).click()
     expect(queue.get_by_text("done · one", exact=True)).to_be_visible()
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
 
@@ -766,11 +766,15 @@ def test_phone_menu_button_marks_actions_and_stays_on_screen(
     assert box is not None and box["x"] + box["width"] <= 360, box
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
     sheet = open_notifications(page)
-    expect(sheet.get_by_role("button", name="Running 2", exact=True)).to_be_visible()
-    expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
+    expect(sheet.get_by_role("region", name="Running", exact=True)).to_contain_text("Running (2)")
+    expect(sheet.get_by_role("region", name="Needs you", exact=True)).to_contain_text(
+        "Needs you (1)"
+    )
+    menu = page.get_by_role("dialog", name="Quick settings").bounding_box()
+    assert menu is not None and menu["x"] >= 0 and menu["x"] + menu["width"] <= 360
 
 
-def test_question_notification_card_fills_drawer_and_opens_answer(
+def test_question_notification_row_fills_the_menu_and_opens_answer(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
@@ -795,25 +799,20 @@ def test_question_notification_card_fills_drawer_and_opens_answer(
         77, 1, Prompt(1, "confirm", "Merge alpha-one?", default=False), True
     )
     server.push(snapshot("alpha-one"))
-    sheet = open_notifications(page, "questions")
+    sheet = open_notifications(page)
     row = sheet.locator(".notification-row").filter(has_text="Merge one?")
     expect(
         row.locator(".row-controls").get_by_role("button", name="Answer: Merge one?", exact=True)
     ).to_be_visible()
     expect(row.get_by_role("button", name="Actions for Merge one?", exact=True)).to_have_count(0)
     page.wait_for_function(
-        "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
+        "() => document.querySelector('.quick-panel').getAnimations().length === 0"
     )
     box = row.bounding_box()
     inner = sheet.locator(".notification-rows").bounding_box()
     assert box is not None and inner is not None
     assert abs(box["width"] - inner["width"]) <= 1
     assert abs(box["x"] - inner["x"]) <= 1
-    page.wait_for_function(
-        "() => document.querySelector('[aria-label=Notifications]').getAnimations().length === 0"
-    )
-    panel_box = sheet.bounding_box()
-    assert panel_box is not None and abs(panel_box["y"] + panel_box["height"] - 800) <= 1
     padding = row.evaluate(
         "e => [getComputedStyle(e).paddingLeft, getComputedStyle(e).paddingRight]"
     )
@@ -860,39 +859,17 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
-    archive = queue.get_by_role("button", name="Archive (1)", exact=True)
-    expect(archive).to_have_attribute("aria-expanded", "false")
-    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
-    archive.click()
-    expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
-    page.wait_for_function(
-        "() => { const el = document.querySelector("
-        '\'[role="dialog"][aria-label="Notifications"]\'); '
-        "return getComputedStyle(el).transform === 'none'; }"
-    )
-    box = queue.bounding_box()
-    assert box is not None
-    if width == 390:
-        # A bottom sheet on a phone, a side sheet on a desktop.
-        assert abs(box["width"] - width) < 2 and abs(box["y"] + box["height"] - 844) < 2
-    else:
-        assert box["x"] > width / 2 and abs(box["y"]) < 2
-        # The drawer runs the full page height: pinned to both edges (the page may be
-        # zoomed, so no pixel sum).
-        edges = queue.evaluate("el => [getComputedStyle(el).top, getComputedStyle(el).bottom]")
-        assert edges == ["0px", "0px"]
+    menu = page.get_by_role("dialog", name="Quick settings")
+    expect(queue.get_by_role("region", name="Running", exact=True)).to_contain_text("restart one")
+    expect(queue.get_by_role("region", name="Recent", exact=True)).to_contain_text("stop one")
+    expect(queue.get_by_role("button", name="Archive", exact=False)).to_have_count(0)
+    box = menu.bounding_box()
+    assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= width + 1
     if profile == "eink":
-        expect(queue).to_have_css("animation-duration", "0s")
-    chips = queue.get_by_role("group", name="Filter notifications", exact=True)
-    chips.get_by_role("button", name="Running 1", exact=True).click()
-    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
-    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
-    chips.get_by_role("button", name="Failed 0", exact=True).click()
-    expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
-    chips.get_by_role("button", name="All", exact=True).click()
+        expect(menu).to_have_css("animation-duration", "0s")
     # Ongoing work has direct controls but no dismiss button.
-    expect(queue.get_by_role("button", name="Show log: restart one", exact=True)).to_be_visible()
+    controls = queue.locator(".row-controls")
+    expect(controls.get_by_role("button", name="Show log: restart one")).to_be_visible()
     expect(queue.get_by_role("button", name="Dismiss restart one", exact=True)).to_have_count(0)
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
     choose_row_action(queue, "restart one", "Show log")
@@ -908,7 +885,6 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(output).to_have_text("first\nsecond\n")
     log.get_by_role("button", name="Continue in background", exact=True).click()
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     # Hold the server's handling of the dismissal: the row must vanish before any reply.
     release = threading.Event()
     handle = source.dismiss_batch
@@ -939,15 +915,15 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         entry, output="first\nsecond\n", finished=True, state="done"
     )
     server.push(snapshot("alpha-one"))
-    expect(queue.get_by_role("button", name="Clear archive", exact=True)).to_be_enabled()
-    queue.get_by_role("button", name="Clear archive", exact=True).click()
+    expect(queue.get_by_role("button", name="Dismiss all (1)", exact=True)).to_be_enabled()
+    queue.get_by_role("button", name="Dismiss all (1)", exact=True).click()
     wait_until(lambda: not source.entries)
     expect(queue.get_by_text("No notifications.", exact=True)).to_be_visible()
-    queue.get_by_role("button", name="Close notifications", exact=True).click()
+    page.keyboard.press("Escape")
     expect(queue).to_have_count(0)
 
 
-def test_clear_archive_removes_rows_at_once_and_keeps_question_and_failure(
+def test_dismiss_all_removes_finished_rows_at_once_and_archives_question_and_failure(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
@@ -969,9 +945,13 @@ def test_clear_archive_removes_rows_at_once_and_keeps_question_and_failure(
         3, 1, Prompt(1, "confirm", "Restore alpha-one?", default=False), True
     )
     source.entries[4] = replace(base, entry_id=4, argv=["restart", "alpha-one"], state="failed")
+    question_key = '["command_question","3","1"]'
+    source.user_notifications[question_key] = UserNotification(
+        question_key, "questions", "alpha-one", None, "jailbee restore alpha-one",
+        "Restore alpha-one?", START, prefix="alpha",
+    )  # fmt: skip
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (2)", exact=True).click()
     expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
     # Hold the server's handling: the rows must go before any reply.
     release = threading.Event()
@@ -990,22 +970,26 @@ def test_clear_archive_removes_rows_at_once_and_keeps_question_and_failure(
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
-        clear = queue.get_by_role("button", name="Clear archive", exact=True)
-        clear.focus()
-        clear.press("Enter")
-        expect(queue.get_by_role("heading", name="Notifications", exact=True)).to_be_focused()
+        dismiss_all = queue.get_by_role("button", name="Dismiss all (4)", exact=True)
+        dismiss_all.focus()
+        dismiss_all.press("Enter")
+        expect(queue.locator(".notification-heading")).to_be_focused()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)
-        expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
-        expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
         expect(queue.get_by_role("status").filter(has_text="Clearing…")).to_be_visible()
     finally:
         release.set()
     wait_until(lambda: set(source.entries) == {3, 4})
+    # The question is put aside, still pending; the failure is acknowledged. Both are archived.
+    queue.get_by_role("button", name="Archive (2)", exact=True).click()
+    archive = queue.get_by_role("region", name="Archive", exact=True)
+    expect(archive.get_by_text("Restore one?", exact=True)).to_be_visible()
+    expect(archive.get_by_text("restart one", exact=True)).to_be_visible()
     expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
-    expect(queue.get_by_text("Restore one?", exact=True)).to_be_visible()
-    expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
+    assert source.user_notifications[question_key].archived is True
+    assert source.user_notifications[question_key].resolved is False
+    assert 3 in source.questions
 
 
 def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
@@ -1049,7 +1033,7 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     assert rows.evaluate("el => el.scrollTop > 0")
 
 
-def test_notification_sheet_lists_background_jobs_with_the_container_menu_actions(
+def test_notifications_list_background_jobs_with_the_container_menu_actions(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
@@ -1074,22 +1058,22 @@ def test_notification_sheet_lists_background_jobs_with_the_container_menu_action
     sheet = open_notifications(page)
     rows = sheet.locator(".notification-row")
     expect(rows).to_have_count(2)
-    expect(rows.nth(0)).to_contain_text("live")
-    expect(rows.nth(0)).to_contain_text("autostart:services#2")
-    expect(rows.nth(1)).to_contain_text("dead")
-    expect(rows.nth(1)).to_contain_text("failed")
-    expect(sheet.get_by_role("button", name="Running 1", exact=True)).to_be_visible()
-    expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
-    sheet.get_by_role("button", name="Actions for live", exact=True).click()
-    expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
-        ["Job log", "Cancel…"]
-    )
-    page.keyboard.press("Escape")
-    sheet.get_by_role("button", name="Actions for dead", exact=True).click()
-    expect(page.get_by_role("menuitem").locator(".ui-menu-label")).to_have_text(
-        ["Clear failed job", "Job log"]
-    )
-    page.get_by_role("menuitem", name="Job log", exact=True).click()
+    # A failed job needs you; a live one is running.
+    expect(rows.nth(0)).to_contain_text("dead")
+    expect(rows.nth(0)).to_contain_text("failed")
+    expect(rows.nth(1)).to_contain_text("live")
+    expect(rows.nth(1)).to_contain_text("autostart:services#2")
+    expect(sheet.get_by_role("region", name="Running", exact=True)).to_contain_text("live")
+    expect(sheet.get_by_role("region", name="Needs you", exact=True)).to_contain_text("dead")
+    # The container menu's job entries: its log as the action, Cancel… as Stop, Clear as X.
+    expected = {0: ["Show log: dead", "Dismiss dead"], 1: ["Stop: live", "Show log: live"]}
+    for index, names in expected.items():
+        row = rows.nth(index)
+        labels = row.locator(".list-row-trailing button").evaluate_all(
+            "buttons => buttons.map(b => b.getAttribute('aria-label'))"
+        )
+        assert labels == names
+    sheet.locator(".row-controls").get_by_role("button", name="Show log: dead").click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[0].argv == ["job", "log", "alpha-dead"]
 
@@ -1119,9 +1103,9 @@ def test_stop_a_running_entry_from_its_row_menu(
     )
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Archive (1)", exact=True).click()
     # A finished entry offers its sole log action directly; only running work offers Stop.
-    expect(queue.get_by_role("button", name="Show log: stop one", exact=True)).to_be_visible()
+    controls = queue.locator(".row-controls")
+    expect(controls.get_by_role("button", name="Show log: stop one")).to_be_visible()
     expect(queue.get_by_role("button", name="Actions for stop one", exact=True)).to_have_count(0)
     choose_row_action(queue, "restart one", "Stop")
     # Stop asks first: cancelling sends nothing, confirming interrupts the entry.

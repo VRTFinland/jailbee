@@ -60,7 +60,7 @@ watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynce
         if (Number.isSafeInteger(entryId) && Number.isSafeInteger(questionId)) {
             const question = dashboard.state.commandQuestions.find(q => q.entry_id === entryId && q.question_id === questionId)
             if (question) {
-                dashboard.state.questionQueueOpen = false
+                dashboard.state.notificationMenuOpen = false
                 dashboard.openQuestion(question)
             } else {
                 dashboard.state.activeQuestion = null
@@ -139,7 +139,7 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
         dashboard.resolveNotification(notice.key)
     }
 }, {deep: true, immediate: true})
-// The tab counts what the notification sheet lists as waiting, from the same rows.
+// The tab counts what the notification list lists as waiting, from the same rows.
 watch(() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
     count => notificationBadge.update(count), {immediate: true})
 const settingsOpen = ref(false)
