@@ -271,10 +271,14 @@ def test_shared_question_resolution_closes_all_notified_devices(
             with client.websocket_connect("/api/ws") as ws:
                 ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": tokens[0]})
                 assert ws.receive_json()["type"] == "hello"
-                ws.send_json({
-                    "type": "resolve_notification", "v": PROTOCOL_VERSION, "key": notice.key,
-                    "request_id": "close-question",
-                })
+                ws.send_json(
+                    {
+                        "type": "resolve_notification",
+                        "v": PROTOCOL_VERSION,
+                        "key": notice.key,
+                        "request_id": "close-question",
+                    }
+                )
                 while (reply := ws.receive_json()).get("request_id") != "close-question":
                     pass
                 assert reply.get("removed") == [notice.key], reply
