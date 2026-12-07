@@ -99,6 +99,14 @@ describe("Menu", () => {
         expect(wrapper.get('output').text()).toBe('')
     })
 
+    it('shows short quick titles while retaining the full name and pending badge', async () => {
+        await open([{kind: 'group', quick: true, items: [{value: 'outbox', label: 'Outbox (3 pending)', shortTitle: 'Outbox', icon: 'folder-open'}]}])
+        const chip = row('Outbox (3 pending)')
+        expect(chip.getAttribute('title')).toBe('Outbox (3 pending)')
+        expect(chip.textContent).toContain('Outbox')
+        expect(chip.querySelector('.ui-menu-quick-badge')?.textContent).toBe('3')
+    })
+
     it('shows the full disabled quick chip tooltip', async () => {
         await open([{kind: 'group', quick: true, items: [{value: 'files', label: 'Files', hotkey: 'F', disabled: true, hint: 'Not permitted'}]}])
         expect(row('Files · F').getAttribute('title')).toBe('Files · F — Not permitted')

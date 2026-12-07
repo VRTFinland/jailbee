@@ -130,10 +130,16 @@ def test_web_tree_is_the_terminal_tree_minus_terminal_only_items(state: str) -> 
 
 def test_quick_actions_are_marked_and_precede_submenus() -> None:
     for state in STATES:
-        web, _ = _both(state)
+        web, terminal = _both(state)
         quick = [item for item in web if item.get("section") == "Quick"]
         assert [item["label"] for item in quick[:2]] == ["Files", "Sessions"]
         assert all("items" not in item for item in quick)
+        assert all(item.get("short_title") and len(item["short_title"]) <= 8 for item in quick)
+        assert all(
+            node.short_title and len(node.short_title) <= 8
+            for node in terminal
+            if node.section == "Quick"
+        )
         assert web.index(quick[-1]) < next(
             i for i, item in enumerate(web) if item["label"] == "Agent"
         )

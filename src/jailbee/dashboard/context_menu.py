@@ -59,6 +59,7 @@ class MenuNode:
     context: ContextKind | None = None
     child_containers: tuple[str, ...] = ()
     dynamic: bool = False  # The terminal loads this submenu when opened.
+    short_title: str | None = None
 
     @property
     def hotkey(self) -> str | None:
@@ -281,7 +282,15 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
             "mounts": 3,
         }.get(slot(n), 4)
     )
-    quick = [replace(n, section="Quick") for n in quick]
+    titles = {
+        "tmux": "tmux",
+        "shell": "Shell",
+        "outbox browse": "Outbox",
+        "view:files": "Files",
+        "view:sessions": "Sessions",
+        "mounts": "Mounts",
+    }
+    quick = [replace(n, section="Quick", short_title=titles[slot(n)]) for n in quick]
     agent_order = [
         "agent-window",
         "agent-restart",

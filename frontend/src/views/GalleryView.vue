@@ -241,12 +241,12 @@ const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-st
 // submenu, a disabled row, one with the reason it is disabled, and a danger row.
 const MENU_SAMPLE: MenuEntry[] = [
     {kind: "group", quick: true, items: [
-        {value: "files", label: "Files", icon: "folder-open", hotkey: "F"},
-        {value: "sessions", label: "Sessions", icon: "chat"},
-        {value: "tmux", label: "Tmux", icon: "job", hotkey: "t"},
-        {value: "shell", label: "Shell", icon: "job", hotkey: "s"},
-        {value: "outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
-        {value: "mounts", label: "Mounts", icon: "folder-open", hotkey: "m"},
+        {value: "files", shortTitle: "Files", label: "Files", icon: "folder-open", hotkey: "F"},
+        {value: "sessions", shortTitle: "Sessions", label: "Sessions", icon: "chat"},
+        {value: "tmux", shortTitle: "tmux", label: "Tmux", icon: "job", hotkey: "t"},
+        {value: "shell", shortTitle: "Shell", label: "Shell", icon: "job", hotkey: "s"},
+        {value: "outbox", shortTitle: "Outbox", label: "Outbox (2 pending)", icon: "outbox", hotkey: "o"},
+        {value: "mounts", shortTitle: "Mounts", label: "Mounts", icon: "folder-open", hotkey: "m"},
     ]},
     {kind: "group", heading: "Git", items: [
         {value: "pull", label: "Send commits to host", icon: "download"},

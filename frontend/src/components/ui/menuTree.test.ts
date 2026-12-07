@@ -28,6 +28,11 @@ describe("menu icon keys", () => {
     })
 })
 
+it("carries the server quick title alongside the full label", () => {
+    const entries = actionMenuEntries([{...item('outbox', 'Quick'), label: 'Outbox (3 pending)', short_title: 'Outbox'}], [{path: 'Quick', label: '', kind: 'group'}])
+    expect(menuRows(entries)[0]).toMatchObject({kind: 'quick', items: [{label: 'Outbox (3 pending)', shortTitle: 'Outbox'}]})
+})
+
 describe("disabled leaves", () => {
     it("carry the server's reason as a hint, and only when disabled", () => {
         const refused: ActionMenuItem = {...item("loose", ""), disabled: true, reason: "disabled for remote use: remote.web.network is off"}

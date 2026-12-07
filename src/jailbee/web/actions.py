@@ -413,6 +413,8 @@ class BrowserActions:
                             "restart-session": "restart",
                             "orchestration": "orchestration",
                         }.get(node.view, item.get("icon", "list"))
+                if node.short_title:
+                    item["short_title"] = node.short_title
                 if node.hotkey:
                     item["hotkey"] = node.hotkey
                 item["context"] = kind

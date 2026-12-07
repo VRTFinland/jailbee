@@ -12,7 +12,7 @@ import MENU_ICONS from "./menu-icons.json"
 
 export type {MenuSection}
 
-export interface MenuItem {kind?: "item"; value: string; label: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
+export interface MenuItem {kind?: "item"; value: string; label: string; shortTitle?: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
 export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]; childContainers?: string[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; quick?: boolean; items: MenuEntry[]}
@@ -33,7 +33,7 @@ export function flatMenuItems(entries: readonly ActionMenuEntry[]): ActionMenuIt
 }
 
 function leafEntry(member: ActionMenuItem): MenuItem {
-    return {value: member.id, label: member.label, ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true, ...(member.reason ? {hint: member.reason} : {})} : {})}
+    return {value: member.id, label: member.label, ...(member.short_title ? {shortTitle: member.short_title} : {}), ...(member.hotkey ? {hotkey: member.hotkey} : {}), icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true, ...(member.reason ? {hint: member.reason} : {})} : {})}
 }
 
 /**
