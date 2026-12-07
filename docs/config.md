@@ -1262,8 +1262,10 @@ HTTPS pushes. The intended host-side publication workflow is documented in
 [Git remote & push](security.md#git-remote--push).
 
 **Widening the list without editing it.** This key is the committed,
-shared-by-everyone allowlist. Both `add` and `rm` accept multiple entries and one existing container name in any position. They validate the entire batch before storing changes. `jailbee net egress add <entry>... [<name>]`
-widens one container's copy of it, and `--repo` this host's copy of the
+shared-by-everyone allowlist. Both `add` and `rm` accept multiple entries and
+one existing container name in any position. They validate the entire batch
+before storing changes. `jailbee net egress add <entry>... [<name>]` widens
+one container's copy of it, and `--repo` this host's copy of the
 repo's, without touching `config.yaml` — useful for a host that only one
 developer needs, or for trying an entry before proposing it to the team.
 Container-scoped entries live in the container's own
