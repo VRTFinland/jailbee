@@ -31,7 +31,7 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
     view.repos[0]!.containers[0]!.name = "alpha-1"
     view.repos[0]!.containers[0]!.short_name = "1"
     dashboard.state.view = view
-    dashboard.state.cardActionMenus = Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))
+    dashboard.state.actionMenus = Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))
     setToken("tok")
     const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(sessions), {status: 200, headers: {"Content-Type": "application/json"}})))
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))

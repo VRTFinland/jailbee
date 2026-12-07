@@ -82,6 +82,37 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     assert len(server.snapshots.only.runs) == 2
 
 
+def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: Page) -> None:
+    server.push(snapshot_of(repo_group(
+        "work", container("work-parent", "work"),
+        container("work-child", "work", child=ChildView("work-parent", "working", (), False, ())),
+    )))
+    logged_in.goto(f"{server.url}/#/containers/work-parent")
+    card = logged_in.locator('[data-container="work-child"].compact')
+    card.get_by_role("button", name="Actions for child").click()
+    menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
+    expect(menu).to_be_visible()
+    labels = menu.get_by_role("menuitem").all_text_contents()
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
+    expect(submenu).to_be_visible()
+    lifecycle = submenu.get_by_role("menuitem").all_text_contents()
+    logged_in.keyboard.press("Escape")
+    logged_in.keyboard.press("Escape")
+    logged_in.goto(f"{server.url}/#/containers/work-child")
+    logged_in.keyboard.press("Control+k")
+    quick = logged_in.get_by_role("dialog", name="Quick settings", exact=True)
+    view_card = quick.locator('[data-container="work-child"].compact')
+    view_card.get_by_role("button", name="Actions for child").click()
+    menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
+    expect(menu).to_be_visible()
+    assert menu.get_by_role("menuitem").all_text_contents() == labels
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
+    expect(submenu).to_be_visible()
+    assert submenu.get_by_role("menuitem").all_text_contents() == lifecycle
+
+
 @pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
 def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, surface: str) -> None:
     server.push(

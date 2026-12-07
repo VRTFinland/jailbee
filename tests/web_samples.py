@@ -524,7 +524,6 @@ def protocol(home: Path) -> dict[str, Any]:
     # Menu item ids are random per connection; the label names an item stably.
     groups = [
         menus.get("containers"),
-        menus.get("card_containers"),
         menus.get("repositories"),
         menus.get("own_repositories"),
         menus.get("sessions"),
