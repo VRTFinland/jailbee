@@ -107,7 +107,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     <div class="context-strip ui-load-track" :data-level="known ? level : undefined" @keydown.esc="open = false">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
-            <span class="context-value" aria-hidden="true">{{ used }}<span class="context-capacity"> / {{ capacity }}</span></span>
+            <span class="context-value" aria-hidden="true">{{ used }} / {{ capacity }}</span>
             <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
         </div>
         <div v-else class="context-bar ui-load-figure" role="img" aria-label="Context usage unknown">—</div>
@@ -136,7 +136,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .quota-tooltip p { margin: var(--md-space-8) var(--md-space-16); }
 [data-profile="eink"] .quota-tooltip, [data-theme="eink"] .quota-tooltip { box-shadow: none; }
-@media (width < 600px) { .runner-profile, .context-capacity { display: none; } }
+@media (width < 600px) { .runner-profile { display: none; } }
 .context-bar { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); padding-inline: var(--md-space-8); cursor: default; }
 .context-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cache-icon { flex: none; }

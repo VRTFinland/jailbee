@@ -145,7 +145,8 @@ describe("SessionView", () => {
         await wrapper.get('button.runner-label').trigger('mouseenter')
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
-        expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['first', 'second'])
+        expect(Array.from(tip.querySelectorAll('.compact-agent')).map(label => label.textContent)).toEqual(['claude', 'codex'])
+        expect(tip.querySelector('.compact-label')).toBeNull()
         expect(tip.querySelector('[aria-current]')).toBeNull()
     })
     it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
@@ -158,7 +159,8 @@ describe("SessionView", () => {
         await wrapper.get('button.runner-label').trigger('mouseenter')
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
-        expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['session-work', 'other-agent', 'other-box'])
+        expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['session-work', 'other-box'])
+        expect(tip.querySelectorAll('.compact-agent')).toHaveLength(3)
         const current = tip.querySelectorAll('[aria-current="true"]')
         expect(current).toHaveLength(1)
         expect(current[0]!.textContent).toContain('session-work')

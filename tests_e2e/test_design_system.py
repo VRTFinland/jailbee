@@ -139,9 +139,9 @@ def test_compact_quota_shares_bar_columns_and_context_matches_host_height(logged
         assert len(boxes) == 5
         assert boxes[0][1] > 24, boxes
         assert all(box == boxes[0] for box in boxes), boxes
-    assert panel.locator(".context-strip").first.evaluate(
-        "el => el.offsetHeight"
-    ) == panel.locator(".host-bar").first.evaluate("el => el.offsetHeight")
+    assert panel.locator(".context-strip").first.evaluate("el => el.offsetHeight") == panel.locator(
+        ".host-bar"
+    ).first.evaluate("el => el.offsetHeight")
 
 
 def _open_gallery(page: Page) -> None:
