@@ -865,6 +865,8 @@ Switching layouts preserves the filter, selection and folded repositories. Click
 a list row to inspect it in the right-hand details pane; double-click the row or
 follow its name link to open the container. Collapse or expand the pane and drag
 its left edge to resize it; visibility and width are remembered on this device.
+
+In list view, click a sortable column header to sort within repositories; click again to reverse. The arrow shows direction. The order also applies to cards, keeps families together, and persists across reloads independently of terminal preferences.
 In the card layout, orchestrators and children appear in equal-size cards under
 a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,

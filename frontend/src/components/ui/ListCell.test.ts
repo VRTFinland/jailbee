@@ -1,0 +1,116 @@
+import {mount} from '@vue/test-utils'
+import {describe, expect, it} from 'vitest'
+import type {ContainerRow} from '../../protocol'
+import ListCell from './ListCell.vue'
+
+const row: ContainerRow = {
+    name: 'work-main', short_name: 'main', state: 'Running', phase: null, agent: 'busy',
+    depth: 0, orchestrator: true, child_count: 4, active_child_count: 2, child: null, cells: [],
+    child_states: {working: 2, done: 2},
+    card: {
+        cpu: {percent: 142, limit_cores: 2, load_level: 'mid'},
+        memory: {used_bytes: 512, limit_bytes: 1024, load_level: 'ok'},
+        sessions: [{agent: 'claude', state: 'waiting', activity_age_seconds: 30, state_age_seconds: 720}],
+        git: {ahead: 3, behind: 0, target: 'host', diff: '+9 -2', ref_label: 'vs host main'},
+        pr: {number: 42, state: 'open', slug: 'example/widgets'},
+    },
+}
+const cell = (column: string, text: string, info = row) => mount(ListCell, {props: {column, text, row: info}})
+
+describe('ListCell', () => {
+    it.each([['cpu', '142%·2', '71%'], ['mem_pct', '50%', '50%']])('shows %s capacity with its reading', (column, text, fill) => {
+        const wrapper = cell(column, text)
+        expect(wrapper.text()).toContain(text)
+        expect(wrapper.get('[data-resource-bar] > span').attributes('style')).toContain(`width: ${fill}`)
+        wrapper.unmount()
+    })
+
+    it('does not present an unknown CPU reading as zero', () => {
+        const wrapper = cell('cpu', '—', {...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: null}}})
+        expect(wrapper.text()).toBe('—')
+        expect(wrapper.find('[data-resource-bar]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('marks a waiting agent with its time in state, not the age of its last activity', () => {
+        const wrapper = cell('agent_compact', '◆30s')
+        expect(wrapper.get('[data-status="waiting"]').text()).toMatch(/waiting.*12m/)
+        wrapper.unmount()
+    })
+
+    it('keeps the complete process summary available when it is truncated', () => {
+        const text = 'pytest x2, node, +3'
+        const wrapper = cell('doing', text)
+        expect(wrapper.get('[title]').attributes('title')).toBe(text)
+        expect(wrapper.text()).toBe(text)
+        wrapper.unmount()
+    })
+
+    it('shows a running icon with an accessible state name', () => {
+        const wrapper = cell('state', '▶')
+        expect(wrapper.get('[data-status="running"]').attributes('aria-label')).toBe('running')
+        expect(wrapper.text()).toBe('')
+        wrapper.unmount()
+    })
+
+    it('leaves a clean merge quiet and labels a conflict', () => {
+        const wrapper = cell('conflict', 'ok')
+        expect(wrapper.text()).toBe('')
+        return wrapper.setProps({text: 'conflict'}).then(() => {
+            expect(wrapper.get('[data-merge-warning]').text()).toBe('conflict')
+            wrapper.unmount()
+        })
+    })
+
+    it('links PRs without forgetting staged PR actions in the plain cell', () => {
+        const wrapper = cell('pr', '#42 ✉2')
+        expect(wrapper.get('a').attributes('href')).toBe('https://github.com/example/widgets/pull/42')
+        expect(wrapper.get('a').attributes('aria-label')).toBe('Pull request 42: open')
+        wrapper.unmount()
+    })
+
+    it('labels the number of pending outbox actions', () => {
+        const wrapper = cell('outbox', '✉3')
+        expect(wrapper.get('[aria-label="3 pending outbox actions"]').text()).toBe('3')
+        wrapper.unmount()
+    })
+
+    it('keeps both signed worktree counts', () => {
+        const wrapper = cell('wt', '+41 -9')
+        expect(wrapper.get('[data-additions]').text()).toBe('+41')
+        expect(wrapper.get('[data-deletions]').text()).toBe('-9')
+        wrapper.unmount()
+    })
+
+    it('shows nonzero sync counts and describes the target and its diff', () => {
+        const wrapper = cell('sync', 'host ↑3 ↓0 +9 -2')
+        expect(wrapper.get('[title]').attributes('title')).toBe('Git vs host main: ahead 3, behind 0, diff +9 -2')
+        expect(wrapper.text()).toContain('↑3')
+        expect(wrapper.text()).not.toContain('↓0')
+        expect(wrapper.get('[data-additions]').text()).toBe('+9')
+        wrapper.unmount()
+    })
+
+    it('distinguishes no ahead commits from nonzero behind commits', () => {
+        const ahead = cell('ahead_count', '0')
+        const behind = cell('behind_count', '2')
+        expect(ahead.text()).toBe('')
+        expect(behind.text()).toBe('↓2')
+        ahead.unmount()
+        behind.unmount()
+    })
+
+    it('shows the active share with a breakdown by orchestration state', () => {
+        const wrapper = cell('children', '4')
+        expect(wrapper.get('[title]').attributes('title')).toBe('2 active · 2 working · 2 done')
+        expect(wrapper.text()).toBe('2/4')
+        wrapper.unmount()
+    })
+
+    it('preserves fallback text without interpreting it as HTML', () => {
+        const wrapper = cell('future', '<b>value</b>')
+        expect(wrapper.text()).toBe('<b>value</b>')
+        expect(wrapper.find('b').exists()).toBe(false)
+        wrapper.unmount()
+    })
+})

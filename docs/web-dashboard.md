@@ -299,6 +299,8 @@ details pane; double-click the row or follow its name link to open the container
 Collapse or expand the pane and drag its left edge to resize it. Its visibility
 and width are remembered on this device.
 
+In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
+
 In the list, the tree indents children under their orchestrator. On cards,
 an orchestrator and its children form a labelled family group with an equal-width
 grid. The orchestrator comes first; the header names it and counts children.

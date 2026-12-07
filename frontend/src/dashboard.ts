@@ -24,6 +24,7 @@ import {
     type QuestionAttention,
     type ContainerDetailsView,
     type CardSettings,
+    type ViewSettings,
     type SyncVariant,
     type ClientMessage,
     type DraftKey,
@@ -127,6 +128,7 @@ export interface DashboardState {
     outdated: boolean
     device: string
     uploads: UploadSettings | null
+    viewSettings: ViewSettings | null
     cardSettings: CardSettings | null
     cardSettingsError: string | null
     cardSettingsPending: boolean
@@ -225,6 +227,7 @@ function emptyState(): DashboardState {
         outdated: false,
         device: "",
         uploads: null,
+        viewSettings: null,
         cardSettings: null,
         cardSettingsError: null,
         cardSettingsPending: false,
@@ -1111,6 +1114,10 @@ export class Dashboard {
     }
 
     /** Saves the card settings; a null sync variant restores the default. */
+    saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean): void {
+        this.socket?.send({type: "set_view_settings", v: PROTOCOL_VERSION, columns, sort_field, sort_desc})
+    }
+
     saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
         if (!this.socket || !this.state.connected) {
             this.state.cardSettingsError = "Card settings unavailable while disconnected."
@@ -1261,6 +1268,7 @@ export class Dashboard {
         // Only an accepted socket proves the token; a revoked one gets no hello.
         void this.loadNotificationSettings()
         this.sendQuestionAttention()
+        this.socket?.send({type: "get_view_settings", v: PROTOCOL_VERSION})
         this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
         this.requestMenus()
         for (const name of this.details.keys()) this.refreshDetails(name)
@@ -1489,6 +1497,11 @@ export class Dashboard {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
                 }
                 this.reportActionFinishes()
+                break
+            case "view_settings":
+                this.state.viewSettings = message
+                break
+            case "view_settings_error":
                 break
             case "card_settings":
                 this.state.cardSettings = message

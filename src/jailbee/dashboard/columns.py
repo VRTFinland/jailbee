@@ -155,7 +155,10 @@ def seed_view_state(
         return replace(
             state, columns=normalize_columns(filtered) if filtered else default_columns()
         )
-    seeded = replace(state, columns=default_columns(), columns_version=COLUMNS_VERSION)
+    seed_columns = default_columns()
+    if frontend == "web":
+        seed_columns = tuple(n for n in seed_columns if n not in {"base", "role", "children"})
+    seeded = replace(state, columns=seed_columns, columns_version=COLUMNS_VERSION)
     save_view_state(engine, frontend, seeded)
     return seeded
 
