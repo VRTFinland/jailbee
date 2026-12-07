@@ -402,6 +402,37 @@ def add_container_entry(
     return changed
 
 
+def add_container_entries(
+    cfg: Config, incus: Incus, name: str, entries: list[str], *, until: datetime | None
+) -> bool:
+    """Store a validated batch before materialising its combined ACL."""
+    from jailbee import egress_proxy
+    from jailbee.egress import is_wildcard_entry
+
+    extras = container_extras(incus, name)
+    deadlines = egress_deadlines(incus, name)
+    new_wildcards = [entry for entry in entries if entry not in extras and is_wildcard_entry(entry)]
+    for entry in entries:
+        if entry not in extras:
+            extras.append(entry)
+        if until is None:
+            deadlines.pop(entry, None)
+        else:
+            deadlines[entry] = until.isoformat()
+    set_container_extras(incus, name, extras)
+    set_egress_deadlines(incus, name, deadlines)
+    proxy_ok = not new_wildcards or egress_proxy.proxy_up_or_warn(
+        incus, storage_pool=cfg.service_storage_pool()
+    )
+    changed = _sync_container_entry(cfg, incus, name)
+    if not proxy_ok:
+        raise ContainerEntryError(
+            f"Stored '{new_wildcards[0]}' on '{name}', but it is not reachable until the "
+            "egress proxy runs: run `jailbee apply`."
+        )
+    return changed
+
+
 def remove_container_entry(cfg: Config, incus: Incus, name: str, entry: str) -> bool:
     """Remove a container override and materialise the remaining rights."""
     extras = container_extras(incus, name)

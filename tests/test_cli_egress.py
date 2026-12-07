@@ -1275,10 +1275,10 @@ def test_add_multiple_entries_with_container_first(tmp_path, mocker):
     _cfg, incus = _repo(tmp_path, mocker)
     incus.list_containers.return_value = [{"name": "myrepo-box", "profiles": ["myrepo-base"]}]
     mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
-    add = mocker.patch("jailbee.egress_scope.add_container_entry", return_value=False)
+    add = mocker.patch("jailbee.egress_scope.add_container_entries", return_value=False)
     result = runner.invoke(app, ["net", "egress", "add", "box", "a.org", "b.org"])
     assert result.exit_code == 0, result.output
-    assert [call.args[3] for call in add.call_args_list] == ["a.org", "b.org"]
+    assert add.call_args.args[3] == ["a.org", "b.org"]
 
 
 @pytest.mark.parametrize("command", ["add", "rm"])
@@ -1387,3 +1387,71 @@ def test_repo_multiple_entries_when_incus_unavailable(tmp_path, mocker):
     result = runner.invoke(app, ["net", "egress", "add", "a.org", "b.org", "--repo"])
     assert result.exit_code == 0, result.output
     assert [call.args[1] for call in add.call_args_list] == ["a.org", "b.org"]
+
+
+@pytest.mark.parametrize("repo", [True, False])
+def test_batch_stores_all_when_wildcard_proxy_is_down(tmp_path, mocker, repo):
+    from jailbee.egress_scope import local_entries
+
+    _cfg, incus = _repo(tmp_path, mocker)
+    incus.list_containers.return_value = [{"name": "myrepo-feat"}]
+    mocker.patch("jailbee.network_generation.generation_of", return_value="work")
+    mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
+    mocker.patch("jailbee.egress_proxy.proxy_up_or_warn", return_value=False)
+    sync = mocker.patch("jailbee.egress_scope._sync_container_entry", return_value=False)
+    stored = []
+    mocker.patch("jailbee.egress_scope.container_extras", side_effect=lambda *a: list(stored))
+    mocker.patch("jailbee.egress_scope.set_container_extras", side_effect=lambda i, n, v: stored.__setitem__(slice(None), v))
+    args = ["net", "egress", "add", "*.example.org", "other.org"]
+    if repo:
+        args.append("--repo")
+    result = runner.invoke(app, args, env={"COLUMNS": "250"})
+    assert result.exit_code == 1
+    assert (local_entries("myrepo") if repo else stored) == ["*.example.org", "other.org"]
+    assert result.output.count("not reachable") == 1
+    assert sync.call_count == (0 if repo else 1)
+
+
+@pytest.mark.parametrize("command", ["add", "rm"])
+def test_egress_mutation_help_describes_entries(command):
+    result = runner.invoke(app, ["net", "egress", command, "--help"], env={"COLUMNS": "250"})
+    assert result.exit_code == 0
+    assert "ENTRY" in result.output
+    if command == "add":
+        assert "resolved" in result.output.lower()
+        assert "wildcard" in result.output.lower()
+    else:
+        assert "literal" in result.output.lower()
+
+
+def test_add_invalid_entry_does_not_prompt_for_container(tmp_path, mocker):
+    _repo(tmp_path, mocker)
+    select = mocker.patch("jailbee.cli._resolve_existing", side_effect=AssertionError("prompted"))
+    result = runner.invoke(app, ["net", "egress", "add", "bad:entry"])
+    assert result.exit_code == 2
+    assert "not an integer" in result.output
+    select.assert_not_called()
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_rm_missing_reports_container_scope(tmp_path, mocker, configured):
+    _repo(tmp_path, mocker, egress_allow=["missing.org"] if configured else [])
+    result = runner.invoke(app, ["net", "egress", "rm", "missing.org"], env={"COLUMNS": "250"})
+    assert result.exit_code == 1
+    if configured:
+        assert "only widen" in result.output
+    else:
+        assert "myrepo-feat" in result.output
+
+
+def test_rm_completion_includes_repo_entries(tmp_path, mocker):
+    from jailbee import completion
+    import typer
+
+    cfg, incus = _repo(tmp_path, mocker)
+    mocker.patch.object(completion, "_load", return_value=(cfg, incus))
+    mocker.patch.object(completion, "complete_container", return_value=["box"])
+    mocker.patch("jailbee.egress_scope.local_entries", return_value=["example.org"])
+    ctx = typer.Context(typer.main.get_command(app))
+    ctx.params["repo"] = True
+    assert completion.complete_egress_remove(ctx, "") == ["box", "example.org"]
