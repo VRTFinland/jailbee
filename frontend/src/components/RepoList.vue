@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
                 <ul v-else class="rows">
                     <template v-for="group in families(repo.containers)" :key="group.row.name">
                         <li v-if="group.children.length" class="family" :data-family="group.row.name">
-                            <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
+                            <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.short_name">{{ group.row.short_name }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                             <ul class="family-rows">
                                 <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectRow(c.name, $event)" />
                             </ul>

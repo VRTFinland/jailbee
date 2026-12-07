@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import {computed} from 'vue'
 import type {ContainerDetailsView, ContainerRow} from '../protocol'
+import {mergeLiveDetails} from './containerDetailsLive'
 import Button from './ui/Button.vue'
 import ContainerDetails from './ui/ContainerDetails.vue'
 import StatusChip from './ui/StatusChip.vue'
 import {containerStatus} from './ui/status'
 
-defineProps<{name: string | null; row?: ContainerRow; details: ContainerDetailsView | null; error: string}>()
+const props = defineProps<{name: string | null; row?: ContainerRow; details: ContainerDetailsView | null; error: string}>()
+const shownDetails = computed(() => mergeLiveDetails(props.details, props.row?.card))
 const emit = defineEmits<{open: [name: string]}>()
 </script>
 
@@ -20,7 +23,7 @@ const emit = defineEmits<{open: [name: string]}>()
         <p v-if="row?.child">Orchestrator: {{ row.child.orchestrator_short_name || row.child.orchestrator || 'unknown' }} · {{ row.child.state }}<template v-if="row.child.runner"> · Runner: {{ row.child.runner }}</template></p>
         <p v-if="row?.orchestrator">Children: {{ row.child_count }}</p>
         <p v-if="row?.card?.git.ref_label">Git {{ row.card.git.ref_label }}</p>
-        <ContainerDetails v-if="details" :details="details" />
+        <ContainerDetails v-if="shownDetails" :details="shownDetails" />
         <p v-else role="status">{{ error || 'Loading details…' }}</p>
     </template>
     <p v-else>Select a container to see its details.</p>
