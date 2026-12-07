@@ -129,6 +129,8 @@ export interface DashboardState {
     device: string
     uploads: UploadSettings | null
     viewSettings: ViewSettings | null
+    viewSettingsError: string | null
+    viewSettingsPending: boolean
     cardSettings: CardSettings | null
     cardSettingsError: string | null
     cardSettingsPending: boolean
@@ -228,6 +230,8 @@ function emptyState(): DashboardState {
         device: "",
         uploads: null,
         viewSettings: null,
+        viewSettingsError: null,
+        viewSettingsPending: false,
         cardSettings: null,
         cardSettingsError: null,
         cardSettingsPending: false,
@@ -332,6 +336,8 @@ export class Dashboard {
     private unkeptWriter: string | undefined
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
+    private pendingViewSettings: string | null = null
+    private viewSettingsTimeout: ReturnType<typeof setTimeout> | null = null
     private pendingSettings: string | null = null
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
@@ -414,6 +420,10 @@ export class Dashboard {
                         } else settle({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                     }
                 }
+                if (!connected && this.state.viewSettingsPending) {
+                    this.clearViewSettingsPending()
+                    this.state.viewSettingsError = "View settings could not be saved: disconnected."
+                }
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
                     this.state.cardSettingsError = "Card settings could not be saved: disconnected."
@@ -440,6 +450,7 @@ export class Dashboard {
 
     /** Forget what the server sent and cancel what was asking for more. */
     private dropData(): void {
+        this.clearViewSettingsPending()
         this.state.notifications = []
         for (const timer of this.pendingTimers.values()) clearTimeout(timer)
         this.pendingTimers.clear()
@@ -1113,11 +1124,35 @@ export class Dashboard {
         }
     }
 
-    /** Saves the card settings; a null sync variant restores the default. */
+    /** Saves shared list columns and sorting. Newer writes supersede older acknowledgements. */
     saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean): void {
-        this.socket?.send({type: "set_view_settings", v: PROTOCOL_VERSION, columns, sort_field, sort_desc})
+        if (!this.socket || !this.state.connected) {
+            this.state.viewSettingsError = "View settings unavailable while disconnected."
+            return
+        }
+        this.clearViewSettingsPending()
+        this.state.viewSettingsError = null
+        const request_id = `view-settings-${Date.now()}-${++this.settingsSerial}-${Math.random()}`
+        this.pendingViewSettings = request_id
+        this.state.viewSettingsPending = true
+        this.viewSettingsTimeout = setTimeout(() => {
+            this.clearViewSettingsPending()
+            this.state.viewSettingsError = "View settings request timed out. Reconnect to check the saved value."
+        }, 6000)
+        if (!this.socket.send({type: "set_view_settings", v: PROTOCOL_VERSION, columns, sort_field, sort_desc, request_id})) {
+            this.clearViewSettingsPending()
+            this.state.viewSettingsError = "View settings unavailable while disconnected."
+        }
     }
 
+    private clearViewSettingsPending(): void {
+        if (this.viewSettingsTimeout !== null) clearTimeout(this.viewSettingsTimeout)
+        this.viewSettingsTimeout = null
+        this.pendingViewSettings = null
+        this.state.viewSettingsPending = false
+    }
+
+    /** Saves the card settings; a null sync variant restores the default. */
     saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
         if (!this.socket || !this.state.connected) {
             this.state.cardSettingsError = "Card settings unavailable while disconnected."
@@ -1499,9 +1534,19 @@ export class Dashboard {
                 this.reportActionFinishes()
                 break
             case "view_settings":
+                // An older reply must not overwrite edits still awaiting acknowledgement.
+                if (this.pendingViewSettings && message.request_id !== this.pendingViewSettings) break
                 this.state.viewSettings = message
+                if (message.request_id === this.pendingViewSettings) {
+                    this.clearViewSettingsPending()
+                    this.state.viewSettingsError = null
+                }
                 break
             case "view_settings_error":
+                if (!message.request_id || message.request_id === this.pendingViewSettings) {
+                    this.clearViewSettingsPending()
+                    this.state.viewSettingsError = message.message
+                }
                 break
             case "card_settings":
                 this.state.cardSettings = message
