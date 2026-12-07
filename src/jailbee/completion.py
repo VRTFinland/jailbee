@@ -230,6 +230,36 @@ def complete_container(ctx: typer.Context, incomplete: str) -> list[str]:
 
 
 @_completion_guard
+def complete_egress_remove(ctx: typer.Context, incomplete: str) -> list[str]:
+    """Offer container names and overrides when the target is unambiguous."""
+    from jailbee import egress_scope
+    from jailbee.lifecycle import find_by_alias, short_name
+
+    candidates = complete_container(ctx, incomplete)
+    loaded = _load()
+    if loaded is None:
+        return candidates
+    cfg, incus = loaded
+    if ctx.params.get("repo"):
+        candidates.extend(egress_scope.local_entries(cfg.container_prefix))
+    else:
+        name = ctx.params.get("container_option")
+        args = ctx.params.get("arguments") or []
+        instances = incus.list_containers(fast=True, timeout=QUERY_TIMEOUT)
+        names = [str(row["name"]) for row in instances]
+        matches = [n for n in names if n == name or short_name(cfg, n) == name]
+        if not matches:
+            matches = [n for n in names if n in args or short_name(cfg, n) in args]
+        if not matches and name:
+            match = find_by_alias(cfg, instances, name)
+            if match is not None:
+                matches = [match]
+        if len(matches) == 1:
+            candidates.extend(egress_scope.container_extras(incus, matches[0]))
+    return sorted({candidate for candidate in candidates if candidate.startswith(incomplete)})
+
+
+@_completion_guard
 def complete_orphan(ctx: typer.Context, incomplete: str) -> list[str]:
     """Complete the full name of an orphan container (`jailbee orphan …`).
 
