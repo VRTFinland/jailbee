@@ -40,11 +40,12 @@ it('explains unavailable rows and chips on touch without selecting them', async 
 it("renders quick actions together and emits their opaque id", async () => {
     const wrapper = mount(MenuRowList, {props: {rows: [
         {kind: "quick", label: "Quick actions", divider: false, items: [
-            {value: "files-id", label: "Files", icon: "folder-open", hotkey: "F"},
-            {value: "outbox-id", label: "Outbox (3 pending)", icon: "outbox"},
+            {value: "files-id", label: "Files", shortTitle: "Files", icon: "folder-open", hotkey: "F"},
+            {value: "outbox-id", label: "Outbox (3 pending)", shortTitle: "Outbox", icon: "outbox"},
         ]},
     ]}})
-    expect(wrapper.get('[role="group"]').text()).toBe("3")
+    expect(wrapper.get('[role="group"]').text()).toBe("FilesOutbox3")
+    expect(wrapper.get('button[aria-label="Outbox (3 pending)"]').attributes('title')).toBe('Outbox (3 pending)')
     expect(wrapper.get('button[aria-label="Files · F"]').attributes('title')).toBe('Files · F')
     expect(wrapper.find('button[aria-label="Files · F"] kbd').exists()).toBe(false)
     await wrapper.get('button[aria-label="Files · F"]').trigger("click")
