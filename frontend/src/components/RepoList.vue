@@ -52,9 +52,9 @@ function sortBy(name: string) {
     if (!field?.sortable) return
     dashboard?.saveViewSettings(state.columns, name, state.sort_field === name ? !state.sort_desc : field.sort_desc_first)
 }
-watch(() => [sortSettings.value?.sort_field, sortSettings.value?.sort_desc], () => { order.value = {} })
 const order = ref<Record<string, string[]>>({})
-watch(() => props.view.repos, repos => {
+watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([repos, sortField], previous) => {
+    const reset = !!sortField || previous?.[1] !== sortField
     const next: Record<string, string[]> = {}
     for (const repo of repos) {
         // Stabilize roots and siblings, not the flattened tree: a new descendant
@@ -68,7 +68,7 @@ watch(() => props.view.repos, repos => {
         }
         const names = repo.containers.map(row => row.name)
         const present = new Set(names)
-        const kept = (order.value[repo.prefix] ?? []).filter(name => present.has(name))
+        const kept = reset ? [] : (order.value[repo.prefix] ?? []).filter(name => present.has(name))
         const known = new Set(kept)
         const siblings = new Map<string | undefined, string[]>()
         for (const name of [...kept, ...names.filter(name => !known.has(name))]) {
