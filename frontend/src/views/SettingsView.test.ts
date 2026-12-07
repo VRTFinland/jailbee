@@ -95,6 +95,18 @@ describe("SettingsView", () => {
         await wrapper.get('select[aria-label="Agent context"]').setValue("hidden")
     })
 
+    it("offers Toast duration and stores the choice", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const select = wrapper.get('select[aria-label="Toast duration"]')
+        expect(select.findAll("option").map(option => option.text())).toEqual(["5 s", "10 s", "20 s", "Until dismissed"])
+        expect((select.element as HTMLSelectElement).value).toBe("10")
+        await select.setValue("until-dismissed")
+        expect(settings.toastDuration).toBe("until-dismissed")
+        expect(readItem("jailbee.toastDuration")).toBe("until-dismissed")
+        await select.setValue("10")
+        expect(settings.toastDuration).toBe(10)
+    })
+
     it("defaults Menu order to recently used and stores the choice", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         const select = wrapper.get('select[aria-label="Menu order"]')

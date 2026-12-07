@@ -66,11 +66,10 @@ def test_card_keys_context_chord_and_global_help(
     expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     page.keyboard.press("2")
-    expect(
-        page.get_by_role("dialog", name="alpha").get_by_role(
-            "button", name="New container…", exact=True
-        )
-    ).to_be_visible()
+    repo_popup = page.get_by_role("dialog", name="alpha")
+    expect(repo_popup.get_by_role("button", name="New container…", exact=True)).to_have_count(0)
+    repo_popup.get_by_role("button", name="Actions", exact=True).click()
+    expect(repo_popup.get_by_role("button", name="New container…", exact=True)).to_be_visible()
 
 
 def test_card_descendant_enter_activates_only_its_focused_control(
@@ -114,13 +113,16 @@ def test_context_chord_opens_container_view_inline_actions(
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
     popup = page.get_by_role("dialog", name="one", exact=True)
-    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
+    # The container menu has no action rows: the actions live behind the card's ⋮ menu.
+    expect(popup.get_by_role("link", name="Open container view", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
-    popup.get_by_role("button", name="Lifecycle", exact=True).click()
-    expect(popup.get_by_role("button", name="Stop", exact=True)).to_be_visible()
+    popup.get_by_role("button", name="Actions for one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for one", exact=True)
+    expect(menu.get_by_role("menuitem", name="Lifecycle", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_focused()
+    expect(menu).to_have_count(0)
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
 
@@ -274,4 +276,7 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     )
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
-    assert page.get_by_role("dialog", name="one").locator(".ui-menu-key kbd").count() >= 2
+    # The container menu holds no action rows, so no keycaps either.
+    container_popup = page.get_by_role("dialog", name="one")
+    expect(container_popup).to_be_visible()
+    assert container_popup.locator(".ui-menu-key kbd").count() == 0
