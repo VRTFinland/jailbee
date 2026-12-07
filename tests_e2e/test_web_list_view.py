@@ -106,14 +106,28 @@ def test_very_narrow_list_scroll_keeps_container_name_visible(
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
-    server.push(snapshot_of(repo_group("work", container("work-zulu", "work"), container("work-alpha", "work"))))
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-zulu", "work"), container("work-alpha", "work"))
+        )
+    )
     table = page.get_by_role("table", name="Containers")
     name = table.get_by_role("button", name="NAME", exact=True)
     name.click()
-    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("alpha")
-    expect(table.get_by_role("columnheader", name="NAME ▲")).to_have_attribute("aria-sort", "ascending")
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text(
+        "alpha"
+    )
+    expect(table.get_by_role("columnheader", name="NAME ▲")).to_have_attribute(
+        "aria-sort", "ascending"
+    )
     table.get_by_role("button", name="NAME ▲").click()
-    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("zulu")
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text(
+        "zulu"
+    )
     page.reload()
-    expect(table.get_by_role("columnheader", name="NAME ▼")).to_have_attribute("aria-sort", "descending")
-    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text("zulu")
+    expect(table.get_by_role("columnheader", name="NAME ▼")).to_have_attribute(
+        "aria-sort", "descending"
+    )
+    expect(table.locator("tbody tr").filter(has=page.get_by_role("link")).first).to_contain_text(
+        "zulu"
+    )
