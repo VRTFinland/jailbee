@@ -107,8 +107,8 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         return pending
-            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `${entry.target} · ${command}`, target: entry.target, entry, question: pending}
-            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entryKind(entry) === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state} · ${entry.target}`, target: entry.target, entry}
+            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending}
+            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entryKind(entry) === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry}
     })
     for (const question of questions) {
         if (entries.some(entry => entry.entry_id === question.entry_id)) continue
