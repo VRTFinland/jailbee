@@ -454,6 +454,16 @@ in the frontend-agnostic `dashboard/` core and is applied only by the originatin
 dashboard. Other dashboards keep the question pending until explicitly opened.
 Questions and answers, including secrets, are never written to the action store.
 
+The service also records the user's recent use of repositories and containers
+(`state_service/recent_use.py`, stored in the state database's `recent_use`
+table). A dashboard reports use with a `Visit` message through
+`StateClient.visit`; the service records one for each action it hosts on a
+repository or container. A visit outside the client's repository scope, or to a
+target not gathered, is ignored. Each snapshot carries the order, most recent
+first, as `recent_repositories` and `recent_containers`, filtered like the rest of
+the snapshot for a scoped client. Targets missing from several gathers over a few
+minutes are pruned. The web dashboard's breadcrumb and logo menus use the order.
+
 The web server is an action client, not another action host. Its state-service
 connection identifies itself as transport `web`. It relays entries, output and
 questions through the existing authenticated WebSocket. Menus are built on the

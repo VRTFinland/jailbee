@@ -493,7 +493,7 @@ read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
 Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and, on the front
-page only, a **Repositories** list in activity order. Global
+page only, a **Repositories** list in the menu order (see below). Global
 config is unavailable on the web: its tooltip directs you to a local terminal. Notifications stays in the three-dot menu, not the logo
 menu. Global actions remain available in the logo menu under the same policy;
 Resume appears only when recovery candidates exist. The front-page filter is in
@@ -1705,21 +1705,36 @@ the container's actions (the popup has no action rows of its own), and, under
 menus and live links. Category headings across menus use the same style as the
 logo menu. The repository popup starts with **Open repository view** and an
 **Actions** submenu holding the repository actions under their section headings,
-then lists every repository in activity order under **Repositories**, marking the
+then lists every repository in the menu order under **Repositories**, marking the
 current one. The logo lists Dashboard and global actions; on the front page, where
 no repository crumb exists, it also lists all repositories under **Repositories**.
 Neither list has a recent-repository cap or a More row. Action keys still work at
 the top of the container and repository popups, although the actions sit behind a
 card menu or the Actions submenu. A repository row
 opens a submenu with **Open repository view**, all its containers as
-compact cards in activity order and **New container…**. Back or Escape returns to
+compact cards in the menu order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. A container with children has
 **Child containers (N)** first in its card's menu; it opens compact child cards in
 activity order. Selecting a card opens that child's container view. Session popups
 put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
-Escape returns to the repository list first. Activity ordering comes from shared
-dashboard state, not frontend gathering. On a wide screen with a fine pointer,
+Escape returns to the repository list first.
+
+**Menu order.** Repositories and containers in the breadcrumb and logo menus
+(Other containers included) are listed most recently used first by default. Use
+is your own activity: opening a repository, container or session view in the
+web dashboard, and starting a dashboard action on a container or repository from
+either dashboard. It is
+recorded on the host for your user, so the order is the same on every device and
+survives a restart of the shared dashboard state. Repositories and containers
+removed for good leave the record. **Settings → Menu order** chooses, per
+browser, **Recently used** (the default), **Agent activity** (the most recent
+agent session activity first) or **Name**; items without recorded use follow in
+agent-activity order, then by name. The setting changes only these menus; list
+views and the terminal dashboard keep their own order. Both orders come from
+shared dashboard state, not frontend gathering.
+
+On a wide screen with a fine pointer,
 submenus open beside the parent row, flipping left if needed. Click, Enter, Right
 or a short hover opens them; Left or Escape backs out one level. On narrow or
 touch screens a submenu replaces the menu and shows a Back control with its
