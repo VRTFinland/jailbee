@@ -18,13 +18,16 @@
 .ui-load-track[data-level="warn"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }
 .ui-load-track[data-level="crit"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--md-load-crit-mix), transparent); }
 .ui-load-figure { position: relative; }
-[data-profile="eink"] .ui-load-track, [data-theme="eink"] .ui-load-track {
-    background: var(--md-indicator-surface);
-    outline: 1px solid var(--md-indicator-load-ok);
-    outline-offset: -1px;
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .ui-load-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .ui-load-track[data-level] .ui-load-fill { background: var(--md-indicator-load-ok); }
+    .ui-load-figure { color: var(--md-indicator-surface); mix-blend-mode: difference; }
 }
-[data-profile="eink"] .ui-load-track[data-level] .ui-load-fill, [data-theme="eink"] .ui-load-track[data-level] .ui-load-fill { background: var(--md-indicator-load-ok); }
-[data-profile="eink"] .ui-load-figure, [data-theme="eink"] .ui-load-figure { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .ui-load-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .ui-load-track[data-level] .ui-load-fill { background: var(--md-indicator-load-ok); }
+    .ui-load-figure { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+}
 @media (forced-colors: active) {
     .ui-load-track { outline: 1px solid currentColor; }
     .ui-load-track[data-level] .ui-load-fill { forced-color-adjust: none; background: GrayText; }
