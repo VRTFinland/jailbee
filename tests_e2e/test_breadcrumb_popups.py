@@ -197,7 +197,8 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(trigger).to_be_focused()
     trigger.click()
     popup.get_by_role("button", name="other", exact=True).click()
-    popup.get_by_role("link", name="Open repository view", exact=True).click()
+    destination = popup.get_by_role("group", name="other", exact=True) if width == 1280 else popup
+    destination.get_by_role("link", name="Open repository view", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/repos/other")
     expect(popup).not_to_be_visible()
     # The current repository title is a switcher too.

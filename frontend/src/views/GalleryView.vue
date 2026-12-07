@@ -750,6 +750,9 @@ function typeStyle(token: string): Record<string, string> {
                             <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
                             </Menu>
+                            <Menu label="Container actions (in place)" :items="MENU_SAMPLE" submenu-mode="replace">
+                                <template #trigger><Button>Container actions (in place)</Button></template>
+                            </Menu>
                         </div>
                     </div>
 

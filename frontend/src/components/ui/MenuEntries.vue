@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One in-place menu level; groups recurse without creating another popup.
+// Groups recurse within one menu level.
 import {useId} from "vue"
 import {DropdownMenuItem, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator} from "reka-ui"
 import {showUnavailable} from "../../menuFeedback"
@@ -7,9 +7,9 @@ import Icon from "./Icon.vue"
 import MenuRow from "./MenuRow.vue"
 import type {MenuEntry} from "./menuTree"
 
-defineProps<{entries: MenuEntry[]; scope: Record<string, string>}>()
+defineProps<{entries: MenuEntry[]; scope: Record<string, string>; expanded?: string}>()
 const id = useId()
-const emit = defineEmits<{select: [value: string]; enter: [entry: Extract<MenuEntry, {kind: 'submenu'}>]} >()
+const emit = defineEmits<{select: [value: string]; enter: [entry: Extract<MenuEntry, {kind: 'submenu'}>, origin: HTMLElement]}>()
 function key(entry: MenuEntry, index: number) {
     return entry.kind === "group" ? `group:${index}` : entry.kind === "submenu" ? `submenu:${entry.label}` : `item:${entry.value}`
 }
@@ -25,9 +25,9 @@ function key(entry: MenuEntry, index: number) {
         </DropdownMenuGroup>
         <DropdownMenuGroup v-else-if="entry.kind === 'group'" :aria-labelledby="entry.heading ? `${id}-group-${index}` : undefined">
             <DropdownMenuLabel v-if="entry.heading" :id="`${id}-group-${index}`" as-child><MenuRow heading :heading-semantics="false">{{ entry.heading }}</MenuRow></DropdownMenuLabel>
-            <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" @enter="emit('enter', $event)" />
+            <MenuEntries :entries="entry.items" :scope="scope" :expanded="expanded" @select="emit('select', $event)" @enter="(entry, origin) => emit('enter', entry, origin)" />
         </DropdownMenuGroup>
-        <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" @select.prevent="emit('enter', entry)">
+        <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" aria-haspopup="menu" :aria-expanded="expanded === entry.label" @select.prevent @click="emit('enter', entry, $event.currentTarget as HTMLElement)">
             <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </DropdownMenuItem>
         <DropdownMenuItem v-else as-child class="ui-option ui-state-layer ui-focus-ring" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled || undefined" :title="entry.hint" @keydown="entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(entry.hint)" @pointerup="entry.disabled && $event.pointerType === 'touch' && showUnavailable(entry.hint)" :data-hotkey="entry.hotkey" :data-variant="entry.variant" @select="entry.disabled ? $event.preventDefault() : emit('select', entry.value)">

@@ -39,6 +39,27 @@
     line-height: var(--md-type-body-medium-line-height);
     animation: ui-overlay-appear var(--md-motion-duration) var(--md-motion-easing);
 }
+/* Only the rows scroll. Flyout levels are siblings of the root rows, so
+   they stay in the same dismissal/focus scope without being clipped. */
+.ui-popup.ui-submenus {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+}
+.ui-submenus[role="menu"] { position: relative; }
+.ui-submenus > .ui-submenu-root { min-height: 0; overflow: auto; }
+.ui-popup [data-submenu][aria-expanded="true"] { background: var(--md-surface-container-highest); }
+.ui-submenu-flyout {
+    position: absolute;
+    box-sizing: border-box;
+    width: 16rem;
+}
+.ui-submenu-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--md-type-emphasis-weight);
+}
 .ui-option {
     display: flex;
     align-items: center;

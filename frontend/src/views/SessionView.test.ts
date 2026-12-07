@@ -875,7 +875,7 @@ describe("SessionView", () => {
         if (key === "/") expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
         else if (key === ".") expect(document.activeElement).toBe(radio)
         else if (key === "?") expect(getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeTruthy()
-        else expect(getByRole(document.body, "button", {name: "Jump to"})).toBeTruthy()
+        else expect(getByRole(document.body, "button", {name: "Latest answer"})).toBeTruthy()
     })
 
     it("opens shortcut help from the logo menu", async () => {
