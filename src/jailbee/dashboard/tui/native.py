@@ -66,7 +66,7 @@ from jailbee.dashboard.tui.menu_state import (
     menu_title,
     menu_width,
 )
-from jailbee.dashboard.tui.overlay import CommandState, NativeState, Overlay, overlay_key
+from jailbee.dashboard.tui.overlay import CommandState, MenuPicker, NativeState, Overlay, overlay_key
 from jailbee.egress_scope import EntryRow
 
 NATIVE_LIST_ID = "native-list"
@@ -892,7 +892,10 @@ class PickerBox(OverlayBox):
         self.query_one(OverlayList).highlighted = min(self.picker.start_index, last)
 
     def state(self) -> NativeState:
-        return NativeState("picker", self.query_one(OverlayList).highlighted)
+        cursor = self.query_one(OverlayList).highlighted
+        if isinstance(self.picker, MenuPicker):
+            return NativeState("menu", cursor, level=self.picker.path)
+        return NativeState("picker", cursor)
 
     def _chosen(self, index: int | None) -> PickerBox.Chosen | None:
         if index is not None and 0 <= index < len(self.picker.entries):
@@ -998,7 +1001,7 @@ class MenuBox(OverlayBox):
             )
             key = f"[{item.key}]" if item.key else ""
             text.append(" " * (key_width - cell_len(key)) + key, style="bold")
-            text.append(" →" if item.children else "  ")
+            text.append(" →" if item.kind == "submenu" else "  ")
             if item.section != previous_section:
                 if item.section in {"Housekeeping", "Ancestors"}:
                     options.append(

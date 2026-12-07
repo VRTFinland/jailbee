@@ -184,6 +184,8 @@ from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
     RepoMenuState,
+    menu_nodes,
+    menu_title,
     open_global_menu,
     open_menu,
     open_repo_menu,
@@ -192,6 +194,7 @@ from jailbee.dashboard.tui.menu_state import (
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (
     CommandState,
+    MenuPicker,
     Overlay,
     _egress_panel,
     _with_egress_panel,
@@ -2782,7 +2785,11 @@ class DashboardSession:
         """Rebuild an open Orchestration picker from the new snapshot, keeping its cursor."""
         overlay = self.overlay
         if isinstance(overlay, Picker) and overlay.purpose == "container-orchestration":
-            self.overlay = self.open_orchestration(overlay.target, start_index=overlay.start_index)
+            fresh = self.open_orchestration(overlay.target, start_index=overlay.start_index)
+            self.overlay = (
+                replace(overlay, entries=fresh.entries, detail=fresh.detail)
+                if isinstance(overlay, MenuPicker) and fresh is not None else fresh
+            )
 
     def open_memory_picker(self, container: str) -> Picker | None:
         """Offer the same memory choices as the CLI, using the current host snapshot."""
@@ -3038,7 +3045,10 @@ class DashboardSession:
             overlay, shown = current
             fresh = dact.services_picker(container, rows)
             start = max(0, min(shown.start_index, len(fresh.entries) - 1))
-            fresh = replace(fresh, start_index=start)
+            fresh = (
+                replace(shown, entries=fresh.entries, carry=fresh.carry, start_index=start)
+                if isinstance(shown, MenuPicker) else replace(fresh, start_index=start)
+            )
             if shown is overlay:
                 self.overlay = fresh
             else:
@@ -4394,6 +4404,10 @@ class DashboardSession:
             self.outbox_parent = None
         elif isinstance(overlay, Picker) and overlay.purpose == "queue":
             self._return_from_queue()
+        elif isinstance(overlay, MenuPicker):
+            self.overlay = overlay.parent
+            self._close_vanished_overlay()
+            self._rebuild_open_menu()
         elif isinstance(overlay, Picker):
             self.overlay = overlay.back
             self.set_notice("Cancelled")
@@ -4534,7 +4548,21 @@ class DashboardSession:
                 # Handled here: it is not a CLI verb to dispatch.
                 self.overlay = self.open_group_picker("container-group", target)
             elif verb in dact.CONTAINER_VERBS:
-                self.overlay = self.open_container_entry(target, verb)
+                node = next(
+                    (node for node in menu_nodes(menu, group) if node.verb == verb), None
+                )
+                step = self.open_container_entry(target, verb)
+                if node is not None and node.dynamic:
+                    if isinstance(step, Picker):
+                        path = f"{group} / {node.label}" if group else node.label
+                        step = MenuPicker.from_picker(
+                            replace(step, title=menu_title(menu, path)),
+                            None if menu.direct else container_parent,
+                            path,
+                        )
+                    elif step is None and not menu.direct:
+                        step = container_parent
+                self.overlay = step
             elif verb == "outbox browse":
                 self.outbox_parent = container_parent
                 self.overlay = self.open_outbox(target)

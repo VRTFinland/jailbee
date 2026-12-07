@@ -49,6 +49,17 @@ def test_children_are_first_in_web_container_menu_but_absent_from_terminal() -> 
     assert all(not node.child_containers for node in empty)
 
 
+def test_terminal_picker_families_are_submenus():
+    row = ci("alpha-one", "alpha")
+    group = RepoGroup(
+        "alpha", "/repo", None, [row], optional_mounts=("aws",), autostart_services=("api",)
+    )
+    tree = context_menu_tree("container", include_ancestors=False, group=group, container=row.name)
+    by_verb = {node.verb: node for node in tree}
+    by_verb.update({child.verb: child for node in tree for child in node.children})
+    assert {by_verb[verb].kind for verb in ("snapshots", "mounts", "services", "orchestration")} == {"submenu"}
+
+
 def test_session_ancestors_are_unsupported() -> None:
     group = RepoGroup("alpha", "/repo", None, [ci("alpha-one", "alpha")])
     with pytest.raises(ValueError, match=r"session.*ancestors"):
@@ -357,7 +368,7 @@ def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, p
             if state == "Running":
                 assert next(n.key for n in tree if n.label == "Services →") == "V"
         else:
-            assert by_verb["snapshots"] == (("Lifecycle →",), "N")
+            assert next((path, n.key) for path, n in placements if n.verb == "snapshots") == (("Lifecycle →",), "N")
         assert ("git push" in by_verb) == (state == "Running" and mode == "clone")
         assert ("git push --pr" in by_verb) == (
             state == "Running" and mode == "clone" and pr is not None

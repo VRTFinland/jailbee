@@ -2045,8 +2045,8 @@ def test_services_menu_order_and_ssh_action_gates(mocker, tmp_path):
     menu = tmenu.open_menu([group], "alpha-one")
     entries = tmenu.menu_entries(menu)
     labels = [i.label if isinstance(i, MenuGroup) else i[0] for i in entries]
-    assert labels.index("Mounts…") < labels.index("Network →") < labels.index("Services…")
-    assert tmenu.menu_hotkeys(entries)[labels.index("Services…")] == "V"
+    assert labels.index("Mounts →") < labels.index("Network →") < labels.index("Services →")
+    assert next(n.key for n in tmenu.menu_nodes(menu) if n.verb == "services") == "V"
     session, _ = bare_session(mocker, [group])
     session.transport = "ssh"
     session.ssh_policy = RemoteSSHConfig()

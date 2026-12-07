@@ -26,6 +26,23 @@ class CommandState:
     """The ``!`` command line is open; its text and completions live in `CommandBox`."""
 
 
+@dataclass(frozen=True)
+class MenuPicker(Picker):
+    """The live rows of a container menu level, with the original level behind it."""
+
+    parent: MenuState | None = None  # None when opened directly from the table
+    path: str = ""
+
+    @classmethod
+    def from_picker(
+        cls, picker: Picker, parent: MenuState | None, path: str
+    ) -> MenuPicker:
+        return cls(
+            picker.purpose, picker.title, picker.entries, picker.target, picker.carry,
+            picker.back, picker.detail, picker.start_index, parent, path,
+        )
+
+
 Overlay = (
     MenuState
     | RepoMenuState

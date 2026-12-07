@@ -488,6 +488,18 @@ def test_snapshot_tag_prompt_rejects_a_blank_tag_inline(mocker, tmp_path):
     assert any(n.error == "Snapshot tag cannot be empty" for n in run.prompts())
 
 
+def test_snapshots_drills_into_the_menu_and_escape_backs_out_one_level(mocker, tmp_path):
+    group = cfg_group(tmp_path, (ci("alpha-x", "alpha"),))
+    _fake_snapshot_ls(mocker)
+    steps = container_menu_keys(group, "snapshots")
+    run = drive(mocker, [*steps, "escape", "escape"], [group], screens=True)
+    assert "before-upgrade" in run.screens[len(steps)]
+    assert run.natives[len(steps)].kind == "menu"
+    assert "before-upgrade" not in run.screens[len(steps) + 1]
+    assert run.natives[len(steps) + 1].level == "Lifecycle →"
+    assert run.natives[len(steps) + 2].level is None
+
+
 def test_snapshot_picker_escape_runs_nothing(mocker, tmp_path):
     group = cfg_group(tmp_path, (ci("alpha-x", "alpha"),))
     _fake_snapshot_ls(mocker)
