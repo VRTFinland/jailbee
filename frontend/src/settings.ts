@@ -29,7 +29,13 @@ export type ContentWidth = number | "full"
 export const CONTENT_WIDTH_RANGE = {min: 50, max: 125, step: 5} as const
 const LEGACY_WIDTHS: Record<string, ContentWidth> = {narrow: 80, medium: 105, wide: 120, full: "full"}
 
+/** How long a toast stays: seconds, or open until the user closes it. */
+export type ToastDuration = 5 | 10 | 20 | "until-dismissed"
+export const TOAST_DURATIONS: readonly ToastDuration[] = [5, 10, 20, "until-dismissed"]
+export const TOAST_DURATION_LABELS: Record<ToastDuration, string> = {5: "5 s", 10: "10 s", 20: "20 s", "until-dismissed": "Until dismissed"}
+
 export interface Settings {
+    toastDuration: ToastDuration
     contentWidth: ContentWidth
     einkMode: boolean
     previousTheme: Theme
@@ -94,6 +100,7 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    toastDuration: {key: "jailbee.toastDuration", parse: raw => TOAST_DURATIONS.find(value => String(value) === raw), serialize: String, fallback: () => 10},
     menuOrder: {key: "jailbee.menuOrder", parse: raw => MENU_ORDERS.find(order => order === raw), serialize: String, fallback: () => "recent"},
     hideUnavailableMenuItems: {key: "jailbee.hideUnavailableMenuItems", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     einkMode: {key: "jailbee.einkMode", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
@@ -228,6 +235,7 @@ function loadAll(): Settings {
         liveSessionsOnly: load("liveSessionsOnly"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
         menuOrder: load("menuOrder"),
+        toastDuration: load("toastDuration"),
     }
 }
 
