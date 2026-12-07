@@ -164,24 +164,38 @@ def test_front_page_arrives_on_every_snapshot(
 
 
 def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory) -> None:
+    from tests.test_web_ws_lock import Reader
+
+    def names(page):
+        view = page["view"]
+        return (
+            [column["name"] for column in view["columns"]],
+            [row["name"] for row in view["repos"][0]["containers"]],
+        )
+
     client, token = started
     with client.websocket_connect("/api/ws") as ws:
+        reader = Reader(ws)
         ws.send_text(auth(token))
-        ws.receive_json()
-        factory.only.push(snapshot("alpha-one", seq=1))
-        first = ws.receive_json()
+        assert reader.next_type() == "hello"
+        factory.only.push(snapshot("alpha-zulu", "alpha-able", seq=1))
+        first = reader.next()
         assert first["type"] == "front_page"
+        assert names(first) == (["name", "state"], ["alpha-zulu", "alpha-able"])
         ws.send_json(
             {
                 "type": "set_view_settings",
                 "v": PROTOCOL_VERSION,
                 "columns": ["name"],
-                "sort_field": None,
+                "sort_field": "name",
+                "sort_desc": False,
             }
         )
-        messages = [ws.receive_json(), ws.receive_json()]
-        page = next(m for m in messages if m["type"] == "front_page")
-        assert [c["name"] for c in page["view"]["columns"]] == ["name"]
+        assert reader.next_type() == "view_settings"
+        page = reader.next()
+        assert page["type"] == "front_page"
+        assert page["view"]["seq"] == first["view"]["seq"]
+        assert names(page) == (["name"], ["alpha-able", "alpha-zulu"])
 
 
 def test_a_late_browser_gets_the_current_page_at_once() -> None:
