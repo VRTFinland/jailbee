@@ -142,6 +142,13 @@ def test_builtin_gpt6_routes_can_be_raised_to_the_api_window():
     }
 
 
+@pytest.mark.parametrize("model", ["chatgpt/gpt-6-astra", "chatgpt/gpt-6.1-sol"])
+def test_explicit_legacy_routes_keep_their_context_defaults(model):
+    cfg = LiteLLMConfig.model_validate({"routes": {"custom": {"model": model}}})
+    route = cfg.effective_routes()["custom"]
+    assert (route.context_window, route.max_context_window) == (1_050_000, 1_050_000)
+
+
 def test_a_route_without_a_ceiling_cannot_be_raised():
     cfg = LiteLLMConfig.model_validate(
         {"routes": {"t": {"model": "chatgpt/gpt-5.6-terra", "context_window": 400_000}}}

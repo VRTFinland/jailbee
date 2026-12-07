@@ -82,6 +82,8 @@ KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
     "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
     "chatgpt/gpt-6-luna": 1_050_000,
+    "chatgpt/gpt-6-astra": 1_050_000,
+    "chatgpt/gpt-6.1-sol": 1_050_000,
 }
 """Window Claude Code manages per model. Claude Code compacts a fixed reserve
 below this value, so one above what the backend accepts would compact after
@@ -93,6 +95,8 @@ KNOWN_MAX_CONTEXT_WINDOWS: dict[str, int] = {
     "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
     "chatgpt/gpt-6-luna": 1_050_000,
+    "chatgpt/gpt-6-astra": 1_050_000,
+    "chatgpt/gpt-6.1-sol": 1_050_000,
 }
 """The most `claude-jb --context` may raise a model's window to: the model's
 total window, which a ChatGPT subscription includes. A smaller window stays
