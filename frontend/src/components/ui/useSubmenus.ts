@@ -51,7 +51,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         wide.value = media?.matches ?? false
         if (changed && path.value.length) { reset(); void nextTick(() => panel()?.focus({preventScroll: true})) }
     }
-    media?.addEventListener('change', onMediaChange)
+    media?.addEventListener?.('change', onMediaChange)
     watch(open, value => { if (!value) reset() })
 
     function position() {
@@ -114,7 +114,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         }
     }, {flush: 'post'})
     onBeforeUnmount(() => {
-        media?.removeEventListener('change', onMediaChange)
+        media?.removeEventListener?.('change', onMediaChange)
         viewportListeners(position, false)
         observer?.disconnect()
         cancelHover()
