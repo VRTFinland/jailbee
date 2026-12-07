@@ -264,6 +264,11 @@ class StateHub:
         with contextlib.suppress(RuntimeError):  # the loop is already closed
             loop.call_soon_threadsafe(self._fan_out)
 
+    def wake_subscribers(self) -> None:
+        """Wake sockets without consuming state-service updates."""
+        for subscriber in self._subscribers:
+            subscriber.notify()
+
     def _fan_out(self) -> None:
         # Drain exactly once, then retain a copy until each socket consumes it.
         self._remember_latest()

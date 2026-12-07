@@ -48,6 +48,7 @@ from jailbee.web.transcript_render import RenderCache, render_entries
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
+    from jailbee.db.view_prefs import ViewState
     from jailbee.incus import Incus
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import Snapshot
@@ -122,6 +123,7 @@ class WebContext:
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     view_settings_revision: int = 0
+    view_state: ViewState | None = None
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
         default_factory=dict

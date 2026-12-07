@@ -163,6 +163,27 @@ def test_front_page_arrives_on_every_snapshot(
     assert [c["name"] for c in second["view"]["repos"][0]["containers"]] == ["alpha-two"]
 
 
+def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory) -> None:
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        factory.only.push(snapshot("alpha-one", seq=1))
+        first = ws.receive_json()
+        assert first["type"] == "front_page"
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name"],
+                "sort_field": None,
+            }
+        )
+        messages = [ws.receive_json(), ws.receive_json()]
+        page = next(m for m in messages if m["type"] == "front_page")
+        assert [c["name"] for c in page["view"]["columns"]] == ["name"]
+
+
 def test_a_late_browser_gets_the_current_page_at_once() -> None:
     factory = FakeSourceFactory(initial=snapshot("alpha-one", seq=7))
     client, token = make_client(factory)
@@ -506,6 +527,38 @@ def test_notification_replay_waits_for_the_service_and_is_sent_even_when_empty(s
         assert [entry["key"] for entry in message["entries"]] == ["new"]
 
 
+def test_rejects_known_nonsortable_field(started, monkeypatch):
+    from dataclasses import replace
+
+    from jailbee import lifecycle
+
+    original = lifecycle.ls_field_specs
+
+    def specs(*args, **kwargs):
+        return [
+            replace(spec, sort=None) if spec.name == "name" else spec
+            for spec in original(*args, **kwargs)
+        ]
+
+    monkeypatch.setattr(lifecycle, "ls_field_specs", specs)
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name"],
+                "sort_field": "name",
+                "request_id": "bad",
+            }
+        )
+        error = ws.receive_json()
+        assert error["type"] == "view_settings_error"
+        assert error["request_id"] == "bad"
+
+
 def test_web_view_settings_round_trip_and_reject_unknown(started):
     client, token = started
     with client.websocket_connect("/api/ws") as ws:
@@ -529,6 +582,17 @@ def test_web_view_settings_round_trip_and_reject_unknown(started):
         saved = ws.receive_json()
         assert saved["columns"] == ["name", "state"]
         assert saved["sort_field"] == "name" and saved["sort_desc"] is True
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name"],
+                "sort_field": "state",
+                "sort_desc": True,
+            }
+        )
+        hidden = ws.receive_json()
+        assert hidden["sort_field"] == "state" and hidden["sort_desc"] is True
         ws.send_json(
             {
                 "type": "set_view_settings",
