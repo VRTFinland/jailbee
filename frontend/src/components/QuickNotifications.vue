@@ -180,5 +180,5 @@ function clearArchive() {
 .notification-subheading { padding-block: var(--md-space-4) 0; }
 .notification-rows { margin: 0; padding: 0; list-style: none; }
 .menu-row[hidden] { display: none; }
-.notification-empty { margin: 0; padding: var(--md-space-8); color: var(--md-on-surface-variant); }
+.notification-empty { display: flex; align-items: center; min-height: var(--md-target-row); margin: 0; padding: 0 var(--md-space-8); color: var(--md-on-surface-variant); }
 </style>
