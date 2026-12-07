@@ -89,7 +89,7 @@ async function chooseRowAction(scope: {get(selector: string): {trigger(event: st
     await flushPromises()
 }
 
-/** Opens a queue entry's log (the output dialog) from the notification sheet. */
+/** Opens a queue entry's log (the output dialog) from the notification list. */
 async function openLog(wrapper: VueWrapper, command: string, title = command) {
     await openQueue(wrapper)
     await chooseRowAction(wrapper, title, 'Show log')
@@ -329,7 +329,7 @@ describe("App", () => {
         icon.remove()
     })
 
-    it("counts in the tab title exactly the waiting items the notification sheet lists", async () => {
+    it("counts in the tab title exactly the waiting items the notification list lists", async () => {
         setToken("tok")
         settings.displayProfile = 'normal'
         Object.defineProperty(URL, 'createObjectURL', {value: vi.fn(() => 'blob:dot'), configurable: true})
@@ -684,7 +684,7 @@ describe("App", () => {
         expect(wrapper.find('[role="group"][aria-label="Actions"]').exists()).toBe(false)
     })
 
-    it('lists the shared queue in the notification sheet, follows output in the log and forwards finished dismissals', async () => {
+    it('lists the shared queue in the notification list, follows output in the log and forwards finished dismissals', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
         const {wrapper, sockets} = await mountAt('/')

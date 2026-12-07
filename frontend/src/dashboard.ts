@@ -63,7 +63,7 @@ export type RunReply = {entryId: number} | {reason: string; cancelled?: boolean}
 
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
-/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+/** What a refused user-initiated send tells the user (the notification list's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 
@@ -112,7 +112,7 @@ export interface DashboardState {
     /** Notification rows (`seenKey`) this tab has shown in the menu: read, so the dot ignores them. */
     seenNotifications: string[]
     questionSending: boolean
-    /** The last request the server refused, until dismissed in the notification sheet. */
+    /** The last request the server refused, until dismissed in the notification list. */
     actionNotice: string | null
     /** Rows (`NotificationRow.key`) dismissed here whose removal the server has not confirmed: hidden at once, back if the request fails. */
     pendingDismiss: string[]

@@ -1,6 +1,6 @@
 // The web dashboard's notification list: the shared action queue, its pending
 // command questions and the service's unresolved user notifications, as rows
-// with one kind each, and the summary the menu button, the menu's summary rows
+// with one kind each, their groups and row controls, and the summary the menu button
 // and the tab title show. Pure: no Vue, no socket.
 import {commandQuestionTarget, type NotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
@@ -44,14 +44,14 @@ export interface NotificationSummary {
     finished: number
     messages: number
     total: number
-    /** Rows not yet seen in the sheet; a waiting question always counts. */
+    /** Rows not yet seen in the menu; a waiting question always counts. */
     unread: number
 }
 
 /** What a row offers besides Stop and its X; the first is what clicking the row does. */
 export type RowAction = 'answer' | 'open' | 'log'
 
-/** What the sheet lists: the inputs of {@link notificationRows}. */
+/** What the menu lists: the inputs of {@link notificationRows}. */
 export interface NotificationSources {
     actionsDisabled: boolean
     actionEntries?: ActionEntry[]
@@ -155,7 +155,7 @@ function sortRows(rows: NotificationRow[]): NotificationRow[] {
         .map(({row}) => row)
 }
 
-/** The sheet's rows from dashboard state: the one source of the sheet, the
+/** The notification rows from dashboard state: the one source of the menu's list, the
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
     const notices = state.notifications ?? []
@@ -209,7 +209,7 @@ export function attentionCount(rows: NotificationRow[]): number {
     return rows.filter(importantNotification).length
 }
 
-/** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
+/** What a sweep (Clear archive) clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
     // An archived question or waiting agent still waits for an answer: never swept.
     if (row.kind === 'question' || row.kind === 'waiting' || row.kind === 'running') return false
@@ -246,7 +246,7 @@ export function sweepNotice(remaining: number): string {
     return `${remaining} ${remaining === 1 ? 'notification needs' : 'notifications need'} an answer and stayed.`
 }
 
-/** What the sheet marks as seen: a row in one state (a rerun or a new failure is news again). */
+/** What the open menu marks as seen: a row in one state (a rerun or a new failure is news again). */
 export function seenKey(row: NotificationRow): string {
     return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
 }

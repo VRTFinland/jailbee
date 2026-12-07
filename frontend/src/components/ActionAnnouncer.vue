@@ -5,7 +5,7 @@ import {useDashboard} from '../dashboard'
 import {endedActions} from '../actionNotifications'
 import type {ActionEntry} from '../protocol'
 // The polite live region for action outcomes (refused, finished, failed): the
-// menu button's dot and the notification sheet show them, this says them.
+// menu button's dot and the notification list show them, this says them.
 const dashboard = useDashboard()
 const message = ref('')
 const announcement = inject(ANNOUNCEMENT, null)
