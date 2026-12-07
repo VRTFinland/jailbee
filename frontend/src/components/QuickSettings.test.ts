@@ -248,6 +248,23 @@ describe("Notification state on the menu button", () => {
         expect(queryByRole(wrapper.element, 'button', {name: 'Stop: restricted'})).toBeNull()
     })
 
+    it('offers Answer and authorized Stop for a waiting action', async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [{...runningEntry, entry_id: 9, state: 'awaiting'}, {...runningEntry, entry_id: 10, state: 'awaiting', dismissable: false}]
+            dashboard.state.commandQuestions = [mergeQuestion, {...mergeQuestion, entry_id: 10, prompt: {...mergeQuestion.prompt, question: 'Restricted?'}}]
+        })
+        const answer = vi.spyOn(dashboard, 'openQuestion').mockImplementation(() => {})
+        const stop = vi.spyOn(dashboard, 'stopAction').mockImplementation(() => {})
+        expect(getByRole(wrapper.element, 'button', {name: /Answer.*Merge child-3/})).toBeTruthy()
+        expect(queryByRole(wrapper.element, 'button', {name: 'Stop: Restricted?'})).toBeNull()
+        await wrapper.get('button[aria-label="Stop: Merge child-3?"]').trigger('click')
+        expect(stop).not.toHaveBeenCalled()
+        await wrapper.get('[aria-label="Confirm stop"]').findAll('button').find(button => button.text() === 'Stop')!.trigger('click')
+        expect(stop).toHaveBeenCalledWith(9)
+        await wrapper.get('.summary-main').trigger('click')
+        expect(answer).toHaveBeenCalledWith(mergeQuestion)
+    })
+
     it('confirms action stops and uses the container menu for job cancellation', async () => {
         const send = vi.fn()
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {

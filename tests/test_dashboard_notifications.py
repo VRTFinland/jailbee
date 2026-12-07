@@ -1479,6 +1479,32 @@ def test_a_running_shared_action_can_be_stopped(mocker, tmp_path):
     assert stopped == [5]
 
 
+def test_pilot_stops_shared_action_with_s_key(mocker, tmp_path):
+    import asyncio
+
+    from tests.dashboard_pilot import make_app
+
+    app = make_app(mocker, [_pilot_group(tmp_path)])
+    stopped: list[int] = []
+    app.session.client.action_entries = lambda: {5: _shared_entry(tmp_path, 5, finished=False)}
+    app.session.client.cancel_action = stopped.append
+
+    async def main():
+        async with app.run_test(size=(100, 25)) as pilot:
+            app.session._sync_shared_actions()
+            await pilot.press("Q")
+            await pilot.pause()
+            await pilot.press("s")
+            await pilot.pause()
+            assert app.session.overlay.purpose == "queue-stop-confirm"
+            assert stopped == []
+            await pilot.press("s")
+            await pilot.pause()
+            assert stopped == [5]
+
+    asyncio.run(main())
+
+
 def test_stopping_from_the_notification_can_be_declined(mocker, tmp_path):
     from jailbee.dashboard.overlays import PickerEntry
 

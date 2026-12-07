@@ -85,7 +85,7 @@ function stopItem(row: NotificationRow) {
     return row.job?.items.find(item => item.job_action === 'cancel' && !item.disabled)
 }
 function canStop(row: NotificationRow) {
-    return row.kind === 'running' && (row.job ? !!stopItem(row) : rowActions(row).includes('stop'))
+    return row.job ? row.kind === 'running' && !!stopItem(row) : rowActions(row).includes('stop')
 }
 function confirmStop() {
     const key = stopping.value?.key
@@ -454,9 +454,10 @@ onBeforeUnmount(() => {
                     <IconButton v-if="hasSweepable" icon="delete-sweep" :label="`Dismiss all (${sweepCount})`" :disabled="dashboard?.state.clearingFinished" @click="dismissAll" />
                 </div>
                 <div v-for="row in newestNotifications" :key="row.key" class="menu-row summary-row">
-                    <MenuRow action type="button" class="summary-main" @click="openNotification(row)">
+                    <MenuRow action type="button" class="summary-main" :aria-label="row.question ? `Answer: ${row.title}` : undefined" @click="openNotification(row)">
                         <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
                         <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
+                        <span v-if="row.question">Answer</span>
                         <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />
                     </MenuRow>
                     <IconButton v-if="canStop(row)" icon="stopped" :label="`Stop: ${row.title}`" @click="stopping = row" />
