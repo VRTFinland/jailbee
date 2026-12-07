@@ -517,9 +517,25 @@ def test_web_view_settings_round_trip_and_reject_unknown(started):
         assert default["columns"][0] == "name"
         assert not {"base", "role", "children"} & set(default["columns"])
         assert any(f["name"] == "name" and f["sortable"] for f in default["fields"])
-        ws.send_json({"type": "set_view_settings", "v": PROTOCOL_VERSION, "columns": ["name", "state"], "sort_field": "name", "sort_desc": True})
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name", "state"],
+                "sort_field": "name",
+                "sort_desc": True,
+            }
+        )
         saved = ws.receive_json()
         assert saved["columns"] == ["name", "state"]
         assert saved["sort_field"] == "name" and saved["sort_desc"] is True
-        ws.send_json({"type": "set_view_settings", "v": PROTOCOL_VERSION, "columns": ["bogus"], "sort_field": None, "sort_desc": False})
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["bogus"],
+                "sort_field": None,
+                "sort_desc": False,
+            }
+        )
         assert ws.receive_json()["type"] == "view_settings_error"

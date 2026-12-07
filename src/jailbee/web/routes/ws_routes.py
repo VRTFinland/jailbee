@@ -57,11 +57,8 @@ from jailbee.web.protocol import (
     GetActionState,
     GetActionView,
     GetBulkActions,
-    GetViewSettings,
-    SetViewSettings,
-    ViewSettings,
-    ViewSettingsError,
     GetCardSettings,
+    GetViewSettings,
     HistorySample,
     Locked,
     NotificationVisibility,
@@ -76,12 +73,15 @@ from jailbee.web.protocol import (
     RunMenuItem,
     ServerHello,
     SetCardSettings,
+    SetViewSettings,
     Status,
     StopAction,
     Subscribe,
     Unlocked,
     Unsubscribe,
     UserNotifications,
+    ViewSettings,
+    ViewSettingsError,
     decode_client,
     encode,
 )
@@ -344,13 +344,20 @@ async def _push(
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.
-        if snapshot is not None and (snapshot is not last_snapshot or periodic_refresh or last_view_revision != ctx.view_settings_revision):
+        if snapshot is not None and (
+            snapshot is not last_snapshot
+            or periodic_refresh
+            or last_view_revision != ctx.view_settings_revision
+        ):
             last_snapshot = snapshot
             from jailbee.dashboard.columns import seed_view_state
+
             async with ctx.card_settings_lock:
                 view_state = await run_in_threadpool(seed_view_state, ctx.deps.engine, "web")
                 last_view_revision = ctx.view_settings_revision
-            page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state))
+            page = FrontPage(
+                view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
+            )
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
@@ -751,18 +758,20 @@ async def _receive(
 
     async def view_settings_reply(message: GetViewSettings | SetViewSettings) -> None:
         from dataclasses import replace
+
         from jailbee.dashboard.columns import all_column_names, normalize_columns, seed_view_state
         from jailbee.dashboard.sorting import SortSpec, active_sort
-        from jailbee.db.view_prefs import save_view_state
+        from jailbee.db.view_prefs import ViewState, save_view_state
         from jailbee.lifecycle import ContainerInfo, ls_field_specs
         from jailbee.table_format import FieldSpec
-        from jailbee.db.view_prefs import ViewState
 
         def load() -> tuple[ViewState, SortSpec, list[FieldSpec[ContainerInfo]]]:
             state = seed_view_state(ctx.deps.engine, "web")
             now = ctx.deps.clock()
             specs = ls_field_specs(now=now, all_repos=False)
-            sort = active_sort(SortSpec(state.sort_field, state.sort_desc), state.columns or (), now=now)
+            sort = active_sort(
+                SortSpec(state.sort_field, state.sort_desc), state.columns or (), now=now
+            )
             return state, sort, specs
 
         async with ctx.card_settings_lock:
@@ -774,15 +783,29 @@ async def _receive(
                     sortable = {spec.name for spec in specs if spec.sort is not None}
                     if message.sort_field is not None and message.sort_field not in sortable:
                         raise ValueError("Unknown or non-sortable sort column")
-                    state = replace(state, columns=normalize_columns(message.columns),
-                                    sort_field=message.sort_field, sort_desc=message.sort_desc)
+                    state = replace(
+                        state,
+                        columns=normalize_columns(message.columns),
+                        sort_field=message.sort_field,
+                        sort_desc=message.sort_desc,
+                    )
                     await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
                     state, sort, specs = await run_in_threadpool(load)
-                result = ViewSettings(columns=list(state.columns or ()), sort_field=sort.field,
-                                      sort_desc=sort.desc, request_id=getattr(message, "request_id", None),
-                                      fields=[{"name": spec.name, "label": spec.header,
-                                               "sortable": spec.sort is not None,
-                                               "sort_desc_first": spec.sort_desc_first} for spec in specs])
+                result = ViewSettings(
+                    columns=list(state.columns or ()),
+                    sort_field=sort.field,
+                    sort_desc=sort.desc,
+                    request_id=getattr(message, "request_id", None),
+                    fields=[
+                        {
+                            "name": spec.name,
+                            "label": spec.header,
+                            "sortable": spec.sort is not None,
+                            "sort_desc_first": spec.sort_desc_first,
+                        }
+                        for spec in specs
+                    ],
+                )
                 if isinstance(message, SetViewSettings):
                     for listener, check in tuple(ctx.card_listeners.items()):
                         if await check():
