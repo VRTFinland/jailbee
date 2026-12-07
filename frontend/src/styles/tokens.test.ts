@@ -92,6 +92,32 @@ function contrast(a: string, b: string): number {
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+function mix(foreground: string, background: string, percent: number): string {
+    const amount = percent / 100
+    return '#' + [1, 3, 5].map(start => {
+        const fg = Number.parseInt(foreground.slice(start, start + 2), 16)
+        const bg = Number.parseInt(background.slice(start, start + 2), 16)
+        return Math.round(fg * amount + bg * (1 - amount)).toString(16).padStart(2, '0')
+    }).join('')
+}
+
+it.each([
+    ['light', '#a44400', '#c8102e', '38%'],
+    ['dark', '#ed8230', '#ff5d5d', '48%'],
+] as const)('uses the %s load palette with AA text contrast on each fill', (theme, orange, red, warnMix) => {
+    expect(resolve(theme, '--md-indicator-load-ok')).toBe(resolve(theme, '--md-primary'))
+    expect(resolve(theme, '--md-indicator-load-mid')).toBe(orange)
+    expect(resolve(theme, '--md-indicator-load-hi')).toBe(red)
+    expect(resolve(theme, '--md-load-warn-mix')).toBe(warnMix)
+    for (const [level, strength] of [['ok', 'ok'], ['mid', 'warn'], ['hi', 'crit']]) {
+        const ink = resolve(theme, '--md-on-surface')
+        const track = resolve(theme, '--md-surface-container-highest')
+        const fill = mix(resolve(theme, `--md-indicator-load-${level}`), track,
+            Number.parseFloat(resolve(theme, `--md-load-${strength}-mix`)))
+        expect(contrast(ink, fill), `${theme} ${level}`).toBeGreaterThanOrEqual(4.5)
+    }
+})
+
 const SURFACES = [
     "--md-surface",
     "--md-surface-container-lowest",
@@ -231,7 +257,7 @@ describe("design tokens", () => {
 
     it("keeps e-ink black on white", () => {
         const eink = RULES.filter((r) => r.selectors.includes('[data-theme="eink"]')).flatMap((r) => r.decls)
-        const OPACITIES = /^--md-(state|disabled|context)-/
+        const OPACITIES = /^--md-(state|disabled|context)-|^--md-load-warn-mix$/
         for (const [name] of eink) {
             if (!name.startsWith("--md-") || OPACITIES.test(name) || ["--md-scrim", "--md-elevation-level-2", "--md-keycap-shadow"].includes(name)) continue
             expect(["#000000", "#ffffff"], name).toContain(resolve("eink", name).toLowerCase())

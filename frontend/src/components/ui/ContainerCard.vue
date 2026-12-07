@@ -329,9 +329,9 @@ const childBreakdown = computed(() => [
 .sync-fallback { color: var(--md-on-surface-variant); }
 .pr { color: var(--md-indicator-pr); text-decoration: none; }
 a.pr:hover { text-decoration: underline; }
-.pr[data-pr-state="open"] { color: var(--md-indicator-load-ok); }
+.pr[data-pr-state="open"] { color: var(--md-indicator-positive); }
 .pr[data-pr-state="draft"] { color: var(--md-on-surface-variant); }
-.pr[data-pr-state="closed"] { color: var(--md-indicator-load-hi); }
+.pr[data-pr-state="closed"] { color: var(--md-indicator-negative); }
 /* E-ink has no greys: a draft PR keeps the indicator ink, like every other state there. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
