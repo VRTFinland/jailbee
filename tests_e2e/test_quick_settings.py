@@ -129,7 +129,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     tooltip = page.locator("[data-quota-tooltip]")
     expect(tooltip).to_be_visible()
     expect(tooltip).to_contain_text("7d 73%")
-    expect(tooltip.get_by_role("meter", name="7-day quota").first).to_have_attribute(
+    expect(tooltip.get_by_role("meter", name="claude 7-day quota").first).to_have_attribute(
         "aria-valuenow", "73"
     )
     expect(tooltip).to_contain_text("build-automation.shared-account")
@@ -188,10 +188,10 @@ def test_menu_structure_and_keyboard_order(
     expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
     expect(menu.locator("[data-submenu]")).to_have_count(0)
     expect(display).to_be_visible()
-    expect(width).to_be_visible()
+    expect(width).to_have_count(0)
     expect(card).to_have_count(0 if surface == "dashboard" else 1)
     expect(notifications).to_be_visible()
-    groups = [display, width, *([] if surface == "dashboard" else [card]), notifications]
+    groups = [display, *([] if surface == "dashboard" else [card]), notifications]
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
@@ -218,8 +218,6 @@ def test_menu_structure_and_keyboard_order(
         expect(card.locator(".list-row-link")).to_be_focused()
         page.keyboard.press("ArrowUp")
         expect(settings).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(width).to_be_focused()
     settings.click()
     expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
 

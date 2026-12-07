@@ -9650,42 +9650,16 @@ def _egress_target(
     return _resolve_existing(cfg, name)
 
 
-def _egress_container_name(
-    name: str | None, container_option: str | None, *, repo: bool
-) -> str | None:
-    """Resolve the target selector while retaining the positional NAME form.
-
-    `--container` provides an unambiguous target when ENTRY is omitted; it is
-    also accepted alongside ENTRY. `--repo` remains a short circuit and ignores
-    both container selectors, matching the existing positional contract.
-    """
-    if repo:
-        return name
-    if name is not None and container_option is not None:
-        raise typer.BadParameter("pass NAME or --container, not both")
-    return container_option if container_option is not None else name
-
-
 @egress_app.command("add")
 def egress_add_cmd(
-    entry: Annotated[
-        str | None,
+    arguments: Annotated[
+        list[str] | None,
         typer.Argument(
+            metavar="[ENTRY|NAME]...",
             help=(
-                "Destination to allow, as 'host', 'host:port', an IPv4 address "
-                "or a CIDR block (e.g. 'pypi.org', 'example.com:8443', "
-                "'10.0.0.0/8:443'). Without a port every port is allowed. "
-                "Hostnames are resolved now and the resulting addresses are "
-                "what the ACL carries."
-            ),
-        ),
-    ] = None,
-    name: Annotated[
-        str | None,
-        typer.Argument(
-            help=(
-                _CONTAINER_ARG_HELP + " Ignored with --repo, which changes the "
-                "repo-scope allowlist and so resolves no container at all."
+                "Destination as host, host:port, IPv4, CIDR or wildcard. "
+                "Without a port, every port is allowed. Hostnames are resolved now. "
+                "A container NAME may appear anywhere."
             ),
             autocompletion=completion.complete_container,
         ),
@@ -9714,7 +9688,7 @@ def egress_add_cmd(
     ] = False,
     config: ConfigOption = None,
 ) -> None:
-    """Allow one host. Scoped to one container unless --repo is given."""
+    """Allow one or more entries. Scoped to one container unless --repo is given."""
     from jailbee import egress_scope
     from jailbee.config import parse_ttl
     from jailbee.egress import NetworkResolveError, is_wildcard_entry, validate_allow_entry
@@ -9731,8 +9705,8 @@ def egress_add_cmd(
         error(str(exc))
         raise typer.Exit(2) from exc
     until = _now() + duration if duration is not None else None
-    name = _egress_container_name(name, container_option, repo=repo)
-    if entry is None:
+    entries = arguments or []
+    if not entries:
         from jailbee import prompting
 
         if not prompting.is_interactive():
@@ -9740,90 +9714,179 @@ def egress_add_cmd(
             raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
+    from jailbee.incus import Incus
+
+    try:
+        entries, name = egress_scope.egress_arguments(
+            entries, cfg, Incus(), container_option, repo=repo
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    entry = None if not entries else entries[0]
+    if entry is None:
+        from jailbee import prompting
+
+        if not prompting.is_interactive():
+            error("ENTRY is required without an interactive terminal; pass ENTRY explicitly.")
+            raise typer.Exit(2)
     if entry is None:
         from jailbee.egress_interaction import prompt_add_entry
 
         entry = prompt_add_entry()
         if entry is None:
             return
-    try:
-        validate_allow_entry(entry)
-    except ValueError as e:
-        error(str(e))
-        raise typer.Exit(2) from e
-
-    if repo and entry in egress_scope.local_entries(cfg.container_prefix):
-        info(f"'{entry}' is already a repo override — nothing to do.")
-        return
-    if entry in cfg.effective_egress_allow():
-        info(f"'{entry}' is already allowed by your config — nothing to do.")
-        return
-
-    # Resolve before storing: an unresolvable host is the user's typo, and
-    # they can fix it now.
-    # A wildcard names no address, so there is nothing to resolve.
-    if not is_wildcard_entry(entry):
+    if not entries:
+        entries = [entry]
+    entries = list(dict.fromkeys(entries))
+    for item in entries:
         try:
-            egress_scope.resolve_entries([entry])
-        except NetworkResolveError as e:
-            error(f"{e}\nNothing was stored.")
-            raise typer.Exit(1) from e
-
-    from jailbee import egress_proxy
-
-    incus, container = _egress_target(name, repo, cfg)
-    if repo:
-        from jailbee.config.local_layer import local_config_path
-
-        try:
-            egress_scope.add_local_entry(cfg.container_prefix, entry)
+            validate_allow_entry(item)
         except ValueError as exc:
-            error_plain(str(exc))
+            error(str(exc))
+            raise typer.Exit(2) from exc
+    incus = None
+    container = None
+    extras: list[str] = []
+    if not repo and any(item not in cfg.effective_egress_allow() for item in entries):
+        incus, container = _egress_target(name, False, cfg)
+        assert container is not None
+        extras = egress_scope.container_extras(incus, container)
+    for item in entries:
+        try:
+            validate_allow_entry(item)
+            if (
+                not is_wildcard_entry(item)
+                and item not in cfg.effective_egress_allow()
+                and not (repo and item in egress_scope.local_entries(cfg.container_prefix))
+                and not (item in extras and for_ is None and not no_revert)
+            ):
+                egress_scope.resolve_entries([item])
+        except ValueError as exc:
+            error(str(exc))
+            raise typer.Exit(2) from exc
+        except NetworkResolveError as exc:
+            error(f"{exc}\nNothing was stored.")
             raise typer.Exit(1) from exc
-        added = f"Added repo override '{entry}' to {local_config_path(cfg.container_prefix)}."
-        if is_wildcard_entry(entry) and not egress_proxy.proxy_up_or_warn(
-            incus, storage_pool=cfg.service_storage_pool()
-        ):
-            error(f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`.")
-            raise typer.Exit(1)
-        success(f"{added} Run `jailbee apply` to push it.")
+    if all(
+        item in cfg.effective_egress_allow()
+        or (repo and item in egress_scope.local_entries(cfg.container_prefix))
+        for item in entries
+    ):
+        for item in entries:
+            if repo and item in egress_scope.local_entries(cfg.container_prefix):
+                info(f"'{item}' is already a repo override — nothing to do.")
+            else:
+                info(f"'{item}' is already allowed by your config — nothing to do.")
         return
+    if incus is None:
+        incus, container = _egress_target(name, repo, cfg)
+    if not repo:
+        from jailbee.network_generation import generation_of
 
-    assert container is not None
-    if entry in egress_scope.container_extras(incus, container) and for_ is None and not no_revert:
-        info(f"'{entry}' is already an override on '{container}' — nothing to do.")
+        assert container is not None
+        extras = egress_scope.container_extras(incus, container)
+        raw = next((row for row in incus.list_containers() if row.get("name") == container), {})
+        if any(
+            is_wildcard_entry(item)
+            and item not in extras
+            and item not in cfg.effective_egress_allow()
+            for item in entries
+        ):
+            if generation_of(cfg, raw) != "work":
+                error(
+                    "container-scope wildcards need the work network "
+                    "(run `jailbee net migrate`), or add it with --repo"
+                )
+                raise typer.Exit(2)
+    if not repo and len(entries) > 1:
+        assert container is not None
+        pending = [
+            item
+            for item in entries
+            if item not in cfg.effective_egress_allow()
+            and (item not in extras or for_ is not None or no_revert)
+        ]
+        if pending:
+            try:
+                changed = egress_scope.add_container_entries(
+                    cfg, incus, container, pending, until=until
+                )
+            except egress_scope.ContainerEntryError as exc:
+                error(str(exc))
+                raise typer.Exit(exc.exit_code) from exc
+            if changed:
+                info("Open a new shell (or tmux window) to pick up the proxy settings.")
+            for item in pending:
+                success(f"'{container}' may now reach {item}.")
         return
-    try:
-        env_changed = egress_scope.add_container_entry(cfg, incus, container, entry, until=until)
-    except egress_scope.ContainerEntryError as exc:
-        error(str(exc))
-        raise typer.Exit(exc.exit_code) from exc
-    if env_changed:
-        info("Open a new shell (or tmux window) to pick up the proxy settings.")
-    success(f"'{container}' may now reach {entry}.")
+    added_wildcards: list[str] = []
+    for entry in entries:
+        if repo and entry in egress_scope.local_entries(cfg.container_prefix):
+            info(f"'{entry}' is already a repo override — nothing to do.")
+            continue
+        if entry in cfg.effective_egress_allow():
+            info(f"'{entry}' is already allowed by your config — nothing to do.")
+            continue
+
+        from jailbee import egress_proxy
+
+        if repo:
+            from jailbee.config.local_layer import local_config_path
+
+            try:
+                egress_scope.add_local_entry(cfg.container_prefix, entry)
+            except ValueError as exc:
+                error_plain(str(exc))
+                raise typer.Exit(1) from exc
+            added = f"Added repo override '{entry}' to {local_config_path(cfg.container_prefix)}."
+            if is_wildcard_entry(entry):
+                added_wildcards.append(added)
+            else:
+                success(f"{added} Run `jailbee apply` to push it.")
+            continue
+
+        assert container is not None
+        if (
+            entry in egress_scope.container_extras(incus, container)
+            and for_ is None
+            and not no_revert
+        ):
+            info(f"'{entry}' is already an override on '{container}' — nothing to do.")
+            continue
+        try:
+            env_changed = egress_scope.add_container_entry(
+                cfg, incus, container, entry, until=until, resolved=True
+            )
+        except egress_scope.ContainerEntryError as exc:
+            error(str(exc))
+            raise typer.Exit(exc.exit_code) from exc
+        if env_changed:
+            info("Open a new shell (or tmux window) to pick up the proxy settings.")
+        success(f"'{container}' may now reach {entry}.")
+
+    if added_wildcards:
+        if not egress_proxy.proxy_up_or_warn(incus, storage_pool=cfg.service_storage_pool()):
+            info(" ".join(added_wildcards))
+            error(
+                "Wildcard egress is not reachable until the egress proxy runs: run `jailbee apply`."
+            )
+            raise typer.Exit(1)
+        for added in added_wildcards:
+            success(f"{added} Run `jailbee apply` to push it.")
 
 
 @egress_app.command("rm")
 def egress_rm_cmd(
-    entry: Annotated[
-        str | None,
+    arguments: Annotated[
+        list[str] | None,
         typer.Argument(
+            metavar="[ENTRY|NAME]...",
             help=(
-                "Override to remove, spelled exactly as `jailbee net egress ls` "
-                "shows it (the stored string is matched literally, not the "
-                "addresses it resolved to). An entry that comes only from "
-                "config.yaml cannot be removed here."
+                "Stored entries to remove, matched literally as shown by `jailbee net egress ls`. "
+                "Entries from config.yaml alone cannot be removed here. "
+                "A container NAME may appear anywhere."
             ),
-        ),
-    ] = None,
-    name: Annotated[
-        str | None,
-        typer.Argument(
-            help=(
-                _CONTAINER_ARG_HELP + " Ignored with --repo, which changes the "
-                "repo-scope allowlist and so resolves no container at all."
-            ),
-            autocompletion=completion.complete_container,
+            autocompletion=completion.complete_egress_remove,
         ),
     ] = None,
     container_option: Annotated[
@@ -9840,7 +9903,7 @@ def egress_rm_cmd(
     ] = False,
     config: ConfigOption = None,
 ) -> None:
-    """Remove an override.
+    """Remove one or more overrides.
 
     An entry that exists ONLY in config.yaml must be edited there instead —
     overrides can only widen the allowlist, never narrow config. But an
@@ -9856,8 +9919,8 @@ def egress_rm_cmd(
     from jailbee import egress_scope
     from jailbee.db import get_engine
 
-    name = _egress_container_name(name, container_option, repo=repo)
-    if entry is None:
+    entries = arguments or []
+    if not entries:
         from jailbee import prompting
 
         if not prompting.is_interactive():
@@ -9865,6 +9928,21 @@ def egress_rm_cmd(
             raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
+    from jailbee.incus import Incus
+
+    try:
+        entries, name = egress_scope.egress_arguments(
+            entries, cfg, Incus(), container_option, repo=repo
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    entry = None if not entries else entries[0]
+    if entry is None:
+        from jailbee import prompting
+
+        if not prompting.is_interactive():
+            error("ENTRY is required without an interactive terminal; pass ENTRY explicitly.")
+            raise typer.Exit(2)
     if entry is None:
         from jailbee import egress_scope
         from jailbee.egress_interaction import pick_remove_entry
@@ -9890,44 +9968,50 @@ def egress_rm_cmd(
             if not entries:
                 info("There are no stored overrides to remove.")
             return
+        entries = [entry]
+    if not entries:
+        entries = [entry]
+    entries = list(dict.fromkeys(entries))
     if repo:
-        removed = egress_scope.remove_local_entry(cfg.container_prefix, entry)
         with Session(get_engine()) as session:
-            removed = (
-                egress_scope.remove_legacy_repo_extra(session, cfg.container_prefix, entry)
-                or removed
+            available = set(egress_scope.local_entries(cfg.container_prefix)) | set(
+                egress_scope.legacy_repo_extras(session, cfg.container_prefix)
             )
-        if not removed:
-            if entry in cfg.effective_egress_allow():
-                error(
-                    f"'{entry}' comes from your config, not from a repo "
-                    f"override — overrides can only widen the allowlist.\n"
-                    f"Edit {_egress_config_source(cfg, config)} and run `jailbee apply`."
-                )
-            else:
-                error(f"'{entry}' is not a repo override.")
-            raise typer.Exit(1)
-        success(f"Removed repo override '{entry}'. Run `jailbee apply` to push it.")
-        return
-
-    incus, container = _egress_target(name, repo, cfg)
-    with Session(get_engine()) as session:
+    else:
+        incus, container = _egress_target(name, repo, cfg)
         assert container is not None
-        extras = egress_scope.container_extras(incus, container)
-        if entry not in extras:
-            if entry in cfg.effective_egress_allow():
+        available = set(egress_scope.container_extras(incus, container))
+    for item in entries:
+        if item not in available:
+            if item in cfg.effective_egress_allow():
                 error(
-                    f"'{entry}' comes from your config, not from an override "
-                    f"on '{container}' — overrides can only widen the allowlist.\n"
+                    f"'{item}' comes from your config, not from an override; "
+                    f"overrides can only widen the allowlist. "
                     f"Edit {_egress_config_source(cfg, config)} and run `jailbee apply`."
                 )
             else:
-                error(f"'{entry}' is not an override on '{container}'.")
+                scope = "a repo override" if repo else f"an override on '{container}'"
+                error(f"'{item}' is not {scope}.")
             raise typer.Exit(1)
+    for entry in entries:
+        if repo:
+            removed = egress_scope.remove_local_entry(cfg.container_prefix, entry)
+            with Session(get_engine()) as session:
+                removed = (
+                    egress_scope.remove_legacy_repo_extra(session, cfg.container_prefix, entry)
+                    or removed
+                )
+            if not removed:
+                error(f"'{entry}' is no longer a repo override.")
+                raise typer.Exit(1)
+            success(f"Removed repo override '{entry}'. Run `jailbee apply` to push it.")
+            continue
+
+        assert container is not None
         env_changed = egress_scope.remove_container_entry(cfg, incus, container, entry)
-    if env_changed:
-        info("Open a new shell (or tmux window) to pick up the proxy settings.")
-    success(f"'{container}' can no longer reach {entry}.")
+        if env_changed:
+            info("Open a new shell (or tmux window) to pick up the proxy settings.")
+        success(f"'{container}' can no longer reach {entry}.")
 
 
 @egress_app.command("ls")

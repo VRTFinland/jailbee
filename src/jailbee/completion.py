@@ -230,6 +230,55 @@ def complete_container(ctx: typer.Context, incomplete: str) -> list[str]:
 
 
 @_completion_guard
+def complete_egress_remove(ctx: typer.Context, incomplete: str) -> list[str]:
+    """Offer container names and overrides when the target is unambiguous."""
+    from jailbee import egress_scope
+    from jailbee.incus import IncusError
+    from jailbee.lifecycle import find_by_alias, short_name
+
+    loaded = _load()
+    if loaded is None:
+        return []
+    cfg, incus = loaded
+    repo = ctx.params.get("repo")
+    candidates = set(egress_scope.local_entries(cfg.container_prefix)) if repo else set()
+    try:
+        instances = incus.list_containers(fast=True, timeout=QUERY_TIMEOUT)
+    except (IncusError, ValueError, OSError):
+        instances = []
+
+    own_base = f"{cfg.container_prefix}-base"
+    by_name = {str(row["name"]): row.get("config") or {} for row in instances}
+    for row in instances:
+        if own_base in (row.get("profiles") or []):
+            name = str(row["name"])
+            candidates.add(short_name(cfg, name))
+            if incomplete:
+                candidates.add(name)
+            alias = by_name[name].get("user.jailbee.alias")
+            if isinstance(alias, str) and alias:
+                candidates.add(alias)
+    if not repo:
+
+        def resolve(word: str) -> str | None:
+            if word in by_name:
+                return word
+            if (full := f"{cfg.container_prefix}-{word}") in by_name:
+                return full
+            return find_by_alias(cfg, instances, word)
+
+        explicit = ctx.params.get("container_option")
+        words = [explicit] if explicit else ctx.params.get("arguments") or []
+        targets = [target for word in words if (target := resolve(word)) is not None]
+        if len(targets) == 1:
+            extras, _ = egress_scope.parse_extras(
+                by_name[targets[0]].get(egress_scope.EGRESS_EXTRA_KEY)
+            )
+            candidates.update(extras)
+    return sorted(candidate for candidate in candidates if candidate.startswith(incomplete))
+
+
+@_completion_guard
 def complete_orphan(ctx: typer.Context, incomplete: str) -> list[str]:
     """Complete the full name of an orphan container (`jailbee orphan …`).
 

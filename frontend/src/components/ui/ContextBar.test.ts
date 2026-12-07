@@ -134,16 +134,18 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(wrapper.get('.runner-label').text()).toBe('opus')
         expect(wrapper.find('.runner-profile').exists()).toBe(false)
     })
-    it('draws the context fill with no text and no icon while the cache is warm', () => {
-        const wrapper = mount(ContextBar, {props: {context, cache: 'warm', cacheAge: 30}})
+    it('lays the context figure and runner over the same track while the cache is warm', () => {
+        const wrapper = mount(ContextBar, {props: {context, cache: 'warm', cacheAge: 30, profile: 'codex', model: 'opus'}})
         const bar = wrapper.get('[role="progressbar"]')
         expect(bar.attributes('aria-valuenow')).toBe('62')
         expect(bar.attributes('data-cache')).toBe('warm')
         expect(wrapper.get('.context-fill').attributes('style')).toContain('width: 62%')
         expect(wrapper.find('.cache-icon').exists()).toBe(false)
-        expect(wrapper.text()).toBe('')
+        expect(bar.text()).toBe('124k / 200k')
+        expect(bar.element.parentElement?.contains(wrapper.get('button[aria-label="Quota for codex · opus"]').element)).toBe(true)
+        expect(bar.element.parentElement?.contains(wrapper.get('.context-fill').element)).toBe(true)
     })
-    it('marks a cooling cache with the hourglass, a cold one with the snowflake, still without text', () => {
+    it('marks a cooling cache with the hourglass and a cold one with the snowflake', () => {
         const cooling = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 250}})
         expect(cooling.get('[role="progressbar"]').attributes('data-cache')).toBe('cooling')
         expect(cooling.get('.cache-icon').text()).toBe('⧗')

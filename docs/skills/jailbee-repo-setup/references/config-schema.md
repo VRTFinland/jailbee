@@ -334,7 +334,8 @@ Limitations: IPv6 unsupported (`:` clash). UDP egress beyond DNS to the bridge i
 `loose` network mode ignores this list (everything reachable).
 
 For a host-local, uncommitted addition instead of editing this list, see
-`jailbee net egress add` in the jailbee-usage skill.
+`jailbee net egress add` in the jailbee-usage skill. The command accepts multiple
+entries and an optional container name in any position; `rm` does likewise.
 
 ## Network modes
 

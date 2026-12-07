@@ -1,0 +1,35 @@
+/* The track is shared by compact quota windows and the transcript context bar. */
+.ui-load-track {
+    position: relative;
+    isolation: isolate;
+    height: var(--md-load-row-height);
+    border-radius: var(--host-chip-radius);
+    background: var(--md-surface-container-highest);
+    color: var(--md-on-surface);
+    font: 500 var(--host-figure-size) / var(--md-load-row-height) var(--md-font-mono);
+}
+.ui-load-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--md-indicator-load-ok) var(--md-load-ok-mix), transparent);
+    pointer-events: none;
+}
+.ui-load-track[data-level="warn"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }
+.ui-load-track[data-level="crit"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--md-load-crit-mix), transparent); }
+.ui-load-figure { position: relative; }
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .ui-load-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .ui-load-track[data-level] .ui-load-fill { background: var(--md-indicator-load-ok); }
+    .ui-load-figure { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .ui-load-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }
+    .ui-load-track[data-level] .ui-load-fill { background: var(--md-indicator-load-ok); }
+    .ui-load-figure { color: var(--md-indicator-surface); mix-blend-mode: difference; }
+}
+@media (forced-colors: active) {
+    .ui-load-track { outline: 1px solid currentColor; }
+    .ui-load-track[data-level] .ui-load-fill { forced-color-adjust: none; background: GrayText; }
+    .ui-load-figure { color: CanvasText; mix-blend-mode: normal; }
+}

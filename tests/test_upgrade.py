@@ -86,6 +86,14 @@ def test_container_file_guidance_is_advised_on_upgrade() -> None:
     assert any("container file" in reason for item in owed.actions for reason in item.reasons)
 
 
+def test_codex_route_upgrade_advice_is_scoped_to_litellm_users() -> None:
+    from jailbee.upgrade import Watermark, pending
+
+    owed = pending("1.8.10", {"apply": Watermark((1, 8, 9), observed=True)})
+    reason = next(reason for item in owed.actions for reason in item.reasons if "GPT-6.2" in reason)
+    assert "unless you use `jailbee litellm`" in reason
+
+
 def test_remote_settings_upgrade_notes_separate_shell_and_skill_updates():
     from jailbee.upgrade import UPGRADE_NOTES
 

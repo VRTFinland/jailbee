@@ -120,10 +120,28 @@ def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
     fill = panel.locator(".host-fill").first
     expect(fill).to_have_css("background-color", "rgb(0, 0, 0)")
     expect(fill).to_have_css("background-image", "none")
-    expect(panel.locator(".context-track").first).to_have_css(
+    expect(panel.locator(".context-strip").first).to_have_css(
         "background-color", "rgb(255, 255, 255)"
     )
     expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
+
+
+def test_compact_quota_shares_bar_columns_and_context_matches_host_height(logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    quota = panel.locator('[data-group="compact-quota"]')
+    for name in ("five_hour", "seven_day"):
+        boxes = quota.locator(f'[data-window="{name}"]').evaluate_all(
+            "els => els.slice(2).map(el => [el.getBoundingClientRect().x, el.offsetWidth])"
+        )
+        assert len(boxes) == 5
+        assert boxes[0][1] > 24, boxes
+        assert all(box == boxes[0] for box in boxes), boxes
+    assert panel.locator(".context-strip").first.evaluate("el => el.offsetHeight") == panel.locator(
+        ".host-bar"
+    ).first.evaluate("el => el.offsetHeight")
 
 
 def _open_gallery(page: Page) -> None:

@@ -14,7 +14,7 @@ import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {CONTENT_WIDTH_RANGE, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
+import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -27,7 +27,7 @@ import {activityParts, dashboardNotificationRows, notificationMenuRows, notifica
 import {notificationTarget} from '../browserNotifications'
 import NotificationMark from "./ui/NotificationMark.vue"
 import NotificationTime from "./ui/NotificationTime.vue"
-import CompactQuota from './ui/CompactQuota.vue'
+import CompactQuotaList from './ui/CompactQuotaList.vue'
 import {quotaForContext, quotaWarning, sessionQuotaAgent} from '../quota'
 
 // One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
@@ -441,12 +441,6 @@ onBeforeUnmount(() => {
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
                 <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
             </div>
-            <label class="menu-row content-width">
-                <span>Content width: {{ settings.contentWidth === 'full' ? 'Full width' : `${settings.contentWidth} characters` }}</span>
-                <input type="range" aria-label="Content width" :min="CONTENT_WIDTH_RANGE.min" :max="CONTENT_WIDTH_RANGE.max" :step="CONTENT_WIDTH_RANGE.step"
-                    :value="settings.contentWidth === 'full' ? CONTENT_WIDTH_RANGE.max : settings.contentWidth"
-                    @input="updateSettings({contentWidth: Number(($event.target as HTMLInputElement).value) === CONTENT_WIDTH_RANGE.max ? 'full' : Number(($event.target as HTMLInputElement).value)})" />
-            </label>
             <ul v-if="(context === 'session' || context === 'container') && containerRow" class="compact-context menu-row session-divider"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
             <div role="group" aria-label="Notifications" class="session-divider">
                 <div class="menu-row notification-heading">
@@ -466,7 +460,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="quotaRows.length" role="group" aria-label="Quota" class="session-divider">
                 <MenuRow heading class="menu-row">Quota</MenuRow>
-                <CompactQuota v-for="row in quotaRows" :key="`${row.agent}:${row.account}:${row.group}`" class="menu-row" :row="row" action @click="openAccounts" />
+                <CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" />
             </div>
             </template>
             <template v-else-if="view === 'jump'">
@@ -521,7 +515,6 @@ onBeforeUnmount(() => {
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
-.content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .notification-heading { display: flex; align-items: center; justify-content: space-between; }
 .session-row { gap: var(--md-space-8); }

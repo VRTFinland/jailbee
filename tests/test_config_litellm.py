@@ -37,7 +37,7 @@ def test_builtin_routes_carry_spec_models_and_efforts():
     routes = LiteLLMConfig().effective_routes()
     assert routes["astra"] == ResolvedRoute(
         name="astra",
-        model="chatgpt/gpt-6-astra",
+        model="chatgpt/gpt-6.2-astra",
         effort="high",
         min_effort=None,
         context_window=1_050_000,
@@ -45,9 +45,9 @@ def test_builtin_routes_carry_spec_models_and_efforts():
         params={},
         account="default",
     )
-    assert (routes["sol-high"].model, routes["sol-high"].effort) == ("chatgpt/gpt-6.1-sol", "high")
+    assert (routes["sol-high"].model, routes["sol-high"].effort) == ("chatgpt/gpt-6.2-sol", "high")
     assert (routes["sol-medium"].model, routes["sol-medium"].effort) == (
-        "chatgpt/gpt-6.1-sol",
+        "chatgpt/gpt-6.2-sol",
         "medium",
     )
     assert (routes["terra-high"].model, routes["terra-high"].effort) == (
@@ -60,7 +60,7 @@ def test_builtin_routes_carry_spec_models_and_efforts():
 def test_partial_override_of_builtin_route_keeps_its_model():
     cfg = LiteLLMConfig.model_validate({"routes": {"sol-high": {"effort": "max"}}})
     route = cfg.effective_routes()["sol-high"]
-    assert route.model == "chatgpt/gpt-6.1-sol"
+    assert route.model == "chatgpt/gpt-6.2-sol"
     assert route.effort == "max"
 
 
@@ -82,7 +82,7 @@ def test_effort_and_min_effort_are_mutually_exclusive():
         LiteLLMConfig.model_validate(
             {
                 "routes": {
-                    "x": {"model": "chatgpt/gpt-6.1-sol", "effort": "high", "min_effort": "low"}
+                    "x": {"model": "chatgpt/gpt-6.2-sol", "effort": "high", "min_effort": "low"}
                 }
             }
         )
@@ -133,7 +133,20 @@ def test_builtin_gpt6_context_windows():
 
 def test_builtin_gpt6_routes_can_be_raised_to_the_api_window():
     ceilings = {n: r.max_context_window for n, r in LiteLLMConfig().effective_routes().items()}
-    assert set(ceilings.values()) == {1_050_000}
+    assert ceilings == {
+        "astra": 1_050_000,
+        "sol-high": 1_050_000,
+        "sol-medium": 1_050_000,
+        "terra-high": 1_050_000,
+        "luna-high": 1_050_000,
+    }
+
+
+@pytest.mark.parametrize("model", ["chatgpt/gpt-6-astra", "chatgpt/gpt-6.1-sol"])
+def test_explicit_legacy_routes_keep_their_context_defaults(model):
+    cfg = LiteLLMConfig.model_validate({"routes": {"custom": {"model": model}}})
+    route = cfg.effective_routes()["custom"]
+    assert (route.context_window, route.max_context_window) == (1_050_000, 1_050_000)
 
 
 def test_a_route_without_a_ceiling_cannot_be_raised():
@@ -249,7 +262,7 @@ def test_explicit_null_clears_builtin_model_and_is_rejected():
 def test_custom_route_and_profile_with_params_and_effort():
     cfg = LiteLLMConfig.model_validate(
         {
-            "routes": {"custom": {"model": "chatgpt/gpt-6.1-sol", "params": {"temperature": 0.6}}},
+            "routes": {"custom": {"model": "chatgpt/gpt-6.2-sol", "params": {"temperature": 0.6}}},
             "profiles": {"mine": {"opus": "custom", "effort": "max"}},
             "default_profile": "mine",
         }
@@ -311,7 +324,7 @@ def test_a_route_account_moves_its_profile_to_that_account():
     cfg = LiteLLMConfig.model_validate(
         {
             "accounts": ["personal", "work"],
-            "routes": {"sol-work": {"model": "chatgpt/gpt-6.1-sol", "account": "work"}},
+            "routes": {"sol-work": {"model": "chatgpt/gpt-6.2-sol", "account": "work"}},
             "profiles": {"w": {"opus": "sol-work"}},
         }
     )
@@ -364,7 +377,7 @@ def test_a_profile_spanning_two_accounts_is_rejected():
         LiteLLMConfig.model_validate(
             {
                 "accounts": ["default", "work"],
-                "routes": {"sol-work": {"model": "chatgpt/gpt-6.1-sol", "account": "work"}},
+                "routes": {"sol-work": {"model": "chatgpt/gpt-6.2-sol", "account": "work"}},
                 "profiles": {"x": {"opus": "sol-work", "sonnet": "sol-high"}},
             }
         )
@@ -519,7 +532,7 @@ def test_route_names_are_alias_safe(name):
     """No `.`: a host alias (`jb-default-<route>`) must never equal a repo one
     (`jb-<prefix>.<route>`)."""
     with pytest.raises(ValidationError, match="invalid route name"):
-        LiteLLMConfig.model_validate({"routes": {name: {"model": "chatgpt/gpt-6.1-sol"}}})
+        LiteLLMConfig.model_validate({"routes": {name: {"model": "chatgpt/gpt-6.2-sol"}}})
 
 
 @pytest.mark.parametrize("name", ["co.dex", "Codex", "-codex", "a" * 65, "co dex"])
@@ -602,7 +615,7 @@ def test_overlay_stacks_on_the_global_route_field_by_field():
     merged = host.with_overlay(_overlay(routes={"sol-high": {"context_window": 500_000}}))
     route = merged.effective_routes()["sol-high"]
     assert (route.model, route.effort, route.context_window) == (
-        "chatgpt/gpt-6.1-sol",
+        "chatgpt/gpt-6.2-sol",
         "max",
         500_000,
     )

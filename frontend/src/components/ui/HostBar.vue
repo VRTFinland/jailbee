@@ -158,9 +158,9 @@ onBeforeUnmount(() => {
 .host-segment { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 var(--md-space-4) 0 var(--host-figure-start); overflow: hidden; white-space: nowrap; border-radius: var(--host-chip-radius); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 var(--host-figure-size) / 1 var(--md-font-mono); cursor: default; }
 .host-segment[data-kind="load"] { flex-grow: 0.7; }
 .host-segment:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); }
-.host-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--md-indicator-load-ok) var(--host-fill-ok-mix), transparent); }
-.host-segment[data-level="warn"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--host-fill-alert-mix), transparent); }
-.host-segment[data-level="crit"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--host-fill-alert-mix), transparent); }
+.host-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--md-indicator-load-ok) var(--md-load-ok-mix), transparent); }
+.host-segment[data-level="warn"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }
+.host-segment[data-level="crit"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--md-load-crit-mix), transparent); }
 .host-full, .host-short { position: relative; }
 .host-icon.host-icon { position: absolute; left: var(--host-icon-start); top: 0; bottom: 0; width: var(--host-icon-size); height: var(--host-icon-size); margin-block: auto; opacity: 0.85; }
 .host-short { display: none; }

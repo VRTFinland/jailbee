@@ -70,13 +70,4 @@ describe('quick settings row', () => {
         await flushPromises()
         expect(wrapper.get('[aria-label="Interface scale: 120%. Increase scale"]').attributes('disabled')).toBeDefined()
     })
-    it('changes the content width live from the quick settings', async () => {
-        const wrapper = await open('session')
-        const slider = wrapper.get('input[aria-label="Content width"]')
-        await slider.setValue('115')
-        expect(settings.contentWidth).toBe(115)
-        expect(wrapper.text()).toContain('115 characters')
-        reloadSettings()
-        expect(settings.contentWidth).toBe(115)
-    })
 })

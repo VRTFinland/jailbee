@@ -16,9 +16,9 @@ const lines = computed(() => {
 <style scoped>
 .ui-command-output { font-family: var(--md-font-mono); font-size: var(--font-size-code); line-height: var(--md-type-body-small-line-height); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow: auto; background: var(--md-indicator-surface); color: var(--md-on-surface); padding: var(--md-space-8); border-radius: var(--md-shape-small); }
 .ui-output-black, .ui-output-white { color: inherit; }
-.ui-output-red { color: var(--md-indicator-load-hi); }
-.ui-output-green { color: var(--md-indicator-load-ok); }
-.ui-output-yellow { color: var(--md-indicator-load-mid); }
+.ui-output-red { color: var(--md-indicator-negative); }
+.ui-output-green { color: var(--md-indicator-positive); }
+.ui-output-yellow { color: var(--md-indicator-caution); }
 .ui-output-blue { color: var(--md-indicator-git-ahead); }
 .ui-output-magenta { color: var(--md-indicator-pr); }
 .ui-output-cyan { color: var(--md-indicator-network); }
