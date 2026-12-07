@@ -59,23 +59,24 @@ def open_quick_settings(page: Page) -> None:
     expect(panel).to_be_visible()
 
 
-def open_notifications(page: Page, summary: str = "activity") -> Locator:
-    """Open the notification sheet, optionally selecting the questions filter."""
+def open_notifications(page: Page) -> Locator:
+    """Open the quick-settings menu and return its notifications (#239: no separate panel)."""
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
-    target = panel.get_by_role("button", name="All notifications", exact=False)
-    _page_to(panel, target)
-    target.click()
-    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
-    expect(sheet).to_be_visible()
-    if summary == "questions":
-        sheet.get_by_role("button", name="Questions", exact=False).click()
-    return sheet
+    notifications = panel.get_by_role("group", name="Notifications", exact=True)
+    expect(notifications).to_be_visible()
+    return notifications
 
 
 def choose_row_action(sheet: Locator, title: str, item: str) -> None:
-    """Run a direct notification action or pick it from a multi-action menu."""
-    direct = sheet.get_by_role("button", name=f"{item}: {title}", exact=True)
+    """Run a direct notification action or pick it from a multi-action menu.
+
+    The row's own click carries the same name as its sole action button, so the
+    direct action is looked up among the row controls.
+    """
+    direct = sheet.locator(".row-controls").get_by_role(
+        "button", name=f"{item}: {title}", exact=True
+    )
     if direct.count():
         direct.click()
         return
