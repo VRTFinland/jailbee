@@ -9838,13 +9838,14 @@ def egress_add_cmd(
                 error_plain(str(exc))
                 raise typer.Exit(1) from exc
             added = f"Added repo override '{entry}' to {local_config_path(cfg.container_prefix)}."
-            if is_wildcard_entry(entry) and not egress_proxy.proxy_up_or_warn(
-                incus, storage_pool=cfg.service_storage_pool()
-            ):
-                proxy_failure = (
-                    f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
-                )
-                continue
+            if is_wildcard_entry(entry):
+                if proxy_failure is not None:
+                    continue
+                if not egress_proxy.proxy_up_or_warn(incus, storage_pool=cfg.service_storage_pool()):
+                    proxy_failure = (
+                        f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
+                    )
+                    continue
             success(f"{added} Run `jailbee apply` to push it.")
             continue
 
