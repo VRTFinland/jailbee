@@ -78,7 +78,11 @@ export class BrowserNotifications {
             try {
                 this.shown.get(notice.key)?.close()
                 const display = displayNotification(notice, this.displayName)
-                const notification = new Notification(display.title, {body: display.body ?? '', tag: notice.key})
+                const notification = new Notification(display.title, {
+                    body: display.body ?? '', tag: notice.key,
+                    icon: new URL('icon-192.png', document.baseURI).href,
+                    badge: new URL('badge-96.png', document.baseURI).href,
+                })
                 notification.onclick = () => {
                     window.focus()
                     void this.open(notificationTarget(notice, this.view()))

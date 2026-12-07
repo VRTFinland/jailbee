@@ -21,6 +21,8 @@ self.addEventListener('push', event => {
         if (target.origin !== self.location.origin || !target.href.startsWith(self.registration.scope)) return
         await self.registration.showNotification(payload.title, {
             body: typeof payload.body === 'string' ? payload.body : '',
+            icon: new URL('icon-192.png', self.registration.scope).href,
+            badge: new URL('badge-96.png', self.registration.scope).href,
             tag: payload.tag, data: {url: target.href},
         })
     })())

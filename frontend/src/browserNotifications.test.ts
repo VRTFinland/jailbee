@@ -38,7 +38,11 @@ it('shows hidden-tab notices with stable tags, replaces updates and closes resol
     delivery.update([notice()], prefs)
     expect(shown).toHaveLength(1)
     expect(shown[0].title).toBe('box needs attention')
-    expect(shown[0].options).toMatchObject({tag: 'waiting:s', body: 'Permission needed'})
+    expect(shown[0].options).toMatchObject({
+        tag: 'waiting:s', body: 'Permission needed',
+        icon: new URL('icon-192.png', document.baseURI).href,
+        badge: new URL('badge-96.png', document.baseURI).href,
+    })
     delivery.update([notice()], prefs)
     expect(shown).toHaveLength(1)
     delivery.update([notice({body: 'Needs Bash'})], prefs)

@@ -18,7 +18,8 @@ it('resolves the scope-relative push URL under a sub-path proxy and navigates an
     let pending: Promise<unknown> = Promise.resolve()
     handlers.push!({data: {json: () => ({kind: 'notification', tag: 'waiting:s', title: 'Needs input', body: 'Help', url: './#/repos/alpha/sessions/claude/s'})}, waitUntil: (promise: Promise<unknown>) => pending = promise})
     await pending
-    expect(showNotification).toHaveBeenCalledWith('Needs input', {body: 'Help', tag: 'waiting:s', data: {url: 'https://dashboard.example/jb/#/repos/alpha/sessions/claude/s'}})
+    const branding = {icon: 'https://dashboard.example/jb/icon-192.png', badge: 'https://dashboard.example/jb/badge-96.png'}
+    expect(showNotification).toHaveBeenCalledWith('Needs input', {...branding, body: 'Help', tag: 'waiting:s', data: {url: 'https://dashboard.example/jb/#/repos/alpha/sessions/claude/s'}})
     matchAll.mockResolvedValue([{url: 'https://dashboard.example/jb/#/', navigate, focus}])
     const close = vi.fn()
     handlers.notificationclick!({notification: {close, data: {url: 'https://dashboard.example/jb/#/repos/alpha/sessions/claude/s'}}, waitUntil: (promise: Promise<unknown>) => pending = promise})
@@ -42,7 +43,7 @@ it('shows a content-free push as is and opens the dashboard root on click, with 
     let pending: Promise<unknown> = Promise.resolve()
     handlers.push!({data: {json: () => ({kind: 'notification', tag: 'waiting:s', title: 'JailBee: new notification', body: '', url: './#/'})}, waitUntil: (promise: Promise<unknown>) => pending = promise})
     await pending
-    expect(showNotification).toHaveBeenCalledWith('JailBee: new notification', {body: '', tag: 'waiting:s', data: {url: 'https://dashboard.example/jb/#/'}})
+    expect(showNotification).toHaveBeenCalledWith('JailBee: new notification', expect.objectContaining({body: '', tag: 'waiting:s', data: {url: 'https://dashboard.example/jb/#/'}}))
     handlers.notificationclick!({notification: {close: vi.fn(), data: showNotification.mock.calls[0]![1].data}, waitUntil: (promise: Promise<unknown>) => pending = promise})
     await pending
     expect(openWindow).toHaveBeenCalledWith('https://dashboard.example/jb/#/')
