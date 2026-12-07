@@ -456,14 +456,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style src="./ui/clamp-secondary.css"></style>
+<style>
+/* The main level pins the shortcuts, quota and notification heading; only the
+   notification list scrolls. The panel is portalled, so this is not scoped. */
+.quick-panel > .ui-submenu-root:has(> [data-notifications]) { display: flex; flex-direction: column; overflow: hidden; }
+.quick-panel > .ui-submenu-root:has(> [data-notifications]) > :not([data-notifications]) { flex: none; }
+</style>
 <style scoped>
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
-/* The main level pins the shortcuts, quota and notification heading; only the notification list scrolls. */
-.quick-panel :deep(.ui-submenu-root:has(> [data-notifications])) { display: flex; flex-direction: column; overflow: hidden; }
-.quick-panel :deep(.ui-submenu-root:has(> [data-notifications])) > :not([data-notifications]) { flex: none; }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
