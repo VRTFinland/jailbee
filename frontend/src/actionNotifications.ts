@@ -233,14 +233,18 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
 
 /** Whether an entry's command is running and can be stopped (not queued, not finished). */
 function stoppable(entry: ActionEntry): boolean {
-    return entry.state === 'running' && !entry.finished
+    return (entry.state === 'running' || entry.state === 'awaiting') && !entry.finished
 }
 
 /** A row's actions in display order: answer its question, open its log or
  *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
     if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
-    if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
+    if (row.question) {
+        const actions: RowAction[] = row.entry?.output ? ['answer', 'log'] : ['answer']
+        if (row.entry && stoppable(row.entry) && row.entry.dismissable !== false) actions.push('stop')
+        return actions
+    }
     if (row.entry) {
         // Stop ends a running command; the server finishes the entry as interrupted. A terminal-started
         // entry the web policy may not dismiss may not be stopped either.

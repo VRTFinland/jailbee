@@ -13,7 +13,7 @@ import {clearToken, setToken} from "../api"
 
 /** Opens the actions menu of the row `title` and returns its items' labels, optionally picking one. */
 async function rowMenu(panel: () => {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, pick?: string): Promise<string[]> {
-    const direct = Array.from(document.querySelectorAll<HTMLButtonElement>('.row-controls button')).find(button => button.getAttribute('aria-label')?.endsWith(`: ${title}`))
+    const direct = Array.from(document.querySelectorAll<HTMLButtonElement>('.row-controls button')).find(button => button.getAttribute('aria-label')?.endsWith(`: ${title}`) && !button.getAttribute('aria-label')?.startsWith('Stop: '))
     if (direct) {
         expect(direct.textContent?.trim()).toBe('')
         expect(direct.title).toBe(direct.getAttribute('aria-label'))
@@ -164,9 +164,9 @@ describe("Notification sheet", () => {
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
         // Menu on every row with actions; × only on finished entries (the failed one too), never on the question or running work.
         const actions = panel().findAll('.notification-row').map(controls)
-        expect(actions).toEqual([['Answer: Merge child-3?'], ['Actions for destroy feat-x'], ['Show log: fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
+        expect(actions).toEqual([['Answer: Merge child-3?'], ['Stop: destroy feat-x', 'Show log: destroy feat-x'], ['Show log: fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
-        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log', 'Stop'])
+        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log'])
         // Finished entries keep Show log and Dismiss: no Stop.
         expect(await rowMenu(panel, 'fork review-2')).toEqual(['Show log'])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
@@ -243,7 +243,7 @@ describe("Notification sheet", () => {
     it("asks before stopping a running entry and sends nothing until confirmed", async () => {
         const {panel, sent, dashboard} = sheet()
         await flushPromises()
-        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        await panel().get('[aria-label="Stop: destroy feat-x"]').trigger('click')
         const stops = () => sent.filter(message => (message as {type: string}).type === 'stop_action')
         expect(stops()).toEqual([])
         const confirm = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm stop"]')!
@@ -263,7 +263,7 @@ describe("Notification sheet", () => {
     it("sends nothing when the stop confirmation is cancelled", async () => {
         const {panel, sent} = sheet()
         await flushPromises()
-        await rowMenu(panel, 'destroy feat-x', 'Stop')
+        await panel().get('[aria-label="Stop: destroy feat-x"]').trigger('click')
         document.querySelector<HTMLElement>('[aria-label="Confirm stop"] [data-action="cancel-stop"]')!.click()
         await flushPromises()
         expect(document.querySelector('[aria-label="Confirm stop"]')).toBeNull()
@@ -310,7 +310,7 @@ describe("Notification sheet", () => {
         const {panel} = sheet(dashboard => { dashboard.state.actionEntries = [awaiting] })
         await flushPromises()
         const row = panel().get('.notification-row')
-        expect(controls(row)).toEqual(['Actions for Merge child-3?'])
+        expect(controls(row)).toEqual(['Stop: Merge child-3?', 'Actions for Merge child-3?'])
         expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer', 'Show log'])
     })
 

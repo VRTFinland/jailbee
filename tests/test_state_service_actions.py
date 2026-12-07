@@ -1856,6 +1856,87 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
         outsider.close()
 
 
+def test_stopping_waiting_action_cancels_question_and_interrupts(runtime_dir, tmp_path):
+    from jailbee.prompt_channel import Cancel, CommandEnd, Prompt
+    from jailbee.state_service import paths
+
+    answers = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                command = CommandEnd(sock)
+                answers.append(command.ask(lambda n: Prompt(n, "confirm", "Proceed?")))
+                command.close()
+
+            self.thread = threading.Thread(target=ask)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(timeout=3)
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="dashboard", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    second = StateClient(
+        None, dashboard_id="second", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    second.start()
+    outsider = StateClient(
+        None,
+        dashboard_id="outside",
+        excluded_prefixes=("repo",),
+        version="v1",
+        spawn=lambda: None,
+        backoff=(0.05,),
+    )
+    outsider.start()
+    try:
+        client.wait_first_snapshot(3)
+        second.wait_first_snapshot(3)
+        outsider.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                17,
+                ["ls"],
+                str(tmp_path),
+                "target",
+                "dashboard",
+                "none",
+                str(tmp_path),
+                "repo",
+            )
+        )
+        _until(lambda: 17 in client.action_questions() and 17 in second.action_questions())
+        second.cancel_action(17)
+        _until(lambda: bool(answers))
+        assert isinstance(answers[0], Cancel)
+        _until(lambda: client.action_entries()[17].finished)
+        assert client.action_entries()[17].state == "interrupted"
+        _until(lambda: 17 not in client.action_questions() and 17 not in second.action_questions())
+    finally:
+        client.close()
+        second.close()
+        outsider.close()
+
+
 def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
     from jailbee.prompt_channel import CommandEnd, Prompt
     from jailbee.state_service import paths

@@ -1473,7 +1473,21 @@ def test_a_running_shared_action_can_be_stopped(mocker, tmp_path):
     session.overlay = picker
     _choose(session, "Stop")
 
+    assert stopped == []
+    assert session.overlay.purpose == "queue-stop-confirm"
+    _choose(session, "Stop")
     assert stopped == [5]
+
+
+def test_stopping_from_the_notification_can_be_declined(mocker, tmp_path):
+    from jailbee.dashboard.overlays import PickerEntry
+
+    session, stopped = _shared_session(mocker, tmp_path, _shared_entry(tmp_path, 5, finished=False))
+    session.open_queue()
+    session.picker_chosen(PickerEntry("Stop", "stop:5"))
+    assert session.overlay.purpose == "queue-stop-confirm"
+    _choose(session, "Keep running")
+    assert stopped == []
 
 
 def test_a_finished_shared_action_offers_dismiss_not_stop(mocker, tmp_path):

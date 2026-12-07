@@ -1218,7 +1218,11 @@ class DashboardSession:
             )
         ):
             entries.append(PickerEntry("Dismiss finished", QUEUE_DISMISS_FINISHED, "D"))
-        detail: tuple[str, ...] = ()
+        detail: tuple[str, ...] = (
+            ("s: stop selected action",)
+            if any(self._stoppable(entry.id) for entry in self.queue if not entry.finished)
+            else ()
+        )
         if not entries:
             detail = ("No background actions yet.",)
             entries.append(PickerEntry("Close", "close"))
@@ -1297,6 +1301,12 @@ class DashboardSession:
         self.overlay = self.queue_picker()
 
     def _queue_chosen(self, picker: Picker, entry: PickerEntry) -> Overlay | None:
+        if picker.purpose == "queue-stop-confirm":
+            entry_id = int(picker.carry[0])
+            if entry.value == "stop" and self._stoppable(entry_id):
+                self.client.cancel_action(entry_id)
+                self.set_notice("Stopping action")
+            return self.queue_picker()
         if picker.purpose == "queue-job":
             target = picker.carry[0]
             job = self.queue.job(target)
@@ -1310,6 +1320,13 @@ class DashboardSession:
             self.dispatch(target, "job log --follow" if job.running else "job log")
             return self.queue_job_picker(target)
         if picker.purpose == "queue":
+            if entry.value.startswith("stop:"):
+                entry_id = int(entry.value.removeprefix("stop:"))
+                if not self._stoppable(entry_id):
+                    return self.queue_picker()
+                return self._queue_chosen(
+                    self.queue_entry_picker(entry_id), PickerEntry("Stop", "stop")
+                )
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
@@ -1380,12 +1397,15 @@ class DashboardSession:
             )
             return self.queue_entry_picker(entry_id)
         if entry.value == "stop":
-            # The service kills the command and finishes the entry as
-            # interrupted for every dashboard; the next sync shows it.
-            if self._stoppable(entry_id):
-                self.client.cancel_action(entry_id)
-                self.set_notice(f"Stopping '{found.command}'")
-            return self.queue_entry_picker(entry_id)
+            if not self._stoppable(entry_id):
+                return self.queue_picker()
+            return Picker(
+                "queue-stop-confirm",
+                f"Stop {found.command}?",
+                (PickerEntry("Keep running", "keep", "n"), PickerEntry("Stop", "stop", "s")),
+                carry=(str(entry_id),),
+                back=self.queue_entry_picker(entry_id),
+            )
         if entry.value == "dismiss":
             if not self.queue.dismiss(entry_id):
                 self.set_notice("A running action cannot be dismissed")
@@ -3751,7 +3771,7 @@ class DashboardSession:
 
         None closes the overlay, as in :func:`submit_prompt`.
         """
-        if picker.purpose in ("queue", "queue-entry", "queue-job"):
+        if picker.purpose in ("queue", "queue-entry", "queue-job", "queue-stop-confirm"):
             return self._queue_chosen(picker, entry)
         if picker.purpose == "container-services":
             try:
