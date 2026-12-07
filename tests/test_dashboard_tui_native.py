@@ -677,7 +677,7 @@ def test_a_menu_box_is_as_wide_as_its_widest_level(mocker, tmp_path):
         ],
         [alpha_group(tmp_path)],
     )
-    assert sizes[0] == sizes[1] == tmenu.menu_width(menu) + 5  # opening a level never resizes
+    assert sizes[0] == sizes[1] == tmenu.menu_width(menu) + 7  # opening a level never resizes
 
 
 def test_showing_an_unchanged_menu_again_does_not_reload_the_box(mocker, tmp_path):
@@ -2212,7 +2212,40 @@ def test_terminal_container_menu_separates_quick_actions_without_a_visible_quick
     lines = screen.splitlines()
     outbox = next(i for i, line in enumerate(lines) if "Outbox" in line and "[o]" in line)
     agent = next(i for i, line in enumerate(lines) if "Agent" in line and "[i]" in line)
-    assert any("────" in line for line in lines[outbox + 1 : agent]), screen
+    assert not any("────" in line for line in lines[outbox + 1 : agent]), screen
+
+
+def test_headed_menu_cursor_highlights_only_the_action(mocker, tmp_path):
+    from jailbee.dashboard.context_menu import MenuNode
+
+    menu = tmenu.GlobalMenuState([], tree=(
+        MenuNode("First action", "first", "f", section="Quick"),
+        MenuNode("Following action", "following", "a", section="Configure"),
+    ))
+    seen = []
+
+    def inspect(app):  # type: ignore[no-untyped-def]
+        region = app.frame.native_box.query_one(OverlayList).region
+        for strip in app.screen._compositor.render_strips()[region.y:region.bottom]:
+            strip = strip.crop(region.x, region.right)
+            plain = "".join(segment.text for segment in strip)
+            if "Configure" in plain or "Following action" in plain:
+                needle = "Configure" if "Configure" in plain else "Following action"
+                column = plain.index(needle)
+                at = 0
+                for segment in strip:
+                    at += segment.cell_length
+                    if at > column:
+                        seen.append((plain, segment.style))
+                        break
+
+    run = drive(mocker, [lambda app: setattr(app.session, "overlay", menu), "j", inspect],
+          [alpha_group(tmp_path)], size=(100, 40))
+    heading, action = seen
+    assert run.natives[2] == NativeState("menu", 1, level=None)
+    assert "  Following action" in action[0]
+    assert not heading[1].bold
+    assert action[1].bold
 
 
 @pytest.mark.parametrize("section", ["Agent", "Housekeeping", "Ancestors"])
@@ -2257,7 +2290,8 @@ def test_menu_section_chrome_is_dim_but_its_action_is_not(mocker, tmp_path, monk
                 return bool(segment.style and segment.style.dim)
         raise AssertionError(f"missing rendered cell: {needle}")
 
-    assert dim_at("────")
+    if section != "Agent":
+        assert dim_at("────")
     if section == "Agent":
         assert dim_at("Agent")
     assert not dim_at("Following action")
