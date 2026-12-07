@@ -447,6 +447,9 @@ def test_snapshot_tag_prompt_escape_runs_nothing(mocker, tmp_path):
     assert run.rc == 0
 
     assert _snapshot_tag_prompts(run)
+    restored = run.natives[len(steps)]
+    assert restored is not None and restored.level == "Lifecycle → / Snapshots →"
+    assert restored.cursor == 1
     assert "Cancelled" in run.notices()
     child.assert_not_called()
 
@@ -1241,9 +1244,13 @@ def test_mount_ttl_escape_runs_nothing(mocker, tmp_path):
     group = mount_group(tmp_path)
     group.mount_ttl_defaults = {"aws": "15m"}
     quiet = mocker.patch.object(tsession.da, "run_cli_quiet")
-    run = drive(mocker, [*container_menu_keys(group, "mounts"), "enter", "escape"], [group])
+    steps = [*container_menu_keys(group, "mounts"), "enter", "escape"]
+    run = drive(mocker, steps, [group])
     assert run.rc == 0
     assert any(p.purpose == "container-mount-ttl" for p in run.of_type(tsession.Picker))
+    restored = run.natives[len(steps)]
+    assert restored is not None and restored.level == "Mounts →"
+    assert restored.cursor == 0
     quiet.assert_not_called()
 
 
@@ -1439,6 +1446,32 @@ def test_container_vanishing_while_the_mount_picker_is_open_runs_nothing(mocker,
     assert any(
         f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
     )
+
+
+@pytest.mark.parametrize("verb", ["snapshots", "mounts", "services", "orchestration"])
+def test_live_container_submenu_keeps_the_parent_menu_layout(mocker, tmp_path, verb):
+    group = every_verb_group(tmp_path)
+    listing = (
+        '[{"name":"db","state":"ready","window":null,"since":null,"detail":""}]'
+        if verb == "services" else _SNAPS_JSON
+    )
+    _fake_snapshot_ls(mocker, tsession.da.CliResult(True, "done", listing))
+    geometry = []
+
+    def measure(app):
+        box = app.frame.native_box
+        geometry.append((box.region.x, box.region.width, app.frame.details_shown > 0))
+
+    steps = container_menu_keys(group, verb)
+    run = drive(
+        mocker, [*steps[:-1], measure, steps[-1], measure, "q"],
+        [group], size=(180, 40), screens=True,
+    )
+    assert run.natives[-2].kind == "menu"
+    assert geometry[0] == geometry[1]
+    assert geometry[1][2], "the details panel stays beside the menu"
+    assert all("Enter open/run" in screen for screen in run.screens[-3:-1])
+    assert run.last.overlay is None
 
 
 @pytest.mark.parametrize("verb", _CONTAINER_VERB_CASES)

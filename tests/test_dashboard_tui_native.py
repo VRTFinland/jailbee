@@ -2192,6 +2192,25 @@ def test_an_open_menu_box_follows_its_entry_when_new_entries_appear(mocker, tmp_
     assert run.natives[-1] == NativeState("menu", verbs.index("shell"), level=None)
 
 
+def test_menu_cursor_follows_the_same_action_when_a_heading_appears(mocker, tmp_path):
+    from jailbee.dashboard.context_menu import MenuNode
+
+    first = MenuNode("First action", "first", "f")
+    second = MenuNode("Second action", "second", "s")
+    before = tmenu.GlobalMenuState([], tree=(first, second))
+    after = tmenu.GlobalMenuState(
+        [], tree=(MenuNode("New action", "new", "n", section="System"), first, second)
+    )
+    run = drive(
+        mocker,
+        [lambda app: setattr(app.session, "overlay", before), "down",
+         lambda app: setattr(app.session, "overlay", after)],
+        [alpha_group(tmp_path)],
+    )
+    assert run.natives[2] == NativeState("menu", 1)
+    assert run.natives[3] == NativeState("menu", 2)
+
+
 def test_pilot_a_mouse_click_outside_the_outbox_box_closes_it_and_selects_the_row(mocker, tmp_path):
     from tests.test_dashboard_session import _outbox_json
     from tests.test_dashboard_session import _quiet as quiet_listing

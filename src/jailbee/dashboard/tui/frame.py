@@ -30,7 +30,7 @@ from jailbee.dashboard.sorting import DEFAULT_SORT, SortSpec
 from jailbee.dashboard.system import SystemStatus
 from jailbee.dashboard.tui.keys import KEY_BINDINGS
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
-from jailbee.dashboard.tui.overlay import CommandState, Overlay
+from jailbee.dashboard.tui.overlay import CommandState, MenuPicker, Overlay
 from jailbee.update_check import UpdateNotice
 
 INLINE_NOTICE_MAX = 80  # longer notices wrap below the table instead of the border
@@ -197,7 +197,7 @@ def _hint_line(overlay: Overlay | None) -> str:
             f"[bold]↑/↓[/bold] move  ·  {_MENU_PICK_HINT}  ·  [bold]Enter[/bold] run  ·  "
             "[bold]Esc[/bold] close  ·  [bold]q[/bold] quit"
         )
-    if isinstance(overlay, (MenuState, RepoMenuState)):
+    if isinstance(overlay, (MenuState, RepoMenuState, MenuPicker)):
         return (
             f"[bold]↑/↓[/bold] move  ·  {_MENU_PICK_HINT}  ·  [bold]Enter[/bold] open/run  ·  "
             "[bold]Esc[/bold] back  ·  [bold]q[/bold] close"

@@ -888,6 +888,8 @@ class PickerBox(OverlayBox):
         return super().chrome_rows() + len(self.shown_detail())
 
     def natural_width(self) -> int | None:
+        if isinstance(self.picker, MenuPicker) and self.picker.parent is not None:
+            return _menu_box_width(self.picker.parent)
         widest = max((cell_len(_keyed_label(e)) for e in self.picker.entries), default=20)
         detail = max((cell_len(line) for line in self.picker.detail), default=0)
         # border 2 + padding 2 + scrollbar 1; the title needs its own room in the border
@@ -915,6 +917,8 @@ class PickerBox(OverlayBox):
             self.post_message(chosen)
 
     async def handle_key(self, event: events.Key) -> KeyOutcome:  # type: ignore[override]
+        if event.key == "q" and isinstance(self.picker, MenuPicker):
+            return False  # close the whole menu, like a static level
         if event.key in ("escape", "q", "ctrl+c"):
             return self.Cancelled(self.key)
         if event.key == "enter":
@@ -929,6 +933,10 @@ class PickerBox(OverlayBox):
                 self.query_one(OverlayList).highlighted = index
                 return self._chosen(index) or True
         return await super().handle_key(event)
+
+
+def _menu_box_width(menu: ActionMenuState) -> int:
+    return menu_width(menu) + 7  # border, padding, scrollbar and section indent
 
 
 class MenuBox(OverlayBox):
@@ -976,7 +984,7 @@ class MenuBox(OverlayBox):
         ):
             return
         lst = self.query_one(OverlayList)
-        at = self._entry_index(lst.highlighted)
+        at = self._entry_index(lst, lst.highlighted)
         followed = (
             self._identity(old_entries[at]) if at is not None and at < len(old_entries) else None
         )
@@ -1026,13 +1034,12 @@ class MenuBox(OverlayBox):
             (i for i, option in enumerate(self._options()) if option.id == f"entry-{index}"), 0
         )
 
-    def _entry_index(self, row: int | None) -> int | None:
-        options = self._options()
-        if row is None or not 0 <= row < len(options) or options[row].id is None:
+    @staticmethod
+    def _entry_index(lst: OverlayList, row: int | None) -> int | None:
+        if row is None or not 0 <= row < lst.option_count:
             return None
-        option_id = options[row].id
-        assert option_id is not None
-        return int(option_id.removeprefix("entry-"))
+        option_id = lst.get_option_at_index(row).id
+        return None if option_id is None else int(option_id.removeprefix("entry-"))
 
     def compose(self) -> ComposeResult:
         yield OverlayList(*self._options(), mouse_enabled=self.mouse_enabled)
@@ -1065,7 +1072,7 @@ class MenuBox(OverlayBox):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         event.stop()
-        chosen = self._choose(self._entry_index(event.option_index))
+        chosen = self._choose(self._entry_index(self.query_one(OverlayList), event.option_index))
         if chosen is not None:
             self.post_message(chosen)
 
@@ -1087,7 +1094,7 @@ class MenuBox(OverlayBox):
             self._load(parent or None, cursor)
             return True
         if event.key == "enter":
-            return self._choose(self._entry_index(lst.highlighted)) or True
+            return self._choose(self._entry_index(lst, lst.highlighted)) or True
         keys = [item.key for item in self._entries()]
         if isinstance(self.menu, GlobalMenuState) and event.key in ("f2", "S", "question_mark"):
             shortcut = {"f2": "F2", "S": "F2", "question_mark": "h"}[event.key]
@@ -1105,12 +1112,11 @@ class MenuBox(OverlayBox):
         return max(1, len(self._options()))
 
     def natural_width(self) -> int | None:
-        return menu_width(self.menu) + 7  # border, padding, scrollbar and section indent
+        return _menu_box_width(self.menu)
 
     def state(self) -> NativeState:
-        return NativeState(
-            "menu", self._entry_index(self.query_one(OverlayList).highlighted), level=self.group
-        )
+        lst = self.query_one(OverlayList)
+        return NativeState("menu", self._entry_index(lst, lst.highlighted), level=self.group)
 
 
 class SettingsTabs(Tabs, can_focus=False):
