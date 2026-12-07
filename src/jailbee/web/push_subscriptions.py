@@ -199,18 +199,25 @@ class PushSubscriptionStore:
     def mute(self, tag: str, episode: str) -> None:
         statement = insert(self._mutes).values(tag=tag, episode=episode)
         with self._engine.begin() as conn:
-            conn.execute(statement.on_conflict_do_update(
-                index_elements=["tag"], set_={"episode": episode}
-            ))
+            conn.execute(
+                statement.on_conflict_do_update(index_elements=["tag"], set_={"episode": episode})
+            )
 
     def muted(self, tag: str, episode: str) -> bool:
         with self._engine.connect() as conn:
-            return conn.execute(select(self._mutes.c.tag).where(
-                self._mutes.c.tag == tag, self._mutes.c.episode == episode
-            )).first() is not None
+            return (
+                conn.execute(
+                    select(self._mutes.c.tag).where(
+                        self._mutes.c.tag == tag, self._mutes.c.episode == episode
+                    )
+                ).first()
+                is not None
+            )
 
     def unmute(self, tag: str, episode: str) -> None:
         with self._engine.begin() as conn:
-            conn.execute(self._mutes.delete().where(
-                self._mutes.c.tag == tag, self._mutes.c.episode == episode
-            ))
+            conn.execute(
+                self._mutes.delete().where(
+                    self._mutes.c.tag == tag, self._mutes.c.episode == episode
+                )
+            )

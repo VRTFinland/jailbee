@@ -185,8 +185,16 @@ class PushDelivery:
 
     @staticmethod
     def _dismiss_proof(secret: bytes, target: PushTarget, tag: str, episode: str) -> str:
-        data = json.dumps([target.login, target.subscription.endpoint, target.subscription.keys.auth,
-                           tag, episode], separators=(",", ":")).encode()
+        data = json.dumps(
+            [
+                target.login,
+                target.subscription.endpoint,
+                target.subscription.keys.auth,
+                tag,
+                episode,
+            ],
+            separators=(",", ":"),
+        ).encode()
         return hmac.new(secret, b"dismiss-v1\0" + data, hashlib.sha256).hexdigest()
 
     async def dismiss(self, tag: str, proof: str) -> bool:
@@ -198,10 +206,21 @@ class PushDelivery:
             if source.notification_connection() is None:
                 return False
             secret = await asyncio.to_thread(self._secret)
-            notice = next((n for n in source.notifications().values()
-                           if not n.resolved and self.ctx.scope.allows(n.prefix)
-                           and (n.key == tag or opaque_tag(secret, n.key) == tag)), None)
-            if notice is None or notice.type not in ONE_SHOT_TYPES | {"questions", "waiting", "cache_cooling"}:
+            notice = next(
+                (
+                    n
+                    for n in source.notifications().values()
+                    if not n.resolved
+                    and self.ctx.scope.allows(n.prefix)
+                    and (n.key == tag or opaque_tag(secret, n.key) == tag)
+                ),
+                None,
+            )
+            if notice is None or notice.type not in ONE_SHOT_TYPES | {
+                "questions",
+                "waiting",
+                "cache_cooling",
+            }:
                 return False
             store = self.ctx.push_subscriptions
             episode = notice.created_at.isoformat()
@@ -245,11 +264,7 @@ class PushDelivery:
                 or (not locked and self._target_visible(target))
             ):
                 continue
-            payload = (
-                locked_payload(notice, secret)
-                if locked
-                else notification_payload(notice)
-            )
+            payload = locked_payload(notice, secret) if locked else notification_payload(notice)
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
             if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)

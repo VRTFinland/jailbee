@@ -327,8 +327,12 @@ def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path,
         assert len(sent) == 2
         payload = sent[0]
         path = "/api/push/dismiss"
-        assert client.post(path, json={"tag": payload["tag"], "proof": "invalid"}).status_code == 403
-        result = client.post(path, json={"tag": payload["tag"], "proof": payload.get("dismiss", "")})
+        assert (
+            client.post(path, json={"tag": payload["tag"], "proof": "invalid"}).status_code == 403
+        )
+        result = client.post(
+            path, json={"tag": payload["tag"], "proof": payload.get("dismiss", "")}
+        )
         assert result.status_code == 204, result.text
         wait_until(lambda: any(p["kind"] == "close" for p in sent))
         assert source.user_notifications[notice.key].resolved is (kind == "agent")
