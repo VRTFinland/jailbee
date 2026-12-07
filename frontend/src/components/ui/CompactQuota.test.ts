@@ -22,6 +22,7 @@ describe('CompactQuota', () => {
             const meter = meters[index]!
             expect(meter.attributes('aria-label')).toBe(name)
             expect(meter.attributes('aria-valuenow')).toBe(String(value))
+            expect(meter.get('[aria-hidden=true]').attributes('style')).toContain(`width: ${value}%`)
             expect(meter.text()).toBe(`${short} ${value}%${Number(value) >= 90 ? ' · High' : ''}`)
         }
     })
