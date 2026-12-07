@@ -116,20 +116,22 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
         "button", name="child", exact=True
     ).click()
     popup = logged_in.get_by_role("dialog", name="child", exact=True)
-    root = popup.locator('[data-submenu-level]').first
+    root = popup.locator("[data-submenu-level]").first
     # The compact card includes ancestor scopes; the breadcrumb already supplies them.
-    own_labels = root.locator(':scope > .menu-row .ui-menu-label').all_text_contents()
+    own_labels = root.locator(":scope > .menu-row .ui-menu-label").all_text_contents()
     assert [label.strip() for label in labels if label.strip() not in {"Repository", "Global"}] == [
         label.strip() for label in own_labels
     ]
-    assert root.locator(".ui-menu-quick-chip").evaluate_all(
-        "els => els.map(el => el.getAttribute('aria-label'))"
-    ) == quick
+    assert (
+        root.locator(".ui-menu-quick-chip").evaluate_all(
+            "els => els.map(el => el.getAttribute('aria-label'))"
+        )
+        == quick
+    )
     root.get_by_role("button", name="Lifecycle", exact=True).click()
     breadcrumb_submenu = logged_in.get_by_role("group", name="Lifecycle", exact=True)
     expect(breadcrumb_submenu).to_be_visible()
-    assert breadcrumb_submenu.locator('.ui-menu-label').all_text_contents() == lifecycle
-
+    assert breadcrumb_submenu.locator(".ui-menu-label").all_text_contents() == lifecycle
 
 
 @pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
