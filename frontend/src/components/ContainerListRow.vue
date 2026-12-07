@@ -5,6 +5,7 @@ import {useContainerRowGestures, type RowSelectionGesture} from '../composables/
 import type {ColumnHead, ContainerRow} from '../protocol'
 import ContainerActions from './ContainerActions.vue'
 import BusyPill from './ui/BusyPill.vue'
+import ListCell from './ui/ListCell.vue'
 
 const props = defineProps<{
     row: ContainerRow; columns: ColumnHead[]; context: boolean
@@ -30,7 +31,7 @@ function rowClick(event: MouseEvent) {
                 <router-link class="ui-focus-ring" data-row-link :to="{name: 'container', params: {name: row.name}}">{{ row.cells[index] }}</router-link>
                 <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
-            <template v-else>{{ row.cells[index] }}</template>
+            <ListCell v-else :column="column.name" :text="row.cells[index]" :row="row" />
         </td>
         <td class="actions-cell">
             <div class="row-actions"><ContainerActions v-model:open="actionOpen" :name="row.name" /></div>

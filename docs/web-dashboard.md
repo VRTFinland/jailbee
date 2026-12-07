@@ -141,6 +141,12 @@ warnings, loose network). The slots keep a fixed order and column width, so the
 same fact sits in the same place on every card; an empty slot shows a faint dash.
 On a narrow card they wrap into two rows of three shared columns.
 Session icons reuse the ring's state vocabulary, including in the e-ink profile.
+In the container list, CPU and memory cells add a compact load bar and open their
+recent history on hover or focus. Agent state and age, non-clean merge state,
+linked pull requests, outbox counts, worktree additions and deletions, and active
+children are highlighted in their respective columns. Other columns retain the
+shared dashboard's text.
+
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a

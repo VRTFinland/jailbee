@@ -76,6 +76,7 @@ import NotificationSettingsTable from "../components/NotificationSettingsTable.v
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ListCell from "../components/ui/ListCell.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
@@ -365,6 +366,10 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group" data-group="list-cells">
+                        <div class="group-title">List cells</div>
+                        <div class="samples"><ListCell v-for="sample in [{column: 'cpu', text: '42%'}, {column: 'mem', text: '1 GiB'}, {column: 'agent_compact', text: 'waiting'}, {column: 'wt', text: '+12 -3'}, {column: 'conflict', text: 'conflict'}, {column: 'pr', text: '#42'}, {column: 'outbox', text: '3'}, {column: 'children', text: '1/2'}, {column: 'state', text: 'Running'}]" :key="sample.column" :column="sample.column" :text="sample.text" :row="{...CARD_SAMPLES[0], child_count: 2, active_child_count: 1}" /></div>
+                    </div>
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>
                         <QuotaRow v-for="sample in [42, null, 95]" :key="String(sample)" :now="1796313600000" :row="{agent: 'claude', account: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', display_label: sample === null ? 'Unknown' : sample >= 90 ? 'High' : 'Known', group: 'shared', repos: [], containers: [], observed_at: '2026-01-01T00:00:00Z', windows: sample === null ? [] : [{name: 'five_hour', used_percentage: sample, resets_at: '2099-01-01T00:00:00Z'}]}" />

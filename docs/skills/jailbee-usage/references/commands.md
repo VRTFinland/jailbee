@@ -769,6 +769,10 @@ agent (one state icon per live session, also in e-ink, and context %), tokens,
 CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
 network). An empty slot shows a faint dash; narrow cards wrap them into two rows
 of three columns. Compact rings keep full-size tap targets.
+In the container list, CPU and memory have compact load bars and hover/focus
+history; agent state and age, non-clean merge state, linked PRs, outbox counts,
+worktree additions/deletions and active children have dedicated cell renderings.
+Other columns keep the shared dashboard's plain text.
 CPU has a mini history; CPU and memory use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Git ahead, behind, PR and network have distinct indicator colours. Card bodies

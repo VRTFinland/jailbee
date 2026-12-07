@@ -55,6 +55,33 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it("renders rich list cells and preserves unknown column text", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push} = setup()
+        const view = viewWith('alpha-1', 2)
+        const names = ['name', 'cpu', 'mem_pct', 'agent_compact', 'wt', 'ahead_count', 'conflict', 'pr', 'outbox', 'children', 'state', 'custom']
+        view.columns = names.map(name => ({name, header: name}))
+        const row = view.repos[0].containers[0]
+        row.cells = ['alpha-1', '45%', '50%', 'busy', '+12 -3', '2', 'conflict', '#42', '3', '1/2', 'Running', 'plain value']
+        row.card = {cpu: {percent: 45, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: 50, limit_bytes: 100, load_level: 'mid'}, git: {ahead: 2, behind: 0}, sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 120}], pr: {number: 42, state: 'open', slug: 'example/repo'}}
+        row.orchestrator = true; row.child_count = 2; row.active_child_count = 1
+        push(view)
+        await nextTick()
+        const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
+        expect(cells[1].find('[data-resource-bar]').exists()).toBe(true)
+        expect(cells[2].find('[data-resource-bar]').exists()).toBe(true)
+        expect(cells[3].text()).toContain('busy')
+        expect(cells[4].find('[data-additions]').text()).toBe('+12')
+        expect(cells[4].find('[data-deletions]').text()).toBe('-3')
+        expect(cells[5].text()).toContain('2')
+        expect(cells[6].text()).toContain('conflict')
+        expect(cells[7].get('a').attributes('href')).toBe('https://github.com/example/repo/pull/42')
+        expect(cells[8].text()).toContain('3')
+        expect(cells[9].text()).toContain('1/2')
+        expect(cells[10].text().toLowerCase()).toContain('running')
+        expect(cells[11].text()).toBe('plain value')
+        wrapper.unmount()
+    })
     it.each([
         {width: 1280, eink: false, list: true},
         {width: 390, eink: false, list: false},
