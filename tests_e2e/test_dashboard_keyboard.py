@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import snapshot
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import TITLE
@@ -22,6 +22,7 @@ def test_card_keys_context_chord_and_global_help(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one", "alpha-two"))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("j")
@@ -79,6 +80,7 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     card = page.locator('[data-container="alpha-one"]')
     trigger = card.get_by_role("button", name="Actions for one", exact=True)
     trigger.focus()
@@ -233,6 +235,7 @@ def test_card_menu_omits_ancestors_but_container_context_keeps_them(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     page.get_by_role("button", name="Actions for one", exact=True).click()
     menu = page.get_by_role("menu", name="Actions for one")
     expect(menu.get_by_text("Repository", exact=True)).to_have_count(0)
@@ -253,6 +256,7 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
 
     def assert_aligned(selector: str) -> None:
         keys = page.locator(selector)

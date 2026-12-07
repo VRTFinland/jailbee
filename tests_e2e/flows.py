@@ -32,8 +32,9 @@ def show_container_cards(page: Page) -> None:
     show_cards = page.get_by_role("button", name="Show cards", exact=True)
     show_list = page.get_by_role("button", name="Show list", exact=True)
     expect(show_cards.or_(show_list)).to_be_visible()
-    if show_cards.is_visible():
-        show_cards.click()
+    if show_list.is_visible():
+        show_list.click()
+    show_cards.click()
     expect(show_list).to_be_visible()
 
 

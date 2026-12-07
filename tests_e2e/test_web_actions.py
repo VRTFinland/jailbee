@@ -14,7 +14,12 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion, DismissBatchReply
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
-from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
+from tests_e2e.flows import (
+    choose_row_action,
+    log_in_with_pin,
+    open_notifications,
+    show_container_cards,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -29,6 +34,7 @@ def test_container_actions_button_meets_card_right_edge(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     card = page.locator('[data-container="alpha-one"]')
     button = card.get_by_role("button", name="Actions for one", exact=True)
     expect(button).to_be_visible()
@@ -310,6 +316,7 @@ def test_confirmed_merge_shows_progress_until_done(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Merge this container into…", exact=True).click()
@@ -664,6 +671,7 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     server.push(snapshot("alpha-one", "alpha-two"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     # The card snapshot arrives before its policy-filtered action menu.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     first = page.locator('[data-container="alpha-one"] .list-row-link')
