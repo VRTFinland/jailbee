@@ -855,7 +855,7 @@ The front page and repository container lists group orchestrators and children i
 equal-size cards under a family header naming the orchestrator and child count;
 web names omit terminal tree glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
-Their context menus begin with **Child containers (N)**, an in-place submenu of
+Their context menus begin with **Child containers (N)**, a submenu of
 compact child cards in activity order; selecting a card opens that container.
 Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
@@ -866,7 +866,11 @@ and each child's own action menu. Three-dot menus share theme, scale and Setting
 controls, content width, the current compact card where applicable, up to five
 important notifications with All notifications, and compact quota last. Questions
 waiting agents and refusals take priority, followed by the newest failures. Container
-and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
+and session actions remain in their breadcrumb and card/status menus. Compact
+cards use the same container actions as the container view. On a wide display
+with a fine pointer, submenus fly out beside the opening row; on narrow or touch
+screens they replace the menu and show a Back control and path. Quick-access
+chips have short visible titles, with full names in their tooltips. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
@@ -1253,7 +1257,7 @@ coordinate them. A live autostart run is refused.
 
 In the terminal dashboard, `Autostart →` (`u`) offers `Re-run…` (`r`),
 `Status` (`T`), `Cancel…` (`C`) and `Profile…` (`p`) when applicable; failures
-lead the picker and a confirmation precedes execution. `Services…` (`V`)
+lead the picker and a confirmation precedes execution. `Services →` (`V`)
 lists services for running containers with state-dependent start, stop/restart,
 refresh and logs; no services produces a notice. SSH policy controls entries,
 and elevated refresh may require the host.
@@ -1663,7 +1667,10 @@ Base image; global sections are System, Views and Settings. Stop all and Resume
 are available under Global from every context (Resume only when eligible).
 Accounts and Notifications are global; the separate repository Accounts and
 Sent entries are removed (the repository Outbox slot is reserved for its dialog).
-Refused actions stay visible but disabled with their reason. Esc returns one
+Headed sections indent their actions and the cursor skips the headings.
+Snapshots, Mounts, Services and Orchestration open as submenus. `Q` opens
+Notifications over any dashboard panel, including Outbox; `Esc` restores
+that panel. Refused actions stay visible but disabled with their reason. Esc returns one
 submenu level, or to the table when opened there by a direct letter. Enter,
 F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
 

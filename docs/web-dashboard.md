@@ -1688,17 +1688,22 @@ and repository actions, then lists every other repository in activity order unde
 **Repositories**. The logo lists Dashboard and global actions, then all repositories
 under **Repositories** (marking the current one). Neither list has a recent-repository
 cap or a More row. A repository row
-opens an in-place submenu with **Open repository view**, all its containers as
+opens a submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
 menus and live links. A container with children has **Child containers (N)** first
-in its context actions; it drills in place to compact child cards in activity
+in its context actions; it opens compact child cards in activity
 order. Selecting a card opens that child's container view. Session popups put
 actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first. Activity ordering comes from shared
-dashboard state, not frontend gathering.
+dashboard state, not frontend gathering. On a wide screen with a fine pointer,
+submenus open beside the parent row, flipping left if needed. Click, Enter, Right
+or a short hover opens them; Left or Escape backs out one level. On narrow or
+touch screens a submenu replaces the menu and shows a Back control with its
+path. Quick-access chips show short titles while keeping their full tooltip and
+accessible names.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's
@@ -1707,7 +1712,8 @@ container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
 refusals. Compact cards keep separate PR, session and exception links
-and a nested three-dot menu with ancestors; following a link or choosing a
+and a three-dot menu with the same container actions as the container view;
+following a link or choosing a
 command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,
 models and session ID.
