@@ -42,7 +42,7 @@ function dashboardKey(event: KeyboardEvent) {
             trigger?.click()
         },
         help: () => { shortcutsOpen.value = true },
-        move: key => ['front', 'repo', 'containers'].includes(String(route.name)) ? moveCards(key) : false,
+        move: key => ['front', 'repo', 'containers'].includes(String(route.name)) && !document.querySelector('table[aria-label="Containers"]') ? moveCards(key) : false,
     })
 }
 onMounted(() => { moveCards = createCardFocus(document.body); window.addEventListener('keydown', dashboardKey, true) })

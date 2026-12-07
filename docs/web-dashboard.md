@@ -301,6 +301,11 @@ and width are remembered on this device. On narrower windows the
 pane opens as a dismissible overlay. The table hides lower-priority columns
 first, then scrolls horizontally with the container name pinned.
 
+In list view, `j`/`k` or the arrow
+keys move the cursor and update the pane, Enter opens the container, Space toggles
+its bulk selection, and `/` focuses the container filter. These shortcuts do not
+intercept browser modifier shortcuts or keys entered in fields.
+
 In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
 
 In the list, the tree indents children under their orchestrator. On cards,

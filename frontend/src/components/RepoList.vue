@@ -10,6 +10,7 @@ import RepoHeading from "./RepoHeading.vue"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
+import {handleDashboardKey} from '../dashboardKeyboard'
 const dashboard = useDashboard()
 const emit = defineEmits<{cursor: [name: string]; open: [name: string]}>()
 
@@ -191,10 +192,34 @@ function escapeSelection(event: KeyboardEvent) {
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
-onMounted(() => window.addEventListener('keydown', escapeSelection))
+function listKey(event: KeyboardEvent) {
+    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('button, a'))) return
+    handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key => {
+        if (key === '/') {
+            document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()
+            return true
+        }
+        const names = visibleNames.value
+        const index = names.indexOf(props.cursor ?? '')
+        const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
+        if (direction && names.length) {
+            const next = index < 0 ? (direction > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, index + direction))
+            emit('cursor', names[next])
+            const rows = document.querySelectorAll<HTMLElement>('tr[data-container]')
+            Array.from(rows).find(row => row.dataset.container === names[next])?.scrollIntoView?.({block: 'nearest'})
+            return true
+        }
+        if (index < 0) return false
+        if (key === 'Enter') { emit('open', names[index]); return true }
+        if (key === ' ' && dashboard?.state.actionsDisabled === false) { selectRow(names[index], {shiftKey: false, ctrlKey: false}); return true }
+        return false
+    }})
+}
+onMounted(() => { window.addEventListener('keydown', escapeSelection); window.addEventListener('keydown', listKey) })
 onBeforeUnmount(() => {
     if (selected.value.length) dashboard?.getBulkActions([])
     window.removeEventListener('keydown', escapeSelection)
+    window.removeEventListener('keydown', listKey)
     for (const name of missingSelected.keys()) clearMissing(name)
 })
 </script>
