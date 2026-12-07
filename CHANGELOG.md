@@ -14,7 +14,8 @@ before editing `## Unreleased`.
   stopped from their notifications after confirmation. Quick settings lists
   running actions and container jobs without using up the important-notification
   slots. Repository removal opens its confirmation from the terminal dashboard.
-  Web Push uses a JailBee icon and badge, and swiping a supported system
+  Web Push opens dashboard command questions directly and uses a JailBee icon
+  and badge. Swiping a supported system
   notification clears it across devices without answering pending questions
   ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
 

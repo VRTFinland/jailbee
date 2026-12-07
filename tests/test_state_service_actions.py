@@ -1852,6 +1852,18 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
         question = second.action_questions()[17]
         assert client.action_entries()[17].state == "awaiting"
         assert question.prompt.question == "Proceed?"
+        notice_key = f'["command_question","17","{question.question_id}"]'
+        _until(lambda: notice_key in second.notifications())
+        notice = second.notifications()[notice_key]
+        assert (notice.type, notice.title, notice.body, notice.resolved) == (
+            "questions",
+            "jailbee ls",
+            "Proceed?",
+            False,
+        )
+        assert notice_key not in outsider.notifications()
+        assert not second.resolve_notification(notice_key)
+        assert second.action_questions()[17] == question
         late = StateClient(
             None, dashboard_id="late", version="v1", spawn=lambda: None, backoff=(0.05,)
         )

@@ -221,3 +221,15 @@ class PushSubscriptionStore:
                     self._mutes.c.tag == tag, self._mutes.c.episode == episode
                 )
             )
+
+    def prune_mutes(self, pending: dict[str, str]) -> None:
+        """Drop episodes missing from an authoritative notification replay."""
+        with self._engine.begin() as conn:
+            rows = conn.execute(select(self._mutes.c.tag, self._mutes.c.episode)).all()
+            for tag, episode in rows:
+                if pending.get(tag) != episode:
+                    conn.execute(
+                        self._mutes.delete().where(
+                            self._mutes.c.tag == tag, self._mutes.c.episode == episode
+                        )
+                    )

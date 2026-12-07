@@ -13,6 +13,7 @@ from jailbee.db import get_engine
 from jailbee.state_service.protocol import UserNotification
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
+from tests.test_state_server import reap_servers  # noqa: F401
 from tests.test_web_push import subscription
 from tests.web_fakes import START, FakeClock, FakeSourceFactory, pin_sequence
 
@@ -363,6 +364,230 @@ def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path,
             assert [p["kind"] for p in sent] == ["notification", "notification", "close"]
             client.portal.call(ctx.push_delivery.deliver, replace(notice, body="Edited"))
             assert len(sent) == 3
+
+
+@pytest.mark.parametrize("guard", ["tag", "episode", "device", "scope", "locked"])
+def test_swipe_proof_is_limited_to_its_delivery(tmp_path: Path, guard: str) -> None:
+    from datetime import timedelta
+
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    ctx = app.state.web
+    with TestClient(app) as client:
+        token = ctx.sessions.create("phone")
+        endpoint = "https://fcm.googleapis.com/fcm/send/phone"
+        headers = _enroll(client, token, endpoint)
+        client.put(
+            "/api/session/notifications",
+            headers=headers,
+            json={"browser_enabled": True, "enabled_types": ["agent"]},
+        )
+        notice = replace(NOTICE, type="agent", prefix="alpha")
+        source = factory.only
+        source.user_notifications[notice.key] = notice
+        client.portal.call(ctx.push_delivery.deliver, notice)
+        (payload,) = sent
+        tag = payload["tag"]
+        if guard in ("tag", "episode"):
+            other = (
+                replace(notice, key="another")
+                if guard == "tag"
+                else replace(notice, created_at=notice.created_at + timedelta(seconds=1))
+            )
+            source.user_notifications[other.key] = other
+            client.portal.call(ctx.push_delivery.deliver, other)
+            tag = sent[-1]["tag"]
+        elif guard == "device":
+            # Re-enrolling the identical device clears its receipts while its
+            # login, endpoint and encryption keys remain the same.
+            _enroll(client, token, endpoint)
+        elif guard == "scope":
+            ctx.deps = replace(ctx.deps, repo_scope=RemoteRepoScope(frozenset({"alpha"})))
+        else:
+            ctx.session_lock.configure(token, "2468")
+            ctx.session_lock.lock_now(token)
+        reply = client.post("/api/push/dismiss", json={"tag": tag, "proof": payload["dismiss"]})
+        assert reply.status_code == (204 if guard == "locked" else 403), reply.text
+        assert not source.user_notifications[tag].resolved
+        assert not any(item["kind"] == "close" for item in sent)
+
+
+def test_notification_replay_prunes_mutes_for_missing_episodes(tmp_path: Path) -> None:
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    store = app.state.web.push_subscriptions
+    # The notice disappeared while the push worker was offline. The new
+    # worker has no earlier snapshot from which to synthesize a close.
+    store.mute(NOTICE.key, NOTICE.created_at.isoformat())
+    with TestClient(app) as client:
+        _enroll(client, app.state.web.sessions.create("phone"), subscription()["endpoint"])
+        wait_until(lambda: bool(factory.made))
+        wait_until(lambda: not store.muted(NOTICE.key, NOTICE.created_at.isoformat()))
+        assert sent == []
+
+
+@pytest.mark.parametrize("ending", ["terminal", "web", "abort", "stop", "eof", "swipe"])
+def test_command_question_push_lifecycle(runtime_dir, tmp_path, monkeypatch, ending):
+    import threading
+
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.remote_ssh import repo_scope
+    from jailbee.state_service import paths
+    from jailbee.state_service.client import StateClient
+    from jailbee.state_service.protocol import RunAction
+    from jailbee.web.protocol import PROTOCOL_VERSION
+    from tests.test_state_server import FakeGatherer, Running
+    from tests.web_fakes import wait_until
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            self.sock = sock
+            self.thread = threading.Thread(target=self.ask, daemon=True)
+            self.thread.start()
+
+        def ask(self):
+            command = CommandEnd(self.sock)
+            try:
+                command.ask(lambda n: Prompt(n, "secret", "Password?", default="private-default"))
+            except (OSError, EOFError, ValueError):
+                pass
+            finally:
+                command.close()
+
+        def wait(self):
+            self.thread.join(timeout=5)
+            return 0
+
+        def kill(self):
+            self.sock.shutdown(2)
+
+    cfg = global_config.GlobalConfig()
+    cfg.remote.web.commands = RemoteCommandPolicy(mode="full")
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (cfg, []))
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("alpha", tmp_path)]
+    )
+    paths.ensure_runtime_dir()
+    child = []
+
+    def spawn(*args, **kwargs):
+        item = Child(kwargs["prompt_sock"])
+        child.append(item)
+        return item
+
+    Running(FakeGatherer(), paths.socket_path(), action_spawn=spawn)
+    terminal = StateClient(None, dashboard_id="terminal", version="v1", spawn=lambda: None)
+    terminal.start()
+    web_sources = []
+
+    def web_source(update):
+        source = StateClient(
+            None,
+            dashboard_id="web",
+            transport="web",
+            on_update=update,
+            version="v1",
+            spawn=lambda: None,
+        )
+        web_sources.append(source)
+        return source
+
+    sent = []
+    app = create_app(
+        WebDeps(
+            snapshot_source=web_source,
+            engine=get_engine(),
+            clock=FakeClock(),
+            pin=PinHolder(generate=pin_sequence()),
+            push_key_path=tmp_path / "key",
+            action_policy=cfg.remote.web,
+            push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
+        )
+    )
+    ctx = app.state.web
+    try:
+        with TestClient(app) as client:
+            tokens = [ctx.sessions.create(name) for name in ("phone", "tablet")]
+            endpoints = [
+                f"https://fcm.googleapis.com/fcm/send/{name}" for name in ("phone", "tablet")
+            ]
+            for token, endpoint in zip(tokens, endpoints, strict=True):
+                headers = _enroll(client, token, endpoint)
+                client.put(
+                    "/api/session/notifications",
+                    headers=headers,
+                    json={"browser_enabled": True, "enabled_types": ["questions"]},
+                )
+            wait_until(lambda: web_sources and web_sources[0].notification_connection() is not None)
+            with client.websocket_connect("/api/ws") as ws:
+
+                def send(kind, **fields):
+                    ws.send_json({"type": kind, "v": PROTOCOL_VERSION, **fields})
+
+                send("auth", token=tokens[0])
+                assert ws.receive_json()["type"] == "hello"
+                terminal.run_action(
+                    RunAction(
+                        17,
+                        ["ls"],
+                        str(tmp_path),
+                        "alpha-one",
+                        "terminal",
+                        "none",
+                        str(tmp_path),
+                        "alpha",
+                    )
+                )
+                wait_until(lambda: len(sent) >= 2)
+                assert len(sent) == 2
+                question = terminal.action_questions()[17]
+                key = f'["command_question","17","{question.question_id}"]'
+                for _, payload in sent:
+                    assert payload["kind"] == "notification"
+                    assert payload["tag"] == key
+                    assert payload["title"] == "jailbee ls"
+                    assert payload["body"] == "Password?"
+                    assert payload["url"] == f"./#/?commandQuestion=17:{question.question_id}"
+                    assert "private-default" not in repr(payload)
+                fields = {"entry_id": 17, "question_id": question.question_id}
+                send("answer_question", disposition="later", **fields)
+                if ending == "terminal":
+                    terminal.answer_action_question(17, question.question_id, "private-answer")
+                elif ending in ("web", "abort"):
+                    disposition = "answer" if ending == "web" else "cancel"
+                    send(
+                        "answer_question", disposition=disposition, value="private-answer", **fields
+                    )
+                elif ending == "stop":
+                    send("stop_action", request_id="stop-question", entry_id=17)
+                elif ending == "eof":
+                    child[0].sock.shutdown(2)
+                else:
+                    payload = sent[0][1]
+                    result = client.post(
+                        "/api/push/dismiss", json={"tag": key, "proof": payload["dismiss"]}
+                    )
+                    assert result.status_code == 204, result.text
+                    assert terminal.action_questions()[17] == question
+                    assert not web_sources[0].notifications()[key].resolved
+                    notice = web_sources[0].notifications()[key]
+                    client.portal.call(ctx.push_delivery.deliver, notice)
+                count = 3 if ending == "swipe" else 4
+                wait_until(lambda: len(sent) >= count)
+                assert len(sent) == count
+                assert {endpoint for endpoint, _ in sent[2:]} == set(endpoints[-(count - 2) :])
+                assert all(p["kind"] == "close" and p["tag"] == key for _, p in sent[2:])
+                assert "private-answer" not in repr(sent)
+    finally:
+        terminal.close()
 
 
 def test_a_notice_for_an_excluded_repo_is_never_pushed(tmp_path: Path) -> None:

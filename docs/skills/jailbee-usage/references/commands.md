@@ -1760,7 +1760,9 @@ web three-dot menu lists up to five important notifications plus running actions
 and jobs, with spinners. Answer reopens a pending question. Stop asks for
 confirmation; in the terminal notification list use `s` on the selected action.
 Supported browsers sync system swipes across devices: one-shot notices are
-marked read, but a question stays pending. **Dismiss all (N)**
+marked read, but a question stays pending. Push notifications for dashboard
+command questions open Answer; Later does not close the push. Swipes on a
+screen-locked login affect only that device. **Dismiss all (N)**
 clears all eligible archive entries, failures and failed job rows, including unseen
 rows, never unanswered questions, waiting agents or running work. N is the number
 of swept rows and appears in the accessible name. The sheet keeps informational

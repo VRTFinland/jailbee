@@ -1,11 +1,12 @@
-"""Translate completed dashboard actions into user notifications."""
+"""Translate dashboard action lifecycle events into user notifications."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from jailbee.state_service.notifications import source_key
-from jailbee.state_service.protocol import ActionEntry, UserNotification
+from jailbee.state_service.protocol import ActionEntry, ActionQuestion, UserNotification
 
 
 def action_key(entry_id: int) -> str:
@@ -22,6 +23,36 @@ def action_notification(entry: ActionEntry) -> UserNotification:
         title=f"Action {'succeeded' if success else 'failed'}: {' '.join(entry.argv)}",
         body=entry.error or entry.refused,
         created_at=entry.finished_at or datetime.now(UTC),
+        prefix=entry.prefix,
+        repo_root=entry.repo_root or None,
+    )
+
+
+def command_question_id(key: str) -> tuple[int, int] | None:
+    if not key.startswith('["command_question",'):
+        return None
+    try:
+        _, entry, question = json.loads(key)
+        return int(entry), int(question)
+    except (TypeError, ValueError):
+        return None
+
+
+def command_question_key(question: ActionQuestion) -> str:
+    return source_key("command_question", str(question.entry_id), str(question.question_id))
+
+
+def command_question_notification(entry: ActionEntry, question: ActionQuestion) -> UserNotification:
+    # Only the question text: prompt details, options, defaults and answers
+    # can contain data not meant for a lock screen.
+    return UserNotification(
+        key=command_question_key(question),
+        type="questions",
+        container=entry.target if entry.repo_root else "",
+        session=None,
+        title=f"jailbee {' '.join(entry.argv)}"[:120],
+        body=question.prompt.question[:200],
+        created_at=datetime.now(UTC),
         prefix=entry.prefix,
         repo_root=entry.repo_root or None,
     )

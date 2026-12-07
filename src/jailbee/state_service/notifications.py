@@ -183,7 +183,12 @@ class NotificationProducer:
         }
         changed = False
         for key, entry in list(self.entries.items()):
-            if entry.type != "questions" or entry.resolved or _instance(key) in present:
+            if (
+                entry.type != "questions"
+                or entry.session is None
+                or entry.resolved
+                or _instance(key) in present
+            ):
                 self._absent.pop(key, None)
                 continue
             since, seen = self._absent.get(key, (snapshot.gathered_at, 0))

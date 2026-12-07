@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from jailbee.notification_types import ONE_SHOT_TYPES
+from jailbee.state_service.action_notifications import command_question_id
 from jailbee.web.push_transport import PushDeliveryError, PushSend, send_push
 
 if TYPE_CHECKING:
@@ -28,7 +29,9 @@ log = logging.getLogger(__name__)
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
     """The push message. Its URL is relative to the service worker's scope (the
     app's own path), so a dashboard behind a sub-path reverse proxy still works."""
-    if (
+    if question := command_question_id(notice.key):
+        url = f"./#/?commandQuestion={question[0]}:{question[1]}"
+    elif (
         notice.session
         and notice.agent
         and notice.prefix
@@ -139,15 +142,28 @@ class PushDelivery:
                 if generation != current_generation:
                     # Replay is authoritative history, including on service reconnect:
                     # never re-announce it, but close what resolved while away.
+                    try:
+                        await asyncio.to_thread(
+                            self.ctx.push_subscriptions.prune_mutes,
+                            {
+                                n.key: n.created_at.isoformat()
+                                for n in notices.values()
+                                if not n.resolved
+                            },
+                        )
+                    except Exception as exc:
+                        log.warning(
+                            "Could not prune muted web notifications (%s)", type(exc).__name__
+                        )
                     changed = [n for n in notices.values() if n.resolved]
                 else:
                     changed = [n for key, n in notices.items() if seen.get(key) != n]
-                    # A notice dropped without a resolved update is resolved too.
-                    changed += [
-                        replace(n, resolved=True)
-                        for key, n in seen.items()
-                        if key not in notices and not n.resolved
-                    ]
+                # A notice dropped without a resolved update is resolved too.
+                changed += [
+                    replace(n, resolved=True)
+                    for key, n in seen.items()
+                    if key not in notices and not n.resolved
+                ]
                 seen, generation = notices, current_generation
                 for notice in changed:
                     if not self.ctx.scope.allows(notice.prefix):
@@ -241,6 +257,11 @@ class PushDelivery:
                 if hmac.compare_digest(expected, proof) and await asyncio.to_thread(
                     store.was_shown, target, notice.key
                 ):
+                    if (
+                        await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
+                        == "locked"
+                    ):
+                        return True  # The worker already closed this device locally.
                     if notice.type in ONE_SHOT_TYPES:
                         if not await asyncio.to_thread(
                             source.resolve_notification, notice.key, created_at=notice.created_at
@@ -254,6 +275,11 @@ class PushDelivery:
             return False
 
     async def _announce(self, notice: UserNotification) -> None:
+        if (
+            command_question_id(notice.key)
+            and self.ctx.deps.action_policy.commands.mode == "disabled"
+        ):
+            return
         store = self.ctx.push_subscriptions
         episode = notice.created_at.isoformat()
         if await asyncio.to_thread(store.muted, notice.key, episode):

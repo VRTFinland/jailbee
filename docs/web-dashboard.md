@@ -774,7 +774,10 @@ the dashboard to the home screen and open that installed app to enable push;
 Settings says so when it is opened in Safari instead.
 
 With push enabled, the service worker can show notifications while the tab or
-installed app is closed. Both browser and push notifications use the JailBee
+installed app is closed. Dashboard command questions use the Questions setting.
+Opening one shows the pending command question; its notification includes the
+command and question text, not the prompt default or answer. Answering, aborting
+or stopping the command closes the push on every device. Later leaves it pending. Both browser and push notifications use the JailBee
 app icon and a monochrome bee badge. Push payloads contain the short title,
 body, navigation target and a dismissal proof scoped to that notice and login,
 encrypted before they leave the host: the push service
@@ -794,7 +797,8 @@ On browsers that report a swipe dismissal (such as Android Chrome), swiping
 a one-shot notification marks it read. For a live question or waiting notice,
 a swipe only closes the system notifications across devices and prevents
 another push for that episode; it does not answer or dismiss the question in
-the dashboard. Browsers that do not report the swipe do not sync it.
+the dashboard. While the device login is screen-locked, a swipe clears only
+that device. Browsers that do not report the swipe do not sync it.
 Container-sent messages remain plain text, carry the host-provided container
 name, and cannot navigate outside that container. Rate limits fold excess
 messages into a single “+N more” notification.

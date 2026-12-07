@@ -155,6 +155,12 @@ class StateServer:
         from jailbee.db.notifications import load_cursors
 
         self._notification_cursors = load_cursors(engine) if engine else {}
+        from jailbee.state_service.action_notifications import command_question_id
+
+        # A command never survives a state service restart. Replay its close.
+        for key in list(self.notifications.entries):
+            if command_question_id(key) is not None:
+                self.notifications.resolve(key)
         from jailbee.db.drafts import load as load_drafts
         from jailbee.state_service.drafts import DraftStore
 
@@ -382,23 +388,25 @@ class StateServer:
                         and Path(entry.repo_root).is_relative_to(client.cwd_root)
                     )
                 )
-                and self._repo_free_notice_visible(entry, client, actions=actions)
+                and self._action_notice_visible(entry, client, actions=actions)
             ]
         )
 
-    def _repo_free_notice_visible(
+    def _action_notice_visible(
         self,
         entry: UserNotification,
         client: _Client,
         *,
         actions: dict[int, ActionEntry] | None = None,
     ) -> bool:
-        """A repo-free action (`stop --all`, `orphan ...`) may touch every
-        repository, so its notice is shown exactly where the action is. Once
-        the action is gone, only an unscoped local client still sees it."""
+        """Command prompts and repo-free results inherit their action's scope."""
+        from jailbee.state_service.action_notifications import action_key, command_question_id
+
+        if identity := command_question_id(entry.key):
+            action = (actions if actions is not None else self._actions).get(identity[0])
+            return self._resolve_action_scope(action, client) if action is not None else False
         if entry.repo_root is not None or entry.type not in ("action_succeeded", "action_failed"):
             return True
-        from jailbee.state_service.action_notifications import action_key
 
         action = next(
             (
@@ -571,6 +579,8 @@ class StateServer:
                 elif client is None:
                     continue
                 elif isinstance(message, ResolveNotification):
+                    from jailbee.state_service.action_notifications import command_question_id
+
                     visible = any(
                         entry.key == message.key
                         for entry in (await self._scoped_notifications(client)).entries
@@ -579,6 +589,7 @@ class StateServer:
                     resolved = (
                         visible
                         and current is not None
+                        and command_question_id(message.key) is None
                         and (message.created_at is None or current.created_at == message.created_at)
                         and self.notifications.resolve(message.key)
                     )
@@ -1070,11 +1081,25 @@ class StateServer:
         self._broadcast_action(entry)
         self._action_changed(entry)
         self._broadcast_action(question)
+        from jailbee.state_service.action_notifications import command_question_notification
+
+        self._notifications_dirty |= self.notifications.publish(
+            command_question_notification(entry, question)
+        )
+        self._wake.set()
         try:
             return await future
         finally:
             if self._questions.get(entry_id, (None, None))[0] == question:
                 self._questions.pop(entry_id, None)
+                self._close_command_question(question)
+
+    def _close_command_question(self, question: ActionQuestion) -> None:
+        from jailbee.state_service.action_notifications import command_question_key
+
+        if self.notifications.resolve(command_question_key(question)):
+            self._notifications_dirty = True
+            self._wake.set()
 
     async def _answer_question(self, client: _Client, answer: AnswerActionQuestion) -> None:
         entry = self._actions.get(answer.entry_id)
@@ -1102,6 +1127,7 @@ class StateServer:
         if pending is None:
             return
         question, future = pending
+        self._close_command_question(question)
         entry = self._actions[entry_id]
         prompt = question.prompt
         argv = entry.argv
@@ -1385,6 +1411,7 @@ class StateServer:
         self._action_changed(entry)
 
     def _action_finish(self, finish: ActionFinish, interrupted: bool = False) -> None:
+        self._resolve_question(finish.entry_id, None, None)
         if finish.entry_id in self._cancelled_actions:
             self._cancelled_actions.discard(finish.entry_id)
             finish = replace(finish, cancelled=True)
