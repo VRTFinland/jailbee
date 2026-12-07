@@ -80,6 +80,23 @@ function openNotification(row: NotificationRow) {
         dashboard.state.activeAction = row.entry.entry_id
     }
 }
+const stopping = ref<NotificationRow | null>(null)
+function stopItem(row: NotificationRow) {
+    return row.job?.items.find(item => item.job_action === 'cancel' && !item.disabled)
+}
+function canStop(row: NotificationRow) {
+    return row.kind === 'running' && (row.job ? !!stopItem(row) : rowActions(row).includes('stop'))
+}
+function confirmStop() {
+    const key = stopping.value?.key
+    stopping.value = null
+    const row = notifications.value.find(item => item.key === key)
+    if (!row || !dashboard || !canStop(row)) return
+    if (row.job) {
+        const item = stopItem(row)
+        if (item) dashboard.runMenuItem(item.id)
+    } else if (row.entry && rowActions(row).includes('stop')) dashboard.stopAction(row.entry.entry_id)
+}
 const itemBadges = computed<Record<string, string>>(() => {
     const badges: Record<string, string> = {}
     const sessions = flatMenuItems(ownSessionItems.value).find(item => item.view === 'more-sessions')
@@ -414,7 +431,7 @@ onBeforeUnmount(() => {
         <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notificationState.running > 0 || !!(dashboard && container && busyContainer(dashboard.state, container))"
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="newestNotifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
@@ -436,11 +453,14 @@ onBeforeUnmount(() => {
                     <MenuRow heading>Notifications</MenuRow>
                     <IconButton v-if="hasSweepable" icon="delete-sweep" :label="`Dismiss all (${sweepCount})`" :disabled="dashboard?.state.clearingFinished" @click="dismissAll" />
                 </div>
-                <MenuRow v-for="row in newestNotifications" :key="row.key" action type="button" class="menu-row summary-row" @click="openNotification(row)">
-                    <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
-                    <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
-                    <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />
-                </MenuRow>
+                <div v-for="row in newestNotifications" :key="row.key" class="menu-row summary-row">
+                    <MenuRow action type="button" class="summary-main" @click="openNotification(row)">
+                        <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
+                        <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
+                        <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />
+                    </MenuRow>
+                    <IconButton v-if="canStop(row)" icon="stopped" :label="`Stop: ${row.title}`" @click="stopping = row" />
+                </div>
                 <MenuRow action class="menu-row" data-action="all-notifications" @click="openNotifications('all')">All notifications ({{ notifications.length }}) →</MenuRow>
             </div>
             <div v-if="quotaRows.length" role="group" aria-label="Quota" class="session-divider">
@@ -481,6 +501,13 @@ onBeforeUnmount(() => {
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
+        <Dialog :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation" @update:open="value => { if (!value) stopping = null }">
+            <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>
+            <template #actions>
+                <Button variant="text" @click="stopping = null">Keep running</Button>
+                <Button variant="danger" @click="confirmStop">Stop</Button>
+            </template>
+        </Dialog>
         <Dialog v-model:open="accountsOpen" title="Accounts" close-label="Close Accounts" aria-label="Accounts">
             <AccountsView v-if="accountsOpen" />
         </Dialog>
@@ -499,7 +526,8 @@ onBeforeUnmount(() => {
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary-row { gap: var(--md-space-12); }
+.summary-row { display: flex; align-items: center; }
+.summary-main { flex: 1; min-width: 0; gap: var(--md-space-12); }
 .summary-text { flex: 1; min-width: 0; }
 .summary-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }

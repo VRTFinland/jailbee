@@ -14,7 +14,7 @@ const question = (entry_id: number, text: string): PendingCommandQuestion => ({
 describe('action notifications', () => {
     it('lists at most five important rows, preserving urgent queue order before newest failures', () => {
         const rows = notificationRows([entry(1, 'done'), entry(2, 'failed', {timestamp: '2026-01-01'}), entry(3, 'failed', {timestamp: '2026-02-01'}), entry(4, 'running')], [question(10, 'First?'), question(11, 'Second?')], 'refused')
-        expect(notificationMenuRows(rows).map(row => row.key)).toEqual(['question:10:1', 'question:11:1', 'refusal', 'entry:3', 'entry:2'])
+        expect(notificationMenuRows(rows).map(row => row.key)).toEqual(['question:10:1', 'question:11:1', 'entry:4', 'refusal', 'entry:3', 'entry:2'])
         expect(rows.filter(archiveNotification).map(row => row.key)).toEqual(['entry:1'])
         expect(notificationMenuRows(notificationRows([entry(1, 'done')], [], null))).toEqual([])
         expect(notificationMenuRows(notificationRows([], Array.from({length: 7}, (_, i) => question(i + 20, `Question ${i}`)), null)).map(row => row.key)).toEqual(['question:20:1', 'question:21:1', 'question:22:1', 'question:23:1', 'question:24:1'])
