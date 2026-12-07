@@ -7,6 +7,7 @@ import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
 import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
+import {containerActions} from "../composables/contextActions"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
@@ -42,7 +43,7 @@ function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext |
     if (crumb.to.name === 'container') {
         const repo = repos.value.find(repo => repo.containers.some(row => row.name === params?.name))
         const row = repo?.containers.find(row => row.name === params?.name)
-        return repo && row ? {level: 'container', repo, row, items: dashboard?.state.cardActionMenus?.[row.name] ?? []} : null
+        return repo && row ? {level: 'container', repo, row, items: containerActions(dashboard?.state.actionMenus?.[row.name] ?? [])} : null
     }
     if (crumb.to.name === 'session') {
         const repo = repos.value.find(repo => repo.prefix === params?.prefix)

@@ -220,7 +220,7 @@ describe("ContainerCard navigation", () => {
 
     it("opens no popup and requests nothing on hover, however long", async () => {
         vi.useFakeTimers()
-        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)', addEventListener() {}, removeEventListener() {}})))
         const {dashboard, detailsRequests} = liveDashboard()
         const {card} = await mountAt('/', {dashboard})
         await card.trigger('pointerenter', {pointerType: 'mouse'})
@@ -342,7 +342,6 @@ it("compact card exposes its PR and session as independent links", () => {
 it("compact card opens the full nested action menu and emits only after a command", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [{label: 'Repository', items: [{id: 'repo-action', label: 'Repository command', section: '', danger: false}]}]}
-    dashboard.state.cardActionMenus = {alpha: []}
     const router = stubRouter()
     await router.push('/')
     const card = mount(ContainerCard, {props: {row, compact: true}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})

@@ -447,6 +447,9 @@ def test_snapshot_tag_prompt_escape_runs_nothing(mocker, tmp_path):
     assert run.rc == 0
 
     assert _snapshot_tag_prompts(run)
+    restored = run.natives[len(steps)]
+    assert restored is not None and restored.level == "Lifecycle → / Snapshots →"
+    assert restored.cursor == 1
     assert "Cancelled" in run.notices()
     child.assert_not_called()
 
@@ -486,6 +489,18 @@ def test_snapshot_tag_prompt_rejects_a_blank_tag_inline(mocker, tmp_path):
 
     child.assert_not_called()
     assert any(n.error == "Snapshot tag cannot be empty" for n in run.prompts())
+
+
+def test_snapshots_drills_into_the_menu_and_escape_backs_out_one_level(mocker, tmp_path):
+    group = cfg_group(tmp_path, (ci("alpha-x", "alpha"),))
+    _fake_snapshot_ls(mocker)
+    steps = container_menu_keys(group, "snapshots")
+    run = drive(mocker, [*steps, "escape", "escape"], [group], screens=True)
+    assert "before-upgrade" in run.screens[len(steps)]
+    assert run.natives[len(steps)].kind == "menu"
+    assert "before-upgrade" not in run.screens[len(steps) + 1]
+    assert run.natives[len(steps) + 1].level == "Lifecycle →"
+    assert run.natives[len(steps) + 2].level is None
 
 
 def test_snapshot_picker_escape_runs_nothing(mocker, tmp_path):
@@ -690,8 +705,13 @@ def test_snapshot_action_and_confirm_cancel_runs_nothing(mocker, tmp_path, step,
     steps = [*container_menu_keys(group, "snapshots"), *_TO_SNAPSHOT_ROW]
     if step == "confirm":
         steps += ["j", "enter", "j"]  # Delete, then onto "Yes"
-    run = drive(mocker, [*steps, key, "enter"], [group])
+    run = drive(mocker, [*steps, key], [group])
     assert run.rc == 0
+    returned = run.trace[len(steps) + 1].overlay
+    assert isinstance(returned, tsession.Picker)
+    assert returned.purpose == (
+        "container-snapshot-action" if step == "confirm" else "container-snapshots"
+    )
 
     purposes = {p.purpose for p in run.of_type(tsession.Picker)}
     assert "container-snapshot-action" in purposes
@@ -1224,9 +1244,13 @@ def test_mount_ttl_escape_runs_nothing(mocker, tmp_path):
     group = mount_group(tmp_path)
     group.mount_ttl_defaults = {"aws": "15m"}
     quiet = mocker.patch.object(tsession.da, "run_cli_quiet")
-    run = drive(mocker, [*container_menu_keys(group, "mounts"), "enter", "escape"], [group])
+    steps = [*container_menu_keys(group, "mounts"), "enter", "escape"]
+    run = drive(mocker, steps, [group])
     assert run.rc == 0
     assert any(p.purpose == "container-mount-ttl" for p in run.of_type(tsession.Picker))
+    restored = run.natives[len(steps)]
+    assert restored is not None and restored.level == "Mounts →"
+    assert restored.cursor == 0
     quiet.assert_not_called()
 
 
@@ -1422,6 +1446,36 @@ def test_container_vanishing_while_the_mount_picker_is_open_runs_nothing(mocker,
     assert any(
         f"'{name}' is gone" in " ".join(str(n) for n in run.notices()) for name in ("x", "alpha-x")
     )
+
+
+@pytest.mark.parametrize("verb", ["snapshots", "mounts", "services", "orchestration"])
+def test_live_container_submenu_keeps_the_parent_menu_layout(mocker, tmp_path, verb):
+    group = every_verb_group(tmp_path)
+    listing = (
+        '[{"name":"db","state":"ready","window":null,"since":null,"detail":""}]'
+        if verb == "services"
+        else _SNAPS_JSON
+    )
+    _fake_snapshot_ls(mocker, tsession.da.CliResult(True, "done", listing))
+    geometry = []
+
+    def measure(app):
+        box = app.frame.native_box
+        geometry.append((box.region.x, box.region.width, app.frame.details_shown > 0))
+
+    steps = container_menu_keys(group, verb)
+    run = drive(
+        mocker,
+        [*steps[:-1], measure, steps[-1], measure, "q"],
+        [group],
+        size=(180, 40),
+        screens=True,
+    )
+    assert run.natives[-2].kind == "menu"
+    assert geometry[0] == geometry[1]
+    assert geometry[1][2], "the details panel stays beside the menu"
+    assert all("Enter open/run" in screen for screen in run.screens[-3:-1])
+    assert run.last.overlay is None
 
 
 @pytest.mark.parametrize("verb", _CONTAINER_VERB_CASES)

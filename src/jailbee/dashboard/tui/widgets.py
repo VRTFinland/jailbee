@@ -54,7 +54,7 @@ from jailbee.dashboard.tui.frame import (
 from jailbee.dashboard.tui.layout import FRAME_INSET_COLS, FrameLayout, frame_layout
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
 from jailbee.dashboard.tui.native import OverlayBox, PickerBox, build_box
-from jailbee.dashboard.tui.overlay import NativeState, Overlay, overlay_key
+from jailbee.dashboard.tui.overlay import MenuPicker, NativeState, Overlay, overlay_key
 
 if TYPE_CHECKING:
     from textual.theme import Theme
@@ -549,6 +549,7 @@ class DashboardFrame(Vertical):
         self.details_room = 0
         self._hint_input: object = None
         self.native_box: OverlayBox | None = None
+        self._covered_box: OverlayBox | None = None
         # Whether a floating dialog is open over the frame, which then draws dimmed.
         self.behind_dialog = False
         self._native_overlay_key: tuple[object, ...] | None = None
@@ -572,20 +573,29 @@ class DashboardFrame(Vertical):
     def table(self) -> FleetTable:
         return self.query_one(FleetTable)
 
-    def _sync_native(self, overlay: Overlay | None) -> OverlayBox | None:
-        """Keep and refresh the box for ``overlay``, or name a new one for `settle_native`."""
+    def _sync_native(self, overlay: Overlay | None, covered: Overlay | None) -> OverlayBox | None:
+        """Keep a covered box mounted but hidden so Esc restores its widget state."""
         key = overlay_key(overlay)
-        box = self.native_box
+        box, previous_covered = self.native_box, self._covered_box
+        if covered is None:
+            self._covered_box = None
+        elif box is not None and box.key == overlay_key(covered):
+            self._covered_box = box
+            box.display = False
         if box is not None and key == self._native_overlay_key:
             assert overlay is not None
             box.show(overlay)
             return box
         self._native_overlay_key = key
-        self.native_box = (
-            None
-            if key is None or overlay is None
-            else build_box(overlay, mouse_enabled=self.mouse_enabled, candidates=self.candidates)
-        )
+        if overlay is None:
+            self.native_box = None
+        elif previous_covered is not None and previous_covered.key == key:
+            self.native_box = previous_covered
+            previous_covered.show(overlay)
+        else:
+            self.native_box = build_box(
+                overlay, mouse_enabled=self.mouse_enabled, candidates=self.candidates
+            )
         # The app settles before every key; this covers a change no key follows
         # (a tick closing a vanished target, a click).
         self.app.call_later(self.settle_native)
@@ -596,7 +606,7 @@ class DashboardFrame(Vertical):
 
         The only code that mounts or removes a box. A box is removed only once
         its own mount has been awaited, so its `on_mount` never runs on a box
-        that already left; two boxes are never mounted (or focusable) at once.
+        that already left. A box covered by Notifications stays mounted but hidden.
         """
         async with self._settle_lock:
             if self.app._exit:
@@ -612,7 +622,9 @@ class DashboardFrame(Vertical):
                     child
                     for host in (bottom, screen)
                     for child in host.children
-                    if isinstance(child, OverlayBox) and child is not self.native_box
+                    if isinstance(child, OverlayBox)
+                    and child is not self.native_box
+                    and child is not self._covered_box
                 ]
                 if stale:
                     for child in stale:
@@ -705,7 +717,7 @@ class DashboardFrame(Vertical):
             inline = update if inline is None else Text("\n").join([inline, update])
         self.border_subtitle = subtitle if subtitle is not None else ""
         overlay = view.overlay
-        box = self._sync_native(overlay)
+        box = self._sync_native(overlay, view.queue_parent)
         if box is not None and box.border_title:
             title = str(box.border_title)
             names = {c.name: c.shown_name for group in view.groups for c in group.containers}
@@ -723,7 +735,7 @@ class DashboardFrame(Vertical):
             self.behind_dialog = floating
             for widget in self.walk_children(with_self=True):
                 widget.refresh()
-        menu = isinstance(overlay, (MenuState, RepoMenuState, GlobalMenuState))
+        menu = isinstance(overlay, (MenuState, RepoMenuState, GlobalMenuState, MenuPicker))
         details = (
             details_for(
                 view.groups,

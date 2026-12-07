@@ -453,8 +453,9 @@ and plain Claude without a recorded model uses its default. A same-family switch
 before the first response cannot be distinguished from an alias's initial resolution. Historical
 sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
-actions inline. Submenus drill in place at every width, with a **Back** row;
-Escape steps back, then closes. The terminal dashboard draws the same hierarchy
+actions inline. On wide screens with a fine pointer, submenus open beside the
+parent; on narrow or touch screens they replace it with a **Back** row and a
+heading showing the path. Escape steps back, then closes. The terminal dashboard draws the same hierarchy
 and keeps its existing Enter, F10 and table letters. Terminal-only operations
 (attach, shell, app launches and host config editors) do not appear in the web.
 **Credential group…** requires `remote.web.credential_groups: true` (off by
@@ -464,8 +465,8 @@ refused remotely. The unlock exposes host credential holders read-write to
 containers; see [Remote credential groups](security.md#remote-credential-groups). The menu starts with quick chips for **Files**, **Sessions**, **Outbox** (with its pending count) and available **Mounts**. It then groups actions under **Agent** (`i`), **Git & PR** (`g`), **Network** (`w`) and **Lifecycle** (`l`). Git & PR separates Git and Pull request actions; **Fetch PR from GitHub** (`F`) fetches the PR head, while **Refresh from PR head** updates the container. Lifecycle holds restart, stop and destroy followed by fork, rename, snapshots, autostart and memory. **Orchestration…** opens the grant editor. Eligibility and policy refusal reasons remain visible. A menu taller than the screen scrolls (or pages
 whole rows on e-ink). Disabled entries retain their policy reason. Under a
 read-only policy browser views remain available, never a hidden command path.
-Quick chips are icon-only; their tooltips and accessible names include the label
-and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
+Quick chips show an icon and a short title. Their tooltips and accessible names
+retain the full label and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
 a touch tap shows the reason as a toast and never runs the action, including on
 hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
@@ -1506,7 +1507,7 @@ working and idle, highlights the current session and counts waiting sessions.
 This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
-**Jump to** opens an in-place submenu with Start, Latest answer, End and user
+**Jump to** opens a submenu with Start, Latest answer, End and user
 prompts. A back row or Escape returns to the session status menu when opened
 there; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
@@ -1705,17 +1706,22 @@ and repository actions, then lists every other repository in activity order unde
 **Repositories**. The logo lists Dashboard and global actions, then all repositories
 under **Repositories** (marking the current one). Neither list has a recent-repository
 cap or a More row. A repository row
-opens an in-place submenu with **Open repository view**, all its containers as
+opens a submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. The container popup shows
 **Other containers** from the same repository as compact cards with their own
 menus and live links. A container with children has **Child containers (N)** first
-in its context actions; it drills in place to compact child cards in activity
+in its context actions; it opens compact child cards in activity
 order. Selecting a card opens that child's container view. Session popups put
 actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first. Activity ordering comes from shared
-dashboard state, not frontend gathering.
+dashboard state, not frontend gathering. On a wide screen with a fine pointer,
+submenus open beside the parent row, flipping left if needed. Click, Enter, Right
+or a short hover opens them; Left or Escape backs out one level. On narrow or
+touch screens a submenu replaces the menu and shows a Back control with its
+path. Quick-access chips show short titles while keeping their full tooltip and
+accessible names.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's
@@ -1724,7 +1730,8 @@ container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
 refusals. Compact cards keep separate PR, session and exception links
-and a nested three-dot menu with ancestors; following a link or choosing a
+and a three-dot menu with the same container actions as the container view;
+following a link or choosing a
 command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,
 models and session ID.

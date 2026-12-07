@@ -184,6 +184,8 @@ from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
     RepoMenuState,
+    menu_nodes,
+    menu_title,
     open_global_menu,
     open_menu,
     open_repo_menu,
@@ -192,6 +194,7 @@ from jailbee.dashboard.tui.menu_state import (
 from jailbee.dashboard.tui.outbox_wiring import SessionOutboxRunner
 from jailbee.dashboard.tui.overlay import (
     CommandState,
+    MenuPicker,
     Overlay,
     _egress_panel,
     _with_egress_panel,
@@ -283,7 +286,9 @@ DOUBLE_CLICK_KINDS: frozenset[str] = frozenset({"row", "repo"})
 
 # With a native overlay open, only these keys are the dashboard's own; every
 # other key belongs to the overlay (see `DashboardApp._route_key`).
-OVERLAY_GLOBAL_TOKENS: frozenset[str] = frozenset({"quit", "help", "settings", "interrupt"})
+OVERLAY_GLOBAL_TOKENS: frozenset[str] = frozenset(
+    {"quit", "help", "settings", "interrupt", "queue"}
+)
 
 
 MERGE_PICK_KEYS = "space mark · enter merge · esc cancel"
@@ -600,6 +605,7 @@ class DashboardSession:
         self.merge_pick: MergePick | None = None
         self.bulk_batches: list[BulkBatch] = []
         self.overlay: Overlay | None = None
+        self.queue_parent: Overlay | None = None
         # Every action started through the action runner, until dismissed.
         self.queue = NotificationQueue()
         self._clearing_entries: set[int] = set()
@@ -843,6 +849,7 @@ class DashboardSession:
             git_enabled=self.git_enabled,
             enabled=self.enabled,
             overlay=self.overlay,
+            queue_parent=self.queue_parent,
             notice=self._display_container_names(notice) if notice else notice,
             notice_wraps=notice_wraps,
             update=self.update,
@@ -1297,8 +1304,23 @@ class DashboardSession:
         )
 
     def open_queue(self) -> None:
-        """The badge or its key: show the queue list."""
+        """Show the queue without losing the overlay it covers."""
+        if not self._in_queue(self.overlay):
+            self.queue_parent = self.overlay
         self.overlay = self.queue_picker()
+
+    @staticmethod
+    def _in_queue(overlay: Overlay | None) -> bool:
+        return isinstance(overlay, Picker) and overlay.purpose in (
+            "queue",
+            "queue-entry",
+            "queue-job",
+        )
+
+    def _return_from_queue(self) -> None:
+        self.overlay, self.queue_parent = self.queue_parent, None
+        self._close_vanished_overlay()
+        self._rebuild_open_menu()
 
     def _queue_chosen(self, picker: Picker, entry: PickerEntry) -> Overlay | None:
         if picker.purpose == "queue-stop-confirm":
@@ -1969,7 +1991,7 @@ class DashboardSession:
                 transport=self.transport,
             ):
                 entries.append(PickerEntry("Release child…", "release"))
-        return Picker(
+        picker = Picker(
             "container-orchestration",
             f"Orchestration for '{info.display_name}'",
             tuple(entries),
@@ -1977,6 +1999,18 @@ class DashboardSession:
             detail=orchestration_summary(info),
             start_index=start_index,
         )
+        previous = self.overlay
+        while isinstance(previous, (Picker, TextPrompt)):
+            if (
+                isinstance(previous, MenuPicker)
+                and previous.purpose == picker.purpose
+                and previous.target == container
+            ):
+                return replace(
+                    previous, entries=picker.entries, detail=picker.detail, start_index=start_index
+                )
+            previous = previous.back
+        return picker
 
     def submit_orchestration(
         self, picker: Picker, entry: PickerEntry
@@ -2783,7 +2817,12 @@ class DashboardSession:
         """Rebuild an open Orchestration picker from the new snapshot, keeping its cursor."""
         overlay = self.overlay
         if isinstance(overlay, Picker) and overlay.purpose == "container-orchestration":
-            self.overlay = self.open_orchestration(overlay.target, start_index=overlay.start_index)
+            fresh = self.open_orchestration(overlay.target, start_index=overlay.start_index)
+            self.overlay = (
+                replace(overlay, entries=fresh.entries, detail=fresh.detail)
+                if isinstance(overlay, MenuPicker) and fresh is not None
+                else fresh
+            )
 
     def open_memory_picker(self, container: str) -> Picker | None:
         """Offer the same memory choices as the CLI, using the current host snapshot."""
@@ -3039,7 +3078,11 @@ class DashboardSession:
             overlay, shown = current
             fresh = dact.services_picker(container, rows)
             start = max(0, min(shown.start_index, len(fresh.entries) - 1))
-            fresh = replace(fresh, start_index=start)
+            fresh = (
+                replace(shown, entries=fresh.entries, carry=fresh.carry, start_index=start)
+                if isinstance(shown, MenuPicker)
+                else replace(fresh, start_index=start)
+            )
             if shown is overlay:
                 self.overlay = fresh
             else:
@@ -3254,6 +3297,8 @@ class DashboardSession:
                 del self._outbox_running[controller.container]
         if self._outbox_shown(controller, state):
             self.overlay = state
+        elif controller is self.outbox and overlay_key(self.queue_parent) == overlay_key(state):
+            self.queue_parent = state
         elif state.status and state.status != previous:
             self.set_notice(state.status[-1], seconds=FAILURE_NOTICE_SECONDS)
 
@@ -3290,7 +3335,12 @@ class DashboardSession:
                 )
                 return None
             if entry.value == dact.CREATE_NAMED:
-                return dact.snapshot_tag_prompt(container)
+                prompt = dact.snapshot_tag_prompt(container)
+                if isinstance(picker, MenuPicker):
+                    prompt = replace(
+                        prompt, back=replace(picker, start_index=picker.entries.index(entry))
+                    )
+                return prompt
             tag = dact.snapshot_tag(entry.value)
             if tag is None:
                 return None
@@ -3313,11 +3363,16 @@ class DashboardSession:
             if not actions.entries:
                 self.set_notice(f"No change to snapshot {tag} is permitted here")
                 return None
+            if isinstance(picker, MenuPicker):
+                actions = replace(
+                    actions, back=replace(picker, start_index=picker.entries.index(entry))
+                )
             return actions
         if picker.purpose == "container-snapshot-action":
             if entry.value not in (dact.RESTORE, dact.DELETE):
                 return None
-            return dact.snapshot_confirm_picker(container, entry.value, picker.carry[0])
+            confirm = dact.snapshot_confirm_picker(container, entry.value, picker.carry[0])
+            return replace(confirm, back=picker) if isinstance(picker.back, MenuPicker) else confirm
         if picker.purpose == "container-snapshot-confirm":
             if entry.value != "yes":
                 self.set_notice("Cancelled")
@@ -3963,6 +4018,9 @@ class DashboardSession:
                 ttl_entries(default),
                 target=picker.target,
                 carry=(kind,),
+                back=replace(picker, start_index=picker.entries.index(entry))
+                if isinstance(picker, MenuPicker)
+                else None,
             )
         if picker.purpose == "container-mount-ttl":
             repo = self.repo_for(picker.target, "container")
@@ -4247,7 +4305,7 @@ class DashboardSession:
             and isinstance(self.overlay.back, EgressState)
             else None
         )
-        if egress_panel is None:
+        if egress_panel is None and _egress_panel(self.queue_parent) is None:
             # The menu an Egress panel's Esc returns to outlives the
             # panel only while it (or its question) is open — however
             # it closed: a vanished target, a failed change, `q`.
@@ -4374,7 +4432,23 @@ class DashboardSession:
         picker = self.overlay
         assert isinstance(picker, Picker)
         self.overlay = picker.back
-        self.overlay = self.submit_picker(picker, entry)
+        following = self.submit_picker(picker, entry)
+        if isinstance(picker, MenuPicker) and picker.purpose == "container-orchestration":
+            if isinstance(following, Picker) and following.purpose == picker.purpose:
+                following = MenuPicker.from_picker(
+                    replace(following, title=picker.title), picker.parent, picker.path
+                )
+            elif isinstance(following, (Picker, TextPrompt)) and (
+                following.back is None
+                or (isinstance(following.back, Picker) and following.back.purpose == picker.purpose)
+            ):
+                following = replace(following, back=picker)
+        self.overlay = following
+        if self._in_queue(picker) and not self._in_queue(self.overlay):
+            if picker.purpose == "queue" and entry.value == "close":
+                self._return_from_queue()
+            else:
+                self.queue_parent = None
 
     def overlay_cancel(self) -> None:
         """Esc on the open overlay: one level back, or closed."""
@@ -4386,6 +4460,12 @@ class DashboardSession:
             self._remember_outbox_marks()
             self.overlay = self.outbox_parent
             self.outbox_parent = None
+        elif isinstance(overlay, Picker) and overlay.purpose == "queue":
+            self._return_from_queue()
+        elif isinstance(overlay, MenuPicker):
+            self.overlay = overlay.parent
+            self._close_vanished_overlay()
+            self._rebuild_open_menu()
         elif isinstance(overlay, Picker):
             self.overlay = overlay.back
             self.set_notice("Cancelled")
@@ -4403,14 +4483,16 @@ class DashboardSession:
         if isinstance(self.overlay, OutboxState):
             self._remember_outbox_marks()
         self.overlay = None
+        self.queue_parent = None
         self.egress_parent = None
         self.outbox_parent = None
 
     def overlay_global_key(self, token: str) -> Outcome:
         """A dashboard-wide key (:data:`OVERLAY_GLOBAL_TOKENS`) while a native overlay is open.
 
-        Ctrl-C quits, `q` closes the overlay and everything behind it, `h`
-        toggles help and F2/`S` settings — exactly as with a drawn overlay. A
+        `Q` opens Notifications over the current overlay. Ctrl-C quits, `q`
+        closes the overlay and everything behind it, `h` toggles help and
+        F2/`S` settings. A
         picker answers Ctrl-C and `q` itself (they cancel the step), so they
         never get here from one.
         """
@@ -4418,9 +4500,13 @@ class DashboardSession:
             return "quit"
         if token == "quit":
             self.close_overlay()
+        elif token == "queue":
+            self.open_queue()
         elif token == "help":
+            self.queue_parent = None
             self.overlay = None if self.overlay == "help" else "help"
         elif token == "settings":
+            self.queue_parent = None
             self.overlay = (
                 None if isinstance(self.overlay, SettingsState) else self.open_settings_overlay()
             )
@@ -4520,7 +4606,19 @@ class DashboardSession:
                 # Handled here: it is not a CLI verb to dispatch.
                 self.overlay = self.open_group_picker("container-group", target)
             elif verb in dact.CONTAINER_VERBS:
-                self.overlay = self.open_container_entry(target, verb)
+                node = next((node for node in menu_nodes(menu, group) if node.verb == verb), None)
+                step = self.open_container_entry(target, verb)
+                if node is not None and node.dynamic:
+                    if isinstance(step, Picker):
+                        path = f"{group} / {node.label}" if group else node.label
+                        step = MenuPicker.from_picker(
+                            replace(step, title=menu_title(menu, path)),
+                            None if menu.direct else container_parent,
+                            path,
+                        )
+                    elif step is None and not menu.direct:
+                        step = container_parent
+                self.overlay = step
             elif verb == "outbox browse":
                 self.outbox_parent = container_parent
                 self.overlay = self.open_outbox(target)

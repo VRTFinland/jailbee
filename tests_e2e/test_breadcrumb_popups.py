@@ -197,14 +197,18 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(trigger).to_be_focused()
     trigger.click()
     popup.get_by_role("button", name="other", exact=True).click()
-    popup.get_by_role("link", name="Open repository view", exact=True).click()
+    destination = popup.get_by_role("group", name="other", exact=True) if width == 1280 else popup
+    destination.get_by_role("link", name="Open repository view", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/repos/other")
     expect(popup).not_to_be_visible()
     # The current repository title is a switcher too.
     breadcrumb.get_by_role("button", name="other", exact=True).click()
     other_popup = page.get_by_role("dialog", name="other", exact=True)
     other_popup.get_by_role("button", name="work", exact=True).click()
-    other_popup.get_by_role("link", name="Open repository view", exact=True).click()
+    destination = (
+        other_popup.get_by_role("group", name="work", exact=True) if width == 1280 else other_popup
+    )
+    destination.get_by_role("link", name="Open repository view", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/repos/work")
 
 
@@ -323,14 +327,18 @@ def test_container_popup_lists_sibling_containers_and_navigates(
             assert chip.get_attribute("title"), "unavailable chips explain the refusal"
         else:
             assert chip.get_attribute("title") == chip.get_attribute("aria-label")
-        assert not chip.inner_text().strip() or chip.locator(".ui-menu-quick-badge").count()
+        title = chip.locator(".ui-menu-quick-title")
+        expect(title).to_be_visible()
+        assert 0 < len(title.inner_text()) <= 8
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()
     expect(page.get_by_role("menu")).to_be_visible()
     page.get_by_role("menuitem", name="Git & PR", exact=True).click()
-    expect(page.get_by_role("menuitem", name="Merge main into two", exact=True)).to_be_visible()
-    expect(page.get_by_role("menuitem", name="Merge two into main", exact=True)).to_be_visible()
+    flyout = page.get_by_role("menu", name="Git & PR", exact=True)
+    actions = flyout if flyout.count() else page.get_by_role("menu", name="Actions for two")
+    expect(actions.get_by_role("menuitem", name="Merge main into two", exact=True)).to_be_visible()
+    expect(actions.get_by_role("menuitem", name="Merge two into main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()

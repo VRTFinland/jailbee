@@ -62,7 +62,6 @@ def test_hide_unavailable_filters_all_menu_kinds(
 
                 data.update(
                     containers={"work-main": entries("Container")},
-                    card_containers={"work-main": entries("Container")},
                     repositories={"work": entries("Repository")},
                     global_actions=entries("Global"),
                     sessions={"work-main": entries("Reader"), "repo:work": entries("Reader")},

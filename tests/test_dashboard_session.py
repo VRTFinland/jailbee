@@ -20,6 +20,36 @@ from tests.dashboard_fixtures import ci, wide_group
 from tests.dashboard_pilot import SyncJobs, bare_session, make_app
 
 
+@pytest.mark.parametrize(
+    "open_overlay",
+    [
+        pytest.param(lambda s: tsession.OutboxState("Outbox", ()), id="outbox"),
+        pytest.param(lambda s: "help", id="help"),
+        pytest.param(lambda s: s.open_settings_overlay(), id="settings"),
+        pytest.param(lambda s: tsession.CommandState(), id="command"),
+        pytest.param(lambda s: TextPrompt("example", "Prompt", "Answer"), id="prompt"),
+        pytest.param(lambda s: Picker("example", "Picker", ()), id="picker"),
+        pytest.param(lambda s: tsession.EgressState("alpha", None, ()), id="egress"),
+        pytest.param(lambda s: tsession.da.AccountsState((), prefix="alpha"), id="accounts"),
+        pytest.param(lambda s: MenuState("alpha-x", []), id="container-menu"),
+        pytest.param(lambda s: tmenu.RepoMenuState("alpha", []), id="repo-menu"),
+        pytest.param(lambda s: tmenu.GlobalMenuState([]), id="global-menu"),
+    ],
+)
+def test_notifications_can_open_over_each_overlay_and_escape_back(mocker, tmp_path, open_overlay):
+    session, _ = bare_session(mocker, [_outbox_group(tmp_path)])
+    parent = session.overlay = open_overlay(session)
+
+    session.overlay_global_key("queue")
+    assert isinstance(session.view().overlay, Picker)
+    assert session.view().overlay.title == "Notifications"
+
+    session.queue_changed()
+    session.overlay_global_key("queue")  # reopening never makes the queue its own parent
+    session.overlay_cancel()
+    assert tsession.overlay_key(session.view().overlay) == tsession.overlay_key(parent)
+
+
 def test_attention_notifications_toast_once_and_not_in_queue(mocker):
     from datetime import UTC, datetime
 
@@ -1169,6 +1199,19 @@ def test_orchestration_topology_empty_and_ssh_gates(mocker, tmp_path):
     }
 
 
+def test_orchestration_edit_keeps_the_container_menu_parent(mocker, tmp_path):
+    session, _ = _orchestration_session(mocker, tmp_path)
+    menu = tmenu.open_menu(session.groups, "alpha-one")
+    assert menu is not None
+    session.overlay = menu
+    session.menu_chosen("orchestration", "Agent →", 4)
+    assert isinstance(session.overlay, Picker)
+    session.picker_chosen(next(e for e in session.overlay.entries if e.value == "defaults"))
+    session.overlay_cancel()
+    assert isinstance(session.overlay, MenuState)
+    assert session.overlay.start_group == "Agent →"
+
+
 def test_orchestration_picker_without_grant_lists_profiles(mocker, tmp_path):
     session, _ = _orchestration_session(mocker, tmp_path)
     picker = session.open_orchestration("alpha-one")
@@ -2015,8 +2058,8 @@ def test_services_menu_order_and_ssh_action_gates(mocker, tmp_path):
     menu = tmenu.open_menu([group], "alpha-one")
     entries = tmenu.menu_entries(menu)
     labels = [i.label if isinstance(i, MenuGroup) else i[0] for i in entries]
-    assert labels.index("Mounts…") < labels.index("Network →") < labels.index("Services…")
-    assert tmenu.menu_hotkeys(entries)[labels.index("Services…")] == "V"
+    assert labels.index("Mounts →") < labels.index("Network →") < labels.index("Services →")
+    assert next(n.key for n in tmenu.menu_nodes(menu) if n.verb == "services") == "V"
     session, _ = bare_session(mocker, [group])
     session.transport = "ssh"
     session.ssh_policy = RemoteSSHConfig()

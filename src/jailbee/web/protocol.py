@@ -108,7 +108,7 @@ from jailbee.state_service.protocol import UserNotification
 # 60 (#235) adds the creation phase and active child counts to container rows and a
 #    Child containers submenu node to container menus.
 # 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
-PROTOCOL_VERSION = 61
+PROTOCOL_VERSION = 62
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -363,7 +363,6 @@ class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
-    card_containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     own_repositories: dict[str, list[dict[str, Any]]] | None = None

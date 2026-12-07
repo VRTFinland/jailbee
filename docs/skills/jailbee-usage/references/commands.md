@@ -521,7 +521,7 @@ Menu category headings share the logo menu's heading style. Repository menus
 list all repositories in activity order, without a recent cap or More row. The
 logo lists Dashboard, repositories (current marked), then global actions; the
 repository breadcrumb lists Open repository view, other repositories (current
-omitted), then repository actions. Each repository opens an in-place submenu:
+omitted), then repository actions. Each repository opens a submenu:
 Open repository view, all its compact container cards in activity order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
 Other containers are compact cards excluding the current one. Session popups
@@ -855,7 +855,7 @@ The front page and repository container lists group orchestrators and children i
 equal-size cards under a family header naming the orchestrator and child count;
 web names omit terminal tree glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
-Their context menus begin with **Child containers (N)**, an in-place submenu of
+Their context menus begin with **Child containers (N)**, a submenu of
 compact child cards in activity order; selecting a card opens that container.
 Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
@@ -866,7 +866,11 @@ and each child's own action menu. Three-dot menus share theme, scale and Setting
 controls, the current compact card where applicable, up to five
 important notifications with All notifications, and compact quota last. Questions
 waiting agents and refusals take priority, followed by the newest failures. Container
-and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
+and session actions remain in their breadcrumb and card/status menus. Compact
+cards use the same container actions as the container view. On a wide display
+with a fine pointer, submenus fly out beside the opening row; on narrow or touch
+screens they replace the menu and show a Back control and path. Quick-access
+chips have short visible titles, with full names in their tooltips. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide
@@ -1253,7 +1257,7 @@ coordinate them. A live autostart run is refused.
 
 In the terminal dashboard, `Autostart →` (`u`) offers `Re-run…` (`r`),
 `Status` (`T`), `Cancel…` (`C`) and `Profile…` (`p`) when applicable; failures
-lead the picker and a confirmation precedes execution. `Services…` (`V`)
+lead the picker and a confirmation precedes execution. `Services →` (`V`)
 lists services for running containers with state-dependent start, stop/restart,
 refresh and logs; no services produces a notice. SSH policy controls entries,
 and elevated refresh may require the host.
@@ -1580,7 +1584,7 @@ as a notice — use `!` with `--force` to override, while a change that works
 closes the overlay. `Esc` backs out of each question to the overlay, and
 closes the overlay itself.
 
-The repo menu also carries `Apply config…` (runs `jailbee apply` in the terminal, optionally with `--no-restart`; its restart question is asked there), `Diagnostics →` (`doctor`, paged locally and printed with a pause over remote SSH; `disk-usage`) and `Prune stale containers…` (`jailbee prune`, which asks about each container). While a repo owes `jailbee base build` or `jailbee apply` after an upgrade (the advice `jailbee ls` prints on stderr), its header shows `⚠` and its card lists the notice with clickable `[run jb apply]` / `[run jb base build]` and `[dismiss]` links, plus `[run jb upgrade (all repos)]` when two or more repos owe something; the repo menu mirrors them as `[b] Run base build`, `[i] Dismiss notice…` (same effect as `jailbee dismiss`) and `[U] Upgrade all repos…`, each shown only while it applies. Deprecation notices scoped to the repo's config (such as a retired key) appear on the same card with `[dismiss]` only, no run link. Over remote SSH the run links and menu entries follow the session's policy, and `[dismiss]` / `Dismiss notice…` are hidden. The container menu adds `Snapshots…` (create with a timestamp or a typed tag, restore or delete after a confirmation), `Mounts…` for the repo's `optional_mounts` (one panel listing every configured kind: choosing an unattached kind mounts it, an attached one unmounts it), `Orchestration…` (`G`; grant by profile or with defaults (the menu stays open after granting so the new grant can be edited in place), edit the limit, operations, mounts, loose and egress in place, edit the [publish rights](https://jailbee.gisgro.io/docs/orchestration/#publish-the-orchestrators-own-outboxes) — a `Publish issues…` sub-menu of per-kind toggles, foreign issue rights typed as `owner/name, …: kind, …` (empty clears), PR and PR-review toggles and the hourly rate; over remote SSH a right is offered for adding only when the session could publish it by hand, while turning one off is always offered — re-apply a profile, save the grant as a named profile, or revoke after a confirmation; each change runs as a notification-queue entry in the shared state service, so the web dashboard sees it too; the web dashboard's `Orchestration…` opens the same editor as a dialog, with the same rows, commands and remote bounds (checked on the server against `remote.web`) — hidden for child containers and mount-mode containers, and over remote SSH when the session's policy forbids `orchestrate`), and `Autostart →` for eligible re-run, status, cancel and profile actions. Over remote SSH an entry appears only when the session's policy permits its command; `apply` and `mount` manage the host, so `restrict_host: true` keeps them hidden.
+The repo menu also carries `Apply config…` (runs `jailbee apply` in the terminal, optionally with `--no-restart`; its restart question is asked there), `Diagnostics →` (`doctor`, paged locally and printed with a pause over remote SSH; `disk-usage`) and `Prune stale containers…` (`jailbee prune`, which asks about each container). While a repo owes `jailbee base build` or `jailbee apply` after an upgrade (the advice `jailbee ls` prints on stderr), its header shows `⚠` and its card lists the notice with clickable `[run jb apply]` / `[run jb base build]` and `[dismiss]` links, plus `[run jb upgrade (all repos)]` when two or more repos owe something; the repo menu mirrors them as `[b] Run base build`, `[i] Dismiss notice…` (same effect as `jailbee dismiss`) and `[U] Upgrade all repos…`, each shown only while it applies. Deprecation notices scoped to the repo's config (such as a retired key) appear on the same card with `[dismiss]` only, no run link. Over remote SSH the run links and menu entries follow the session's policy, and `[dismiss]` / `Dismiss notice…` are hidden. The container menu adds `Snapshots →` (create with a timestamp or a typed tag, restore or delete after a confirmation), `Mounts →` for the repo's `optional_mounts` (one panel listing every configured kind: choosing an unattached kind mounts it, an attached one unmounts it), `Orchestration →` (`G`; grant by profile or with defaults (the menu stays open after granting so the new grant can be edited in place), edit the limit, operations, mounts, loose and egress in place, edit the [publish rights](https://jailbee.gisgro.io/docs/orchestration/#publish-the-orchestrators-own-outboxes) — a `Publish issues…` sub-menu of per-kind toggles, foreign issue rights typed as `owner/name, …: kind, …` (empty clears), PR and PR-review toggles and the hourly rate; over remote SSH a right is offered for adding only when the session could publish it by hand, while turning one off is always offered — re-apply a profile, save the grant as a named profile, or revoke after a confirmation; each change runs as a notification-queue entry in the shared state service, so the web dashboard sees it too; the web dashboard's `Orchestration…` opens the same editor as a dialog, with the same rows, commands and remote bounds (checked on the server against `remote.web`) — hidden for child containers and mount-mode containers, and over remote SSH when the session's policy forbids `orchestrate`), and `Autostart →` for eligible re-run, status, cancel and profile actions. Over remote SSH an entry appears only when the session's policy permits its command; `apply` and `mount` manage the host, so `restrict_host: true` keeps them hidden.
 
 The terminal dashboard's notification badge separates running actions (`⟳`),
 pending questions (`?`, theme accent, omitted when zero) and failures (`✗`, red).
@@ -1663,7 +1667,10 @@ Base image; global sections are System, Views and Settings. Stop all and Resume
 are available under Global from every context (Resume only when eligible).
 Accounts and Notifications are global; the separate repository Accounts and
 Sent entries are removed (the repository Outbox slot is reserved for its dialog).
-Refused actions stay visible but disabled with their reason. Esc returns one
+Headed sections indent their actions and the cursor skips the headings.
+Snapshots, Mounts, Services and Orchestration open as submenus. `Q` opens
+Notifications over any dashboard panel, including Outbox; `Esc` restores
+that panel. Use `F6` while typing in an inline input. Refused actions stay visible but disabled with their reason. Esc returns one
 submenu level, or to the table when opened there by a direct letter. Enter,
 F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
 

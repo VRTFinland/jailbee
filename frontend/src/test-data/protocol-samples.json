@@ -1,383 +1,5 @@
 {
  "action_menus": {
-  "card_containers": {
-   "alpha-one": [
-    {
-     "asks_itself": false,
-     "context": "container",
-     "danger": false,
-     "disabled": true,
-     "hotkey": "F",
-     "icon": "files",
-     "id": "Files",
-     "label": "Files",
-     "reason": "View unavailable",
-     "section": "Quick",
-     "target": "alpha-one",
-     "view": "files"
-    },
-    {
-     "asks_itself": false,
-     "context": "container",
-     "danger": false,
-     "hotkey": "e",
-     "icon": "sessions",
-     "id": "Sessions",
-     "label": "Sessions",
-     "section": "Quick",
-     "target": "alpha-one",
-     "view": "sessions"
-    },
-    {
-     "asks_itself": false,
-     "context": "container",
-     "danger": false,
-     "hotkey": "o",
-     "icon": "outbox",
-     "id": "Outbox",
-     "label": "Outbox",
-     "section": "Quick",
-     "target": "alpha-one",
-     "view": "outbox"
-    },
-    {
-     "context": "container",
-     "hotkey": "i",
-     "icon": "agent",
-     "items": [
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "Y",
-       "icon": "agent",
-       "id": "Open a new agent window now",
-       "label": "Open a new agent window now",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "K",
-       "icon": "cancel",
-       "id": "Close an agent session…",
-       "label": "Close an agent session…",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "icon": "agent",
-       "id": "Agent for this container…",
-       "label": "Agent for this container…",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "disabled": true,
-       "hotkey": "c",
-       "icon": "credential-group",
-       "id": "Credential group…",
-       "label": "Credential group…",
-       "reason": "disabled for remote use: remote.web.credential_groups is off",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "G",
-       "icon": "orchestration",
-       "id": "Orchestration…",
-       "label": "Orchestration…",
-       "section": "",
-       "target": "alpha-one",
-       "view": "orchestration"
-      }
-     ],
-     "label": "Agent",
-     "section": ""
-    },
-    {
-     "context": "container",
-     "hotkey": "g",
-     "icon": "git",
-     "items": [
-      {
-       "asks_itself": true,
-       "context": "container",
-       "danger": false,
-       "hotkey": "m",
-       "icon": "git-merge",
-       "id": "Merge this container into…",
-       "label": "Merge this container into…",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "u",
-       "icon": "git-update",
-       "id": "Update from base (git push)",
-       "label": "Update from base (git push)",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "M",
-       "icon": "git-merge",
-       "id": "Update and merge from base (git push --merge)",
-       "label": "Update and merge from base (git push --merge)",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "l",
-       "icon": "git-pull",
-       "id": "Send commits to host (git pull)",
-       "label": "Send commits to host (git pull)",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "b",
-       "icon": "git-retarget",
-       "id": "Change base branch (git retarget)",
-       "label": "Change base branch (git retarget)",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "d",
-       "icon": "git-diff",
-       "id": "Show diff (git diff)",
-       "label": "Show diff (git diff)",
-       "section": "Git",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "P",
-       "icon": "pr-push",
-       "id": "Create/update PR",
-       "label": "Create/update PR",
-       "section": "Pull request",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "B",
-       "icon": "pr-bind",
-       "id": "Bind to PR…",
-       "label": "Bind to PR…",
-       "section": "Pull request",
-       "target": "alpha-one"
-      }
-     ],
-     "label": "Git & PR",
-     "section": ""
-    },
-    {
-     "context": "container",
-     "hotkey": "w",
-     "icon": "network",
-     "items": [
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "disabled": true,
-       "hotkey": "l",
-       "icon": "network-loose",
-       "id": "Network: loose",
-       "label": "Network: loose",
-       "reason": "disabled for remote use: remote.web.network is off",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "e",
-       "icon": "egress",
-       "id": "Egress…",
-       "label": "Egress…",
-       "section": "",
-       "target": "alpha-one",
-       "view": "egress"
-      }
-     ],
-     "label": "Network",
-     "section": ""
-    },
-    {
-     "context": "container",
-     "hotkey": "l",
-     "icon": "lifecycle",
-     "items": [
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "r",
-       "icon": "restart",
-       "id": "Restart",
-       "label": "Restart",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "W",
-       "icon": "restart",
-       "id": "Restart with…",
-       "label": "Restart with…",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "H",
-       "icon": "stop",
-       "id": "Stop",
-       "label": "Stop",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": true,
-       "context": "container",
-       "danger": true,
-       "hotkey": "D",
-       "icon": "destroy",
-       "id": "Destroy",
-       "label": "Destroy",
-       "section": "",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": true,
-       "context": "container",
-       "danger": false,
-       "hotkey": "f",
-       "icon": "fork",
-       "id": "Fork…",
-       "label": "Fork…",
-       "section": "Housekeeping",
-       "target": "alpha-one"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "R",
-       "icon": "rename",
-       "id": "Rename…",
-       "label": "Rename…",
-       "section": "Housekeeping",
-       "target": "alpha-one"
-      },
-      {
-       "context": "container",
-       "hotkey": "N",
-       "icon": "snapshot",
-       "items": [
-        {
-         "asks_itself": false,
-         "context": "container",
-         "danger": false,
-         "hotkey": "N",
-         "icon": "list",
-         "id": "List snapshots",
-         "label": "List snapshots",
-         "section": "",
-         "target": "alpha-one"
-        },
-        {
-         "asks_itself": false,
-         "context": "container",
-         "danger": false,
-         "hotkey": "c",
-         "icon": "create",
-         "id": "Create snapshot",
-         "label": "Create snapshot",
-         "section": "",
-         "target": "alpha-one"
-        },
-        {
-         "asks_itself": true,
-         "context": "container",
-         "danger": true,
-         "hotkey": "r",
-         "icon": "restore",
-         "id": "Restore snapshot…",
-         "label": "Restore snapshot…",
-         "section": "",
-         "target": "alpha-one"
-        },
-        {
-         "asks_itself": true,
-         "context": "container",
-         "danger": true,
-         "hotkey": "d",
-         "icon": "delete",
-         "id": "Delete snapshot…",
-         "label": "Delete snapshot…",
-         "section": "",
-         "target": "alpha-one"
-        }
-       ],
-       "label": "Snapshots",
-       "section": "Housekeeping"
-      },
-      {
-       "asks_itself": false,
-       "context": "container",
-       "danger": false,
-       "hotkey": "z",
-       "icon": "memory",
-       "id": "Memory: unknown…",
-       "label": "Memory: unknown…",
-       "section": "Housekeeping",
-       "target": "alpha-one"
-      }
-     ],
-     "label": "Lifecycle",
-     "section": ""
-    }
-   ]
-  },
   "containers": {
    "alpha-one": [
     {
@@ -391,6 +13,7 @@
      "label": "Files",
      "reason": "View unavailable",
      "section": "Quick",
+     "short_title": "Files",
      "target": "alpha-one",
      "view": "files"
     },
@@ -403,6 +26,7 @@
      "id": "Sessions",
      "label": "Sessions",
      "section": "Quick",
+     "short_title": "Sessions",
      "target": "alpha-one",
      "view": "sessions"
     },
@@ -415,6 +39,7 @@
      "id": "Outbox",
      "label": "Outbox",
      "section": "Quick",
+     "short_title": "Outbox",
      "target": "alpha-one",
      "view": "outbox"
     },
@@ -1701,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 61
+  "v": 62
  },
  "action_state": {
   "entries": [
@@ -1727,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 61
+  "v": 62
  },
  "answers": {
   "content_blocks": {
@@ -2268,7 +1893,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 61,
+  "v": 62,
   "view": {
    "columns": [
     {
@@ -3907,7 +3532,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 61,
+  "v": 62,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4125,7 +3750,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 61
+  "v": 62
  },
  "transcript": {
   "agent": "claude",

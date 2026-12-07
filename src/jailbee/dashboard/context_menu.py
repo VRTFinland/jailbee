@@ -58,6 +58,8 @@ class MenuNode:
     children: tuple[MenuNode, ...] = ()
     context: ContextKind | None = None
     child_containers: tuple[str, ...] = ()
+    dynamic: bool = False  # The terminal loads this submenu when opened.
+    short_title: str | None = None
 
     @property
     def hotkey(self) -> str | None:
@@ -67,7 +69,7 @@ class MenuNode:
     def kind(self) -> Literal["action", "view", "submenu"]:
         return (
             "submenu"
-            if self.children or self.child_containers
+            if self.children or self.child_containers or self.dynamic
             else "view"
             if self.view
             else "action"
@@ -280,7 +282,15 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
             "mounts": 3,
         }.get(slot(n), 4)
     )
-    quick = [replace(n, section="Quick") for n in quick]
+    titles = {
+        "tmux": "tmux",
+        "shell": "Shell",
+        "outbox browse": "Outbox",
+        "view:files": "Files",
+        "view:sessions": "Sessions",
+        "mounts": "Mounts",
+    }
+    quick = [replace(n, section="Quick", short_title=titles[slot(n)]) for n in quick]
     agent_order = [
         "agent-window",
         "agent-restart",
@@ -622,6 +632,14 @@ def context_menu_tree(
             if n.verb == dact.ORCHESTRATION
             else replace(n, view="restart-session")
             if terminal_slot(n.verb) == dact.AGENT_RESTART
+            else n
+            for n in nodes
+        )
+    if not is_web:
+        dynamic = {dact.SNAPSHOTS, dact.MOUNTS, dact.SERVICES, dact.ORCHESTRATION}
+        nodes = tuple(
+            replace(n, label=n.label.removesuffix("…") + " →", dynamic=True)
+            if n.verb in dynamic
             else n
             for n in nodes
         )

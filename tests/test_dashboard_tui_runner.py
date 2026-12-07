@@ -412,7 +412,7 @@ def test_outbox_publish_uses_runner_modal_and_keeps_queue_result(mocker, tmp_pat
     assert "--source-manifest" in argv if kind == "source" else "apply" in argv
 
 
-@pytest.mark.parametrize(("index", "argv"), [(0, ["stop", "--all"]), (1, ["resume"])])
+@pytest.mark.parametrize(("index", "argv"), [(1, ["stop", "--all"]), (2, ["resume"])])
 def test_global_lifecycle_runs_without_a_repo_and_uses_prompt_channel(mocker, index, argv):
     from tests.dashboard_pilot import FakeStateClient, Pick, _apply
 

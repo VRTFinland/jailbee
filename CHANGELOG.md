@@ -1060,6 +1060,13 @@ before editing `## Unreleased`.
   puts usage figures inside the transcript context bar, uses amber, orange
   and red for load indicators, and keeps content width in Settings only
   ([#238](https://github.com/VRTFinland/jailbee/issues/238)).
+- Dashboard context menus use the same container actions in the web view and
+  compact cards. Web submenus fly out beside their parent on wide screens with
+  a fine pointer and replace the menu on narrow or touch screens; quick-action
+  chips show short titles. In the terminal, menu headings are separate from
+  actions, Snapshots, Mounts, Services and Orchestration drill into submenus,
+  and `Q` opens Notifications over panels including the Outbox
+  ([#236](https://github.com/VRTFinland/jailbee/issues/236)).
 - `make install` installs runtime dependencies from `uv.lock`, including the
   SSH extra and excluding development and docs groups, instead of silently
   resolving newer versions on each reinstall. Package metadata also excludes

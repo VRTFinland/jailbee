@@ -13,7 +13,6 @@ import ContextActionViews from './ContextActionViews.vue'
 import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
-import Icon from "./ui/Icon.vue"
 import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
@@ -23,6 +22,9 @@ import AccountsView from './AccountsView.vue'
 import {actionMenuEntries, flatMenuItems, menuRows} from "./ui/menuTree"
 import MenuRowList from "./MenuRowList.vue"
 import MenuButton from "./ui/MenuButton.vue"
+import SubmenuLevels from "./ui/SubmenuLevels.vue"
+import SubmenuBack from "./ui/SubmenuBack.vue"
+import {useSubmenus} from "./ui/useSubmenus"
 import {activityParts, dashboardNotificationRows, notificationMenuRows, notificationSummary, questionsText, rowActions, sweepable, sweepPlan, type NotificationFilter, type NotificationRow} from "../actionNotifications"
 import {notificationTarget} from '../browserNotifications'
 import NotificationMark from "./ui/NotificationMark.vue"
@@ -164,20 +166,26 @@ const localAttrs = computed<Record<string, Record<string, string>>>(() => {
         const attrs: Record<string, string> = {}
         const action = ({'more-sessions': 'sessions', 'close-session': 'close-session', jump: 'jump'} as Record<string, string>)[item.view ?? '']
         if (action) attrs['data-action'] = action
+        const view = action === 'sessions' ? 'sessions' : action === 'close-session' ? 'close' : action === 'jump' ? 'jump' : undefined
+        if (view && !item.disabled) {
+            attrs['data-submenu'] = view
+            attrs['aria-expanded'] = String(path.value[0]?.value === view)
+        }
         result[item.id] = attrs
     }
     return result
 })
-const sessionMenu = ref(false)
 const sessionRows = computed(() => menuRows(sessionEntries.value))
 defineExpose({openContext})
 async function openContext(value: string) {
-    sessionMenu.value = true
+    rootView.value = 'session'
     open.value = true
     await nextTick()
-    selectContext(value)
+    const action = localAttrs.value[value]?.['data-submenu']
+    const origin = action ? panel()?.querySelector<HTMLElement>(`[data-submenu="${action}"]`) : undefined
+    selectContext(value, origin ?? undefined)
 }
-function selectContext(value: string) {
+function selectContext(value: string, origin?: HTMLElement) {
     if (value.startsWith('recent:')) {
         const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
         if (session) openSession(session)
@@ -186,8 +194,8 @@ function selectContext(value: string) {
     }
     const item = selectableItems.value.find(item => item.id === value)
     if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
-    if (item.view === 'more-sessions') { void setView('sessions'); return }
-    if (item.view === 'jump') { showJump(); return }
+    if (item.view === 'more-sessions') { void enter('sessions', 'More sessions', origin); return }
+    if (item.view === 'jump') { void enter('jump', 'Jump to', origin); return }
     if (item.view === 'restart-session') {
         const target = closable.value
         if (!target) {
@@ -198,7 +206,7 @@ function selectContext(value: string) {
         void restart({sessionId: target!.id})
         return
     }
-    if (item.view === 'close-session') { closeNotice.value = null; void setView('close'); return }
+    if (item.view === 'close-session') { closeNotice.value = null; void enter('close', 'Close session', origin); return }
     if (item.view === 'jump-end') { void close(); emit('jump-to-end'); return }
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
@@ -216,9 +224,11 @@ const statusHeader = ref('')
 function openStatus(origin: HTMLElement | null, header: string) {
     openingOrigin = origin
     statusHeader.value = header
-    sessionMenu.value = true
-    view.value = 'submenu'
+    rootView.value = 'session'
+    navigation.reset()
+    page.value = 0
     open.value = true
+    void nextTick(paginate)
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
@@ -242,40 +252,34 @@ async function closeSession() {
     if ("reason" in reply) closeNotice.value = reply.reason
     else void close()
 }
-type View = "main" | "jump" | "sessions" | "submenu" | "close"
-const view = ref<View>("main")
-const prompts = computed(() => view.value === "jump" ? jumpContext?.prompts() ?? [] : [])
+type Subview = 'jump' | 'sessions' | 'close'
+const open = ref(false)
+const rootView = ref<'main' | 'session'>('main')
+const navigation = useSubmenus<Subview>(open, {
+    prepareFocus(_depth, returning, row) {
+        page.value = 0
+        paginate()
+        if (returning && row) {
+            const originPage = pages.findIndex(rows => rows.includes(row))
+            if (originPage >= 0) { page.value = originPage; showPage() }
+        }
+    },
+    firstRow: view => view === 'close' ? '[data-action="confirm-close-session"]' : 'button:not([data-back]):not(:disabled)',
+})
+const {path, enter, back} = navigation
+const view = computed(() => path.value.at(-1)?.value ?? rootView.value)
+const prompts = computed(() => view.value === 'jump' ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
-const RETURN_TO: Record<View, string> = {
-    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', submenu: "", close: '[data-action="close-session"]',
-}
-async function setView(next: View) {
-    const returning = view.value
-    const sessionReturn = next === 'main' && ['jump', 'sessions', 'close'].includes(returning) && props.context === 'session'
-    if (sessionReturn && sessionMenu.value) next = 'submenu'
-    view.value = next
-    page.value = 0
-    await nextTick()
-    paginate()
-    const origin = RETURN_TO[returning]
-    const target = panel()?.querySelector<HTMLElement>(sessionReturn ? RETURN_TO[returning] : next !== "main" ? '[data-action="back"]' : origin)
-    if ((next === "main" || sessionReturn) && target) {
-        const originPage = pages.findIndex(rows => rows.includes(target))
-        if (originPage >= 0) { page.value = originPage; showPage() }
-    }
-    target?.focus()
-}
 function selectJump(target: string) {
     void close()
     jumpContext?.select(target)
 }
 function openJumpView(origin: HTMLElement | null) {
     openingOrigin = origin
-    view.value = "jump"
+    navigation.reset()
+    rootView.value = 'main'
     open.value = true
-}
-function showJump() {
-    void setView("jump")
+    void enter('jump', 'Jump to')
 }
 function showSettings() {
     void close(false)
@@ -290,7 +294,11 @@ let pages: HTMLElement[][] = []
 function paginate() {
     const element = panel()
     if (!element) return
-    const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
+    const active = navigation.panel()
+    if (!active) return
+    const surface = active.classList.contains('ui-submenu-flyout') ? active : element
+    const rows = Array.from(active.querySelectorAll<HTMLElement>('.menu-row'))
+    const controls = active.querySelector<HTMLElement>('.menu-pages')
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
     const scale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
@@ -301,18 +309,17 @@ function paginate() {
         pages = []
         page.value = 0
         pageCount.value = 1
-        const controls = element.querySelector<HTMLElement>(".menu-pages")
         if (controls) controls.hidden = true
         return
     }
     rows.forEach(row => { row.hidden = false })
-    const controls = element.querySelector<HTMLElement>(".menu-pages")
     if (controls) controls.hidden = false
-    const styles = getComputedStyle(element)
-    const inset = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
-        + parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth)
-    const available = Math.max(1, bottom - element.getBoundingClientRect().top
-        - safeArea - inset * scale - (controls?.getBoundingClientRect().height ?? 0))
+    const styles = getComputedStyle(surface)
+    const inset = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'] as const
+    const surfaceInsets = inset.reduce((total, key) => total + (parseFloat(styles[key]) || 0), 0)
+    const heightLimit = parseFloat(surface.style.maxHeight) * scale
+    const available = Math.max(1, Math.min(heightLimit || Infinity, bottom - surface.getBoundingClientRect().top - safeArea)
+        - surfaceInsets * scale - (controls?.getBoundingClientRect().height ?? 0))
     pages = [[]]
     let height = 0
     for (const row of rows) {
@@ -337,8 +344,8 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? [newestNotifications.value.length, quotaRows.value.length, hasSweepable.value] : 0, view.value === "submenu" ? sessionRows.value : []]))
-const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "submenu" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
+const menuRowsKey = computed(() => JSON.stringify([rootView.value === 'main' ? [newestNotifications.value.length, quotaRows.value.length, hasSweepable.value] : 0, rootView.value === 'session' ? sessionRows.value : []]))
+const sessionRowsKey = computed(() => JSON.stringify((view.value === 'sessions' ? groups.value.flatMap(group => group.sessions) : rootView.value === 'session' ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
     if (open.value) void nextTick(paginate)
@@ -347,7 +354,6 @@ watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, sett
     page.value = 0
     void nextTick(paginate)
 })
-const open = ref(false)
 const triggerButton = ref<InstanceType<typeof MenuButton> | null>(null)
 const trigger = computed<HTMLButtonElement | null>(() => triggerButton.value?.$el ?? null)
 const panelId = `quick-settings-${useId()}`
@@ -362,7 +368,7 @@ function returnFocus(event: Event) {
 let cancelQuotaRefresh: (() => void) | undefined
 watch(open, async value => {
     cancelQuotaRefresh?.(); cancelQuotaRefresh = undefined
-    if (!value) { view.value = "main"; statusHeader.value = ''; sessionMenu.value = false; return }
+    if (!value) { rootView.value = 'main'; statusHeader.value = ''; return }
     cancelQuotaRefresh = dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
@@ -383,24 +389,21 @@ watch(() => route.path, () => { if (open.value) void close(false) })
 const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
 function onKey(event: KeyboardEvent) {
     if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    const surface = (event.target as Element)?.closest?.('[role="menu"], [role="dialog"]')
+    if (surface && surface !== panel()) return
     const level = ({"1": "global", "2": "repository", "3": "container", "4": "session"} as Record<string, string>)[event.key]
     if (level && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && openBreadcrumb(level)) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
-    if (event.key === 'Escape' && statusHeader.value && view.value === 'submenu') { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = Array.from(panel()?.querySelectorAll<HTMLElement>('.menu-row, .notification-heading button, .display-shortcuts button, .compact-context .list-row-link, .compact-context button') ?? []).filter(row => !row.closest('[hidden]') && row.matches('button:not(:disabled), a[href]'))
+    if (navigation.onKey(event)) { event.stopImmediatePropagation(); return }
+    if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
+    const rows = navigation.rows(event, '.menu-row, .notification-heading button, .display-shortcuts button, .compact-context .list-row-link, .compact-context button').filter(row => row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         const index = rows.indexOf(document.activeElement as HTMLElement)
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
         if (rows[next]) { event.preventDefault(); event.stopImmediatePropagation(); rows[next].focus() }
-        return
-    }
-    if (event.key === "Escape" && view.value !== "main") {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        void setView("main")
         return
     }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
@@ -430,11 +433,13 @@ onBeforeUnmount(() => {
     <div class="quick-settings">
         <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
-            :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
+            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="newestNotifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
-            <template v-if="view === 'main'">
+            <SubmenuLevels :label="statusHeader || (rootView === 'session' ? 'Session' : 'Quick settings')" :navigation="navigation" v-slot="{entry, title, replace, active}">
+            <SubmenuBack v-if="replace" :title="title" class="menu-row" data-action="back" @click="back" />
+            <template v-if="!entry && rootView === 'main'">
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
                 <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
@@ -463,26 +468,22 @@ onBeforeUnmount(() => {
                 <CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" />
             </div>
             </template>
-            <template v-else-if="view === 'jump'">
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
+            <template v-else-if="entry === 'jump'">
                 <MenuRow action type="button" class="menu-row" icon="start" @click="selectJump('start')">Start</MenuRow>
                 <MenuRow action type="button" class="menu-row" icon="chat" @click="selectJump('latest')">Latest answer</MenuRow>
                 <MenuRow action type="button" class="menu-row" icon="end" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
             </template>
-            <template v-else-if="view === 'close'">
-                <MenuRow action type="button" class="menu-row" data-action="back" aria-label="Back to session menu" @click="setView('main')"><Icon name="back" /> Close session</MenuRow>
+            <template v-else-if="entry === 'close'">
                 <p class="menu-row">Close this session? Its agent ends; the transcript stays readable.</p>
                 <p v-if="closeNotice" class="menu-row" role="alert">{{ closeNotice }}</p>
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
-            <template v-else-if="view === 'submenu'">
-                <MenuRow v-if="!statusHeader" action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Session</MenuRow>
-                <MenuRow v-else class="menu-row" heading>{{ statusHeader }}</MenuRow>
+            <template v-else-if="!entry">
+                <MenuRow v-if="statusHeader" class="menu-row" heading>{{ statusHeader }}</MenuRow>
                 <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectContext" />
             </template>
             <template v-else>
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
                 <template v-for="group in groups" :key="group.state">
                     <MenuRow class="menu-row" heading>{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
@@ -490,11 +491,12 @@ onBeforeUnmount(() => {
                     </MenuRow>
                 </template>
             </template>
-            <nav class="menu-pages" hidden aria-label="Settings pages">
+            <nav v-if="active" class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
                 <span role="status">{{ page + 1 }} / {{ pageCount }}</span>
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
+            </SubmenuLevels>
         </Dialog>
         <Dialog :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation" @update:open="value => { if (!value) stopping = null }">
             <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>

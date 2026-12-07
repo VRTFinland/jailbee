@@ -61,7 +61,7 @@ it('opens a child card from a container action submenu', async () => {
     const child = {...parent, name: 'child', short_name: 'child'}
     const child2 = {...parent, name: 'child2', short_name: 'child2'}
     dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent]}, {prefix: 'beta', containers: [child, child2]}]}
-    dashboard.state.cardActionMenus.box = [{label: 'Child containers (2)', items: [], child_containers: ['child', 'child2']}]
+    dashboard.state.actionMenus.box = [{label: 'Child containers (2)', items: [], child_containers: ['child', 'child2']}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -249,15 +249,15 @@ describe('Outbox and Mounts in the shared context tree', () => {
 describe('container action surface scope', () => {
     it.each([false, true])('chooses the matching server tree, ancestors=%s', async includeAncestors => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.actionMenus = {box: [{id: 'full', label: 'Full context', section: '', danger: false}]}
-        dashboard.state.cardActionMenus = {box: [{id: 'card', label: 'Card context', section: '', danger: false}]}
+        dashboard.state.menuSections = [{path: 'Ancestors', label: '', icon: '', kind: 'group'}]
+        dashboard.state.actionMenus = {box: [{id: 'full', label: 'Full context', section: '', danger: false}, {label: 'Repository', section: 'Ancestors', items: [{id: 'repo', label: 'Repo action', section: '', danger: false}]}]}
         const router = createAppRouter(createMemoryHistory())
         await router.push('/')
         await router.isReady()
         const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box', includeAncestors}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await userEvent.setup().click(getByRole(document.body, 'button', {name: 'Actions for box'}))
-        expect(getByRole(document.body, 'menuitem', {name: includeAncestors ? 'Full context' : 'Card context'})).toBeTruthy()
-        expect(queryByRole(document.body, 'menuitem', {name: includeAncestors ? 'Card context' : 'Full context'})).toBeNull()
+        expect(getByRole(document.body, 'menuitem', {name: 'Full context'})).toBeTruthy()
+        expect(!!queryByRole(document.body, 'menuitem', {name: 'Repository'})).toBe(includeAncestors)
     })
 })

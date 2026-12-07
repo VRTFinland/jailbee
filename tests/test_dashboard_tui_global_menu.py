@@ -70,7 +70,9 @@ def test_git_accelerator_still_works_inside_container_menu(mocker, tmp_path):
     assert run.natives[3].level == "Git & PR →"
 
 
-@pytest.mark.parametrize(("index", "shortcut"), [(1, "A"), (2, "Q"), (4, "E"), (5, "f2"), (6, "h")])
+@pytest.mark.parametrize(
+    ("index", "shortcut"), [(4, "A"), (5, "Q"), (8, "E"), (9, "f2"), (10, "h")]
+)
 def test_global_entries_do_what_their_existing_shortcuts_do(mocker, tmp_path, index, shortcut):
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.tui import session as tsession
@@ -91,7 +93,7 @@ def test_global_entries_do_what_their_existing_shortcuts_do(mocker, tmp_path, in
 def test_quit_entry_exits_instead_of_only_closing_the_menu(mocker):
     from tests.dashboard_pilot import Pick
 
-    run = drive(mocker, ["f10", Pick(7)], [])
+    run = drive(mocker, ["f10", Pick(11)], [])
     assert run.steps_taken == 2
     assert run.app.quit_requested
 

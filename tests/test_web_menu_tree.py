@@ -3,7 +3,7 @@
 The browser's container menu is the terminal dashboard's menu: the same
 entries in the same order and the same groups, minus the entries only a
 terminal can offer, plus a few browser-only leaves placed in the terminal's
-matching spot. A terminal entry that opens its own picker (``Snapshots…``)
+matching spot. A terminal entry that opens its own picker (``Snapshots →``)
 is a submenu of the equivalent browser leaves at the same position.
 """
 
@@ -31,9 +31,9 @@ TERMINAL_ONLY = {
 # Terminal entries that open a picker of their own; the browser shows the
 # picker's choices as a submenu of this name in the same place.
 PICKER_SUBMENUS = {
-    "Snapshots…": "Snapshots",
-    "Mounts…": "Mounts",
-    "Services…": "Services",
+    "Snapshots →": "Snapshots",
+    "Mounts →": "Mounts",
+    "Services →": "Services",
 }
 WEB_ONLY = {
     "Files",
@@ -86,7 +86,14 @@ def _terminal_skeleton(entries: tuple[MenuNode, ...]) -> list[Any]:
             else:
                 out.append((label, _terminal_skeleton(entry.children)))
         else:
-            out.append(PICKER_SUBMENUS.get(entry.label, entry.label))
+            out.append(
+                PICKER_SUBMENUS.get(
+                    entry.label,
+                    "Orchestration…"
+                    if entry.dynamic and entry.verb == "orchestration"
+                    else entry.label,
+                )
+            )
     return out
 
 
@@ -130,10 +137,16 @@ def test_web_tree_is_the_terminal_tree_minus_terminal_only_items(state: str) -> 
 
 def test_quick_actions_are_marked_and_precede_submenus() -> None:
     for state in STATES:
-        web, _ = _both(state)
+        web, terminal = _both(state)
         quick = [item for item in web if item.get("section") == "Quick"]
         assert [item["label"] for item in quick[:2]] == ["Files", "Sessions"]
         assert all("items" not in item for item in quick)
+        assert all(item.get("short_title") and len(item["short_title"]) <= 8 for item in quick)
+        assert all(
+            node.short_title and len(node.short_title) <= 8
+            for node in terminal
+            if node.section == "Quick"
+        )
         assert web.index(quick[-1]) < next(
             i for i, item in enumerate(web) if item["label"] == "Agent"
         )
@@ -171,4 +184,4 @@ def test_orchestration_is_one_leaf_opening_the_grant_editor() -> None:
     assert "items" not in leaf and leaf["view"] == "orchestration"
     assert leaf["icon"] == "orchestration"
     terminal_agent = next(e for e in terminal if e.label == "Agent →")
-    assert "Orchestration…" in [e.label for e in terminal_agent.children]
+    assert next(e for e in terminal_agent.children if e.verb == "orchestration").kind == "submenu"

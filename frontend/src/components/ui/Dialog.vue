@@ -168,6 +168,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     font-size: var(--md-type-body-medium-size);
     line-height: var(--md-type-body-medium-line-height);
 }
+.ui-dialog[data-placement="popover"].ui-submenus:has(> .ui-submenu-flyout) { overflow: visible; }
 .ui-dialog-hidden-header {
     position: absolute;
     width: 1px;

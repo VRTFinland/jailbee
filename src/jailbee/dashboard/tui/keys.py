@@ -84,8 +84,8 @@ KEY_BINDINGS: tuple[KeyBinding, ...] = (
     ),
     KeyBinding(
         "queue",
-        ("Q",),
-        "Q",
+        ("Q", "f6"),
+        "Q / F6",
         "notifications: actions run here and their output",
         "Actions",
     ),

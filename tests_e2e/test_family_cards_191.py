@@ -82,6 +82,58 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     assert len(server.snapshots.only.runs) == 2
 
 
+def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: Page) -> None:
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent", "work"),
+                container(
+                    "work-child", "work", child=ChildView("work-parent", "working", (), False, ())
+                ),
+            )
+        )
+    )
+    logged_in.goto(f"{server.url}/#/containers/work-child")
+    card = logged_in.locator('.container-card [data-container="work-child"].compact')
+    card.get_by_role("button", name="Actions for child").click()
+    menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
+    expect(menu).to_be_visible()
+    labels = menu.locator(".ui-menu-label").all_text_contents()
+    quick = menu.locator(".ui-menu-quick-chip").evaluate_all(
+        "els => els.map(el => el.getAttribute('aria-label'))"
+    )
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
+    expect(submenu).to_be_visible()
+    lifecycle = submenu.locator(".ui-menu-label").all_text_contents()
+    logged_in.mouse.move(0, 0)
+    logged_in.keyboard.press("Escape")
+    expect(submenu).to_have_count(0)
+    logged_in.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    logged_in.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="child", exact=True
+    ).click()
+    popup = logged_in.get_by_role("dialog", name="child", exact=True)
+    root = popup.locator("[data-submenu-level]").first
+    # The compact card includes ancestor scopes; the breadcrumb already supplies them.
+    own_labels = root.locator(":scope > .menu-row .ui-menu-label").all_text_contents()
+    assert [label.strip() for label in labels if label.strip() not in {"Repository", "Global"}] == [
+        label.strip() for label in own_labels
+    ]
+    assert (
+        root.locator(".ui-menu-quick-chip").evaluate_all(
+            "els => els.map(el => el.getAttribute('aria-label'))"
+        )
+        == quick
+    )
+    root.get_by_role("button", name="Lifecycle", exact=True).click()
+    breadcrumb_submenu = logged_in.get_by_role("group", name="Lifecycle", exact=True)
+    expect(breadcrumb_submenu).to_be_visible()
+    assert breadcrumb_submenu.locator(".ui-menu-label").all_text_contents() == lifecycle
+
+
 @pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
 def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, surface: str) -> None:
     server.push(
@@ -110,7 +162,10 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
         popup = logged_in.get_by_role("menu")
         origin = popup.get_by_role("menuitem", name="Child containers (1)", exact=True)
         origin.click()
-    card = popup.locator('[data-container="work-child"]')
+    submenu = logged_in.get_by_role(
+        "group" if surface == "breadcrumb" else "menu", name="Child containers (1)", exact=True
+    )
+    card = submenu.locator('[data-container="work-child"]')
     link = card.locator(".list-row-link")
     expect(link).to_be_focused()
     logged_in.keyboard.press("ArrowDown")
