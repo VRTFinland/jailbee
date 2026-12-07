@@ -151,7 +151,8 @@ def test_rm_without_entry_accepts_explicit_container_option(tmp_path, mocker):
 
 
 def test_add_rejects_conflicting_positional_and_option_container(tmp_path, mocker):
-    _repo(tmp_path, mocker)
+    _cfg, incus = _repo(tmp_path, mocker)
+    incus.list_containers.return_value = [{"name": "myrepo-positional"}]
 
     result = runner.invoke(
         app, ["net", "egress", "add", "example.com", "positional", "--container", "other"]
@@ -408,6 +409,7 @@ def test_rm_of_a_promoted_container_override_succeeds(tmp_path, mocker):
 def test_rm_of_a_promoted_repo_override_succeeds(tmp_path, mocker):
     """Same as above, for a --repo scope override."""
     _repo(tmp_path, mocker, egress_allow=["github.com"])
+    mocker.patch("jailbee.egress_scope.legacy_repo_extras", return_value=["github.com"])
     remove = mocker.patch("jailbee.egress_scope.remove_legacy_repo_extra", return_value=True)
 
     result = runner.invoke(app, ["net", "egress", "rm", "--repo", "github.com"])
@@ -1249,6 +1251,7 @@ def test_net_status_proxy_line_honours_the_remote_scope(tmp_path, mocker, capsys
 
 def test_add_for_writes_expiry(tmp_path, mocker):
     _cfg, incus = _repo(tmp_path, mocker)
+    incus.list_containers.return_value = [{"name": "myrepo-c"}]
     mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
     result = runner.invoke(app, ["net", "egress", "add", "pypi.org", "c", "--for", "30m"])
     assert result.exit_code == 0, result.output
@@ -1266,3 +1269,73 @@ def test_add_without_for_has_no_expiry(tmp_path, mocker):
     assert not any(
         c.args[1] == "user.jailbee.egress_until" for c in incus.config_set.call_args_list
     )
+
+
+def test_add_multiple_entries_with_container_first(tmp_path, mocker):
+    _cfg, incus = _repo(tmp_path, mocker)
+    incus.list_containers.return_value = [{"name": "myrepo-box", "profiles": ["myrepo-base"]}]
+    mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
+    add = mocker.patch("jailbee.egress_scope.add_container_entry", return_value=False)
+    result = runner.invoke(app, ["net", "egress", "add", "box", "a.org", "b.org"])
+    assert result.exit_code == 0, result.output
+    assert [call.args[3] for call in add.call_args_list] == ["a.org", "b.org"]
+
+
+@pytest.mark.parametrize("command", ["add", "rm"])
+def test_multiple_container_names_are_rejected(tmp_path, mocker, command):
+    _cfg, incus = _repo(tmp_path, mocker)
+    incus.list_containers.return_value = [{"name": "myrepo-box"}, {"name": "myrepo-other"}]
+    write = mocker.patch("jailbee.egress_scope.add_container_entry")
+    remove = mocker.patch("jailbee.egress_scope.remove_container_entry")
+    result = runner.invoke(app, ["net", "egress", command, "box", "a.org", "other"])
+    assert result.exit_code == 2
+    assert "box" in result.output and "other" in result.output
+    write.assert_not_called()
+    remove.assert_not_called()
+
+
+def test_add_invalid_later_entry_writes_nothing(tmp_path, mocker):
+    _repo(tmp_path, mocker)
+    mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
+    add = mocker.patch("jailbee.egress_scope.add_container_entry")
+    result = runner.invoke(app, ["net", "egress", "add", "a.org", "bad:invalid"])
+    assert result.exit_code == 2
+    add.assert_not_called()
+
+
+def test_add_unresolvable_later_entry_writes_nothing(tmp_path, mocker):
+    from jailbee.egress import NetworkResolveError
+
+    _repo(tmp_path, mocker)
+    mocker.patch("jailbee.egress_scope.resolve_entries", side_effect=[[], NetworkResolveError("bad")])
+    add = mocker.patch("jailbee.egress_scope.add_container_entry")
+    result = runner.invoke(app, ["net", "egress", "add", "a.org", "b.org"])
+    assert result.exit_code == 1
+    add.assert_not_called()
+
+
+def test_rm_missing_later_entry_writes_nothing(tmp_path, mocker):
+    _repo(tmp_path, mocker, extras=["a.org"])
+    remove = mocker.patch("jailbee.egress_scope.remove_container_entry")
+    result = runner.invoke(app, ["net", "egress", "rm", "a.org", "b.org"])
+    assert result.exit_code == 1
+    remove.assert_not_called()
+
+
+def test_rm_multiple_entries_with_container_last(tmp_path, mocker):
+    _cfg, incus = _repo(tmp_path, mocker, extras=["a.org", "b.org"])
+    incus.list_containers.return_value = [{"name": "myrepo-box"}]
+    remove = mocker.patch("jailbee.egress_scope.remove_container_entry", return_value=False)
+    result = runner.invoke(app, ["net", "egress", "rm", "a.org", "b.org", "box"])
+    assert result.exit_code == 0, result.output
+    assert [call.args[3] for call in remove.call_args_list] == ["a.org", "b.org"]
+
+
+def test_add_wildcard_on_legacy_after_valid_entry_writes_nothing(tmp_path, mocker):
+    _repo(tmp_path, mocker)
+    mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
+    mocker.patch("jailbee.network_generation.generation_of", return_value="legacy")
+    add = mocker.patch("jailbee.egress_scope.add_container_entry")
+    result = runner.invoke(app, ["net", "egress", "add", "a.org", "*.example.org"])
+    assert result.exit_code == 2
+    add.assert_not_called()

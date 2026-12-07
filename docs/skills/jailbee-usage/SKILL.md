@@ -756,6 +756,7 @@ For a host a container needs that isn't in `.jailbee/config.yaml`'s
 whole team needs), add it without touching the config:
 
 ```bash
+jailbee net egress add feat-foo pypi.org files.pythonhosted.org  # this container only
 jailbee net egress add pypi.org feat-foo   # this container only
 jailbee net egress add pypi.org --repo     # every container of this repo, this host
 jailbee net egress ls feat-foo             # what applies, and where each entry came from
@@ -785,6 +786,11 @@ They only reach tools that honour `HTTP_PROXY`/`HTTPS_PROXY`, and on the work ne
 refused (exit 2) on a legacy container; use `--repo` there. `jailbee net
 egress ls` shows a `VIA` column, and `jailbee net status` / `jailbee doctor`
 report the proxy.
+
+Both `add` and `rm` accept several entries. An existing container name may
+appear anywhere among them; two container names are an error. Use `--container`
+to select the target explicitly, or `--repo` for repo scope. Entries are checked
+as a batch before changes are stored; already allowed entries are harmless.
 
 Also available as the short root alias `jailbee egress add|rm|ls|export`.
 Full flag reference: [references/commands.md](references/commands.md#egress-overrides--jailbee-net-egress).
