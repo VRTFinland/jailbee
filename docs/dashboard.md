@@ -169,7 +169,9 @@ another screen.
 entry appears only when it would do something. Headings are skipped by the
 cursor, and headed sections indent their actions. `Esc` backs out one submenu
 level. `Q` opens Notifications over a dashboard panel, including the Outbox;
-`Esc` restores that panel. Use `F6` while typing in an inline input.
+`Esc` restores that panel. This also applies to the `[Q]` shortcut in the
+Global menu: `Esc` from Notifications returns to Global. Use `F6` while typing
+in an inline input.
 
 | Row | Entries |
 |---|---|
