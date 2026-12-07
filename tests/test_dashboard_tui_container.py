@@ -702,8 +702,13 @@ def test_snapshot_action_and_confirm_cancel_runs_nothing(mocker, tmp_path, step,
     steps = [*container_menu_keys(group, "snapshots"), *_TO_SNAPSHOT_ROW]
     if step == "confirm":
         steps += ["j", "enter", "j"]  # Delete, then onto "Yes"
-    run = drive(mocker, [*steps, key, "enter"], [group])
+    run = drive(mocker, [*steps, key], [group])
     assert run.rc == 0
+    returned = run.trace[len(steps) + 1].overlay
+    assert isinstance(returned, tsession.Picker)
+    assert returned.purpose == (
+        "container-snapshot-action" if step == "confirm" else "container-snapshots"
+    )
 
     purposes = {p.purpose for p in run.of_type(tsession.Picker)}
     assert "container-snapshot-action" in purposes

@@ -3326,11 +3326,14 @@ class DashboardSession:
             if not actions.entries:
                 self.set_notice(f"No change to snapshot {tag} is permitted here")
                 return None
+            if isinstance(picker, MenuPicker):
+                actions = replace(actions, back=replace(picker, start_index=picker.entries.index(entry)))
             return actions
         if picker.purpose == "container-snapshot-action":
             if entry.value not in (dact.RESTORE, dact.DELETE):
                 return None
-            return dact.snapshot_confirm_picker(container, entry.value, picker.carry[0])
+            confirm = dact.snapshot_confirm_picker(container, entry.value, picker.carry[0])
+            return replace(confirm, back=picker) if isinstance(picker.back, MenuPicker) else confirm
         if picker.purpose == "container-snapshot-confirm":
             if entry.value != "yes":
                 self.set_notice("Cancelled")

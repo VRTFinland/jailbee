@@ -1670,7 +1670,7 @@ Sent entries are removed (the repository Outbox slot is reserved for its dialog)
 Headed sections indent their actions and the cursor skips the headings.
 Snapshots, Mounts, Services and Orchestration open as submenus. `Q` opens
 Notifications over any dashboard panel, including Outbox; `Esc` restores
-that panel. Refused actions stay visible but disabled with their reason. Esc returns one
+that panel. Use `F6` while typing in an inline input. Refused actions stay visible but disabled with their reason. Esc returns one
 submenu level, or to the table when opened there by a direct letter. Enter,
 F10 and existing table letters keep their meanings; no Ctrl+K binding is added.
 

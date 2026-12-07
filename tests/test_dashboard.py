@@ -5338,7 +5338,7 @@ def test_terminal_order_running_menu_layout(tmp_path):
         "Network →",
         "Lifecycle →",
         "Launch →",
-        "Services…",
+        "Services →",
     ]
     lifecycle = next(
         i
@@ -5758,8 +5758,8 @@ def test_container_menu_mount_entries_follow_the_ssh_policy(
 @pytest.mark.parametrize(
     ("group_factory", "allow", "expected"),
     [
-        (lambda tp: _cfg_group(tp, (_ci("alpha-x", "alpha"),)), ["snapshot ls"], ["Snapshots…"]),
-        (_mount_group, ["unmount"], ["Mounts…"]),
+        (lambda tp: _cfg_group(tp, (_ci("alpha-x", "alpha"),)), ["snapshot ls"], ["Snapshots →"]),
+        (_mount_group, ["unmount"], ["Mounts →"]),
         (lambda tp: _cfg_group(tp, (_ci("alpha-x", "alpha"),)), ["snapshot create"], None),
         (_mount_group, ["stats"], None),
     ],
