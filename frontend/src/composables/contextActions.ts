@@ -53,7 +53,7 @@ export function useContextActions() {
         else if (item.view === 'mounts') { mounts.value = target; mountsOpen.value = true }
         else if (item.view === 'accounts') accounts.value = true
         else if (item.view === 'help') help.value = true
-        else if (item.view === 'notifications' && dashboard) dashboard.state.questionQueueOpen = true
+        else if (item.view === 'notifications' && dashboard) dashboard.openNotifications()
         else if (item.view === 'settings') settings(document.activeElement as HTMLElement)
         else if (item.view === 'shortcuts') shortcuts(document.activeElement as HTMLElement)
         else if (item.view === 'lock') void sessionLock.lockNow()

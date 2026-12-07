@@ -60,7 +60,7 @@ watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynce
         if (Number.isSafeInteger(entryId) && Number.isSafeInteger(questionId)) {
             const question = dashboard.state.commandQuestions.find(q => q.entry_id === entryId && q.question_id === questionId)
             if (question) {
-                dashboard.state.questionQueueOpen = false
+                dashboard.state.notificationMenuOpen = false
                 dashboard.openQuestion(question)
             } else {
                 dashboard.state.activeQuestion = null

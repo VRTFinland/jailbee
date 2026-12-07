@@ -2,7 +2,6 @@
 import {onMounted, onBeforeUnmount, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
-import ActionQueue from './ActionQueue.vue'
 import ActionLogDialog from './ActionLogDialog.vue'
 import ActionAnnouncer from './ActionAnnouncer.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
@@ -40,12 +39,11 @@ onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', attention)
 })
 watch(() => dashboard?.state.activeQuestion, () => {
-    if (dashboard?.state.activeQuestion) dashboard.state.questionQueueOpen = false
+    if (dashboard?.state.activeQuestion) dashboard.state.notificationMenuOpen = false
 })
 </script>
 <template>
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
-        <ActionQueue />
         <ActionLogDialog />
         <ActionAnnouncer />
         <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface :close-label="dashboard.state.preparingAction ? 'Cancel' : 'Later question'"

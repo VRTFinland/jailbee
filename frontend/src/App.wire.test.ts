@@ -84,15 +84,13 @@ describe("card actions", () => {
 
         await trigger.trigger("click")
         await flushPromises()
-        await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger("click")
-        await flushPromises()
-        const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        const sheet = wrapper.get('[role="group"][aria-label="Notifications"]')
         expect(sheet.text()).toContain("Command refused by remote.web.commands")
         expect(wrapper.text()).not.toContain("restart alpha-one completed")
-        await wrapper.get('[aria-label="Close notifications"]').trigger("click")
+        await wrapper.get('[role="dialog"][aria-label="Quick settings"]').trigger("keydown", {key: "Escape"})
         await new Promise(resolve => setTimeout(resolve, 20))
         await flushPromises()
-        expect(wrapper.find('[role="dialog"][aria-label="Notifications"]').exists()).toBe(false)
+        expect(wrapper.find('[role="group"][aria-label="Notifications"]').exists()).toBe(false)
         expect(document.activeElement).toBe(wrapper.get("button.quick-trigger").element)
     })
 

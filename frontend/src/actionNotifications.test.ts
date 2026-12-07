@@ -1,23 +1,33 @@
 import {describe, expect, it} from 'vitest'
-import {archiveNotification, notificationMenuRows, activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
+import {archiveNotification, activityParts, attentionCount, controlButtons, dashboardNotificationRows, dismissAllPlan, notificationGroups, notificationRows, notificationSummary, questionsText, rowControls, rowDismissal, seenKey, sweepable, sweepPlan, sweepNotice, type NotificationRow} from './actionNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
     entry_id, argv: ['restart', `box-${entry_id}`], target: `box-${entry_id}`, origin: 'Phone', transport: 'web',
     state, finished: !['running', 'awaiting'].includes(state), ...extra,
 })
+const noticeOf = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
+    created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
 const question = (entry_id: number, text: string): PendingCommandQuestion => ({
     entry_id, question_id: 1, can_answer: true, reason: null, show_now: false,
     prompt: {id: 1, kind: 'confirm', question: text, options: [], default: true},
 })
 
 describe('action notifications', () => {
-    it('lists at most five important rows, preserving urgent queue order before newest failures', () => {
-        const rows = notificationRows([entry(1, 'done'), entry(2, 'failed', {timestamp: '2026-01-01'}), entry(3, 'failed', {timestamp: '2026-02-01'}), entry(4, 'running')], [question(10, 'First?'), question(11, 'Second?')], 'refused')
-        expect(notificationMenuRows(rows).map(row => row.key)).toEqual(['question:10:1', 'question:11:1', 'refusal', 'entry:4', 'entry:3', 'entry:2'])
-        expect(rows.filter(archiveNotification).map(row => row.key)).toEqual(['entry:1'])
-        expect(notificationMenuRows(notificationRows([entry(1, 'done')], [], null))).toEqual([])
-        expect(notificationMenuRows(notificationRows([], Array.from({length: 7}, (_, i) => question(i + 20, `Question ${i}`)), null)).map(row => row.key)).toEqual(['question:20:1', 'question:21:1', 'question:22:1', 'question:23:1', 'question:24:1'])
+    it('groups rows: Needs you (questions, waiting agents, then unacknowledged failures and the refusal), Running, Recent, Archive', () => {
+        const notices = [noticeOf({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'waiting'}), noticeOf({key: 'msg', title: 'Build report'}),
+            noticeOf({key: '["action","5"]', type: 'action_failed', resolved: true}), noticeOf({key: '["action","6"]', type: 'action_succeeded', resolved: true}),
+            noticeOf({key: 'ask', type: 'questions', session: 's2', agent: 'claude', title: 'put aside', archived: true})]
+        const rows = notificationRows([entry(1, 'done'), entry(2, 'failed'), entry(3, 'cancelled'), entry(4, 'running'), entry(5, 'failed'), entry(6, 'done')], [question(10, 'First?')], 'refused', notices)
+        const keys = (group: NotificationRow[]) => group.map(row => row.key)
+        const groups = notificationGroups(rows)
+        expect(keys(groups.needs)).toEqual(['question:10:1', 'notice:wait', 'entry:2', 'refusal'])
+        expect(keys(groups.running)).toEqual(['entry:4'])
+        expect(keys(groups.recent)).toEqual(['entry:1', 'entry:3', 'notice:msg'])
+        expect(keys(groups.archive)).toEqual(['notice:ask', 'entry:5', 'entry:6'])
+        expect(keys(rows.filter(archiveNotification))).toEqual(keys(groups.archive))
+        // Every row lands in exactly one group.
+        expect([...groups.needs, ...groups.running, ...groups.recent, ...groups.archive]).toHaveLength(rows.length)
     })
 
     it('shows cancelled actions as neutral finished rows, including old records', () => {
@@ -126,28 +136,24 @@ describe('action notifications', () => {
         expect(rows.map(row => row.target)).toEqual(['alpha', 'repo-a', 'box-2'])
     })
 
-    it('gives each row its actions: Answer, Log while there is output or work, Dismiss when finished without output', () => {
-        const actions = (entries: ActionEntry[], questions: PendingCommandQuestion[] = [], refusal: string | null = null) =>
-            notificationRows(entries, questions, refusal).map(rowActions)
-        expect(actions([entry(1, 'running')])).toEqual([['log', 'stop']])
+    it('gives each row its actions: Answer, Open, Log while there is output or work; Stop and X apart', () => {
+        const controls = (entries: ActionEntry[], questions: PendingCommandQuestion[] = [], refusal: string | null = null) =>
+            notificationRows(entries, questions, refusal).map(row => { const c = rowControls(row); return [c.actions, c.stop, !!c.dismiss] })
+        expect(controls([entry(1, 'running')])).toEqual([[['log'], true, false]])
         // A terminal-started entry the web policy may not dismiss may not be stopped; queued and finished ones have no Stop.
-        expect(actions([entry(1, 'running', {dismissable: false})])).toEqual([['log']])
-        expect(actions([entry(1, 'queued', {finished: false})])).toEqual([['log']])
-        expect(actions([entry(1, 'failed')])).toEqual([['log']])
-        expect(actions([entry(1, 'done', {output: 'ok\n'})])).toEqual([['log']])
-        expect(actions([entry(1, 'done')])).toEqual([['dismiss']])
-        expect(actions([entry(9, 'awaiting')], [question(9, 'Merge?')])).toEqual([['answer', 'stop']])
-        expect(actions([entry(9, 'awaiting', {output: 'x'})], [question(9, 'Merge?')])).toEqual([['answer', 'log', 'stop']])
-        expect(actions([], [question(4, 'Token?')])).toEqual([['answer']])
-        expect(actions([], [], 'Busy')).toEqual([['dismiss']])
+        expect(controls([entry(1, 'running', {dismissable: false})])).toEqual([[['log'], false, false]])
+        expect(controls([entry(1, 'queued', {finished: false})])).toEqual([[['log'], false, false]])
+        expect(controls([entry(1, 'failed')])).toEqual([[['log'], false, true]])
+        expect(controls([entry(1, 'done', {output: 'ok\n'})])).toEqual([[['log'], false, true]])
+        expect(controls([entry(1, 'done')])).toEqual([[[], false, true]])
+        expect(controls([entry(9, 'awaiting')], [question(9, 'Merge?')])).toEqual([[['answer'], true, true]])
+        expect(controls([entry(9, 'awaiting', {output: 'x'})], [question(9, 'Merge?')])).toEqual([[['answer', 'log'], true, true]])
+        expect(controls([], [question(4, 'Token?')])).toEqual([[['answer'], false, true]])
+        expect(controls([], [], 'Busy')).toEqual([[[], false, true]])
     })
 
-    it('filters by kind and words the summary', () => {
+    it('words the summary', () => {
         const rows = notificationRows([entry(1, 'done'), entry(2, 'failed'), entry(3, 'running')], [question(5, 'Name?')], null)
-        expect(filterRows(rows, 'running').map(row => row.kind)).toEqual(['running'])
-        expect(filterRows(rows, 'questions').map(row => row.kind)).toEqual(['question'])
-        expect(filterRows(rows, 'failed').map(row => row.kind)).toEqual(['failed'])
-        expect(filterRows(rows, 'all')).toHaveLength(4)
         expect(activityParts(notificationSummary(rows))).toEqual(['1 running', '1 failed', '1 finished'])
         expect(questionsText(1)).toBe('1 question waiting')
         expect(questionsText(2)).toBe('2 questions waiting')
@@ -186,7 +192,7 @@ describe('action notifications', () => {
             notice({key: '["action","2"]', type: 'action_failed', resolved: true}),
         ])
         expect(rows.map(row => row.key)).toEqual(['entry:2'])
-        expect(rowActions(rows[0]!)).toEqual(['log'])
+        expect(rowControls(rows[0]!).actions).toEqual(['log'])
         expect(attentionCount(rows)).toBe(0)
         expect(notificationSummary(rows)).toMatchObject({failed: 1, unread: 0, severity: null})
     })
@@ -209,14 +215,12 @@ describe('action notifications', () => {
         expect(notificationSummary(message, new Set(message.map(seenKey)))).toMatchObject({severity: null, unread: 0})
     })
 
-    it('offers Open and Dismiss on a notice, only Open on a waiting agent or an unresolved question set, and sweeps one-shot notices with finished work', () => {
+    it('offers Open and X on every notice, waiting agents and question sets too, and sweeps one-shot notices with finished work', () => {
         const rows = notificationRows([entry(1, 'running'), entry(2, 'done')], [], 'refused', [
             notice({key: 'msg'}), notice({key: 'ask', type: 'questions', session: 's1', title: 'q'}), notice({key: 'wait', type: 'waiting', session: 's2', title: 'w'}),
         ])
-        const byKey = (key: string) => rows.find(row => row.key === key)!
-        expect(rowActions(byKey('notice:msg'))).toEqual(['open', 'dismiss'])
-        expect(rowActions(byKey('notice:ask'))).toEqual(['open'])
-        expect(rowActions(byKey('notice:wait'))).toEqual(['open'])
+        const byKey = (key: string) => rowControls(rows.find(row => row.key === key)!)
+        for (const key of ['msg', 'ask', 'wait']) expect(byKey(`notice:${key}`)).toEqual({actions: ['open'], primary: 'open', stop: false, dismiss: {kind: 'notice', key}})
         expect(rows.filter(sweepable).map(row => row.key)).toEqual(['refusal', 'entry:2', 'notice:msg'])
     })
 
@@ -245,12 +249,11 @@ describe('action notifications', () => {
             expect(dashboardNotificationRows(sources([asking, cooling], ['cache_cooling'])).map(row => row.key)).toEqual(['notice:ask'])
         })
 
-        it('can be dismissed, by its × and by the sweep, with Open in the menu', () => {
+        it('can be dismissed, by its × and by the sweep, with Open as its action', () => {
             const [row] = dashboardNotificationRows(sources([cooling], ['cache_cooling']))
-            expect(dismissable(row!)).toBe(true)
+            expect(rowDismissal(row!)).toEqual({kind: 'notice', key: 'cool'})
             expect(sweepable(row!)).toBe(true)
-            expect(rowActions(row!)).toEqual(['open', 'dismiss'])
-            expect(menuActions(row!)).toEqual(['open'])
+            expect(rowControls(row!).actions).toEqual(['open'])
         })
     })
 
@@ -270,9 +273,11 @@ describe('archived notifications (#239 dismiss model)', () => {
         expect(rows).toHaveLength(1)
         expect(rows[0]).toMatchObject({kind: 'question', archived: true})
         expect(rows.filter(archiveNotification)).toHaveLength(1)
-        expect(rowActions(rows[0]!)).toContain('answer')
+        expect(rowControls(rows[0]!).actions).toContain('answer')
+        // Already put aside: no X in the archive.
+        expect(rowDismissal(rows[0]!)).toBeNull()
         expect(attentionCount(rows)).toBe(0)
-        expect(notificationMenuRows(rows)).toEqual([])
+        expect(notificationGroups(rows).needs).toEqual([])
         expect(notificationSummary(rows)).toMatchObject({severity: null, unread: 0, questions: 0})
         // Clear archive puts away finished work only: an archived question is not swept.
         expect(sweepable(rows[0]!)).toBe(false)
@@ -305,37 +310,69 @@ describe('archived notifications (#239 dismiss model)', () => {
     })
 })
 
-describe('row menu and dismissability', () => {
+describe('row controls and dismissal (#239)', () => {
     const entry = (fields: Partial<ActionEntry>): ActionEntry => ({entry_id: 1, argv: ['stop', 'a'], target: 'a', origin: 'Phone', state: 'done', finished: true, ...fields})
     const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'a', session: null, title: 'T', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
     const q: PendingCommandQuestion = {entry_id: 1, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Sure?', options: [], context: {}}}
     const first = (entries: ActionEntry[], questions: PendingCommandQuestion[] = [], refusal: string | null = null, notices: UserNotification[] = []) => notificationRows(entries, questions, refusal, notices)[0]!
+    const actionKey = (id: number) => JSON.stringify(['action', String(id)])
 
-    it('gives every finished entry, even a failed one with a log, a × next to its menu', () => {
-        const failed = first([entry({state: 'failed', error: 'x', output: 'boom'})])
-        expect(menuActions(failed)).toEqual(['log'])
-        expect(dismissable(failed)).toBe(true)
-        expect(dismissable(first([entry({})]))).toBe(true)
-        expect(menuActions(first([entry({})]))).toEqual([])
+    it('archives a pending question through its own notice, and never offers X on running work', () => {
+        expect(rowDismissal(first([entry({state: 'awaiting', finished: false})], [q]))).toEqual({kind: 'notice', key: '["command_question","1","1"]'})
+        expect(rowDismissal(first([], [{...q, entry_id: 4, question_id: 2}]))).toEqual({kind: 'notice', key: '["command_question","4","2"]'})
+        expect(rowDismissal(first([entry({state: 'running', finished: false, output: 'x'})]))).toBeNull()
+        expect(rowDismissal(first([entry({state: 'queued', finished: false})]))).toBeNull()
     })
 
-    it('gives ongoing work and unanswered questions no ×, but keeps their menu', () => {
-        const running = first([entry({state: 'running', finished: false, output: 'x'})])
-        expect(dismissable(running)).toBe(false)
-        expect(menuActions(running)).toEqual(['log', 'stop'])
-        const asking = first([entry({state: 'awaiting', finished: false, output: 'x'})], [q])
-        expect(dismissable(asking)).toBe(false)
-        expect(menuActions(asking)).toEqual(['answer', 'log', 'stop'])
-        expect(dismissable(first([], [q]))).toBe(false)
-        expect(dismissable(first([], [], null, [notice({type: 'questions', session: 's1'})]))).toBe(false)
+    it('acknowledges a failure into the archive, then removes it from there', () => {
+        expect(rowDismissal(first([entry({state: 'failed', error: 'x', output: 'boom'})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        expect(rowDismissal(first([entry({state: 'interrupted'})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        // A terminal-started failure is acknowledged too: X archives what the web may not remove.
+        expect(rowDismissal(first([entry({state: 'failed', dismissable: false})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        const acknowledged = [notice({key: actionKey(1), type: 'action_failed', resolved: true})]
+        expect(rowDismissal(first([entry({state: 'failed'})], [], null, acknowledged))).toEqual({kind: 'entry', entryId: 1})
+        expect(rowDismissal(first([entry({state: 'failed', dismissable: false})], [], null, acknowledged))).toBeNull()
     })
 
-    it('lets a notice be dismissed unless its session is still waiting, and the refusal always', () => {
-        expect(dismissable(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toBe(false)
-        expect(menuActions(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toEqual(['open'])
-        expect(dismissable(first([], [], null, [notice({})]))).toBe(true)
-        expect(menuActions(first([], [], null, [notice({})]))).toEqual(['open'])
-        expect(dismissable(first([], [], 'Busy'))).toBe(true)
+    it('moves finished work with an open notice to the archive, and removes it otherwise', () => {
+        expect(rowDismissal(first([entry({})], [], null, [notice({key: actionKey(1), type: 'action_succeeded'})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        expect(rowDismissal(first([entry({dismissable: false})], [], null, [notice({key: actionKey(1), type: 'action_succeeded'})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        expect(rowDismissal(first([entry({})]))).toEqual({kind: 'entry', entryId: 1})
+        expect(rowDismissal(first([entry({state: 'cancelled'})]))).toEqual({kind: 'entry', entryId: 1})
+        expect(rowDismissal(first([entry({dismissable: false})]))).toBeNull()
+        expect(rowDismissal(first([entry({})], [], null, [notice({key: actionKey(1), type: 'action_succeeded', resolved: true})]))).toEqual({kind: 'entry', entryId: 1})
+    })
+
+    it('dismisses the refusal locally and a failed job by its own clear item', () => {
+        expect(rowDismissal(first([], [], 'Busy'))).toEqual({kind: 'refusal'})
+        const job = (kind: 'running' | 'failed', items: {id: string; job_action: 'log' | 'clear' | 'cancel'; disabled?: boolean}[]): NotificationRow =>
+            ({key: 'job:box', kind, title: 'box', detail: '', target: 'box', job: {container: 'box', items: items.map(item => ({label: item.id, section: '', danger: false, ...item}))}})
+        expect(rowControls(job('failed', [{id: 'clear', job_action: 'clear'}, {id: 'log', job_action: 'log'}]))).toEqual({actions: ['log'], primary: 'log', stop: false, dismiss: {kind: 'job', itemId: 'clear'}})
+        expect(rowControls(job('running', [{id: 'log', job_action: 'log'}, {id: 'cancel', job_action: 'cancel'}]))).toEqual({actions: ['log'], primary: 'log', stop: true, dismiss: null})
+        expect(rowControls(job('running', [{id: 'cancel', job_action: 'cancel', disabled: true}]))).toEqual({actions: [], primary: undefined, stop: false, dismiss: null})
+    })
+
+    it('lays out at most three buttons: Stop, one action or a ⋮ menu, X', () => {
+        const layout = (row: NotificationRow) => controlButtons(rowControls(row))
+        const awaiting = entry({state: 'awaiting', finished: false, output: 'x'})
+        // A question with a log and Stop: Stop, ⋮ (Answer, Show log), X.
+        expect(layout(first([awaiting], [q]))).toEqual(['stop', 'menu', 'dismiss'])
+        expect(layout(first([entry({state: 'awaiting', finished: false})], [q]))).toEqual(['stop', 'action', 'dismiss'])
+        expect(layout(first([entry({state: 'running', finished: false})]))).toEqual(['stop', 'action'])
+        expect(layout(first([entry({state: 'running', finished: false, dismissable: false})]))).toEqual(['action'])
+        expect(layout(first([entry({state: 'failed', output: 'x'})]))).toEqual(['action', 'dismiss'])
+        expect(layout(first([entry({})]))).toEqual(['dismiss'])
+        expect(layout(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toEqual(['action', 'dismiss'])
+        expect(layout(first([], [], 'Busy'))).toEqual(['dismiss'])
+        expect(layout(first([entry({dismissable: false})]))).toEqual([])
+    })
+
+    it('dismisses every active row with an X at once, leaving running work and the archive alone', () => {
+        const rows = notificationRows([entry({entry_id: 1}), entry({entry_id: 2, state: 'failed'}), entry({entry_id: 3, state: 'running', finished: false}),
+            entry({entry_id: 4, state: 'awaiting', finished: false}), entry({entry_id: 6, state: 'failed'})], [{...q, entry_id: 4}], 'Busy',
+            [notice({key: 'msg'}), notice({key: actionKey(6), type: 'action_failed', resolved: true})])
+        expect(dismissAllPlan(rows)).toEqual({noticeKeys: ['["command_question","4","1"]', actionKey(2), 'msg'], entryIds: [1], jobTargets: [], refusal: true, count: 5})
+        expect(dismissAllPlan([])).toEqual({noticeKeys: [], entryIds: [], jobTargets: [], refusal: false, count: 0})
     })
 
     it('plans a sweep: finished entries, one-shot notices and the refusal go; questions and waiting rows stay and are counted', () => {
@@ -344,19 +381,17 @@ describe('row menu and dismissability', () => {
         expect(sweepPlan([])).toEqual({entryIds: [], noticeKeys: [], jobTargets: [], refusal: false, remaining: 0})
     })
 
-    it('never sweeps or offers a dismissal for an entry the server marks not dismissable', () => {
+    it('never sweeps an entry the server marks not dismissable', () => {
         const kept = entry({entry_id: 6, state: 'done', dismissable: false})
         const rows = notificationRows([kept, entry({entry_id: 7, state: 'done'}), entry({entry_id: 8, state: 'done', dismissable: true})], [], null)
         const keptRow = rows.find(row => row.entry?.entry_id === 6)!
         expect(sweepable(keptRow)).toBe(false)
-        expect(dismissable(keptRow)).toBe(false)
-        expect(rowActions(keptRow)).toEqual([])
+        expect(rowControls(keptRow).actions).toEqual([])
         expect(sweepPlan(rows).entryIds).toEqual([7, 8])
         // not an answer-needing row, so it is not counted as having stayed
         expect(sweepPlan(rows).remaining).toBe(0)
         const withOutput = notificationRows([entry({entry_id: 9, state: 'done', dismissable: false, output: 'x'})], [], null)[0]!
-        expect(rowActions(withOutput)).toEqual(['log'])
-        expect(dismissable(withOutput)).toBe(false)
+        expect(rowControls(withOutput).actions).toEqual(['log'])
     })
 
     it('words the notice with the count, and says nothing when no row stayed', () => {

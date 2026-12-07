@@ -5,7 +5,7 @@
 import {inject, reactive, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import {defaultNotificationSettings, type NotificationSettings} from './browserNotifications'
-import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
+import {actionNoticeKey} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
 import {showUnavailable} from './menuFeedback'
 
@@ -106,10 +106,10 @@ export interface DashboardState {
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
-    questionQueueOpen: boolean
-    /** The notification sheet's filter chip, chosen by the menu's summary rows too. */
-    notificationFilter: NotificationFilter
-    /** Notification rows (`seenKey`) this tab has shown in the sheet: read, so the dot ignores them. */
+    /** The quick-settings menu is open at its notifications: set to open it there
+     *  (the global Notifications action), cleared to close it. */
+    notificationMenuOpen: boolean
+    /** Notification rows (`seenKey`) this tab has shown in the menu: read, so the dot ignores them. */
     seenNotifications: string[]
     questionSending: boolean
     /** The last request the server refused, until dismissed in the notification sheet. */
@@ -208,8 +208,7 @@ function emptyState(): DashboardState {
         toasts: [],
         commandQuestions: [],
         activeQuestion: null,
-        questionQueueOpen: false,
-        notificationFilter: 'all',
+        notificationMenuOpen: false,
         seenNotifications: [],
         questionSending: false,
         actionNotice: null,
@@ -335,6 +334,8 @@ export class Dashboard {
     private readonly details = new Map<string, DetailsEntry>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
+    /** `dismiss_notification` requests in flight: request id to notice key. */
+    private readonly noticeDismissals = new Map<string, string>()
     private readonly dismissedJobs = new Map<string, string | null>()
     /**
      * Rows whose dismissal the server accepted, kept hidden only until a list
@@ -919,6 +920,7 @@ export class Dashboard {
     private clearDismissals(): void {
         this.failClear('Disconnected; retry clearing finished')
         this.dismissRows.clear()
+        this.noticeDismissals.clear()
         this.dismissedJobs.clear()
         this.settledRows.clear()
         this.state.pendingDismiss = []
@@ -961,6 +963,19 @@ export class Dashboard {
             this.dismissRows.delete(request_id)
             this.restoreRow(row)
         }
+    }
+
+    /** A row's X (the #239 dismiss model): the service archives a pending question or
+     *  wait, acknowledges a failure or resolves the rest. The row stays listed: it moves
+     *  to the archive when the service publishes; a refusal shows as the action notice. */
+    dismissNotification(key: string): void {
+        const request_id = `dismiss-notice-${++this.actionSerial}`
+        if (this.sendUserRequest({type: 'dismiss_notification', v: PROTOCOL_VERSION, request_id, key})) this.noticeDismissals.set(request_id, key)
+    }
+
+    /** Open the quick-settings menu at its notifications (the old notification panel's entry points). */
+    openNotifications(): void {
+        this.state.notificationMenuOpen = true
     }
 
     dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
@@ -1184,7 +1199,8 @@ export class Dashboard {
      * this and nothing else, so only this getter names the hosting surface.
      */
     get notificationListOpen(): boolean {
-        return this.state.questionQueueOpen
+        // The quick-settings menu at its notifications (#239); the menu keeps this current.
+        return this.state.notificationMenuOpen
     }
 
     private suppressActionToast(entry: ActionEntry): boolean {
@@ -1216,7 +1232,7 @@ export class Dashboard {
     openToast(entryId: number): void {
         this.state.expandedActions[entryId] = true
         this.state.activeAction = entryId
-        this.state.questionQueueOpen = false
+        this.state.notificationMenuOpen = false
         this.dismissToast(entryId)
     }
 
@@ -1257,7 +1273,7 @@ export class Dashboard {
                 this.actionOpened.add(entry.entry_id)
                 this.state.expandedActions[entry.entry_id] = true
                 this.state.activeAction = entry.entry_id
-                this.state.questionQueueOpen = false
+                this.state.notificationMenuOpen = false
             }
         }
     }
@@ -1424,6 +1440,13 @@ export class Dashboard {
                 break
             }
             case 'resolve_result': {
+                const dismissed = this.noticeDismissals.get(message.request_id)
+                if (dismissed !== undefined) {
+                    this.noticeDismissals.delete(message.request_id)
+                    const reason = message.refused[dismissed]
+                    if (reason) this.state.actionNotice = reason
+                    break
+                }
                 const row = this.dismissRows.get(message.request_id)
                 if (!row) break
                 const key = row.slice('notice:'.length)

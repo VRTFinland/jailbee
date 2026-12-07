@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {safeAreaBottom} from "../composables/readableBottom"
@@ -8,9 +8,6 @@ import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
 import SessionTitle from "./ui/SessionTitle.vue"
-import ContainerCard from './ui/ContainerCard.vue'
-import ContextActionViews from './ContextActionViews.vue'
-import {useContextActions} from '../composables/contextActions'
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
@@ -25,10 +22,8 @@ import MenuButton from "./ui/MenuButton.vue"
 import SubmenuLevels from "./ui/SubmenuLevels.vue"
 import SubmenuBack from "./ui/SubmenuBack.vue"
 import {useSubmenus} from "./ui/useSubmenus"
-import {activityParts, dashboardNotificationRows, notificationMenuRows, notificationSummary, questionsText, rowActions, sweepable, sweepPlan, type NotificationFilter, type NotificationRow} from "../actionNotifications"
-import {notificationTarget} from '../browserNotifications'
-import NotificationMark from "./ui/NotificationMark.vue"
-import NotificationTime from "./ui/NotificationTime.vue"
+import {activityParts, dashboardNotificationRows, notificationSummary, questionsText} from "../actionNotifications"
+import QuickNotifications from './QuickNotifications.vue'
 import CompactQuotaList from './ui/CompactQuotaList.vue'
 import {quotaForContext, quotaWarning, sessionQuotaAgent} from '../quota'
 
@@ -46,59 +41,10 @@ const displayContainer = (name: string) => containerName(dashboard?.state.view, 
 const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
-// The shared action queue supplies the trigger's dot/ring and summary rows.
+// The shared notification rows supply the trigger's dot and ring; the menu lists them (QuickNotifications).
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
-const newestNotifications = computed(() => notificationMenuRows(notifications.value))
-const sweepCount = computed(() => notifications.value.filter(sweepable).length)
-const hasSweepable = computed(() => sweepCount.value > 0)
-async function dismissAll() {
-    if (!dashboard || dashboard.state.clearingFinished) return
-    const plan = sweepPlan(notifications.value)
-    if (plan.refusal) dashboard.state.actionNotice = null
-    dashboard.clearFinished(plan.entryIds, plan.noticeKeys, plan.jobTargets)
-    await nextTick()
-    panel()?.querySelector<HTMLElement>('[data-action="all-notifications"]')?.focus()
-}
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
-function openNotifications(filter: NotificationFilter) {
-    if (!dashboard) return
-    void close(false)
-    dashboard.state.notificationFilter = filter
-    dashboard.state.questionQueueOpen = true
-}
-function openNotification(row: NotificationRow) {
-    if (!dashboard) return
-    const action = rowActions(row).find(action => ['answer', 'open', 'log'].includes(action))
-    const jobLog = row.job?.items.find(item => item.job_action === 'log')
-    if (!action && !jobLog) { openNotifications('all'); return }
-    void close(false)
-    dashboard.state.questionQueueOpen = false
-    if (jobLog) dashboard.runMenuItem(jobLog.id)
-    else if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
-    else if (action === 'open' && row.notice) void router.push(notificationTarget(row.notice, dashboard.state.view))
-    else if (action === 'log' && row.entry) {
-        dashboard.state.expandedActions[row.entry.entry_id] = true
-        dashboard.state.activeAction = row.entry.entry_id
-    }
-}
-const stopping = ref<NotificationRow | null>(null)
-function stopItem(row: NotificationRow) {
-    return row.job?.items.find(item => item.job_action === 'cancel' && !item.disabled)
-}
-function canStop(row: NotificationRow) {
-    return row.job ? row.kind === 'running' && !!stopItem(row) : rowActions(row).includes('stop')
-}
-function confirmStop() {
-    const key = stopping.value?.key
-    stopping.value = null
-    const row = notifications.value.find(item => item.key === key)
-    if (!row || !dashboard || !canStop(row)) return
-    if (row.job) {
-        const item = stopItem(row)
-        if (item) dashboard.runMenuItem(item.id)
-    } else if (row.entry && rowActions(row).includes('stop')) dashboard.stopAction(row.entry.entry_id)
-}
 const itemBadges = computed<Record<string, string>>(() => {
     const badges: Record<string, string> = {}
     const sessions = flatMenuItems(ownSessionItems.value).find(item => item.view === 'more-sessions')
@@ -110,9 +56,6 @@ const triggerLabel = computed(() => ['Quick settings', notificationLabel.value, 
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
-const compactActions = useContextActions()
-provide('compact-context-actions', compactActions)
-const containerRow = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers).find(row => row.name === props.container))
 const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
 const quotaAgent = computed(() => {
     if (props.context === 'session') return props.session ? sessionQuotaAgent(props.session.agent, props.session.profile) : null
@@ -344,7 +287,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([rootView.value === 'main' ? [newestNotifications.value.length, quotaRows.value.length, hasSweepable.value] : 0, rootView.value === 'session' ? sessionRows.value : []]))
+const menuRowsKey = computed(() => JSON.stringify([rootView.value === 'main' ? [notifications.value.map(row => row.key), quotaRows.value.length] : 0, rootView.value === 'session' ? sessionRows.value : []]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === 'sessions' ? groups.value.flatMap(group => group.sessions) : rootView.value === 'session' ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
@@ -386,6 +329,34 @@ async function close(restoreFocus = true) {
     }
 }
 watch(() => route.path, () => { if (open.value) void close(false) })
+// The menu at its notifications is the notification list (`Dashboard.notificationListOpen`):
+// open at the main level with no submenu. Setting the flag elsewhere opens it there
+// (the global Notifications action); clearing it closes it (a question, log or page took over).
+const atNotifications = computed(() => open.value && rootView.value === 'main' && path.value.length === 0)
+watch(atNotifications, value => { if (dashboard && dashboard.state.notificationMenuOpen !== value) dashboard.state.notificationMenuOpen = value }, {immediate: true})
+watch(() => dashboard?.state.notificationMenuOpen, async value => {
+    if (value === atNotifications.value) return
+    if (!value) { if (open.value) void close(false); return }
+    openingOrigin = null
+    navigation.reset()
+    rootView.value = 'main'
+    statusHeader.value = ''
+    open.value = true
+    await nextTick()
+    await nextTick()
+    showNotifications()
+})
+/** Bring the notifications into view (their page on e-ink) and focus their first control. */
+function showNotifications() {
+    const group = panel()?.querySelector<HTMLElement>('[data-notifications]')
+    if (!group) return
+    const heading = group.querySelector<HTMLElement>('.notification-heading')
+    const index = pages.findIndex(rows => rows.some(row => heading && row.contains(heading)))
+    if (index >= 0 && index !== page.value) { page.value = index; showPage() }
+    group.scrollIntoView?.({block: 'nearest'})
+    const first = group.querySelector<HTMLElement>('.notification-heading button:not(:disabled), .notification-row .list-row-link, .notification-row button:not(:disabled), button.disclosure')
+    ;(first ?? heading)?.focus({preventScroll: true})
+}
 const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
 function onKey(event: KeyboardEvent) {
     if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -397,7 +368,7 @@ function onKey(event: KeyboardEvent) {
     }
     if (navigation.onKey(event)) { event.stopImmediatePropagation(); return }
     if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
-    const rows = navigation.rows(event, '.menu-row, .notification-heading button, .display-shortcuts button, .compact-context .list-row-link, .compact-context button').filter(row => row.matches('button:not(:disabled), a[href]'))
+    const rows = navigation.rows(event, '.menu-row, .display-shortcuts button, [data-notifications] button').filter(row => row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -431,10 +402,9 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="quick-settings">
-        <ContextActionViews :actions="compactActions" />
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
-            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="newestNotifications.some(row => row.kind === 'running')"
+            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" :data-command-surface="atNotifications || undefined" @close-auto-focus="returnFocus" @positioned="paginate">
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <SubmenuLevels :label="statusHeader || (rootView === 'session' ? 'Session' : 'Quick settings')" :navigation="navigation" v-slot="{entry, title, replace, active}">
@@ -446,27 +416,8 @@ onBeforeUnmount(() => {
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
                 <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
             </div>
-            <ul v-if="(context === 'session' || context === 'container') && containerRow" class="compact-context menu-row session-divider"><ContainerCard :row="containerRow" :prefix="repositoryPrefix" compact @navigate="close(false)" /></ul>
-            <div role="group" aria-label="Notifications" class="session-divider">
-                <div class="menu-row notification-heading">
-                    <MenuRow heading>Notifications</MenuRow>
-                    <IconButton v-if="hasSweepable" icon="delete-sweep" :label="`Dismiss all (${sweepCount})`" :disabled="dashboard?.state.clearingFinished" @click="dismissAll" />
-                </div>
-                <div v-for="row in newestNotifications" :key="row.key" class="menu-row summary-row">
-                    <MenuRow action type="button" class="summary-main" :aria-label="row.question ? `Answer: ${row.title}` : undefined" @click="openNotification(row)">
-                        <NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" />
-                        <span class="summary-text"><span>{{ row.title }}</span><small class="ui-clamp-secondary" :title="row.detail">{{ row.detail }}</small></span>
-                        <span v-if="row.question">Answer</span>
-                        <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" />
-                    </MenuRow>
-                    <IconButton v-if="canStop(row)" icon="stopped" :label="`Stop: ${row.title}`" @click="stopping = row" />
-                </div>
-                <MenuRow action class="menu-row" data-action="all-notifications" @click="openNotifications('all')">All notifications ({{ notifications.length }}) →</MenuRow>
-            </div>
-            <div v-if="quotaRows.length" role="group" aria-label="Quota" class="session-divider">
-                <MenuRow heading class="menu-row">Quota</MenuRow>
-                <CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" />
-            </div>
+            <div v-if="quotaRows.length" role="group" aria-label="Quota" class="quick-quota"><CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" /></div>
+            <QuickNotifications />
             </template>
             <template v-else-if="entry === 'jump'">
                 <MenuRow action type="button" class="menu-row" icon="start" @click="selectJump('start')">Start</MenuRow>
@@ -498,13 +449,6 @@ onBeforeUnmount(() => {
             </nav>
             </SubmenuLevels>
         </Dialog>
-        <Dialog :open="stopping !== null" title="Stop this command?" :description="stopping?.title" aria-label="Confirm stop" close-label="Close confirmation" @update:open="value => { if (!value) stopping = null }">
-            <p>Stopping interrupts <strong>{{ stopping?.title }}</strong> while it runs.</p>
-            <template #actions>
-                <Button variant="text" @click="stopping = null">Keep running</Button>
-                <Button variant="danger" @click="confirmStop">Stop</Button>
-            </template>
-        </Dialog>
         <Dialog v-model:open="accountsOpen" title="Accounts" close-label="Close Accounts" aria-label="Accounts">
             <AccountsView v-if="accountsOpen" />
         </Dialog>
@@ -513,20 +457,16 @@ onBeforeUnmount(() => {
 
 <style src="./ui/clamp-secondary.css"></style>
 <style scoped>
-.compact-context { list-style: none; padding: 0; margin: var(--md-space-8) 0; }
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
-.notification-heading { display: flex; align-items: center; justify-content: space-between; }
+/* The main level pins the shortcuts, quota and notification heading; only the notification list scrolls. */
+.quick-panel :deep(.ui-submenu-root:has(> [data-notifications])) { display: flex; flex-direction: column; overflow: hidden; }
+.quick-panel :deep(.ui-submenu-root:has(> [data-notifications])) > :not([data-notifications]) { flex: none; }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary-row { display: flex; align-items: center; }
-.summary-main { flex: 1; min-width: 0; gap: var(--md-space-12); }
-.summary-text { flex: 1; min-width: 0; }
-.summary-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>
