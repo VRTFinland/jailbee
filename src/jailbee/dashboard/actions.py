@@ -192,10 +192,18 @@ def dismiss_picker(prefix: str, advisories: Sequence[RepoAdvisory]) -> Picker:
 def addressed(argv: Sequence[str], flags: Sequence[str], *, transport: Transport) -> list[str]:
     """``argv`` pointed at its repo: ``flags`` (``--config``) go before any ``--``.
 
-    Remote commands cannot take host config paths. Repository removal looks up
-    its explicit prefix in the registry and does not accept a config option.
+    Remote commands cannot take host config paths. Local commands receive them
+    only when their resolved leaf declares the option.
     """
-    if transport != "none" or tuple(argv[:2]) == ("repo", "rm"):
+    if transport != "none" or not flags:
+        return list(argv)
+    from jailbee.remote_ssh.router import RouteError, command_leaf
+
+    try:
+        _, command = command_leaf(argv)
+    except RouteError:
+        return list(argv)
+    if not any("--config" in param.opts for param in command.params):
         return list(argv)
     return insert_options_before_separator(list(argv), flags)
 

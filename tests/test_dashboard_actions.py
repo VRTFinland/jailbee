@@ -396,6 +396,24 @@ def test_addressed_puts_config_before_the_separator_and_never_over_ssh(over_ssh,
     assert argv == ["snapshot", "create", "--", "alpha-x", "t"]  # not mutated
 
 
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["repo", "ls"], ["repo", "ls"]),
+        (["repo", "rm", "alpha"], ["repo", "rm", "alpha"]),
+        (["upgrade"], ["upgrade"]),
+        (["agent", "use"], ["agent", "use", "--config", "/c"]),
+        (
+            ["orchestrate", "grant", "--", "alpha"],
+            ["orchestrate", "grant", "--config", "/c", "--", "alpha"],
+        ),
+        (["not-a-command"], ["not-a-command"]),
+    ],
+)
+def test_addressed_uses_leaf_config_support(argv, expected):
+    assert dact.addressed(argv, ["--config", "/c"], transport="none") == expected
+
+
 def test_addressed_appends_config_when_there_is_no_separator():
     assert dact.addressed(["apply"], ["--config", "/c"], transport="none") == [
         "apply",
