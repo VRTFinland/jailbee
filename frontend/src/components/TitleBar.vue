@@ -42,7 +42,7 @@ function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext |
     if (crumb.to.name === 'container') {
         const repo = repos.value.find(repo => repo.containers.some(row => row.name === params?.name))
         const row = repo?.containers.find(row => row.name === params?.name)
-        return repo && row ? {level: 'container', repo, row, items: (dashboard?.state.actionMenus[row.name] ?? []).filter(item => item.section !== "Ancestors")} : null
+        return repo && row ? {level: 'container', repo, row, items: (dashboard?.state.actionMenus?.[row.name] ?? []).filter(item => item.section !== "Ancestors")} : null
     }
     if (crumb.to.name === 'session') {
         const repo = repos.value.find(repo => repo.prefix === params?.prefix)
