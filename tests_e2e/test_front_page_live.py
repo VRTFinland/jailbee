@@ -12,7 +12,12 @@ from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings, open_settings_overlay, show_container_cards
+from tests_e2e.flows import (
+    log_in_with_pin,
+    open_settings,
+    open_settings_overlay,
+    show_container_cards,
+)
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
