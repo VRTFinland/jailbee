@@ -912,6 +912,13 @@ class PickerBox(OverlayBox):
             if not self.display:
                 return True  # an overlay the screen has no room to draw chooses nothing
             return self._chosen(self.query_one(OverlayList).highlighted) or True
+        if event.character == "s" and self.display and self.picker.purpose == "queue":
+            index = self.query_one(OverlayList).highlighted
+            if index is not None and 0 <= index < len(self.picker.entries):
+                entry = self.picker.entries[index]
+                if entry.value.isdigit():
+                    return self.Chosen(self.key, PickerEntry(entry.label, f"stop:{entry.value}"))
+            return True
         if event.character and self.display:
             keys = [_entry_key(e) for e in self.picker.entries]
             if event.character in keys:
