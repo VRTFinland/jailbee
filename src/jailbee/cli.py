@@ -9679,7 +9679,7 @@ def egress_add_cmd(
     ] = False,
     config: ConfigOption = None,
 ) -> None:
-    """Allow one host. Scoped to one container unless --repo is given."""
+    """Allow one or more entries. Scoped to one container unless --repo is given."""
     from jailbee import egress_scope
     from jailbee.config import parse_ttl
     from jailbee.egress import NetworkResolveError, is_wildcard_entry, validate_allow_entry
@@ -9851,7 +9851,7 @@ def egress_rm_cmd(
     ] = False,
     config: ConfigOption = None,
 ) -> None:
-    """Remove an override.
+    """Remove one or more overrides.
 
     An entry that exists ONLY in config.yaml must be edited there instead —
     overrides can only widen the allowlist, never narrow config. But an
