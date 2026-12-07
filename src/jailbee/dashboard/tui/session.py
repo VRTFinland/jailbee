@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
@@ -323,6 +323,9 @@ def _last_line(text: str) -> str:
 
 QUEUE_DISMISS_FINISHED = "\x00dismiss-finished"
 QUEUE_JOB_PREFIX = "\x00job:"
+QUEUE_ARCHIVE = "\x00archive"
+# The list's `d` on a row: dismiss that entry (archive, acknowledge or remove).
+QUEUE_DISMISS_PREFIX = "dismiss:"
 QUEUE_TAIL_LINES = 3
 # What an expanded entry shows before its action has printed anything.
 QUEUE_NO_OUTPUT_YET = "(no output yet)"
@@ -694,6 +697,7 @@ class DashboardSession:
                     if (
                         notice.key not in self._toast_seen
                         and not notice.resolved
+                        and not notice.archived
                         and not queue_open
                         and notice.type in {"questions", "waiting", "action_failed", "agent"}
                         and self.toast is not None
@@ -764,11 +768,12 @@ class DashboardSession:
             self._queue_frame = (self._queue_frame + 1) % 4
 
     def _sync_shared_actions(self) -> None:
-        from jailbee.dashboard.notifications import QueueEntry
+        from jailbee.dashboard.notifications import archived_action_ids
 
         action_entries = getattr(self.client, "action_entries", None)
         if action_entries is None:
             return
+        archived = archived_action_ids(getattr(self.client, "notifications", dict)().values())
         entries = []
         for item in action_entries().values():
             if item.entry_id in self._clearing_entries:
@@ -783,6 +788,14 @@ class DashboardSession:
                     state=item.state,
                     status=item.status,
                     output=item.output,
+                    archived=item.entry_id
+                    in (
+                        archived.questions
+                        if item.state == "awaiting"
+                        else archived.failures
+                        if item.state in ("failed", "interrupted")
+                        else ()
+                    ),
                 )
             )
         self.queue.sync_shared(entries)
@@ -1183,6 +1196,8 @@ class DashboardSession:
             return
         if overlay.purpose == "queue":
             self.overlay = self.queue_picker(start_index=overlay.start_index)
+        elif overlay.purpose == "queue-archive":
+            self.overlay = self.queue_archive_picker(start_index=overlay.start_index)
         elif overlay.purpose == "queue-entry":
             self.overlay = self.queue_entry_picker(int(overlay.carry[0]))
         elif overlay.purpose == "queue-job":
@@ -1198,24 +1213,10 @@ class DashboardSession:
             )
             for job in self.queue.jobs
         ]
-        entries += [
-            PickerEntry(
-                _queue_label(
-                    replace(
-                        entry,
-                        target=self._merge_display((entry.target,)),
-                        command=self._display_container_names(entry.command),
-                    )
-                ),
-                str(entry.id),
-                tone="accent"
-                if entry.state == "awaiting"
-                else "error"
-                if entry.state in ("failed", "interrupted")
-                else None,
-            )
-            for entry in reversed(list(self.queue))
-        ]
+        entries += self._queue_rows(entry for entry in self.queue if not entry.archived)
+        archived = sum(entry.archived for entry in self.queue)
+        if archived:
+            entries.append(PickerEntry(f"Archive ({archived})", QUEUE_ARCHIVE, "a"))
         notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
         if (
             any(entry.finished for entry in self.queue)
@@ -1230,6 +1231,8 @@ class DashboardSession:
             if any(self._stoppable(entry.id) for entry in self.queue if not entry.finished)
             else ()
         )
+        if any(self._dismissable(entry) for entry in self.queue if not entry.archived):
+            detail += ("d: dismiss selected",)
         if not entries:
             detail = ("No background actions yet.",)
             entries.append(PickerEntry("Close", "close"))
@@ -1240,6 +1243,112 @@ class DashboardSession:
             detail=detail,
             start_index=min(start_index, len(entries) - 1),
         )
+
+    def _queue_rows(self, entries: Iterable[QueueEntry]) -> list[PickerEntry]:
+        """One list row per entry, newest first."""
+        return [
+            PickerEntry(
+                _queue_label(
+                    replace(
+                        entry,
+                        target=self._merge_display((entry.target,)),
+                        command=self._display_container_names(entry.command),
+                    )
+                ),
+                str(entry.id),
+                tone=None
+                if entry.archived
+                else "accent"
+                if entry.state == "awaiting"
+                else "error"
+                if entry.failed
+                else None,
+            )
+            for entry in reversed(list(entries))
+        ]
+
+    def queue_archive_picker(self, *, start_index: int = 0) -> Picker:
+        """The queue's archive: archived questions (still answerable) and
+        acknowledged failures, none of them attention."""
+        entries = self._queue_rows(entry for entry in self.queue if entry.archived)
+        if not entries:
+            return self.queue_picker()
+        return Picker(
+            "queue-archive",
+            "Archive",
+            tuple(entries),
+            detail=("Put away: no longer counted as attention. d: dismiss selected",),
+            back=self.queue_picker(),
+            start_index=min(start_index, len(entries) - 1),
+        )
+
+    def _dismissable(self, entry: QueueEntry) -> bool:
+        """Whether `d` does anything to ``entry``: a running command has only Stop."""
+        if entry.finished:
+            return True
+        return entry.state == "awaiting" and not entry.archived and bool(
+            self._question_key(entry.id)
+        )
+
+    def _question_key(self, entry_id: int) -> str:
+        """The pending command question notice of ``entry_id`` ('' without one)."""
+        from jailbee.state_service.action_notifications import command_question_id
+
+        notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
+        return next(
+            (
+                key
+                for key, notice in notices.items()
+                if not notice.resolved
+                and (question := command_question_id(key)) is not None
+                and question[0] == entry_id
+            ),
+            "",
+        )
+
+    def _dismiss_entry(self, entry_id: int) -> None:
+        """The dismiss model (#239): put an entry away without destroying work.
+
+        A pending question is archived (still answerable), an unacknowledged
+        failure acknowledged into the archive; finished work, cancelled
+        entries and archived failures are removed as before. A running
+        command has no dismissal (Stop ends it).
+        """
+        from jailbee.state_service.action_notifications import action_key
+
+        entry = self.queue.get(entry_id)
+        if entry is None:
+            return
+        shared = entry_id in getattr(self.client, "action_entries", dict)()
+        dismiss_notice = getattr(self.client, "dismiss_notification", None)
+        key = ""
+        if entry.state == "awaiting" and not entry.archived:
+            key = self._question_key(entry_id)
+        elif entry.failed and not entry.archived and shared:
+            key = action_key(entry_id)
+        if key and dismiss_notice is not None:
+
+            def run() -> Any:
+                try:
+                    return dismiss_notice(key)
+                except (RuntimeError, OSError, TimeoutError) as exc:
+                    return exc
+
+            def done(result: Any) -> None:
+                if isinstance(result, Exception):
+                    self.set_notice(str(result), FAILURE_NOTICE_SECONDS)
+                elif not result:
+                    self.set_notice("Notification unavailable", FAILURE_NOTICE_SECONDS)
+                self._sync_shared_actions()
+
+            self.jobs.call(f"dismiss:{key}", "Dismissing", run, done)
+            return
+        if not self.queue.dismiss(entry_id):
+            self.set_notice("A running action cannot be dismissed")
+            return
+        dismiss = getattr(self.client, "dismiss_action", None)
+        if dismiss is not None and shared:
+            dismiss(entry_id)
 
     def queue_entry_picker(self, entry_id: int) -> Picker:
         """One entry's own actions, or the list again once it is gone."""
@@ -1313,6 +1422,7 @@ class DashboardSession:
     def _in_queue(overlay: Overlay | None) -> bool:
         return isinstance(overlay, Picker) and overlay.purpose in (
             "queue",
+            "queue-archive",
             "queue-entry",
             "queue-job",
         )
@@ -1341,7 +1451,29 @@ class DashboardSession:
                 return self.queue_picker()
             self.dispatch(target, "job log --follow" if job.running else "job log")
             return self.queue_job_picker(target)
+        if picker.purpose in ("queue", "queue-archive") and entry.value.startswith(
+            QUEUE_DISMISS_PREFIX
+        ):
+            entry_id = int(entry.value.removeprefix(QUEUE_DISMISS_PREFIX))
+            found = self.queue.get(entry_id)
+            if found is not None and not self._dismissable(found):
+                self.set_notice("A running action cannot be dismissed")
+            elif found is not None:
+                self._dismiss_entry(entry_id)
+            if picker.purpose == "queue-archive":
+                return self.queue_archive_picker(start_index=picker.start_index)
+            return self.queue_picker(start_index=picker.start_index)
+        if picker.purpose == "queue-archive":
+            if not entry.value.isdigit():
+                return self.queue_picker()
+            selected = self.queue.get(int(entry.value))
+            if selected is not None and selected.pending_question is not None:
+                self.terminal.show_question(selected.id)
+                return self.queue_archive_picker(start_index=picker.entries.index(entry))
+            return replace(self.queue_entry_picker(int(entry.value)), back=picker)
         if picker.purpose == "queue":
+            if entry.value == QUEUE_ARCHIVE:
+                return self.queue_archive_picker()
             if entry.value.startswith("stop:"):
                 entry_id = int(entry.value.removeprefix("stop:"))
                 if not self._stoppable(entry_id):
@@ -1429,12 +1561,10 @@ class DashboardSession:
                 back=self.queue_entry_picker(entry_id),
             )
         if entry.value == "dismiss":
-            if not self.queue.dismiss(entry_id):
+            if not self._dismissable(found):
                 self.set_notice("A running action cannot be dismissed")
                 return self.queue_entry_picker(entry_id)
-            dismiss = getattr(self.client, "dismiss_action", None)
-            if dismiss is not None and entry_id in self.client.action_entries():
-                dismiss(entry_id)
+            self._dismiss_entry(entry_id)
             return self.queue_picker()
         return None
 
@@ -3826,7 +3956,13 @@ class DashboardSession:
 
         None closes the overlay, as in :func:`submit_prompt`.
         """
-        if picker.purpose in ("queue", "queue-entry", "queue-job", "queue-stop-confirm"):
+        if picker.purpose in (
+            "queue",
+            "queue-archive",
+            "queue-entry",
+            "queue-job",
+            "queue-stop-confirm",
+        ):
             return self._queue_chosen(picker, entry)
         if picker.purpose == "container-services":
             try:
