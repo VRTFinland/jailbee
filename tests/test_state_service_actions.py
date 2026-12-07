@@ -46,6 +46,29 @@ def test_resolve_missing_notification_receives_reply(runtime_dir):
         client.close()
 
 
+def test_resolve_notification_checks_current_episode(runtime_dir):
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import UserNotification
+    from tests.test_state_server import Running
+
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path())
+    current = datetime.now(UTC)
+    running.server.notifications.entries["present"] = UserNotification(
+        "present", "action_failed", "", None, "Failed", None, current
+    )
+    client = StateClient(None, version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        assert not client.resolve_notification("present", created_at=current - timedelta(seconds=1))
+        assert client.resolve_notification("present", created_at=current)
+    finally:
+        client.close()
+
+
 def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, monkeypatch):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import ActionViewReply

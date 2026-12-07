@@ -18,6 +18,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from jailbee.state_service.drafts import DraftView
     from jailbee.state_service.protocol import (
         ActionEntry,
@@ -83,7 +85,7 @@ class SnapshotSource(Protocol):
 
     def notifications(self) -> dict[str, UserNotification]: ...
 
-    def resolve_notification(self, key: str) -> bool: ...
+    def resolve_notification(self, key: str, *, created_at: datetime | None = None) -> bool: ...
 
     def draft_view(self, origin: str) -> DraftView | None: ...
 

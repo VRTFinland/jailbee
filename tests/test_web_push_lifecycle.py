@@ -289,6 +289,7 @@ def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tu
     from tests.web_fakes import snapshot
 
     factory = ReplayedFactory(initial=snapshot("alpha-one"))
+    send = deps.pop("push_send", lambda sub, payload, keys: sent.append(payload))
     app = create_app(
         WebDeps(
             snapshot_source=factory,
@@ -296,7 +297,7 @@ def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tu
             clock=FakeClock(),
             pin=PinHolder(generate=pin_sequence()),
             push_key_path=tmp_path / "key",
-            push_send=lambda sub, payload, keys: sent.append(payload),
+            push_send=send,
             **deps,
         )
     )
@@ -308,7 +309,13 @@ def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path,
     from tests.web_fakes import wait_until
 
     sent: list[dict[str, Any]] = []
-    app, factory = _replayed_app(tmp_path, sent)
+    recipients: list[tuple[str, str]] = []
+
+    def send(sub, payload, keys):
+        sent.append(payload)
+        recipients.append((sub.endpoint.rsplit("/", 1)[1], payload["kind"]))
+
+    app, factory = _replayed_app(tmp_path, sent, push_send=send)
     ctx = app.state.web
     with TestClient(app) as client:
         for name in ("phone", "desktop"):
@@ -335,6 +342,7 @@ def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path,
         )
         assert result.status_code == 204, result.text
         wait_until(lambda: any(p["kind"] == "close" for p in sent))
+        assert recipients[2:] == [("desktop", "close")]
         assert source.user_notifications[notice.key].resolved is (kind == "agent")
         if kind == "questions":
             assert [p["kind"] for p in sent] == ["notification", "notification", "close"]

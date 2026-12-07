@@ -116,7 +116,8 @@ from jailbee.update_check import UpdateNotice
 # 82 adds gathered session titles to activity and session marks.
 # 83 initially added action creation timestamps for archive expiry; review removed
 #    them before release because archive age starts at completion instead.
-PROTOCOL = 83
+# 84 lets push dismissal resolve only the specific notice episode it displayed.
+PROTOCOL = 84
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -268,6 +269,7 @@ class UserNotification:
 class ResolveNotification:
     key: str
     request_id: str = ""
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)

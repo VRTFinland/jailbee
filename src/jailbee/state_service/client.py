@@ -75,6 +75,8 @@ from jailbee.state_service.protocol import (
 from jailbee.upgrade import parse_version
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -247,7 +249,9 @@ class StateClient:
         with self._lock:
             return self._latest
 
-    def resolve_notification(self, key: str, timeout: float = 5) -> bool:
+    def resolve_notification(
+        self, key: str, timeout: float = 5, *, created_at: datetime | None = None
+    ) -> bool:
         event = threading.Event()
         replies: list[ResolveNotificationReply] = []
         with self._lock:
@@ -257,7 +261,7 @@ class StateClient:
             request_id = f"resolve-{self._details_serial}"
             self._resolutions[request_id] = (event, replies)
         try:
-            self._send(ResolveNotification(key, request_id))
+            self._send(ResolveNotification(key, request_id, created_at))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("notification resolution timed out")
             if not replies:

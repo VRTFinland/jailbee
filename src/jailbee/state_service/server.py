@@ -575,7 +575,13 @@ class StateServer:
                         entry.key == message.key
                         for entry in (await self._scoped_notifications(client)).entries
                     )
-                    resolved = visible and self.notifications.resolve(message.key)
+                    current = self.notifications.entries.get(message.key)
+                    resolved = (
+                        visible
+                        and current is not None
+                        and (message.created_at is None or current.created_at == message.created_at)
+                        and self.notifications.resolve(message.key)
+                    )
                     if resolved:
                         await self.publish_notifications()
                     if message.request_id:

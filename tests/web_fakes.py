@@ -160,8 +160,9 @@ class FakeSnapshotSource:
         self.on_update()
         return DismissBatchReply("fake", errors, {})
 
-    def resolve_notification(self, key: str) -> bool:
-        if key in self.user_notifications and not self.user_notifications[key].resolved:
+    def resolve_notification(self, key: str, *, created_at: datetime | None = None) -> bool:
+        entry = self.user_notifications.get(key)
+        if entry is not None and not entry.resolved and (created_at is None or entry.created_at == created_at):
             self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
             self.on_update()
             return True
