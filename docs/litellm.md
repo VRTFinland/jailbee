@@ -213,8 +213,8 @@ litellm:
     grok: {model: xai/grok-4.3, oauth: true, context_window: 256000}
   profiles:
     mix:
-      fable: astra       # built-in route: chatgpt/gpt-6-astra
-      opus: sol-high     # built-in route: chatgpt/gpt-6.1-sol
+      fable: astra       # built-in route: chatgpt/gpt-6.2-astra
+      opus: sol-high     # built-in route: chatgpt/gpt-6.2-sol
       sonnet: grok       # the route above: xai/grok-4.3
       haiku: grok
 ```
@@ -229,8 +229,8 @@ litellm:
   enabled: true
   default_profile: mix
   routes:
-    astra:     {model: chatgpt/gpt-6-astra, effort: high}             # built in
-    sol-high:  {model: chatgpt/gpt-6.1-sol, effort: high}             # built in
+    astra:     {model: chatgpt/gpt-6.2-astra, effort: high}             # built in
+    sol-high:  {model: chatgpt/gpt-6.2-sol, effort: high}             # built in
     grok:      {model: xai/grok-4.3, oauth: true, context_window: 256000}
   profiles:
     mix:
@@ -268,12 +268,12 @@ The built-in `codex` profile maps Claude Code tiers to these routes:
 
 | Tier | Route | Model | Effort |
 |---|---|---|---|
-| Fable | `astra` | `chatgpt/gpt-6-astra` | Fixed `high` |
-| Opus | `sol-high` | `chatgpt/gpt-6.1-sol` | Fixed `high` |
+| Fable | `astra` | `chatgpt/gpt-6.2-astra` | Fixed `high` |
+| Opus | `sol-high` | `chatgpt/gpt-6.2-sol` | Fixed `high` |
 | Sonnet | `terra-high` | `chatgpt/gpt-6.1-terra` | Fixed `high` |
 | Haiku | `luna-high` | `chatgpt/gpt-6-luna` | Fixed `high` |
 
-`sol-medium` (`chatgpt/gpt-6.1-sol`, fixed `medium`) is built in too, but no
+`sol-medium` (`chatgpt/gpt-6.2-sol`, fixed `medium`) is built in too, but no
 tier of `codex` maps to it; name it in a profile to use it.
 
 Override only the fields you need in the host's `global.yaml`. A same-named
@@ -285,7 +285,7 @@ litellm:
   enabled: true
   default_profile: fast
   routes:
-    sol-high: {effort: max} # keeps the built-in chatgpt/gpt-6.1-sol model
+    sol-high: {effort: max} # keeps the built-in chatgpt/gpt-6.2-sol model
     luna-floor: {model: chatgpt/gpt-6-luna, min_effort: medium}
   profiles:
     codex: {haiku: luna-floor} # other codex tiers keep their defaults
@@ -333,7 +333,7 @@ Selecting a window larger than the profile's default prints a notice on stderr:
 a larger window can use more of your quota or billing, depending on the
 provider. The configured ceiling
 is each route's `max_context_window`: 1,050,000 for the built-in
-`chatgpt/gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` routes, and for any other
+`chatgpt/gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna` routes, and for any other
 route its `context_window` unless you set one. A profile's ceiling is the smallest
 of its routes', since Claude Code takes one window per session; a value above it
 is refused with the ceiling named. Set `max_context_window` on a route to allow
@@ -659,7 +659,7 @@ litellm:
   enabled: true
   accounts: [personal, work]
   routes:
-    sol-high-work: {model: chatgpt/gpt-6.1-sol, effort: high, account: work}
+    sol-high-work: {model: chatgpt/gpt-6.2-sol, effort: high, account: work}
     luna-work: {model: chatgpt/gpt-6-luna, effort: high, account: work}
   profiles:
     codex-work: {fable: sol-high-work, opus: sol-high-work, sonnet: sol-high-work, haiku: luna-work}

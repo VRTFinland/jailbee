@@ -78,8 +78,8 @@ XAI_AUTH_HOST = "auth.x.ai"
 An `oauth: true` route needs it besides `PROVIDER_HOSTS["xai"]`."""
 
 KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
-    "chatgpt/gpt-6-astra": 1_050_000,
-    "chatgpt/gpt-6.1-sol": 1_050_000,
+    "chatgpt/gpt-6.2-astra": 1_050_000,
+    "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
     "chatgpt/gpt-6-luna": 1_050_000,
 }
@@ -89,8 +89,8 @@ the backend has already refused the prompt. A ChatGPT subscription includes
 the full 1.05M window at no extra cost, so that is the default."""
 
 KNOWN_MAX_CONTEXT_WINDOWS: dict[str, int] = {
-    "chatgpt/gpt-6-astra": 1_050_000,
-    "chatgpt/gpt-6.1-sol": 1_050_000,
+    "chatgpt/gpt-6.2-astra": 1_050_000,
+    "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
     "chatgpt/gpt-6-luna": 1_050_000,
 }
@@ -141,9 +141,9 @@ argument next to the user's own `--append-system-prompt`, so half of that is
 the most a profile may take."""
 
 _BUILTIN_ROUTES: dict[str, dict[str, object]] = {
-    "astra": {"model": "chatgpt/gpt-6-astra", "effort": "high"},
-    "sol-high": {"model": "chatgpt/gpt-6.1-sol", "effort": "high"},
-    "sol-medium": {"model": "chatgpt/gpt-6.1-sol", "effort": "medium"},
+    "astra": {"model": "chatgpt/gpt-6.2-astra", "effort": "high"},
+    "sol-high": {"model": "chatgpt/gpt-6.2-sol", "effort": "high"},
+    "sol-medium": {"model": "chatgpt/gpt-6.2-sol", "effort": "medium"},
     "terra-high": {"model": "chatgpt/gpt-6.1-terra", "effort": "high"},
     "luna-high": {"model": "chatgpt/gpt-6-luna", "effort": "high"},
 }
@@ -244,7 +244,7 @@ class LiteLLMRoute(BaseModel):
     model: str | None = Field(
         default=None,
         description=(
-            "LiteLLM model string, e.g. `chatgpt/gpt-6.1-sol` or "
+            "LiteLLM model string, e.g. `chatgpt/gpt-6.2-sol` or "
             "`openrouter/moonshotai/kimi-k3`. Required for a route jailbee does not ship."
         ),
     )
@@ -280,7 +280,7 @@ class LiteLLMRoute(BaseModel):
             "one window per session, so `claude-jb` passes the smallest among the "
             "profile's routes as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. "
             "Defaults to 1050000 (included in a ChatGPT subscription) for "
-            "`chatgpt/gpt-6-astra`, `chatgpt/gpt-6.1-sol`, `chatgpt/gpt-6.1-terra` and "
+            "`chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, `chatgpt/gpt-6.1-terra` and "
             "`chatgpt/gpt-6-luna`; required for any other model."
         ),
     )
@@ -290,7 +290,7 @@ class LiteLLMRoute(BaseModel):
         description=(
             "The largest window `claude-jb --context` may select for this route, in tokens "
             "(never below `context_window`). A profile's ceiling is the smallest among its "
-            "routes'. Defaults to 1050000 for `chatgpt/gpt-6-astra`, `chatgpt/gpt-6.1-sol`, "
+            "routes'. Defaults to 1050000 for `chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, "
             "`chatgpt/gpt-6.1-terra` and `chatgpt/gpt-6-luna`, and otherwise to "
             "`context_window`: such a route cannot be raised."
         ),

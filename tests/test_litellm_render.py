@@ -89,12 +89,12 @@ def test_instance_config_serves_every_route_every_profile_tier_and_the_catch_all
         "jb.codex.cheap",
         CATCH_ALL,
     }
-    assert models["jb.codex.capable"]["litellm_params"] == {"model": "chatgpt/gpt-6.1-sol"}
+    assert models["jb.codex.capable"]["litellm_params"] == {"model": "chatgpt/gpt-6.2-sol"}
     capable = {k: v for k, v in models["jb.codex.capable"]["model_info"].items() if k != "id"}
     sol_info = {k: v for k, v in models["jb-default-sol-high"]["model_info"].items() if k != "id"}
     assert capable == sol_info
     sol = models["jb-default-sol-high"]
-    assert sol["litellm_params"] == {"model": "chatgpt/gpt-6.1-sol"}
+    assert sol["litellm_params"] == {"model": "chatgpt/gpt-6.2-sol"}
     assert sol["model_info"] == {
         "mode": "responses",
         "max_input_tokens": 1_050_000,
@@ -112,7 +112,7 @@ def test_route_params_pass_through():
     cfg = LiteLLMConfig.model_validate({"routes": {"astra": {"params": {"timeout": 600}}}})
     models = _by_name(render_instance_config(cfg, "default"))
     assert models["jb-default-astra"]["litellm_params"] == {
-        "model": "chatgpt/gpt-6-astra",
+        "model": "chatgpt/gpt-6.2-astra",
         "timeout": 600,
     }
 
@@ -193,9 +193,9 @@ def test_container_profiles():
                 "Claude Code's tier names are aliases here; each runs the backend model below.\n"
                 "Backend context windows are per route; the session defaults to the smallest "
                 "mapped window, and --context can override it within the profile ceiling.\n"
-                "- fable → `chatgpt/gpt-6-astra` "
+                "- fable → `chatgpt/gpt-6.2-astra` "
                 "(route `astra`; effort high; backend context 1050k)\n"
-                "- opus → `chatgpt/gpt-6.1-sol` "
+                "- opus → `chatgpt/gpt-6.2-sol` "
                 "(route `sol-high`; effort high; backend context 1050k)\n"
                 "- sonnet → `chatgpt/gpt-6.1-terra` "
                 "(route `terra-high`; effort high; backend context 1050k)\n"
@@ -444,7 +444,7 @@ def _two_accounts() -> LiteLLMConfig:
             "default_profile": "codex",
             "routes": {
                 "kimi": _KIMI,
-                "sol-low": {"model": "chatgpt/gpt-6.1-sol", "effort": "low", "account": "work"},
+                "sol-low": {"model": "chatgpt/gpt-6.2-sol", "effort": "low", "account": "work"},
             },
             "profiles": {
                 "work": {"opus": "sol-low", "haiku": "kimi"},
@@ -475,7 +475,7 @@ def test_a_routes_own_account_decides_where_it_is_served():
     cfg = LiteLLMConfig.model_validate(
         {
             "accounts": ["personal", "work"],
-            "routes": {"sol-w": {"model": "chatgpt/gpt-6.1-sol", "account": "work"}},
+            "routes": {"sol-w": {"model": "chatgpt/gpt-6.2-sol", "account": "work"}},
             "profiles": {"w": {"opus": "sol-w"}},
         }
     )
@@ -684,7 +684,7 @@ def test_every_scope_is_rendered_beside_the_host_routes():
 
 
 def test_the_catch_all_stays_the_hosts():
-    scopes = {"myrepo": _scope(routes={"luna-high": {"model": "chatgpt/gpt-6.1-sol"}})}
+    scopes = {"myrepo": _scope(routes={"luna-high": {"model": "chatgpt/gpt-6.2-sol"}})}
     models = _by_name(render_instance_config(LiteLLMConfig(), "default", scopes=scopes))
     assert models[CATCH_ALL]["litellm_params"]["model"] == "chatgpt/gpt-6-luna"
 
@@ -774,7 +774,7 @@ def test_scopes_whose_prefix_and_route_names_interleave_stay_apart_on_one_instan
     assert models["jb-a-b.c"]["litellm_params"]["model"] == "openrouter/m-ab-c"
     assert models["jb-a.b-c"]["litellm_params"]["model"] == "openrouter/m-a-bc"
     assert models["jb-default.sol-high"]["litellm_params"]["model"] == "chatgpt/gpt-6-other"
-    assert models["jb-default-sol-high"]["litellm_params"]["model"] == "chatgpt/gpt-6.1-sol"
+    assert models["jb-default-sol-high"]["litellm_params"]["model"] == "chatgpt/gpt-6.2-sol"
 
     table = render_callback_data(host, "default", scopes=scopes)["aliases"]
     for name in ("jb-a-b.c", "jb-a.b-c", "jb-default.sol-high", "jb-default-sol-high"):
@@ -801,13 +801,13 @@ def test_a_renamed_route_keeps_the_tier_alias_a_running_session_holds():
     before = LiteLLMConfig()
     after = LiteLLMConfig.model_validate(
         {
-            "routes": {"sol-max": {"model": "chatgpt/gpt-6.1-sol", "effort": "max"}},
+            "routes": {"sol-max": {"model": "chatgpt/gpt-6.2-sol", "effort": "max"}},
             "profiles": {"codex": {"opus": "sol-max"}},
         }
     )
     held = container_profiles(before, base_urls={"default": "u"})["codex"]["tiers"]["opus"]
     models = _by_name(render_instance_config(after, "default"))
-    assert models[held]["litellm_params"] == {"model": "chatgpt/gpt-6.1-sol"}
+    assert models[held]["litellm_params"] == {"model": "chatgpt/gpt-6.2-sol"}
     assert render_callback_data(after, "default")["aliases"][held]["effort"] == "max"
 
 
