@@ -34,12 +34,18 @@ class MenuPicker(Picker):
     path: str = ""
 
     @classmethod
-    def from_picker(
-        cls, picker: Picker, parent: MenuState | None, path: str
-    ) -> MenuPicker:
+    def from_picker(cls, picker: Picker, parent: MenuState | None, path: str) -> MenuPicker:
         return cls(
-            picker.purpose, picker.title, picker.entries, picker.target, picker.carry,
-            picker.back, picker.detail, picker.start_index, parent, path,
+            picker.purpose,
+            picker.title,
+            picker.entries,
+            picker.target,
+            picker.carry,
+            picker.back,
+            picker.detail,
+            picker.start_index,
+            parent,
+            path,
         )
 
 

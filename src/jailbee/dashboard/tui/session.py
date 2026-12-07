@@ -2788,7 +2788,8 @@ class DashboardSession:
             fresh = self.open_orchestration(overlay.target, start_index=overlay.start_index)
             self.overlay = (
                 replace(overlay, entries=fresh.entries, detail=fresh.detail)
-                if isinstance(overlay, MenuPicker) and fresh is not None else fresh
+                if isinstance(overlay, MenuPicker) and fresh is not None
+                else fresh
             )
 
     def open_memory_picker(self, container: str) -> Picker | None:
@@ -3047,7 +3048,8 @@ class DashboardSession:
             start = max(0, min(shown.start_index, len(fresh.entries) - 1))
             fresh = (
                 replace(shown, entries=fresh.entries, carry=fresh.carry, start_index=start)
-                if isinstance(shown, MenuPicker) else replace(fresh, start_index=start)
+                if isinstance(shown, MenuPicker)
+                else replace(fresh, start_index=start)
             )
             if shown is overlay:
                 self.overlay = fresh
@@ -4548,9 +4550,7 @@ class DashboardSession:
                 # Handled here: it is not a CLI verb to dispatch.
                 self.overlay = self.open_group_picker("container-group", target)
             elif verb in dact.CONTAINER_VERBS:
-                node = next(
-                    (node for node in menu_nodes(menu, group) if node.verb == verb), None
-                )
+                node = next((node for node in menu_nodes(menu, group) if node.verb == verb), None)
                 step = self.open_container_entry(target, verb)
                 if node is not None and node.dynamic:
                     if isinstance(step, Picker):

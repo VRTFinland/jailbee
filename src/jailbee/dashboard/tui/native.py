@@ -66,7 +66,13 @@ from jailbee.dashboard.tui.menu_state import (
     menu_title,
     menu_width,
 )
-from jailbee.dashboard.tui.overlay import CommandState, MenuPicker, NativeState, Overlay, overlay_key
+from jailbee.dashboard.tui.overlay import (
+    CommandState,
+    MenuPicker,
+    NativeState,
+    Overlay,
+    overlay_key,
+)
 from jailbee.egress_scope import EntryRow
 
 NATIVE_LIST_ID = "native-list"

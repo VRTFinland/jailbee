@@ -630,7 +630,8 @@ def context_menu_tree(
         dynamic = {dact.SNAPSHOTS, dact.MOUNTS, dact.SERVICES, dact.ORCHESTRATION}
         nodes = tuple(
             replace(n, label=n.label.removesuffix("…") + " →", dynamic=True)
-            if n.verb in dynamic else n
+            if n.verb in dynamic
+            else n
             for n in nodes
         )
     nodes = _regroup_container(nodes)

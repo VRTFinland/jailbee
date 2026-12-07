@@ -57,7 +57,9 @@ def test_terminal_picker_families_are_submenus():
     tree = context_menu_tree("container", include_ancestors=False, group=group, container=row.name)
     by_verb = {node.verb: node for node in tree}
     by_verb.update({child.verb: child for node in tree for child in node.children})
-    assert {by_verb[verb].kind for verb in ("snapshots", "mounts", "services", "orchestration")} == {"submenu"}
+    assert {
+        by_verb[verb].kind for verb in ("snapshots", "mounts", "services", "orchestration")
+    } == {"submenu"}
 
 
 def test_session_ancestors_are_unsupported() -> None:
@@ -368,7 +370,10 @@ def test_appendix_paths_keys_and_uniqueness_across_context_states(state, mode, p
             if state == "Running":
                 assert next(n.key for n in tree if n.label == "Services →") == "V"
         else:
-            assert next((path, n.key) for path, n in placements if n.verb == "snapshots") == (("Lifecycle →",), "N")
+            assert next((path, n.key) for path, n in placements if n.verb == "snapshots") == (
+                ("Lifecycle →",),
+                "N",
+            )
         assert ("git push" in by_verb) == (state == "Running" and mode == "clone")
         assert ("git push --pr" in by_verb) == (
             state == "Running" and mode == "clone" and pr is not None
