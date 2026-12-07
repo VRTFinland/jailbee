@@ -173,7 +173,8 @@ export function notificationMenuRows(rows: NotificationRow[]): NotificationRow[]
     const failed = important.filter(row => row.kind === 'failed' && row.key !== 'refusal')
     const time = (row: NotificationRow) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
     const selected = [...urgent, ...failed.sort((a, b) => time(b) - time(a))].slice(0, 5)
-    return [...selected.filter(row => row.kind !== 'failed'), ...rows.filter(row => row.kind === 'running'), ...selected.filter(row => row.kind === 'failed')]
+    const urgentCount = Math.min(urgent.length, selected.length)
+    return [...selected.slice(0, urgentCount), ...rows.filter(row => row.kind === 'running'), ...selected.slice(urgentCount)]
 }
 
 /** The tab count includes important rows whether or not they have been seen. */
