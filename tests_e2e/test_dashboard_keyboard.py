@@ -127,7 +127,7 @@ def test_context_chord_opens_container_view_inline_actions(
     expect(popup).not_to_be_visible()
 
 
-def test_reader_context_chord_opens_session_ancestors_and_compact_card(
+def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -166,21 +166,15 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
-    card = quick.locator('[data-container="work-1"].compact')
-    expect(card).to_be_visible()
+    # No compact card in the quick menu (#239): the container's actions are in the breadcrumb.
+    expect(quick.locator('[data-container="work-1"]')).to_have_count(0)
     expect(quick.get_by_role("button", name="Session", exact=True)).to_have_count(0)
-    card.get_by_role("button", name="Actions for 1").click()
-    nested = page.get_by_role("menu", name="Actions for 1")
-    expect(nested).to_be_visible()
-    expect(nested.get_by_role("menuitem", name="Repository", exact=True)).to_be_visible()
-    expect(nested.get_by_role("menuitem", name="Global", exact=True)).to_be_visible()
-    expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
+    notifications = quick.get_by_role("group", name="Notifications", exact=True)
+    expect(notifications).to_be_visible()
     expect(quick.get_by_role("slider", name="Content width")).to_have_count(0)
     assert quick.get_by_role("group", name="Display shortcuts").evaluate(
-        "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
-        card.element_handle(),
+        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        notifications.element_handle(),
     )
     expect(quick).to_be_visible()
     page.keyboard.press("Escape")
@@ -201,32 +195,6 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
-    page.keyboard.press("Control+k")
-    expect(quick).to_be_visible()
-    card = quick.locator('[data-container="work-1"].compact')
-    pr = card.locator("a.pr")
-    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
-    original_url = page.url
-    page.context.route(
-        "https://github.com/acme/widgets/pull/42",
-        lambda route: route.fulfill(status=200, body="PR"),
-    )
-    with page.expect_popup() as popup:
-        pr.click()
-    expect(quick).not_to_be_visible()
-    assert page.url == original_url
-    popup.value.close()
-    page.keyboard.press("Control+k")
-    expect(quick).to_be_visible()
-    quick.locator('[data-container="work-1"]').get_by_role("button", name="Actions for 1").click()
-    page.get_by_role("menu", name="Actions for 1").get_by_role(
-        "menuitem", name="Outbox · o", exact=True
-    ).click()
-    expect(quick).not_to_be_visible()
-    outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
-    expect(outbox).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(outbox).not_to_be_visible()
 
 
 def test_card_menu_omits_ancestors_but_container_context_keeps_them(
