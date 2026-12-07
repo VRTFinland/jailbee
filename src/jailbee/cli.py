@@ -9708,7 +9708,9 @@ def egress_add_cmd(
     from jailbee.incus import Incus
 
     try:
-        entries, name = egress_scope.egress_arguments(entries, cfg, Incus(), container_option, repo=repo)
+        entries, name = egress_scope.egress_arguments(
+            entries, cfg, Incus(), container_option, repo=repo
+        )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
     entry = None if not entries else entries[0]
@@ -9877,7 +9879,9 @@ def egress_rm_cmd(
     from jailbee.incus import Incus
 
     try:
-        entries, name = egress_scope.egress_arguments(entries, cfg, Incus(), container_option, repo=repo)
+        entries, name = egress_scope.egress_arguments(
+            entries, cfg, Incus(), container_option, repo=repo
+        )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
     entry = None if not entries else entries[0]

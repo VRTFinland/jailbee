@@ -1348,7 +1348,9 @@ def test_repo_legacy_container_argument_is_ignored(tmp_path, mocker, command):
     _cfg, incus = _repo(tmp_path, mocker)
     incus.list_containers.return_value = [{"name": "myrepo-box"}]
     mocker.patch("jailbee.egress_scope.resolve_entries", return_value=[])
-    mocker.patch("jailbee.egress_scope.local_entries", return_value=["a.org"] if command == "rm" else [])
+    mocker.patch(
+        "jailbee.egress_scope.local_entries", return_value=["a.org"] if command == "rm" else []
+    )
     add = mocker.patch("jailbee.egress_scope.add_local_entry")
     remove = mocker.patch("jailbee.egress_scope.remove_local_entry", return_value=True)
     result = runner.invoke(app, ["net", "egress", command, "a.org", "box", "--repo"])
@@ -1358,7 +1360,9 @@ def test_repo_legacy_container_argument_is_ignored(tmp_path, mocker, command):
 
 def test_existing_container_override_does_not_resolve_dns(tmp_path, mocker):
     _repo(tmp_path, mocker, extras=["a.org"])
-    resolve = mocker.patch("jailbee.egress_scope.resolve_entries", side_effect=AssertionError("DNS"))
+    resolve = mocker.patch(
+        "jailbee.egress_scope.resolve_entries", side_effect=AssertionError("DNS")
+    )
     result = runner.invoke(app, ["net", "egress", "add", "a.org"])
     assert result.exit_code == 0, result.output
     resolve.assert_not_called()

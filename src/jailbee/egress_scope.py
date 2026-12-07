@@ -334,15 +334,19 @@ def egress_arguments(
         raise
     names = {str(row["name"]) for row in instances}
     matches = [
-        arg for arg in arguments
-        if arg in names or any(short_name(cfg, name) == arg for name in names)
+        arg
+        for arg in arguments
+        if arg in names
+        or any(short_name(cfg, name) == arg for name in names)
         or find_by_alias(cfg, instances, arg) is not None
     ]
     if len(matches) > 1:
         raise ValueError(f"multiple container names: {', '.join(matches)}")
     if matches and container_option is not None and not repo:
         raise ValueError("pass NAME or --container, not both")
-    return [arg for arg in arguments if arg not in matches], matches[0] if matches else container_option
+    return [arg for arg in arguments if arg not in matches], matches[
+        0
+    ] if matches else container_option
 
 
 def add_container_entry(
