@@ -63,11 +63,10 @@ def test_child_submenu_is_first_and_orders_children_by_activity():
         container("alpha-other"),
     )
     menus = menus_for(group)
-    for key in ("containers", "card_containers"):
-        entries = menus[key]["alpha-parent"]
-        assert entries[0]["label"] == "Child containers (3)"
-        assert entries[0]["child_containers"] == ["alpha-m-creating", "alpha-z-new", "alpha-a-old"]
-        assert not any("child_containers" in item for item in menus[key]["alpha-other"])
+    entries = menus["containers"]["alpha-parent"]
+    assert entries[0]["label"] == "Child containers (3)"
+    assert entries[0]["child_containers"] == ["alpha-m-creating", "alpha-z-new", "alpha-a-old"]
+    assert not any("child_containers" in item for item in menus["containers"]["alpha-other"])
 
 
 def test_child_submenu_includes_only_visible_cross_repository_children():
@@ -95,10 +94,9 @@ def test_child_submenu_includes_only_visible_cross_repository_children():
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
-    for key in ("containers", "card_containers"):
-        entry = menus[key]["alpha-parent"][0]
-        assert entry["label"] == "Child containers (1)"
-        assert entry["child_containers"] == ["beta-child"]
+    entry = menus["containers"]["alpha-parent"][0]
+    assert entry["label"] == "Child containers (1)"
+    assert entry["child_containers"] == ["beta-child"]
     assert "secret-child" not in str(menus)
 
 
@@ -284,12 +282,11 @@ def test_card_menu_omits_ancestors_while_context_menu_keeps_them():
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
     full = menus["containers"]["alpha-one"]
-    card = menus["card_containers"]["alpha-one"]
+    assert "card_containers" not in menus
     assert [item["label"] for item in full if item["label"] in {"Repository", "Global"}] == [
         "Repository",
         "Global",
     ]
-    assert not any(item["label"] in {"Repository", "Global"} for item in card)
     assert all(
         item["section"] == "Ancestors" for item in full if item["label"] in {"Repository", "Global"}
     )

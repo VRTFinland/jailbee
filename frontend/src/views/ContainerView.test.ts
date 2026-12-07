@@ -592,7 +592,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     view.repos[0]!.containers[0]!.name = 'alpha-1'
     view.repos[0]!.containers[0]!.short_name = '1'
     dashboard.state.view = view
-    dashboard.state.cardActionMenus = {'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}]}
+    dashboard.state.actionMenus = {'alpha-1': [{label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]}]}
     const {wrapper} = await mountContainer(serve(), dashboard)
     await openContainerMenu(wrapper)
     const popup = wrapper.get<HTMLElement>('[role="dialog"]').element

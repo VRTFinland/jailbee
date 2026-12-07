@@ -11,7 +11,7 @@ const props = defineProps<{name: string; includeAncestors?: boolean}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const mergeLabel = computed(() => dashboard && mergeContainerLabel(dashboard.state, props.name))
-const items = computed(() => presentContextActions((props.includeAncestors ? dashboard?.state.actionMenus[props.name] : dashboard?.state.cardActionMenus?.[props.name] ?? dashboard?.state.actionMenus[props.name]) ?? []))
+const items = computed(() => presentContextActions((dashboard?.state.actionMenus[props.name] ?? []).filter(item => props.includeAncestors || item.section !== "Ancestors")))
 const ownActions = useContextActions()
 const parentActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
 const actions = props.includeAncestors && parentActions ? parentActions : ownActions

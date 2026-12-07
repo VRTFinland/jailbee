@@ -363,7 +363,6 @@ class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
-    card_containers: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     own_repositories: dict[str, list[dict[str, Any]]] | None = None

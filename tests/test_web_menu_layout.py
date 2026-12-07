@@ -80,7 +80,6 @@ def test_breadcrumb_menus_contain_only_the_clicked_context_and_reuse_action_ids(
     for key, target, context, full in [
         ("own_repositories", "alpha", "repository", "repositories"),
         ("own_sessions", "alpha-one", "session", None),
-        ("card_containers", "alpha-one", "container", "containers"),
     ]:
         own = menus[key][target]
         assert own
@@ -109,7 +108,7 @@ def test_section_descriptors_have_unique_paths() -> None:
 
 
 def test_regrouped_container_submenus_keep_their_semantic_icons() -> None:
-    menu = _rich_menus()["card_containers"]["alpha-one"]
+    menu = _rich_menus()["containers"]["alpha-one"]
     icons = {item["label"]: item["icon"] for item in menu if "items" in item}
     assert icons["Agent"] == "agent"
     assert icons["Git & PR"] == "git"

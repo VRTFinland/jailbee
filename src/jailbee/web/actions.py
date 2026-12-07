@@ -435,7 +435,6 @@ class BrowserActions:
         global_actions = context_wire(context_menu_tree("global", **shared))
         repositories = {}
         containers = {}
-        card_containers = {}
         own_repositories = {}
         own_sessions = {}
         for group in groups:
@@ -500,11 +499,6 @@ class BrowserActions:
                 containers[container.name] = context_wire(
                     context_menu_tree("container", **args), group, container.name
                 )
-                card_containers[container.name] = context_wire(
-                    context_menu_tree("container", **{**args, "include_ancestors": False}),
-                    group,
-                    container.name,
-                )
                 own_sessions[container.name] = context_wire(
                     context_menu_tree("session", **{**args, "include_ancestors": False}),
                     group,
@@ -515,7 +509,6 @@ class BrowserActions:
         return ActionMenus(
             disabled=commands_disabled,
             containers=containers or None,
-            card_containers=card_containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             own_repositories=own_repositories or None,

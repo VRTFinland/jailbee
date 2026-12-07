@@ -139,7 +139,7 @@ _Avoid_: style guide, storybook
 **Compact card**:
 A container card variant whose surface links to the container view while its
 PR, session and exception links remain separate targets. Its action menu opens
-the full container context, including ancestor submenus, as a nested popover.
+the full container context, including ancestor submenus, using the shared menu primitive.
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared
