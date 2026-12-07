@@ -17,7 +17,9 @@ def test_front_page_chooses_layout_for_viewport(
     page.reload()
 
     table = page.get_by_role("table", name="Containers")
-    card = page.get_by_role("listitem").filter(has=page.get_by_role("link", name="main", exact=True))
+    card = page.get_by_role("listitem").filter(
+        has=page.get_by_role("link", name="main", exact=True)
+    )
     if width == 1280:
         expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
         expect(card).to_have_count(0)
