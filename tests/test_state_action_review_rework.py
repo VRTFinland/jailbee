@@ -536,7 +536,7 @@ def test_batch_notice_scope_uses_snapshot_during_concurrent_publication(
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     pool = ThreadPoolExecutor(1)
-    original = StateServer._repo_free_notice_visible
+    original = StateServer._action_notice_visible
 
     def held(self, entry, recipient, **kwargs):
         entered.set()
@@ -545,7 +545,7 @@ def test_batch_notice_scope_uses_snapshot_during_concurrent_publication(
 
     try:
         client.wait_first_snapshot(3)
-        monkeypatch.setattr(StateServer, "_repo_free_notice_visible", held)
+        monkeypatch.setattr(StateServer, "_action_notice_visible", held)
         result = pool.submit(client.dismiss_batch, [], ["one"], timeout=1)
         assert entered.wait(2)
         from dataclasses import replace
