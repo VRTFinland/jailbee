@@ -108,6 +108,7 @@ from jailbee.state_service.protocol import UserNotification
 # 60 (#235) adds the creation phase and active child counts to container rows and a
 #    Child containers submenu node to container menus.
 # 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
+# 62 (#236) adds short_title to quick-action chips and removes card_containers.
 PROTOCOL_VERSION = 62
 
 CLOSE_UNAUTHORIZED = 4001
