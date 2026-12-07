@@ -9653,11 +9653,15 @@ def _egress_target(
 @egress_app.command("add")
 def egress_add_cmd(
     arguments: Annotated[
-        list[str] | None, typer.Argument(
+        list[str] | None,
+        typer.Argument(
             metavar="[ENTRY|NAME]...",
-            help="Host, IP, CIDR or wildcard, optionally with port; hosts are resolved now. A container NAME may appear anywhere.",
+            help=(
+                "Host, IP, CIDR or wildcard, optionally with port; hosts are resolved now. "
+                "A container NAME may appear anywhere."
+            ),
             autocompletion=completion.complete_container,
-        )
+        ),
     ] = None,
     container_option: Annotated[
         str | None,
@@ -9795,11 +9799,17 @@ def egress_add_cmd(
                 raise typer.Exit(2)
     if not repo and len(entries) > 1:
         assert container is not None
-        pending = [item for item in entries if item not in cfg.effective_egress_allow()
-                   and (item not in extras or for_ is not None or no_revert)]
+        pending = [
+            item
+            for item in entries
+            if item not in cfg.effective_egress_allow()
+            and (item not in extras or for_ is not None or no_revert)
+        ]
         if pending:
             try:
-                changed = egress_scope.add_container_entries(cfg, incus, container, pending, until=until)
+                changed = egress_scope.add_container_entries(
+                    cfg, incus, container, pending, until=until
+                )
             except egress_scope.ContainerEntryError as exc:
                 error(str(exc))
                 raise typer.Exit(exc.exit_code) from exc
@@ -9831,7 +9841,9 @@ def egress_add_cmd(
             if is_wildcard_entry(entry) and not egress_proxy.proxy_up_or_warn(
                 incus, storage_pool=cfg.service_storage_pool()
             ):
-                proxy_failure = f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
+                proxy_failure = (
+                    f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
+                )
                 continue
             success(f"{added} Run `jailbee apply` to push it.")
             continue
@@ -9863,11 +9875,14 @@ def egress_add_cmd(
 @egress_app.command("rm")
 def egress_rm_cmd(
     arguments: Annotated[
-        list[str] | None, typer.Argument(
+        list[str] | None,
+        typer.Argument(
             metavar="[ENTRY|NAME]...",
-            help="Stored entries to remove, matched literally; a container NAME may appear anywhere.",
+            help=(
+                "Stored entries to remove, matched literally; a container NAME may appear anywhere."
+            ),
             autocompletion=completion.complete_egress_remove,
-        )
+        ),
     ] = None,
     container_option: Annotated[
         str | None,
@@ -9966,7 +9981,8 @@ def egress_rm_cmd(
             if item in cfg.effective_egress_allow():
                 error(
                     f"'{item}' comes from your config, not from an override; "
-                    f"overrides can only widen the allowlist. Edit {_egress_config_source(cfg, config)} and run `jailbee apply`."
+                    f"overrides can only widen the allowlist. "
+                    f"Edit {_egress_config_source(cfg, config)} and run `jailbee apply`."
                 )
             else:
                 scope = "a repo override" if repo else f"an override on '{container}'"

@@ -1401,7 +1401,10 @@ def test_batch_stores_all_when_wildcard_proxy_is_down(tmp_path, mocker, repo):
     sync = mocker.patch("jailbee.egress_scope._sync_container_entry", return_value=False)
     stored = []
     mocker.patch("jailbee.egress_scope.container_extras", side_effect=lambda *a: list(stored))
-    mocker.patch("jailbee.egress_scope.set_container_extras", side_effect=lambda i, n, v: stored.__setitem__(slice(None), v))
+    mocker.patch(
+        "jailbee.egress_scope.set_container_extras",
+        side_effect=lambda i, n, v: stored.__setitem__(slice(None), v),
+    )
     args = ["net", "egress", "add", "*.example.org", "other.org"]
     if repo:
         args.append("--repo")
@@ -1445,8 +1448,9 @@ def test_rm_missing_reports_container_scope(tmp_path, mocker, configured):
 
 
 def test_rm_completion_includes_repo_entries(tmp_path, mocker):
-    from jailbee import completion
     import typer
+
+    from jailbee import completion
 
     cfg, incus = _repo(tmp_path, mocker)
     mocker.patch.object(completion, "_load", return_value=(cfg, incus))
