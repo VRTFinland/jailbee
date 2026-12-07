@@ -99,7 +99,24 @@ describe("TitleBar breadcrumbs", () => {
         expect(menu.isConnected).toBe(false)
         expect(getByRole(document.body, 'dialog', {name: 'JailBee'})).toBeTruthy()
     })
-    it('uses the server activity order for the logo and hides live-only actions for a closed current session', async () => {
+    it('uses the server activity order for the logo on the front page', async () => {
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        view.repos.push({prefix: 'recent', containers: []})
+        view.repository_activity_order = ['recent', 'work']
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', name: 'front', component: {template: '<div />'}},
+            {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+        ]})
+        await router.push('/')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'JailBee'}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await userEvent.setup().click(getByRole(wrapper.element, 'button', {name: 'JailBee'}))
+        const logoDialog = getByRole(document.body, 'dialog', {name: 'JailBee'})
+        expect(Array.from(logoDialog.querySelectorAll('button[data-submenu]')).map(button => button.textContent?.trim())).toEqual(['recent', 'work'])
+    })
+    it('leaves repositories out of the logo off the front page and hides live-only actions for a closed current session', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         view.repos.push({prefix: 'recent', containers: []})
         view.repository_activity_order = ['recent', 'work']
@@ -121,7 +138,8 @@ describe("TitleBar breadcrumbs", () => {
         await user.click(getByRole(wrapper.element, 'button', {name: 'JailBee'}))
         const logoDialog = getByRole(document.body, 'dialog')
         expect(getByRole(logoDialog, 'link', {name: 'Dashboard'})).toBeTruthy()
-        expect(Array.from(logoDialog.querySelectorAll('button[data-submenu]')).map(button => button.textContent?.trim())).toEqual(['recent', 'work'])
+        expect(logoDialog.querySelectorAll('button[data-submenu]')).toHaveLength(0)
+        expect(logoDialog.textContent).not.toContain('Repositories')
         await user.keyboard('{Escape}')
         await user.click(getByRole(wrapper.element, 'button', {name: 'Closed task'}))
         const dialog = getByRole(document.body, 'dialog', {name: 'Closed task'})
@@ -193,7 +211,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
         expect(getByRole(document.body, 'button', {name: 'claude one · working'})).toBeTruthy()
     })
-    it("opens a repository crumb with sibling repositories", async () => {
+    it("opens a repository crumb listing every repository with the current one marked", async () => {
         const view = samples.front_page.view
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/', name: 'front', component: {template: '<div />'}},
@@ -208,7 +226,8 @@ describe("TitleBar breadcrumbs", () => {
         await userEvent.setup().click(getByRole(wrapper.element, 'button', {name: 'alpha'}))
         const dialog = getByRole(document.body, 'dialog', {name: 'alpha'})
         expect(getByRole(dialog, 'link', {name: 'Open repository view'}).getAttribute('href')).toBe('/repos/alpha')
-        expect(Array.from(dialog.querySelectorAll('button[data-submenu]')).some(button => button.textContent?.trim() === 'alpha')).toBe(false)
+        const current = Array.from(dialog.querySelectorAll('button[data-submenu]')).filter(button => button.getAttribute('aria-current') === 'true')
+        expect(current.map(button => button.textContent?.trim())).toEqual(['alpha'])
     })
     it("uses route identity for renamed crumbs and navigates popup destinations with arrows", async () => {
         const router = createRouter({history: createMemoryHistory(), routes: [
@@ -231,9 +250,9 @@ describe("TitleBar breadcrumbs", () => {
         await user.click(trigger)
         const popup = getByRole(document.body, 'dialog', {name: 'My repository'})
         expect(getByRole(popup, 'link', {name: 'Open repository view'})).toBe(document.activeElement)
-        const firstRepo = popup.querySelector<HTMLElement>('button[data-submenu]')!
-        await user.keyboard('{ArrowDown}')
-        expect(document.activeElement).toBe(firstRepo)
+        const beta = popup.querySelector<HTMLElement>('button[data-submenu="beta"]')!
+        await user.keyboard('{ArrowDown}{ArrowDown}')
+        expect(document.activeElement).toBe(beta)
         await user.keyboard('{Enter}')
         await flushPromises()
         expect(document.activeElement).toBe(getByRole(popup, 'link', {name: 'Open repository view'}))

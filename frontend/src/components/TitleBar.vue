@@ -8,6 +8,7 @@ import {useDashboard} from "../dashboard"
 import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import {containerActions} from "../composables/contextActions"
+import {menuRepositories} from "./menuOrder"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
@@ -25,9 +26,7 @@ const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])
 const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route?.params.prefix || repo.containers.some(row => row.name === props.container || row.name === route?.params.name)))
-// Activity order is a server-owned projection of the scoped shared snapshot.
-const recentRepos = computed(() => (dashboard?.state.view?.repository_activity_order ?? repos.value.map(repo => repo.prefix))
-    .flatMap(prefix => repos.value.find(repo => repo.prefix === prefix) ?? []))
+const recentRepos = computed(() => menuRepositories(dashboard?.state.view))
 interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => {
     const popup = crumbData(crumb)

@@ -492,8 +492,8 @@ terminal dashboard's repository menu. Repository **Network → Egress…** opens
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
-Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and finally a
-**Repositories** list in activity order, marking the current repository. Global
+Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and, on the front
+page only, a **Repositories** list in activity order. Global
 config is unavailable on the web: its tooltip directs you to a local terminal. Notifications stays in the three-dot menu, not the logo
 menu. Global actions remain available in the logo menu under the same policy;
 Resume appears only when recovery candidates exist. The front-page filter is in
@@ -1699,21 +1699,24 @@ An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
 The compact title bar keeps every breadcrumb level. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
-popup then shows the current container's compact card before that level's actions
-without ancestors and its siblings. Category headings across menus use the same
-style as the logo menu. The repository popup starts with **Open repository view**
-and repository actions, then lists every other repository in activity order under
-**Repositories**. The logo lists Dashboard and global actions, then all repositories
-under **Repositories** (marking the current one). Neither list has a recent-repository
-cap or a More row. A repository row
+popup then shows the current container's compact card, whose three-dot menu holds
+the container's actions (the popup has no action rows of its own), and, under
+**Other containers**, the sibling cards of the same repository with their own
+menus and live links. Category headings across menus use the same style as the
+logo menu. The repository popup starts with **Open repository view** and an
+**Actions** submenu holding the repository actions under their section headings,
+then lists every repository in activity order under **Repositories**, marking the
+current one. The logo lists Dashboard and global actions; on the front page, where
+no repository crumb exists, it also lists all repositories under **Repositories**.
+Neither list has a recent-repository cap or a More row. Action keys still work at
+the top of the container and repository popups, although the actions sit behind a
+card menu or the Actions submenu. A repository row
 opens a submenu with **Open repository view**, all its containers as
 compact cards in activity order and **New container…**. Back or Escape returns to
-the list; the whole popup scrolls within the viewport. The container popup shows
-**Other containers** from the same repository as compact cards with their own
-menus and live links. A container with children has **Child containers (N)** first
-in its context actions; it opens compact child cards in activity
-order. Selecting a card opens that child's container view. Session popups put
-actions before siblings.
+the list; the whole popup scrolls within the viewport. A container with children has
+**Child containers (N)** first in its card's menu; it opens compact child cards in
+activity order. Selecting a card opens that child's container view. Session popups
+put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first. Activity ordering comes from shared
 dashboard state, not frontend gathering. On a wide screen with a fine pointer,

@@ -49,3 +49,46 @@ def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     expect(row).to_be_focused()
     page.keyboard.press("Escape")
     expect(root).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_repository_breadcrumb_actions_fly_out_on_desktop_and_replace_on_a_phone(
+    logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    trigger = panel.get_by_role("button", name="Repository breadcrumb", exact=True)
+    trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+    trigger.click()
+    popup = page.get_by_role("dialog", name="Repository breadcrumb", exact=True)
+    row = popup.get_by_role("button", name="Actions", exact=True)
+    row.click()
+    action = popup.get_by_role("button", name="Session history", exact=True)
+    expect(action).to_be_focused()
+    if width == 1280:
+        flyout = popup.get_by_role("group", name="Actions", exact=True)
+        root = popup.locator(".ui-submenu-root")
+        root_box, child_box = root.bounding_box(), flyout.bounding_box()
+        row_box, first_box = row.bounding_box(), action.bounding_box()
+        assert root_box and child_box and row_box and first_box
+        assert abs(first_box["y"] - row_box["y"]) <= 2
+        assert (
+            child_box["x"] >= root_box["x"] + root_box["width"]
+            or child_box["x"] + child_box["width"] <= root_box["x"]
+        )
+        expect(row).to_be_visible()
+    else:
+        expect(popup.get_by_role("group", name="Actions", exact=True)).to_have_count(0)
+        expect(row).to_have_count(0)
+        expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(action).to_have_count(0)
+    expect(popup.get_by_role("button", name="Actions", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(popup).to_have_count(0)
