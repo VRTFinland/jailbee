@@ -207,6 +207,17 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
         {agent: "claude", state: "waiting", activity_age_seconds: 360},
     ]}})
 
+const LIST_CELL_SAMPLE: ContainerRow = {
+    ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
+    card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
+        pr: {number: 42, state: 'draft', slug: 'example/widgets'}},
+}
+const LIST_CELLS = [
+    ['cpu', '42%'], ['mem_pct', '50%'], ['agent_compact', 'waiting'], ['doing', 'pytest x2'],
+    ['wt', '+12 -3'], ['sync', ''], ['conflict', 'conflict'], ['pr', '#42'], ['outbox', '✉3'],
+    ['children', '1/2'], ['state', 'Running'], ['age', '3d'],
+]
+
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
@@ -367,8 +378,8 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group" data-group="list-cells">
-                        <div class="group-title">List cells</div>
-                        <div class="samples"><ListCell v-for="sample in [{column: 'cpu', text: '42%'}, {column: 'mem', text: '1 GiB'}, {column: 'agent_compact', text: 'waiting'}, {column: 'wt', text: '+12 -3'}, {column: 'conflict', text: 'conflict'}, {column: 'pr', text: '#42'}, {column: 'outbox', text: '3'}, {column: 'children', text: '1/2'}, {column: 'state', text: 'Running'}]" :key="sample.column" :column="sample.column" :text="sample.text" :row="{...CARD_SAMPLES[0], child_count: 2, active_child_count: 1}" /></div>
+                        <h3 class="group-title">List cells</h3>
+                        <div class="samples"><ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" /></div>
                     </div>
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>
