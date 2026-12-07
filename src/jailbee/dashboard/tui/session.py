@@ -1971,7 +1971,7 @@ class DashboardSession:
                 transport=self.transport,
             ):
                 entries.append(PickerEntry("Release child…", "release"))
-        return Picker(
+        picker = Picker(
             "container-orchestration",
             f"Orchestration for '{info.display_name}'",
             tuple(entries),
@@ -1979,6 +1979,18 @@ class DashboardSession:
             detail=orchestration_summary(info),
             start_index=start_index,
         )
+        previous = self.overlay
+        while isinstance(previous, (Picker, TextPrompt)):
+            if (
+                isinstance(previous, MenuPicker)
+                and previous.purpose == picker.purpose
+                and previous.target == container
+            ):
+                return replace(
+                    previous, entries=picker.entries, detail=picker.detail, start_index=start_index
+                )
+            previous = previous.back
+        return picker
 
     def submit_orchestration(
         self, picker: Picker, entry: PickerEntry
@@ -4392,7 +4404,18 @@ class DashboardSession:
         picker = self.overlay
         assert isinstance(picker, Picker)
         self.overlay = picker.back
-        self.overlay = self.submit_picker(picker, entry)
+        following = self.submit_picker(picker, entry)
+        if isinstance(picker, MenuPicker) and picker.purpose == "container-orchestration":
+            if isinstance(following, Picker) and following.purpose == picker.purpose:
+                following = MenuPicker.from_picker(
+                    replace(following, title=picker.title), picker.parent, picker.path
+                )
+            elif isinstance(following, (Picker, TextPrompt)) and (
+                following.back is None
+                or isinstance(following.back, Picker) and following.back.purpose == picker.purpose
+            ):
+                following = replace(following, back=picker)
+        self.overlay = following
         if self._in_queue(picker) and not self._in_queue(self.overlay):
             if picker.purpose == "queue" and entry.value == "close":
                 self._return_from_queue()

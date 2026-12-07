@@ -1199,6 +1199,19 @@ def test_orchestration_topology_empty_and_ssh_gates(mocker, tmp_path):
     }
 
 
+def test_orchestration_edit_keeps_the_container_menu_parent(mocker, tmp_path):
+    session, _ = _orchestration_session(mocker, tmp_path)
+    menu = tmenu.open_menu(session.groups, "alpha-one")
+    assert menu is not None
+    session.overlay = menu
+    session.menu_chosen("orchestration", "Agent →", 4)
+    assert isinstance(session.overlay, Picker)
+    session.picker_chosen(next(e for e in session.overlay.entries if e.value == "defaults"))
+    session.overlay_cancel()
+    assert isinstance(session.overlay, MenuState)
+    assert session.overlay.start_group == "Agent →"
+
+
 def test_orchestration_picker_without_grant_lists_profiles(mocker, tmp_path):
     session, _ = _orchestration_session(mocker, tmp_path)
     picker = session.open_orchestration("alpha-one")
