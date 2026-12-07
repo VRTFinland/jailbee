@@ -162,7 +162,11 @@ class FakeSnapshotSource:
 
     def resolve_notification(self, key: str, *, created_at: datetime | None = None) -> bool:
         entry = self.user_notifications.get(key)
-        if entry is not None and not entry.resolved and (created_at is None or entry.created_at == created_at):
+        if (
+            entry is not None
+            and not entry.resolved
+            and (created_at is None or entry.created_at == created_at)
+        ):
             self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
             self.on_update()
             return True

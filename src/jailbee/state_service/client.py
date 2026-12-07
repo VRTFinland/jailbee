@@ -76,7 +76,6 @@ from jailbee.upgrade import parse_version
 
 if TYPE_CHECKING:
     from datetime import datetime
-
     from pathlib import Path
 
 log = logging.getLogger(__name__)
