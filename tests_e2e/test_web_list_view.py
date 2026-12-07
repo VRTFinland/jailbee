@@ -1,10 +1,23 @@
 """The web front page chooses a layout from the viewport until the user overrides it."""
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
+
+
+def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    expect(page.locator('tr[data-container="work-main"]')).to_be_visible()
+    page.keyboard.press("j")
+    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
 
 
 def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:

@@ -297,7 +297,10 @@ actions work as on cards. Selection, the filter and folded repositories stay in
 place when you switch layouts. Click a list row to inspect it in the right-hand
 details pane; double-click the row or follow its name link to open the container.
 Collapse or expand the pane and drag its left edge to resize it. Its visibility
-and width are remembered on this device.
+and width are remembered on this device. In list view, `j`/`k` or the arrow
+keys move the cursor and update the pane, Enter opens the container, Space toggles
+its bulk selection, and `/` focuses the container filter. These shortcuts do not
+intercept browser modifier shortcuts or keys entered in fields.
 
 In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
 

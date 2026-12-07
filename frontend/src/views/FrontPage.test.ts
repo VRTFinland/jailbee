@@ -78,6 +78,58 @@ describe("FrontPage", () => {
         next.unmount()
     })
 
+    it('navigates and selects visible list rows with the keyboard', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'all', detailsPaneOpen: true})
+        const {wrapper, push, message, router} = setup()
+        push(orchestrationView())
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const key = async (value: string, options: KeyboardEventInit = {}) => {
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: value, cancelable: true, ...options}))
+            await nextTick()
+        }
+        await key('j')
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('ArrowDown')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-task-a')
+        await key(' ')
+        expect(wrapper.get('tr[data-container="alpha-task-a"]').classes()).toContain('selected')
+        await key(' ')
+        expect(wrapper.get('tr[data-container="alpha-task-a"]').classes()).not.toContain('selected')
+        await key('k')
+        await key('ArrowRight', {ctrlKey: true})
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('Enter')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        wrapper.unmount()
+    })
+
+    it('focuses the filter and leaves fields and browser modifiers alone', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'all'})
+        const {wrapper} = setup()
+        document.body.append(wrapper.element)
+        const input = document.createElement('input')
+        document.body.append(input)
+        try {
+            const key = (target: EventTarget, value: string, options: KeyboardEventInit = {}) => {
+                const event = new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true, ...options})
+                target.dispatchEvent(event)
+                return event
+            }
+            input.focus()
+            expect(key(input, 'j').defaultPrevented).toBe(false)
+            await nextTick()
+            expect(wrapper.find('tr.cursor').exists()).toBe(false)
+            input.blur()
+            expect(key(window, 'j', {metaKey: true}).defaultPrevented).toBe(false)
+            await nextTick()
+            expect(wrapper.find('tr.cursor').exists()).toBe(false)
+            expect(key(window, '/').defaultPrevented).toBe(true)
+            expect(document.activeElement?.getAttribute('aria-label')).toBe('Container filter: All')
+        } finally { wrapper.unmount(); input.remove() }
+    })
+
     it('shows details for the clicked row without navigating', async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, send, router} = setup()
