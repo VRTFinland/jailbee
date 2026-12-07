@@ -11,10 +11,12 @@ import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
 const dashboard = useDashboard()
+const emit = defineEmits<{cursor: [name: string]; open: [name: string]}>()
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
     layout?: ContainerLayout
+    cursor?: string | null
     showHeadings?: boolean
     showFilterNotice?: boolean
     /** Keep a repository with no matching container (its heading carries the actions menu). */
@@ -192,7 +194,7 @@ onBeforeUnmount(() => {
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <ContainerList v-if="layout === 'list' && repos.length" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
-        :selecting="selecting" :selected="selected" @select="selectRow">
+        :selecting="selecting" :selected="selected" :cursor="cursor" @select="selectRow" @cursor="emit('cursor', $event)" @open="emit('open', $event)">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>

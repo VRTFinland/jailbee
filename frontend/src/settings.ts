@@ -45,6 +45,8 @@ export interface Settings {
     agentContext: MetaMode
     containerFilter: ContainerFilter
     containerLayout: ContainerLayout | null
+    detailsPaneOpen: boolean
+    detailsPaneWidth: number
     liveSessionsOnly: boolean
     hideUnavailableMenuItems: boolean
 }
@@ -108,6 +110,8 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: String,
         fallback: () => "all",
     },
+    detailsPaneOpen: {key: "jailbee.detailsPaneOpen", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
+    detailsPaneWidth: {key: "jailbee.detailsPaneWidth", parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= 280 && n <= 800 ? n : undefined }, serialize: String, fallback: () => 360},
     containerLayout: {
         key: "jailbee.containerLayout",
         parse: raw => raw === "cards" || raw === "list" ? raw : undefined,
@@ -230,6 +234,8 @@ function loadAll(): Settings {
         agentContext: load("agentContext"),
         containerFilter: load("containerFilter"),
         containerLayout: load("containerLayout"),
+        detailsPaneOpen: load("detailsPaneOpen"),
+        detailsPaneWidth: load("detailsPaneWidth"),
         liveSessionsOnly: load("liveSessionsOnly"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
     }

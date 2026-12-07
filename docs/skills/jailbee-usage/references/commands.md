@@ -861,7 +861,10 @@ at 900 px and wider, cards on narrower screens or in the e-ink display profile.
 The list uses the dashboard columns and indents children under their orchestrator.
 Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
-Switching layouts preserves the filter, selection and folded repositories.
+Switching layouts preserves the filter, selection and folded repositories. Click
+a list row to inspect it in the right-hand details pane; double-click the row or
+follow its name link to open the container. Collapse or expand the pane and drag
+its left edge to resize it; visibility and width are remembered on this device.
 In the card layout, orchestrators and children appear in equal-size cards under
 a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,

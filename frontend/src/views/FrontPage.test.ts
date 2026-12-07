@@ -55,6 +55,39 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it('keeps the cursor on the same container after reorder and remembers pane controls', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
+        const {wrapper, push} = setup()
+        const view = orchestrationView()
+        push(view)
+        await nextTick()
+        await wrapper.get('tr[data-container="alpha-task-a"]').trigger('click')
+        view.repos[0].containers.reverse()
+        push({...view, seq: view.seq + 1})
+        await nextTick()
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-task-a')
+        await wrapper.get('button.pane-toggle').trigger('click')
+        expect(wrapper.find('[aria-label="Container details"]').exists()).toBe(false)
+        wrapper.unmount()
+        reloadSettings()
+        const next = setup().wrapper
+        expect(next.find('[aria-label="Container details"]').exists()).toBe(false)
+        await next.get('button[aria-label="Expand details"]').trigger('click')
+        expect(next.find('[aria-label="Container details"]').exists()).toBe(true)
+        next.unmount()
+    })
+
+    it('shows details for the clicked row without navigating', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, send, router} = setup()
+        wrapper.vm.$.appContext.provides[DASHBOARD as symbol].state.connected = true
+        await wrapper.get('tr[data-container="alpha-1"]').trigger('click')
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-1')
+        expect(send.mock.calls.map(call => call[0])).toContainEqual(expect.objectContaining({type: 'container_details', name: 'alpha-1'}))
+        wrapper.unmount()
+    })
     it("renders rich list cells and preserves unknown column text", async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, push} = setup()

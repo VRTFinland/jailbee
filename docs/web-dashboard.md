@@ -294,7 +294,10 @@ a compact table, with a creation phase for containers still being created. Use t
 chevron on a repository heading to fold or unfold its rows, or the container name
 to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bulk
 actions work as on cards. Selection, the filter and folded repositories stay in
-place when you switch layouts.
+place when you switch layouts. Click a list row to inspect it in the right-hand
+details pane; double-click the row or follow its name link to open the container.
+Collapse or expand the pane and drag its left edge to resize it. Its visibility
+and width are remembered on this device.
 
 In the list, the tree indents children under their orchestrator. On cards,
 an orchestrator and its children form a labelled family group with an equal-width

@@ -1199,7 +1199,9 @@ footer with **Show all**; repository pages retain local quiet-container expansio
 On the front page, **Show cards** / **Show list** next to the filter switches
 layouts and remembers the choice on this device. The default is list from 900 px
 and cards on narrower screens or e-ink. Both layouts keep the same filter,
-selection and folded repositories.
+selection and folded repositories. In the list, click a row for its details pane;
+its visibility and width are remembered per device. Double-click a row or follow
+its name link to open the container.
 For compact cards, direct card navigation to the container view, shared Card/Panel
 settings (Panel controls the inline details), and Claude
 context meters, agent timelines and token totals/rate plots, read the

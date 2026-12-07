@@ -7,6 +7,16 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
+def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("work-main")
+
+
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 def test_front_page_chooses_layout_for_viewport(
     server: E2EServer, logged_in: Page, width: int

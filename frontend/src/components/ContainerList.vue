@@ -5,9 +5,9 @@ import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
 
 defineProps<{
     columns: ColumnHead[]; repos: RepoRow[]; folded: ReadonlySet<string>
-    context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]
+    context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]; cursor?: string | null
 }>()
-const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]}>()
+const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]}>()
 </script>
 
 <template>
@@ -23,7 +23,8 @@ const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]}>
                 <tr class="repo-row"><th scope="rowgroup" :colspan="columns.length + 1"><slot name="heading" :repo="repo" /></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :columns="columns" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
-                    :selecting="selecting" :selected="selected.includes(row.name)" @select="emit('select', row.name, $event)" />
+                    :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
+                    @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
             </tbody>
         </table>
     </div>

@@ -9,20 +9,24 @@ import ListCell from './ui/ListCell.vue'
 
 const props = defineProps<{
     row: ContainerRow; columns: ColumnHead[]; context: boolean
-    selectionEnabled: boolean; selecting: boolean; selected: boolean
+    selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean
 }>()
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
-const emit = defineEmits<{select: [gesture: RowSelectionGesture]}>()
+const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []}>()
 const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
 function rowClick(event: MouseEvent) {
-    if (!(event.target as Element).closest('.actions-cell')) selectClick(event)
+    const target = event.target as Element
+    if (target.closest('.actions-cell')) return
+    if (selectClick(event)) return
+    if (target.closest('a, button, input')) return
+    emit('cursor')
 }
 </script>
 
 <template>
-    <tr class="container-row" :class="{selected}" :data-container="row.name" :data-context="context || undefined"
-        @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress"
+    <tr class="container-row" :class="{selected, cursor}" :data-container="row.name" :data-context="context || undefined"
+        @click.capture="rowClick" @dblclick="!($event.target as Element).closest('.actions-cell, a:not([data-row-link]), button') && emit('open')" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress"
         @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
         <td v-for="(column, index) in columns" :key="column.name">
             <div v-if="column.name === 'name'" class="name-cell" :style="{'--depth': row.depth}">
@@ -42,6 +46,7 @@ function rowClick(event: MouseEvent) {
 <style scoped>
 td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); white-space: pre; font-family: var(--md-font-mono); font-size: var(--md-type-body-small-size); }
 .container-row:hover { background: var(--md-surface-container); }
+.container-row.cursor { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .container-row.selected { background: var(--md-primary-container); }
 .container-row[data-context] td { border-bottom-style: dashed; }
 .name-cell { display: flex; align-items: center; gap: var(--md-space-4); padding-inline-start: calc(var(--depth) * var(--md-space-12)); }
