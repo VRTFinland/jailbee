@@ -699,6 +699,25 @@ describe("Dashboard", () => {
         dashboard.stop()
     })
 
+    it("suppresses action attention while the notification list is open, whatever surface hosts it", () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.view = {repos: [{prefix: 'alpha', containers: [{name: 'alpha-one'}]}]} as never
+        dashboard.setToastRoute({name: 'elsewhere', params: {}})
+        vi.spyOn(dashboard, 'notificationListOpen', 'get').mockReturnValue(true)
+        socket.deliver({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [{id: 'refresh', label: 'Refresh', section: '', danger: false}]}} as never)
+        dashboard.runMenuItem('refresh')
+        const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
+        socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
+        const failed = {entry_id: 7, argv: ['refresh'], target: 'alpha-one', origin: 'web', state: 'failed', finished: true, status: 1}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [failed]})
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(dashboard.state.toasts).toEqual([])
+        dashboard.stop()
+    })
+
     it("opens the log dialog of a report-style menu action as soon as it starts", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

@@ -3,6 +3,7 @@ import {onMounted, onBeforeUnmount, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import ActionQueue from './ActionQueue.vue'
+import ActionLogDialog from './ActionLogDialog.vue'
 import ActionAnnouncer from './ActionAnnouncer.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import PreparingAction from './ui/PreparingAction.vue'
@@ -17,7 +18,7 @@ function attention(event?: Event) {
     const top = surfaces.item(surfaces.length - 1)
     const state = {interacted: !!event && event.type !== 'visibilitychange', suspended: document.hidden,
         on_top: true, top_surface: top?.closest<HTMLElement>('[data-action-surface]')?.dataset.actionSurface ?? (top ? 'other' : 'dashboard'),
-        overlay: top ? 'other' as const : dashboard?.state.questionQueueOpen ? 'queue' as const : 'none' as const}
+        overlay: top ? 'other' as const : dashboard?.notificationListOpen ? 'queue' as const : 'none' as const}
     const key = JSON.stringify(state)
     if (state.interacted || key !== lastAttention) dashboard?.questionAttention(state)
     lastAttention = key
@@ -45,6 +46,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
 <template>
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
         <ActionQueue />
+        <ActionLogDialog />
         <ActionAnnouncer />
         <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface :close-label="dashboard.state.preparingAction ? 'Cancel' : 'Later question'"
             @update:open="open => { if (!open) { if (dashboard?.state.preparingAction) dashboard.cancelPreparing(); else dashboard?.answerQuestion('later') } }">

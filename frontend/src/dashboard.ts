@@ -1178,8 +1178,17 @@ export class Dashboard {
         this.updateToasts()
     }
 
+    /**
+     * Whether the list of notifications is on screen. Toast suppression, the
+     * command-question overlay report and App's route and toast watchers read
+     * this and nothing else, so only this getter names the hosting surface.
+     */
+    get notificationListOpen(): boolean {
+        return this.state.questionQueueOpen
+    }
+
     private suppressActionToast(entry: ActionEntry): boolean {
-        if (this.state.questionQueueOpen || this.state.activeAction === entry.entry_id || this.state.activeQuestion?.entry_id === entry.entry_id) return true
+        if (this.notificationListOpen || this.state.activeAction === entry.entry_id || this.state.activeQuestion?.entry_id === entry.entry_id) return true
         const route = this.toastRoute
         const repo = this.state.view?.repos.find(repo => repo.prefix === entry.target)
         return (route.name === 'container' && route.params.name === entry.target)

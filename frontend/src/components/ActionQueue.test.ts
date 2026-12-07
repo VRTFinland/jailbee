@@ -315,20 +315,6 @@ describe("Notification sheet", () => {
         expect(titles()).toContain('Action refused')
     })
 
-    it("dismisses from the output dialog the same instant", async () => {
-        const {wrapper, dashboard} = sheet()
-        await flushPromises()
-        dashboard.state.activeAction = 2
-        dashboard.state.questionQueueOpen = false
-        await flushPromises()
-        const output = wrapper.get('[role="dialog"][aria-label="Action output"]')
-        await output.get('[aria-label="Dismiss fork review-2"]').trigger('click')
-        await flushPromises()
-        expect(dashboard.state.pendingDismiss).toContain('entry:2')
-        expect(wrapper.find('[role="dialog"][aria-label="Action output"]').exists()).toBe(false)
-        expect(dashboard.state.activeAction).toBeNull()
-    })
-
     it("keeps an awaiting entry's log beside its Answer", async () => {
         const awaiting: ActionEntry = {entry_id: 9, argv: ['merge', 'child-3'], target: 'orchestrator', origin: 'Phone', state: 'awaiting', finished: false, output: 'Checking\n'}
         const {panel} = sheet(dashboard => { dashboard.state.actionEntries = [awaiting] })
@@ -411,15 +397,12 @@ describe("Notification sheet", () => {
         expect(open).toHaveBeenCalledWith(question)
     })
 
-    it("opens an action's log in the output dialog and closes the sheet", async () => {
-        const {wrapper, panel, dashboard} = sheet()
+    it("hands an action's log to the output dialog and closes the sheet", async () => {
+        const {panel, dashboard} = sheet()
         await flushPromises()
         await rowMenu(panel, 'fork review-2', 'Show log')
         expect(dashboard.state.questionQueueOpen).toBe(false)
         expect(dashboard.state.activeAction).toBe(2)
-        const output = wrapper.get('[role="dialog"][aria-label="Action output"]')
-        expect(output.get('[aria-label="Output for fork review-2"]').text()).toBe('boom')
-        expect(output.find('[aria-label="Dismiss fork review-2"]').exists()).toBe(true)
     })
 
     it("clears finished actions and a refusal, and dismisses a refusal alone", async () => {
