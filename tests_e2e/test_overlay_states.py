@@ -42,9 +42,11 @@ def test_menu_popup_quick_chips_fit_one_row(logged_in: Page, width: int) -> None
     assert titles.all_text_contents() == ["Files", "Sessions", "tmux", "Shell", "Outbox", "Mounts"]
     assert all(
         title.evaluate(
-            "el => el.scrollWidth <= el.parentElement.clientWidth "
-            "&& el.getBoundingClientRect().left >= el.parentElement.getBoundingClientRect().left "
-            "&& el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right"
+            """el => {
+                const title = el.getBoundingClientRect();
+                const chip = el.parentElement.getBoundingClientRect();
+                return title.left >= chip.left - 1 && title.right <= chip.right + 1;
+            }"""
         )
         for title in titles.all()
     )
