@@ -22,6 +22,7 @@ from jailbee.state_service.protocol import (
     DismissBatchReply,
     Snapshot,
 )
+from jailbee.state_service.recent_use import RecentUse
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -121,9 +122,21 @@ class FakeSnapshotSource:
         return DraftView(dict(shared.store.entries), outcomes, self.draft_connection)
 
     visits: list[tuple[str, str | None]] = field(default_factory=list)
+    # The state service's own recent-use store: a visit reorders the snapshot.
+    recent_use: RecentUse = field(default_factory=RecentUse)
 
     def visit(self, prefix: str, container: str | None = None) -> None:
         self.visits.append((prefix, container))
+        if self._latest is None:
+            return
+        self.recent_use.visit(prefix, container, datetime.now(UTC))
+        self.push(
+            replace(
+                self._latest,
+                recent_repositories=self.recent_use.repositories(),
+                recent_containers=self.recent_use.containers(),
+            )
+        )
 
     def update_draft(self, update: Any) -> int:
         if self.drafts_down:

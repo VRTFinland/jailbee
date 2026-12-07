@@ -179,10 +179,11 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     # The repository actions sit behind the Actions submenu.
     expect(popup.get_by_role("button", name="Session history", exact=True)).to_have_count(0)
     expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
-    # The scoped server activity order differs from repository registration order.
-    assert popup.locator("a[href], button, [role='heading']").evaluate_all(
-        "els => els.map(el => el.textContent.trim())"
-    ) == ["Open repository view", "Actions", "Repositories", "other", "work"]
+    # Recently used first: opening work-main's view was a visit to work, ahead of
+    # other's more recent agent activity.
+    expect(popup.locator("a[href], button, [role='heading']")).to_have_text(
+        ["Open repository view", "Actions", "Repositories", "work", "other"]
+    )
     assert_own_context(popup, absent=("Repository", "Global"))
     box = popup.bounding_box()
     assert box is not None and 0 <= box["x"] and box["x"] + box["width"] <= width
@@ -337,6 +338,35 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     popup = page.get_by_role("dialog", name="two", exact=True)
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
+
+
+def test_visiting_a_container_moves_it_to_the_top_of_its_siblings(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+
+    def expect_siblings(*names: str) -> None:
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="two", exact=True
+        ).click()
+        popup = page.get_by_role("dialog", name="two", exact=True)
+        expect(popup.get_by_role("heading", name="Other containers", exact=True)).to_be_visible()
+        # The current card first, then its siblings in the menu order.
+        cards = popup.locator("[data-container]")
+        expect(cards).to_have_count(1 + len(names))
+        for index, name in enumerate(("work-two", *names)):
+            expect(cards.nth(index)).to_have_attribute("data-container", name)
+        page.keyboard.press("Escape")
+        expect(popup).not_to_be_visible()
+
+    page.goto(f"{server.url}/#/containers/work-two")
+    # Nothing else used yet: agent activity first, then name.
+    expect_siblings("work-main", "work-stopped")
+    page.goto(f"{server.url}/#/containers/work-stopped")
+    expect(page.get_by_role("heading", name="stopped", exact=True)).to_be_visible()
+    page.goto(f"{server.url}/#/containers/work-two")
+    expect_siblings("work-stopped", "work-main")
+    assert ("work", "work-stopped") in server.snapshots.only.visits
 
 
 @pytest.mark.parametrize("surface", ["breadcrumb", "status", "more"])
