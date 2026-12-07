@@ -453,8 +453,9 @@ and plain Claude without a recorded model uses its default. A same-family switch
 before the first response cannot be distinguished from an alias's initial resolution. Historical
 sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
-actions inline. Submenus drill in place at every width, with a **Back** row;
-Escape steps back, then closes. The terminal dashboard draws the same hierarchy
+actions inline. On wide screens with a fine pointer, submenus open beside the
+parent; on narrow or touch screens they replace it with a **Back** row and a
+heading showing the path. Escape steps back, then closes. The terminal dashboard draws the same hierarchy
 and keeps its existing Enter, F10 and table letters. Terminal-only operations
 (attach, shell, app launches and host config editors) do not appear in the web.
 **Credential group…** requires `remote.web.credential_groups: true` (off by
@@ -464,8 +465,8 @@ refused remotely. The unlock exposes host credential holders read-write to
 containers; see [Remote credential groups](security.md#remote-credential-groups). The menu starts with quick chips for **Files**, **Sessions**, **Outbox** (with its pending count) and available **Mounts**. It then groups actions under **Agent** (`i`), **Git & PR** (`g`), **Network** (`w`) and **Lifecycle** (`l`). Git & PR separates Git and Pull request actions; **Fetch PR from GitHub** (`F`) fetches the PR head, while **Refresh from PR head** updates the container. Lifecycle holds restart, stop and destroy followed by fork, rename, snapshots, autostart and memory. **Orchestration…** opens the grant editor. Eligibility and policy refusal reasons remain visible. A menu taller than the screen scrolls (or pages
 whole rows on e-ink). Disabled entries retain their policy reason. Under a
 read-only policy browser views remain available, never a hidden command path.
-Quick chips are icon-only; their tooltips and accessible names include the label
-and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
+Quick chips show an icon and a short title. Their tooltips and accessible names
+retain the full label and shortcut. Unavailable actions stay on one line with their reason in a tooltip;
 a touch tap shows the reason as a toast and never runs the action, including on
 hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
@@ -1488,7 +1489,7 @@ working and idle, highlights the current session and counts waiting sessions.
 This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
-**Jump to** opens an in-place submenu with Start, Latest answer, End and user
+**Jump to** opens a submenu with Start, Latest answer, End and user
 prompts. A back row or Escape returns to the session status menu when opened
 there; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
