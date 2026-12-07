@@ -1326,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 62
+  "v": 63
  },
  "action_state": {
   "entries": [
@@ -1352,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 62
+  "v": 63
  },
  "answers": {
   "content_blocks": {
@@ -1893,7 +1893,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 62,
+  "v": 63,
   "view": {
    "columns": [
     {
@@ -1951,6 +1951,8 @@
      ]
     }
    ],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -2077,6 +2079,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -2376,6 +2380,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -2533,6 +2539,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [],
@@ -2592,6 +2600,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -3072,6 +3082,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -3299,6 +3311,8 @@
     ]
    },
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
    "seq": 1
@@ -3333,6 +3347,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
    "seq": 1
@@ -3373,6 +3389,8 @@
    "gathered_at": "2026-11-21T12:00:00Z",
    "host": null,
    "quota": [],
+   "recent_containers": {},
+   "recent_repositories": [],
    "repos": [
     {
      "containers": [
@@ -3532,7 +3550,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 62,
+  "v": 63,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -3750,7 +3768,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 62
+  "v": 63
  },
  "transcript": {
   "agent": "claude",

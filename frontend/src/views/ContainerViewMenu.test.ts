@@ -47,10 +47,6 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
 }
 
 const buttons = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("button")]
-const press = async (root: ParentNode, label: string) => {
-    buttons(root).find(button => menuLabel(button) === label)!.click()
-    await flushPromises()
-}
 
 beforeEach(() => { document.body.innerHTML = "" })
 

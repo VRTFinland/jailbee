@@ -372,6 +372,7 @@ export class Dashboard {
             onConnectionChange: (connected) => {
                 this.state.connected = connected
                 if (connected && this.bulkTargets.length) this.getBulkActions(this.bulkTargets)
+                if (connected && this.pendingVisit) this.visit(this.pendingVisit.prefix, this.pendingVisit.container)
                 for (const entry of this.details.values()) {
                     if (!connected) {
                         if (entry.timer) clearTimeout(entry.timer)
@@ -1143,6 +1144,17 @@ export class Dashboard {
             offset: entry.offset,
             meta: entry.meta,
         })
+    }
+
+    private pendingVisit: {prefix: string; container: string | null} | null = null
+
+    /** Record use of repository ``prefix`` (or its ``container``) for the
+     * recent-use menu order, on the host for this user. A visit made while
+     * disconnected waits, the latest only, for the connection to come back. */
+    visit(prefix: string, container: string | null = null): void {
+        const sent = !!this.socket && this.state.connected
+            && this.socket.send({type: 'visit', v: PROTOCOL_VERSION, prefix, container}) !== false
+        this.pendingVisit = sent ? null : {prefix, container}
     }
 
     private nextNoticeToastId = -1

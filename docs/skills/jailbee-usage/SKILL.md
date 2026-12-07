@@ -1217,7 +1217,9 @@ Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
 (default off). The logo menu starts with **Dashboard**, then Settings (including
 Accounts and the unavailable terminal-only Global config), Actions and Help; on
-the front page it also lists all Repositories in activity order. The repository
+the front page it also lists all Repositories in the menu order (Settings → Menu
+order: Recently used by default, recorded per host user across devices; Agent
+activity; Name). The repository
 breadcrumb lists Open repository view, an **Actions** submenu with the repository
 actions, then all repositories (current marked). The container breadcrumb shows
 its compact card (actions in its ⋮ menu) and Other containers. Repository rows open an in-place submenu with Open repository view,

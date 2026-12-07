@@ -28,6 +28,7 @@ import {
     THEME_LABELS,
     updateSettings,
 } from "../settings"
+import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "./menuOrder"
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
@@ -222,6 +223,10 @@ function number(event: Event): number {
                 <Switch label="Hide unavailable menu items" :model-value="settings.hideUnavailableMenuItems"
                     @update:model-value="updateSettings({hideUnavailableMenuItems: $event})" />
             </label>
+            <Select native label="Menu order" aria-label="Menu order" class="setting-field" :model-value="settings.menuOrder"
+                :options="MENU_ORDERS.map(order => ({value: order, label: MENU_ORDER_LABELS[order]}))"
+                @update:model-value="updateSettings({menuOrder: $event as MenuOrder})" />
+            <p class="muted">Orders repositories and containers in the breadcrumb and logo menus.</p>
             <label class="switch-row">
                 <span>Follow new messages on e-ink</span>
                 <Switch label="Follow new messages on e-ink" :model-value="settings.einkFollow"

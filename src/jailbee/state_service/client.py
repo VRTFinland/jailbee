@@ -70,6 +70,7 @@ from jailbee.state_service.protocol import (
     Shutdown,
     Snapshot,
     UserNotification,
+    Visit,
     decode,
     encode,
 )
@@ -321,6 +322,12 @@ class StateClient:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(update))
             return self._connection_generation
+
+    def visit(self, prefix: str, container: str | None = None) -> None:
+        """Report that the user used repository ``prefix`` (or its
+        ``container``): it moves up the recent-use order every dashboard
+        shows. Best effort: a visit while disconnected is dropped."""
+        self._send(Visit(prefix, container))
 
     def _record_draft_outcome(self, key: DraftKey, origin: str, outcome: DraftOutcome) -> None:
         """Under the lock: ``outcome`` is ``origin``'s newest for ``key``."""

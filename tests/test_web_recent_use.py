@@ -1,0 +1,84 @@
+"""Recent use over `/api/ws`: a view visit reaches the state service, scoped (#239)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.db import get_engine
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
+
+
+def send(ws, kind, **fields):
+    ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
+
+
+def until(ws, kind):
+    while (message := ws.receive_json())["type"] != kind:
+        pass
+    return message
+
+
+def settled(ws):
+    """Every earlier message handled: the receive loop answers in order."""
+    send(ws, "get_card_settings")
+    until(ws, "card_settings")
+
+
+@pytest.fixture
+def factory() -> FakeSourceFactory:
+    base = snapshot_of(
+        repo_group("alpha", container("alpha-one"), container("alpha-two")),
+        repo_group("secret", container("secret-one")),
+    )
+    return FakeSourceFactory(
+        initial=replace(
+            base,
+            recent_repositories=["secret", "alpha"],
+            recent_containers={"secret": ["secret-one"], "alpha": ["alpha-two"]},
+        )
+    )
+
+
+@pytest.fixture
+def ws(factory):
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "disabled"}),
+        repo_scope=RemoteRepoScope(frozenset({"secret"})),
+        front_page_refresh_seconds=None,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as socket:
+        send(socket, "auth", token="")
+        until(socket, "hello")
+        yield socket
+
+
+def test_a_view_visit_reaches_the_state_service(ws, factory):
+    send(ws, "visit", prefix="alpha", container="alpha-one")
+    send(ws, "visit", prefix="alpha")
+    settled(ws)
+    assert factory.only.visits == [("alpha", "alpha-one"), ("alpha", None)]
+
+
+def test_a_visit_to_an_excluded_repository_is_dropped(ws, factory):
+    send(ws, "visit", prefix="secret", container="secret-one")
+    settled(ws)
+    assert factory.only.visits == []
+
+
+def test_the_front_page_carries_the_scoped_recent_use_order(ws):
+    view = until(ws, "front_page")["view"]
+    assert view["recent_repositories"] == ["alpha"]
+    assert view["recent_containers"] == {"alpha": ["alpha-two"]}

@@ -116,6 +116,53 @@ describe("TitleBar breadcrumbs", () => {
         const logoDialog = getByRole(document.body, 'dialog', {name: 'JailBee'})
         expect(Array.from(logoDialog.querySelectorAll('button[data-submenu]')).map(button => button.textContent?.trim())).toEqual(['recent', 'work'])
     })
+    it('lists the logo repositories by the Menu order setting, and every one without an order list', async () => {
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        view.repos.push({prefix: 'busy', containers: []}, {prefix: 'used', containers: []})
+        view.repository_activity_order = []
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}]})
+        await router.push('/')
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
+        const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'JailBee'}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await userEvent.setup().click(getByRole(wrapper.element, 'button', {name: 'JailBee'}))
+        const listed = () => Array.from(getByRole(document.body, 'dialog', {name: 'JailBee'}).querySelectorAll('button[data-submenu]')).map(button => button.textContent?.trim())
+        try {
+            expect(listed()).toEqual(['busy', 'used', 'work'])
+            dashboard.state.view = {...view, repository_activity_order: ['busy', 'work', 'used'], recent_repositories: ['used']}
+            await flushPromises()
+            expect(listed()).toEqual(['used', 'busy', 'work'])
+            updateSettings({menuOrder: 'activity'})
+            await flushPromises()
+            expect(listed()).toEqual(['busy', 'work', 'used'])
+            updateSettings({menuOrder: 'name'})
+            await flushPromises()
+            expect(listed()).toEqual(['busy', 'used', 'work'])
+        } finally {
+            updateSettings({menuOrder: 'recent'})
+        }
+    })
+    it.each([
+        ['/repos/work', {}, ['work', null]],
+        ['/containers/work-main', {context: 'container', container: 'work-main'}, ['work', 'work-main']],
+        ['/repos/work/sessions/claude/s-1', {context: 'session', container: 'work-main'}, ['work', 'work-main']],
+    ] as const)('reports opening %s as a visit', async (path, props, visit) => {
+        const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+        view.repos[0]!.containers[0]!.name = 'work-main'
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+            {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
+        ]})
+        await router.push(path)
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = view
+        const visits = vi.spyOn(dashboard, 'visit')
+        mounted.push(mount(TitleBar, {props: {title: 'Here', ...props}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}}))
+        await flushPromises()
+        expect(visits.mock.calls).toEqual([visit])
+    })
     it('leaves repositories out of the logo off the front page and hides live-only actions for a closed current session', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         view.repos.push({prefix: 'recent', containers: []})
