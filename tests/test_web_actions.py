@@ -267,7 +267,7 @@ def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
         assert denied["error"] and denied["rows"] == []
 
 
-def test_card_menu_omits_ancestors_while_context_menu_keeps_them():
+def test_action_menus_expose_one_container_tree_with_ancestors():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,

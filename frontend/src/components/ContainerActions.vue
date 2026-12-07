@@ -4,14 +4,14 @@ import {busyContainer, mergeContainerLabel, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
-import {presentContextActions, useContextActions} from '../composables/contextActions'
+import {containerActions, presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import ContainerCard from './ui/ContainerCard.vue'
 const props = defineProps<{name: string; includeAncestors?: boolean}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const mergeLabel = computed(() => dashboard && mergeContainerLabel(dashboard.state, props.name))
-const items = computed(() => presentContextActions((dashboard?.state.actionMenus[props.name] ?? []).filter(item => props.includeAncestors || item.section !== "Ancestors")))
+const items = computed(() => presentContextActions(containerActions(dashboard?.state.actionMenus[props.name] ?? [], props.includeAncestors)))
 const ownActions = useContextActions()
 const parentActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
 const actions = props.includeAncestors && parentActions ? parentActions : ownActions

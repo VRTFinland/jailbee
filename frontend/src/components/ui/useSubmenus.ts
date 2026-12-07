@@ -25,6 +25,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
     let hover: ReturnType<typeof setTimeout> | undefined
     let hovering: HTMLElement | undefined
     let observer: ResizeObserver | undefined
+    let pointer: {x: number; y: number} | undefined
 
     const panel = (level = path.value.length) => panels.get(level)
     const setPanel = (level: number, element: HTMLElement | null) => {
@@ -155,15 +156,29 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         const target = origin ?? panel()?.querySelector<HTMLElement>('a[href], button:not(:disabled), [role="menuitem"]') ?? panel()
         target?.focus({preventScroll: true})
     }
+    function pointerMove(event: PointerEvent) {
+        if (event.pointerType === 'mouse') pointer = {x: event.clientX, y: event.clientY}
+    }
     function pointerOver(event: PointerEvent) {
         if (!flyout.value || event.pointerType !== 'mouse') return
-        const row = (event.target as Element).closest<HTMLElement>(ROW)
+        const row = (event.target as Element).closest<HTMLElement>('[role="menuitem"], button, a[href]')
         if (!row || row === hovering || row.contains(event.relatedTarget as Node | null)) return
         const from = ownLevel(row)
         if (from === undefined || path.value[from]?.origin === row) return
         cancelHover()
+        const child = panel(from + 1)?.getBoundingClientRect()
+        const toward = child && pointer && event.clientY >= child.top - 20 && event.clientY <= child.bottom + 20 &&
+            (child.left > pointer.x ? event.clientX > pointer.x : event.clientX < pointer.x)
         hovering = row
-        hover = setTimeout(() => { if (row.isConnected) row.click(); cancelHover() }, HOVER_DELAY)
+        const apply = () => {
+            if (row.isConnected) {
+                if (row.matches(ROW)) row.click()
+                else path.value = path.value.slice(0, from)
+            }
+            cancelHover()
+        }
+        if (row.matches(ROW) || toward) hover = setTimeout(apply, HOVER_DELAY)
+        else apply()
     }
     function pointerOut(event: PointerEvent) {
         if (hovering?.contains(event.target as Node) && !hovering.contains(event.relatedTarget as Node | null)) cancelHover()
@@ -183,7 +198,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         return Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
             .filter(row => !row.closest('[hidden]') && ownLevel(row) === level)
     }
-    return {path, flyout, panel, setPanel, reset, enter, back, pointerOver, pointerOut, onKey, rows}
+    return {path, flyout, panel, setPanel, reset, enter, back, pointerOver, pointerOut, pointerMove, onKey, rows}
 }
 
 export type Submenus<T> = ReturnType<typeof useSubmenus<T>>

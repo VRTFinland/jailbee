@@ -6,6 +6,10 @@ import {useAgentSessionStart} from './useAgentSessionStart'
 import {sessionLock} from '../sessionLock'
 import type {ActionMenuEntry, ActionMenuItem} from '../protocol'
 
+export function containerActions(entries: readonly ActionMenuEntry[], includeAncestors = false): ActionMenuEntry[] {
+    return includeAncestors ? [...entries] : entries.filter(item => item.section !== "Ancestors")
+}
+
 /** Browser-only availability applies to every level of the server's context tree. */
 export function presentContextActions(entries: readonly ActionMenuEntry[]): ActionMenuEntry[] {
     const hasLock = sessionLock.state.available && (sessionLock.state.status?.state ?? 'none') !== 'none'

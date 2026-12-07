@@ -99,27 +99,37 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
     card.get_by_role("button", name="Actions for child").click()
     menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
     expect(menu).to_be_visible()
-    labels = menu.get_by_role("menuitem").all_text_contents()
+    labels = menu.locator(".ui-menu-label").all_text_contents()
+    quick = menu.locator(".ui-menu-quick-chip").evaluate_all(
+        "els => els.map(el => el.getAttribute('aria-label'))"
+    )
     menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
     expect(submenu).to_be_visible()
-    lifecycle = submenu.get_by_role("menuitem").all_text_contents()
+    lifecycle = submenu.locator(".ui-menu-label").all_text_contents()
     logged_in.mouse.move(0, 0)
     logged_in.keyboard.press("Escape")
     expect(submenu).to_have_count(0)
     logged_in.keyboard.press("Escape")
     expect(menu).to_have_count(0)
-    logged_in.get_by_role("button", name="Quick settings").click()
-    quick = logged_in.get_by_role("dialog", name="Quick settings", exact=True)
-    view_card = quick.locator('[data-container="work-child"].compact')
-    view_card.get_by_role("button", name="Actions for child").click()
-    menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
-    expect(menu).to_be_visible()
-    assert menu.get_by_role("menuitem").all_text_contents() == labels
-    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
-    submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
-    expect(submenu).to_be_visible()
-    assert submenu.get_by_role("menuitem").all_text_contents() == lifecycle
+    logged_in.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="child", exact=True
+    ).click()
+    popup = logged_in.get_by_role("dialog", name="child", exact=True)
+    root = popup.locator('[data-submenu-level]').first
+    # The compact card includes ancestor scopes; the breadcrumb already supplies them.
+    own_labels = root.locator(':scope > .menu-row .ui-menu-label').all_text_contents()
+    assert [label.strip() for label in labels if label.strip() not in {"Repository", "Global"}] == [
+        label.strip() for label in own_labels
+    ]
+    assert root.locator(".ui-menu-quick-chip").evaluate_all(
+        "els => els.map(el => el.getAttribute('aria-label'))"
+    ) == quick
+    root.get_by_role("button", name="Lifecycle", exact=True).click()
+    breadcrumb_submenu = logged_in.get_by_role("group", name="Lifecycle", exact=True)
+    expect(breadcrumb_submenu).to_be_visible()
+    assert breadcrumb_submenu.locator('.ui-menu-label').all_text_contents() == lifecycle
+
 
 
 @pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
