@@ -99,7 +99,7 @@ def test_remove_repo_hotkey_runs_foreground(mocker, tmp_path):
     assert drive(mocker, ["enter", "R"], [group]).rc == 0
 
     child.assert_called_once_with(
-        ["jailbee", "repo", "rm", "alpha", "--config", str(group.config_path)],
+        ["jailbee", "repo", "rm", "alpha"],
         check=False,
         cwd=tmp_path,
     )

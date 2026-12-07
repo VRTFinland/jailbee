@@ -2,10 +2,16 @@
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from jailbee.web.deps import Context, RequireSession
+from jailbee.web.deps import (
+    Context,
+    RequireSession,
+    bearer_token,
+    require_session,
+    require_session_even_locked,
+)
 from jailbee.web.push_subscriptions import PushSubscription
 
 router = APIRouter(prefix="/api/push", tags=["push"])
@@ -22,7 +28,13 @@ class PushDismissal(BaseModel):
     proof: str = Field(max_length=64)
 
 
-@router.post("/dismiss", status_code=204)
+def enforce_bearer_lock(request: Request, ctx: Context) -> None:
+    """A bearer-authenticated caller must still pass the ordinary screen lock."""
+    if bearer_token(request) is not None:
+        require_session(require_session_even_locked(request, ctx), ctx)
+
+
+@router.post("/dismiss", status_code=204, dependencies=[Depends(enforce_bearer_lock)])
 async def dismiss(body: PushDismissal, ctx: Context) -> Response:
     # The worker has no login token: the delivery proof authenticates precisely
     # one displayed notification from a live subscribed login.
