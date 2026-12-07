@@ -49,6 +49,27 @@ const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", sub
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
 
 describe('View settings writes', () => {
+    it('combines pending sort and column changes and ignores superseded replies', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const original = {type: 'view_settings' as const, v: PROTOCOL_VERSION, columns: ['name', 'cpu'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+        ]}
+        socket.deliver(original)
+        dashboard.sortViewBy('name')
+        const first = socket.sent.at(-1)! as {request_id: string}
+        dashboard.saveViewColumns(['name', 'state'])
+        expect(socket.sent.at(-1)).toMatchObject({columns: ['name', 'state'], sort_field: 'name', sort_desc: false})
+        dashboard.sortViewBy('name')
+        const latest = socket.sent.at(-1)! as {request_id: string}
+        expect(latest).toMatchObject({columns: ['name', 'state'], sort_field: 'name', sort_desc: true})
+        socket.deliver({...original, request_id: latest.request_id, columns: ['name', 'state'], sort_field: 'name', sort_desc: true})
+        socket.deliver({...original, request_id: first.request_id, sort_field: 'name'})
+        expect(dashboard.state.viewSettings).toMatchObject({columns: ['name', 'state'], sort_field: 'name', sort_desc: true})
+        dashboard.stop()
+    })
     it('tracks the latest write and reports rejection and disconnection', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

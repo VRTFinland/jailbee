@@ -46,11 +46,7 @@ const quiet = computed(() => {
 const sortSettings = computed(() => dashboard?.state.viewSettings)
 const sortable = computed(() => new Set(sortSettings.value?.fields.filter(field => field.sortable).map(field => field.name) ?? []))
 function sortBy(name: string) {
-    const state = sortSettings.value
-    if (!state) return
-    const field = state.fields.find(field => field.name === name)
-    if (!field?.sortable) return
-    dashboard?.saveViewSettings(state.columns, name, state.sort_field === name ? !state.sort_desc : field.sort_desc_first)
+    dashboard?.sortViewBy(name)
 }
 const order = ref<Record<string, string[]>>({})
 watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([repos, sortField], previous) => {

@@ -336,7 +336,9 @@ export class Dashboard {
     private unkeptWriter: string | undefined
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
-    private pendingViewSettings: string | null = null
+    private pendingViewSettings: Pick<ViewSettings, 'columns' | 'sort_field' | 'sort_desc'> | null = null
+    private readonly viewSettingsRequestPrefix = `view-settings-${Date.now()}-${Math.random()}-`
+    private latestViewSettingsRequest: string | null = null
     private viewSettingsTimeout: ReturnType<typeof setTimeout> | null = null
     private pendingSettings: string | null = null
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
@@ -1124,6 +1126,20 @@ export class Dashboard {
         }
     }
 
+    /** Change columns without discarding a sort still awaiting acknowledgement. */
+    saveViewColumns(columns: string[]): void {
+        const settings = this.pendingViewSettings ?? this.state.viewSettings
+        if (settings) this.saveViewSettings(columns, settings.sort_field, settings.sort_desc)
+    }
+
+    /** Sort by a header, reversing repeated clicks even before the server replies. */
+    sortViewBy(name: string): void {
+        const field = this.state.viewSettings?.fields.find(field => field.name === name)
+        const settings = this.pendingViewSettings ?? this.state.viewSettings
+        if (!field?.sortable || !settings) return
+        this.saveViewSettings(settings.columns, name, settings.sort_field === name ? !settings.sort_desc : field.sort_desc_first)
+    }
+
     /** Saves shared list columns and sorting. Newer writes supersede older acknowledgements. */
     saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean): void {
         if (!this.socket || !this.state.connected) {
@@ -1132,8 +1148,9 @@ export class Dashboard {
         }
         this.clearViewSettingsPending()
         this.state.viewSettingsError = null
-        const request_id = `view-settings-${Date.now()}-${++this.settingsSerial}-${Math.random()}`
-        this.pendingViewSettings = request_id
+        const request_id = `${this.viewSettingsRequestPrefix}${++this.settingsSerial}`
+        this.latestViewSettingsRequest = request_id
+        this.pendingViewSettings = {columns, sort_field, sort_desc}
         this.state.viewSettingsPending = true
         this.viewSettingsTimeout = setTimeout(() => {
             this.clearViewSettingsPending()
@@ -1534,16 +1551,19 @@ export class Dashboard {
                 this.reportActionFinishes()
                 break
             case "view_settings":
-                // An older reply must not overwrite edits still awaiting acknowledgement.
-                if (this.pendingViewSettings && message.request_id !== this.pendingViewSettings) break
+                // Other tabs' broadcasts are welcome when no local write is pending.
+                if (message.request_id?.startsWith(this.viewSettingsRequestPrefix)
+                    && (message.request_id !== this.latestViewSettingsRequest || !this.pendingViewSettings)) break
+                if (this.pendingViewSettings && message.request_id !== this.latestViewSettingsRequest) break
                 this.state.viewSettings = message
-                if (message.request_id === this.pendingViewSettings) {
+                if (this.pendingViewSettings) {
                     this.clearViewSettingsPending()
                     this.state.viewSettingsError = null
                 }
                 break
             case "view_settings_error":
-                if (!message.request_id || message.request_id === this.pendingViewSettings) {
+                if ((!message.request_id && !this.pendingViewSettings)
+                    || (this.pendingViewSettings && message.request_id === this.latestViewSettingsRequest)) {
                     this.clearViewSettingsPending()
                     this.state.viewSettingsError = message.message
                 }
