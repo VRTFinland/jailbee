@@ -140,6 +140,50 @@ describe("FrontPage", () => {
         expect(send.mock.calls.map(call => call[0])).toContainEqual(expect.objectContaining({type: 'container_details', name: 'alpha-1'}))
         wrapper.unmount()
     })
+    it("chooses columns through the list header and saves the selection", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        const name = getByRole(dialog, 'checkbox', {name: 'NAME'}) as HTMLInputElement
+        expect(name.checked).toBe(true)
+        expect(name.disabled).toBe(true)
+        const state = getByRole(dialog, 'checkbox', {name: 'STATE'}) as HTMLInputElement
+        expect(state.checked).toBe(false)
+        state.checked = true
+        state.dispatchEvent(new Event('change', {bubbles: true}))
+        await nextTick()
+        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false})
+        wrapper.unmount()
+    })
+    it('reorders enabled columns by dragging without moving name', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: 'cpu', sort_desc: true, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const rows = wrapper.findAll('.column-row')
+        expect(rows.map(row => row.get('label').text().trim())).toEqual(['NAME', 'CPU', 'STATE'])
+        expect(rows[0].attributes('draggable')).toBe('false')
+        await rows[2].trigger('dragstart')
+        await rows[0].trigger('drop')
+        expect(send).not.toHaveBeenCalled()
+        await rows[2].trigger('dragstart')
+        await rows[1].trigger('drop')
+        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: 'cpu', sort_desc: true})
+        wrapper.unmount()
+    })
+
     it("renders rich list cells and preserves unknown column text", async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, push} = setup()

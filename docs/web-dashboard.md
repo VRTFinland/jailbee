@@ -306,6 +306,8 @@ keys move the cursor and update the pane, Enter opens the container, Space toggl
 its bulk selection, and `/` focuses the container filter. These shortcuts do not
 intercept browser modifier shortcuts or keys entered in fields.
 
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+
 In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
 
 In the list, the tree indents children under their orchestrator. On cards,
