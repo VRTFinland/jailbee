@@ -1395,6 +1395,23 @@ describe("Dashboard agent session requests", () => {
     })
 })
 
+describe('Recent use visits', () => {
+    it('sends a visit, and keeps the latest one made while disconnected until the connection is back', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        dashboard.visit('alpha', 'alpha-one')
+        dashboard.visit('beta')
+        expect(sockets[0].sent).toEqual([])
+        sockets[0].hello()
+        expect(sockets[0].sent.filter(m => m.type === 'visit')).toEqual([{type: 'visit', v: PROTOCOL_VERSION, prefix: 'beta', container: null}])
+        dashboard.visit('alpha', 'alpha-two')
+        expect(sockets[0].sent.at(-1)).toEqual({type: 'visit', v: PROTOCOL_VERSION, prefix: 'alpha', container: 'alpha-two'})
+        sockets[0].drop()
+        sockets[0].hello()
+        expect(sockets[0].sent.filter(m => m.type === 'visit')).toHaveLength(2)
+    })
+})
+
 describe('Context container menus', () => {
     it('sends context changes and retains context across reconnect', () => {
         const {dashboard, sockets} = setup()

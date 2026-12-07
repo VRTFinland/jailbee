@@ -7,6 +7,7 @@ import BreadcrumbPopup from './BreadcrumbPopup.vue'
 import samples from '../test-data/protocol-samples.json'
 import type {ActionMenuEntry, FrontPageView, MenuSection} from '../protocol'
 import {Dashboard, DASHBOARD} from '../dashboard'
+import {updateSettings} from '../settings'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
 const wrappers: ReturnType<typeof mount>[] = []
@@ -171,6 +172,25 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(origin)
         expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container'))).toEqual(['recent', 'old', 'unknown', 'unknown-two'])
         expect(containers.map(container => container.name)).toEqual(['old', 'unknown', 'recent', 'unknown-two'])
+    })
+    it('orders the sibling cards by the Menu order setting', async () => {
+        const {wrapper, dialog, dashboard} = await popup('container')
+        const make = (name: string, age: number) => ({...structuredClone(row), name, short_name: name, card: {...row.card!, sessions: [{...row.card!.sessions[0]!, activity_age_seconds: age}]}})
+        await wrapper.setProps({repo: {...repo, containers: [make('c-used', 600), row, make('a-quiet', 900), make('b-busy', 1)]}})
+        dashboard.state.view = {...view, recent_containers: {[repo.prefix]: ['c-used', row.name]}}
+        const siblings = () => Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container')).filter(name => name !== row.name)
+        try {
+            await flushPromises()
+            expect(siblings()).toEqual(['c-used', 'b-busy', 'a-quiet'])
+            updateSettings({menuOrder: 'activity'})
+            await flushPromises()
+            expect(siblings()).toEqual(['b-busy', 'c-used', 'a-quiet'])
+            updateSettings({menuOrder: 'name'})
+            await flushPromises()
+            expect(siblings()).toEqual(['a-quiet', 'b-busy', 'c-used'])
+        } finally {
+            updateSettings({menuOrder: 'recent'})
+        }
     })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')

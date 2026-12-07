@@ -8,6 +8,7 @@
 import {reactive, ref, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
+import {MENU_ORDERS, type MenuOrder} from "./components/menuOrder"
 
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]
@@ -45,6 +46,8 @@ export interface Settings {
     containerFilter: ContainerFilter
     liveSessionsOnly: boolean
     hideUnavailableMenuItems: boolean
+    /** The order of repositories and containers in the breadcrumb and logo menus. */
+    menuOrder: MenuOrder
 }
 
 interface Field<K extends keyof Settings> {
@@ -91,6 +94,7 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    menuOrder: {key: "jailbee.menuOrder", parse: raw => MENU_ORDERS.find(order => order === raw), serialize: String, fallback: () => "recent"},
     hideUnavailableMenuItems: {key: "jailbee.hideUnavailableMenuItems", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     einkMode: {key: "jailbee.einkMode", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     previousTheme: {key: "jailbee.previousTheme", parse: raw => THEMES.find(t => t !== "eink" && t === raw), serialize: String, fallback: () => "auto"},
@@ -223,6 +227,7 @@ function loadAll(): Settings {
         containerFilter: load("containerFilter"),
         liveSessionsOnly: load("liveSessionsOnly"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
+        menuOrder: load("menuOrder"),
     }
 }
 

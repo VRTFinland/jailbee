@@ -26,6 +26,14 @@ describe("settings", () => {
         expect(readItem("jailbee.hideUnavailableMenuItems")).toBe("1")
     })
 
+    it("orders menus by recent use by default and persists another menu order", () => {
+        expect(settings.menuOrder).toBe("recent")
+        updateSettings({menuOrder: "name"})
+        reloadSettings()
+        expect(settings.menuOrder).toBe("name")
+        expect(readItem("jailbee.menuOrder")).toBe("name")
+    })
+
     it("restores the previous theme after e-ink mode and reload", () => {
         updateSettings({theme: "dark"})
         updateSettings({einkMode: true})
