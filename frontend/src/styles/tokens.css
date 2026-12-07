@@ -142,9 +142,13 @@
 [data-theme="light"] {
     color-scheme: light;
     --md-indicator-surface: transparent;
-    --md-indicator-load-ok: #176532;
-    --md-indicator-load-mid: #805500;
-    --md-indicator-load-hi: #ad2424;
+    --md-indicator-load-ok: var(--md-primary);
+    --md-indicator-load-mid: #a44400;
+    --md-indicator-load-hi: #c8102e;
+    --md-load-warn-mix: 38%;
+    --md-indicator-positive: #176532;
+    --md-indicator-caution: #805500;
+    --md-indicator-negative: #ad2424;
     --md-indicator-git-ahead: #285c99;
     --md-indicator-git-behind: #824980;
     --md-indicator-pr: #6945a0;
@@ -209,9 +213,13 @@
 [data-theme="dark"] {
     color-scheme: dark;
     --md-indicator-surface: transparent;
-    --md-indicator-load-ok: #8cdaa0;
-    --md-indicator-load-mid: #f2c66d;
-    --md-indicator-load-hi: #ffaaa3;
+    --md-indicator-load-ok: var(--md-primary);
+    --md-indicator-load-mid: #ed8230;
+    --md-indicator-load-hi: #ff5d5d;
+    --md-load-warn-mix: 48%;
+    --md-indicator-positive: #8cdaa0;
+    --md-indicator-caution: #f2c66d;
+    --md-indicator-negative: #ffaaa3;
     --md-indicator-git-ahead: #a9caff;
     --md-indicator-git-behind: #eca9e6;
     --md-indicator-pr: #cfb7ff;
@@ -274,6 +282,10 @@
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;
+    --md-load-warn-mix: 38%;
+    --md-indicator-positive: #000000;
+    --md-indicator-caution: #000000;
+    --md-indicator-negative: #000000;
     --md-indicator-git-ahead: #000000;
     --md-indicator-git-behind: #000000;
     --md-indicator-pr: #000000;
@@ -367,8 +379,8 @@
     --host-icon-start: 3px;
     --host-icon-start-compact: 2px;
     --host-figure-backing-pad: 1px;
-    --host-fill-ok-mix: 30%;
-    --host-fill-alert-mix: 38%;
+    --md-load-ok-mix: 30%;
+    --md-load-crit-mix: 38%;
     --host-tooltip-pad-block: 6px;
     --host-tooltip-radius: 6px;
     --title-bar-height: calc(var(--title-row-height) + var(--host-row-height));
@@ -395,6 +407,10 @@
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;
+    --md-load-warn-mix: 38%;
+    --md-indicator-positive: #000000;
+    --md-indicator-caution: #000000;
+    --md-indicator-negative: #000000;
     --md-indicator-git-ahead: #000000;
     --md-indicator-git-behind: #000000;
     --md-indicator-pr: #000000;

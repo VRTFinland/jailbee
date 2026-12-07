@@ -1,5 +1,5 @@
 /* The diff line roles, shared by the command output and the transcript's edit diffs (the server emits the same classes). */
-.ui-output-removed { color: var(--md-indicator-load-hi); }
-.ui-output-added { color: var(--md-indicator-load-ok); }
+.ui-output-removed { color: var(--md-indicator-negative); }
+.ui-output-added { color: var(--md-indicator-positive); }
 .ui-output-hunk { color: var(--md-indicator-git-ahead); }
 .ui-output-heading { font-weight: var(--md-type-emphasis-weight); }
