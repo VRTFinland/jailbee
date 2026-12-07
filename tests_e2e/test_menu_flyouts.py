@@ -22,10 +22,12 @@ def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     trigger = panel.get_by_role("button", name="Container actions", exact=True)
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
     trigger.evaluate(
-        "(el, side) => Object.assign(el.style, {position: 'fixed', top: '12px', [side]: '12px'})",
+        "(el, side) => Object.assign(el.style, "
+        "{position: 'fixed', top: '12px', zIndex: '100', [side]: '12px'})",
         "left" if side == "right" else "right",
     )
-    trigger.click()
+    trigger.focus()
+    page.keyboard.press("Enter")
     root = page.get_by_role("menu", name="Container actions", exact=True)
     row = root.get_by_role("menuitem", name="More", exact=True)
     row.hover()
