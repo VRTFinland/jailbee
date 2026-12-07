@@ -516,12 +516,16 @@ suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
-compact card before actions and the Other containers heading and sibling cards.
+compact card (its ⋮ menu holds the container actions; the popup has no action
+rows), a divider, the Other containers heading and sibling cards.
 Menu category headings share the logo menu's heading style. Repository menus
 list all repositories in activity order, without a recent cap or More row. The
-logo lists Dashboard, repositories (current marked), then global actions; the
-repository breadcrumb lists Open repository view, other repositories (current
-omitted), then repository actions. Each repository opens a submenu:
+logo lists Dashboard and global actions, plus repositories only on the front
+page; the repository breadcrumb lists Open repository view, an Actions submenu
+(the repository actions under their section headings; flyout on desktop, Back
+on narrow/touch), then all repositories with the current one marked. Action
+keys still work from the top of the container and repository popups. Each
+repository opens a submenu:
 Open repository view, all its compact container cards in activity order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
 Other containers are compact cards excluding the current one. Session popups
