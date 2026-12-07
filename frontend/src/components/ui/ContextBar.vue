@@ -129,8 +129,8 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .context-strip { display: flex; align-items: stretch; }
 .runner-label { flex: 0 1 auto; min-width: var(--md-target-min); max-width: 70%; padding: 0 var(--md-space-8); border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Both targets extend upwards without moving the figures or covering composer controls. */
-.runner-label::before, .context-bar[tabindex]::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
+/* Extend only the runner target; the context figure must not cover the transcript. */
+.runner-label::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
 .quota-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); padding-inline: var(--md-space-16); }
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }

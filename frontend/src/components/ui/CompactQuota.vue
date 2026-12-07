@@ -23,7 +23,7 @@ function clamp(percent: number) { return Math.min(100, Math.max(0, percent)) }
         <span v-for="window in windows" :key="window.name" class="ui-load-track compact-window" :data-window="window.name"
             :data-level="window.value ? level(window.value.used_percentage) : undefined"
             :title="window.value ? `Resets ${new Date(window.value.resets_at).toLocaleString()}` : 'No reported window'"
-            :role="window.value ? 'meter' : undefined" :aria-label="window.value ? (window.short === '5h' ? '5-hour quota' : '7-day quota') : undefined"
+            :role="window.value ? 'meter' : undefined" :aria-label="window.value ? `${row.agent} ${window.short === '5h' ? '5-hour' : '7-day'} quota` : undefined"
             :aria-valuemin="window.value ? 0 : undefined" :aria-valuemax="window.value ? 100 : undefined"
             :aria-valuenow="window.value ? clamp(window.value.used_percentage) : undefined"
             :aria-valuetext="window.value ? `${window.value.used_percentage}%${level(window.value.used_percentage) === 'crit' ? ' · High' : ''}` : undefined">

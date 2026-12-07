@@ -216,6 +216,11 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     bar = page.locator(".agent-composer").get_by_role("progressbar", name="Context usage")
     expect(bar).to_be_visible()
     assert bar.inner_text() == "124k / 200k"
+    # The figure must not intercept the transcript immediately above it.
+    box = bar.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] - 4)
+    expect(page.get_by_role("tooltip")).not_to_be_attached()
     bar.hover()
     expect(page.get_by_role("tooltip")).to_contain_text("Context 124k / 200k · 62 % · ok")
     page.mouse.move(0, 0)

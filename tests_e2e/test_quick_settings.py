@@ -129,7 +129,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     tooltip = page.locator("[data-quota-tooltip]")
     expect(tooltip).to_be_visible()
     expect(tooltip).to_contain_text("7d 73%")
-    expect(tooltip.get_by_role("meter", name="7-day quota").first).to_have_attribute(
+    expect(tooltip.get_by_role("meter", name="claude 7-day quota").first).to_have_attribute(
         "aria-valuenow", "73"
     )
     expect(tooltip).to_contain_text("build-automation.shared-account")
