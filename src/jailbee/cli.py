@@ -9841,9 +9841,12 @@ def egress_add_cmd(
             if is_wildcard_entry(entry):
                 if proxy_failure is not None:
                     continue
-                if not egress_proxy.proxy_up_or_warn(incus, storage_pool=cfg.service_storage_pool()):
+                if not egress_proxy.proxy_up_or_warn(
+                    incus, storage_pool=cfg.service_storage_pool()
+                ):
                     proxy_failure = (
-                        f"{added} It is not reachable until the egress proxy runs: run `jailbee apply`."
+                        f"{added} It is not reachable until the egress proxy runs: "
+                        "run `jailbee apply`."
                     )
                     continue
             success(f"{added} Run `jailbee apply` to push it.")
