@@ -66,7 +66,7 @@ describe("FrontPage", () => {
         push({...view, seq: view.seq + 1})
         await nextTick()
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
-        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-task-a')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
         await wrapper.get('button.pane-toggle').trigger('click')
         expect(wrapper.find('[aria-label="Container details"]').exists()).toBe(false)
         wrapper.unmount()
@@ -111,7 +111,7 @@ describe("FrontPage", () => {
         expect(cells[7].get('a').attributes('href')).toBe('https://github.com/example/repo/pull/42')
         expect(cells[8].text()).toContain('3')
         expect(cells[9].text()).toContain('1/2')
-        expect(cells[10].text().toLowerCase()).toContain('running')
+        expect(cells[10].get('[role="img"]').attributes('aria-label')).toBe('running')
         expect(cells[11].text()).toBe('plain value')
         wrapper.unmount()
     })
@@ -389,7 +389,7 @@ describe("FrontPage", () => {
     })
     beforeEach(() => {
         vi.useFakeTimers()
-        vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(width >= 1200px)", addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
     })
     afterEach(() => {

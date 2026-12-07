@@ -4,7 +4,8 @@ import ContainerFilter from "../components/ContainerFilter.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import {computed, onBeforeUnmount, ref, watch} from "vue"
 import {useRouter} from "vue-router"
-import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import ListDetails from "../components/ListDetails.vue"
+import Dialog from "../components/ui/Dialog.vue"
 import type {ContainerDetailsView} from "../protocol"
 import RepoList from "../components/RepoList.vue"
 import PageNav from "../components/PageNav.vue"
@@ -31,10 +32,18 @@ const {shown: view, refresh} = useSlowView(
 )
 const router = useRouter()
 const cursor = ref<string | null>(null)
+const docked = useMediaQuery('(width >= 1200px)')
+const overlayOpen = ref(false)
+const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)
+function selectCursor(name: string) {
+    cursor.value = name
+    if (!docked.value && settings.detailsPaneOpen) overlayOpen.value = true
+}
+watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)
 const detailsError = ref('')
 const cursorRow = computed(() => view.value?.repos.flatMap(repo => repo.containers).find(row => row.name === cursor.value))
-watch([cursor, () => settings.detailsPaneOpen, layout], ([name, open, currentLayout], _old, onCleanup) => {
+watch([cursor, paneOpen, layout], ([name, open, currentLayout], _old, onCleanup) => {
     details.value = null
     detailsError.value = ''
     if (!name || !open || currentLayout !== 'list') return
@@ -74,23 +83,19 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main class="workspace">
                 <div class="list-area">
                     <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :show-filter-notice="false" @cursor="cursor = $event" @open="openContainer" />
+                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :show-filter-notice="false" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
-                    <aside v-if="settings.detailsPaneOpen" class="details-pane" aria-label="Container details" :style="{width: `${settings.detailsPaneWidth}px`}">
+                    <aside v-if="docked && paneOpen" class="details-pane" aria-label="Container details" :style="{width: `${settings.detailsPaneWidth}px`}">
                         <div class="resize" @pointerdown.prevent="resizePane" />
-                        <button class="pane-toggle" type="button" @click="updateSettings({detailsPaneOpen: false})">Collapse details</button>
-                        <template v-if="cursor">
-                            <h2>{{ cursor }}</h2>
-                            <p v-if="cursorRow">{{ cursorRow.state }}<template v-if="cursorRow.child?.orchestrator"> · Orchestrator: {{ cursorRow.child.orchestrator }}</template><template v-if="cursorRow.orchestrator"> · Children: {{ cursorRow.child_count }}</template></p>
-                            <a v-if="cursorRow?.card?.pr?.slug" :href="`https://github.com/${cursorRow.card.pr.slug}/pull/${cursorRow.card.pr.number}`" target="_blank" rel="noopener noreferrer">PR #{{ cursorRow.card.pr.number }}</a>
-                            <button type="button" @click="openContainer(cursor)">Open container</button>
-                            <ContainerDetails v-if="details" :details="details" />
-                            <p v-else>{{ detailsError || 'Loading details…' }}</p>
-                        </template>
-                        <p v-else>Select a container to see its details.</p>
+                        <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
+                        <ListDetails :name="cursor" :row="cursorRow" :details="details" :error="detailsError" @open="openContainer" />
                     </aside>
-                    <button v-else type="button" aria-label="Expand details" @click="updateSettings({detailsPaneOpen: true})">Expand details</button>
+                    <IconButton v-else-if="docked" icon="expand-content" label="Expand details" @click="updateSettings({detailsPaneOpen: true})" />
+                    <Dialog v-else v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
+                        <template #trigger><IconButton icon="expand-content" label="Expand details" /></template>
+                        <ListDetails :name="cursor" :row="cursorRow" :details="details" :error="detailsError" @open="openContainer" />
+                    </Dialog>
                 </template>
             </main>
             <PageNav :pager="pager" />
@@ -101,10 +106,9 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 <style scoped>
 .workspace { display: flex; align-items: flex-start; gap: var(--md-space-16); }
 .list-area { flex: 1; min-width: 0; }
-.details-pane { position: sticky; top: 0; flex: none; max-width: 50%; max-height: 90vh; overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
-.resize { position: absolute; inset: 0 auto 0 0; width: 8px; cursor: col-resize; touch-action: none; }
+.details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
+.resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
-@media (width < 700px) { .workspace { flex-wrap: wrap; } .list-area { flex-basis: 100%; } .details-pane { position: relative; max-width: 100%; } }
 /* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
     margin: 0 auto;

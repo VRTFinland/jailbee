@@ -864,7 +864,9 @@ pages. List rows reuse the card actions, context menu, multi-select and bulk bar
 Switching layouts preserves the filter, selection and folded repositories. Click
 a list row to inspect it in the right-hand details pane; double-click the row or
 follow its name link to open the container. Collapse or expand the pane and drag
-its left edge to resize it; visibility and width are remembered on this device.
+its left edge to resize it; visibility and width are remembered on this device. On narrower windows the
+pane opens as a dismissible overlay. The table hides lower-priority columns
+first, then scrolls horizontally with the container name pinned.
 
 In list view, click a sortable column header to sort within repositories; click again to reverse. The arrow shows direction. The order also applies to cards, keeps families together, and persists across reloads independently of terminal preferences.
 In the card layout, orchestrators and children appear in equal-size cards under

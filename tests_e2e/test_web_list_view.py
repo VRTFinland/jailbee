@@ -14,7 +14,7 @@ def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
     row.locator("td").first.click(position={"x": 2, "y": 2})
-    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("work-main")
+    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
@@ -54,6 +54,39 @@ def test_automatic_layout_follows_resize_until_a_choice_is_saved(
     expect(table).to_be_visible()
     page.reload()
     expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_medium_list_shows_dismissible_details_overlay(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    table = page.get_by_role("table", name="Containers")
+    before = table.bounding_box()
+    assert before is not None
+    page.locator('tr[data-container="work-main"] td').first.click(position={"x": 2, "y": 2})
+    drawer = page.get_by_role("dialog", name="Container details")
+    expect(drawer.get_by_role("heading", name="main", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(drawer).not_to_be_visible()
+    after = table.bounding_box()
+    assert after is not None
+    assert after["width"] == pytest.approx(before["width"])
+
+
+def test_very_narrow_list_scroll_keeps_container_name_visible(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-" + "long-name-" * 10, "work"))))
+    page.get_by_role("button", name="Show list", exact=True).click()
+    viewport = page.locator(".table-scroll")
+    link = viewport.locator("[data-row-link]")
+    expect(link).to_be_visible()
+    left = link.evaluate("el => el.getBoundingClientRect().left")
+    assert viewport.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft }") > 0
+    assert link.evaluate("el => el.getBoundingClientRect().left") == pytest.approx(left, abs=1)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
