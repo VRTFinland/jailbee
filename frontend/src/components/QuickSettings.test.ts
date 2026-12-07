@@ -137,17 +137,17 @@ describe("Settings and notifications menu", () => {
             dashboard.state.actionMenus.box = [{id: 'stop', label: 'Server stop', section: '', danger: true}]
         })
         const panel = wrapper.get('[role="dialog"]')
-        const children = Array.from(panel.element.children)
         const display = wrapper.get('[aria-label="Display shortcuts"]')
         const width = wrapper.get('.content-width')
         const notifications = wrapper.get('[aria-label="Notifications"]')
-        expect(children.indexOf(display.element)).toBeLessThan(children.indexOf(width.element))
-        expect(children.indexOf(width.element)).toBeLessThan(children.indexOf(notifications.element))
+        const precedes = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+        expect(precedes(display.element, width.element)).toBe(true)
+        expect(precedes(width.element, notifications.element)).toBe(true)
         expect(wrapper.find('.compact-context').exists()).toBe(context !== 'containers')
         if (context !== 'containers') {
             const card = wrapper.get('.compact-context')
-            expect(children.indexOf(width.element)).toBeLessThan(children.indexOf(card.element))
-            expect(children.indexOf(card.element)).toBeLessThan(children.indexOf(notifications.element))
+            expect(precedes(width.element, card.element)).toBe(true)
+            expect(precedes(card.element, notifications.element)).toBe(true)
         }
         expect(wrapper.find('[aria-label="Quick actions"]').exists()).toBe(false)
         expect(wrapper.find('[data-submenu]').exists()).toBe(false)
@@ -666,6 +666,23 @@ describe("Quick settings", () => {
         await openSessionActions()
         await wrapper.get('[data-action="jump"]').trigger("click")
         expect(wrapper.text()).toContain("Hello")
+    })
+
+    it('opens Jump to alongside the session actions on desktop', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        try {
+            const wrapper = await menu('session')
+            await openSessionActions()
+            const jump = wrapper.get('[data-action="jump"]')
+            await jump.trigger('click')
+            const dialog = wrapper.get<HTMLElement>('[role="dialog"]')
+            const flyout = getByRole(dialog.element, 'group', {name: 'Jump to'})
+            expect(getByRole(dialog.element, 'button', {name: 'More sessions'})).toBeTruthy()
+            expect(document.activeElement).toBe(getByRole(flyout, 'button', {name: 'Start'}))
+            await wrapper.get('[data-action="jump"]').trigger('keydown', {key: 'Escape'})
+            expect(flyout.isConnected).toBe(false)
+            expect(document.activeElement).toBe(jump.element)
+        } finally { vi.unstubAllGlobals() }
     })
 
     it("opens Jump to in place and returns focus to its row", async () => {

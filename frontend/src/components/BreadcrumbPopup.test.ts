@@ -10,7 +10,7 @@ import {Dashboard, DASHBOARD} from '../dashboard'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
 const wrappers: ReturnType<typeof mount>[] = []
-afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.unstubAllGlobals() })
 const view = samples.front_pages.agent_sessions as FrontPageView
 const repo = view.repos[0]!
 const row = repo.containers[0]!
@@ -40,6 +40,19 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it('opens a repository beside the logo popup and restores its row with Escape', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        const {dialog, user} = await popup('global')
+        const trigger = getByRole(dialog, 'button', {name: repo.prefix})
+        trigger.focus()
+        await user.keyboard('{ArrowRight}')
+        const child = getByRole(dialog, 'group', {name: repo.prefix})
+        expect(getByRole(dialog, 'link', {name: 'Dashboard'})).toBeTruthy()
+        expect(document.activeElement).toBe(getByRole(child, 'link', {name: 'Open repository view'}))
+        await user.keyboard('{Escape}')
+        expect(child.isConnected).toBe(false)
+        expect(document.activeElement).toBe(trigger)
+    })
     it('opens the server child submenu as compact cards and navigates to a child', async () => {
         const {wrapper, dialog, user, router} = await popup('container')
         const child = {...repo.containers[1]!, name: 'child-one', short_name: 'child-one'}

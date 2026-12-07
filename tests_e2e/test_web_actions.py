@@ -1038,14 +1038,15 @@ def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
     page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     menu = page.get_by_role("menu").last
     expect(menu).to_be_visible()
-    assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
+    rows = menu.locator("[data-submenu-level]")
+    assert rows.evaluate("el => el.scrollHeight > el.clientHeight")
     box = menu.bounding_box()
     assert box is not None and box["y"] + box["height"] <= 480
     # The terminal's last entry, out of sight until the menu scrolls.
     last = menu.get_by_role("menuitem", name="Autostart", exact=True)
     last.scroll_into_view_if_needed()
     expect(last).to_be_in_viewport()
-    assert menu.evaluate("el => el.scrollTop > 0")
+    assert rows.evaluate("el => el.scrollTop > 0")
 
 
 def test_notification_sheet_lists_background_jobs_with_the_container_menu_actions(

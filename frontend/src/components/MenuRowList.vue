@@ -1,7 +1,5 @@
 <script setup lang="ts">
-// A menu tree drawn as flat rows inside the quick settings panel: headings,
-// dividers where `Menu` draws them, and submenu rows that drill in instead of
-// opening a popup (the panel pages on e-ink and fits a phone).
+// One level of a menu tree drawn as flat rows inside an anchored dialog.
 import {useId} from "vue"
 import {showUnavailable} from "../menuFeedback"
 import Icon from "./ui/Icon.vue"
@@ -20,8 +18,9 @@ withDefaults(defineProps<{
     itemBadges?: Record<string, string>
     /** Full session titles for navigation rows, by item value. */
     sessionTitles?: Record<string, string>
+    expanded?: string
 }>(), {leadingDivider: false, itemAttrs: () => ({}), itemBadges: () => ({}), sessionTitles: () => ({})})
-defineEmits<{select: [value: string]; open: [label: string]}>()
+defineEmits<{select: [value: string, origin?: HTMLElement]; open: [entry: Extract<FlatMenuRow, {kind: 'submenu'}>['entry'], origin: HTMLElement]}>()
 </script>
 
 <template>
@@ -33,11 +32,11 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
         </div>
         <MenuRow v-else-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
         <MenuRow v-else-if="row.kind === 'submenu'" action type="button" class="menu-row submenu-row" :icon="row.entry.icon" :data-submenu="row.label" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" @click="$emit('open', row.label)">
+            :section-start="row.divider || (index === 0 && leadingDivider)" :aria-expanded="expanded === row.label" @click="$emit('open', row.entry, $event.currentTarget as HTMLElement)">
             <span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </MenuRow>
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :aria-describedby="row.entry.disabled && row.entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="row.entry.disabled || undefined" :data-disabled="row.entry.disabled || undefined" :title="row.entry.hint" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value)"><SessionTitle v-if="sessionTitles[row.entry.value]" :title="sessionTitles[row.entry.value]!" /><span v-else class="ui-menu-label">{{ row.label }}</span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value, $event.currentTarget as HTMLElement)"><SessionTitle v-if="sessionTitles[row.entry.value]" :title="sessionTitles[row.entry.value]!" /><span v-else class="ui-menu-label">{{ row.label }}</span><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
     </template>
 </template>
 
