@@ -133,7 +133,7 @@ def _open_archive(session) -> Picker:  # type: ignore[no-untyped-def]
 
 
 def test_dismissing_a_pending_question_archives_it_without_answering(mocker, tmp_path):
-    session, client, terminal = _asking(mocker, tmp_path)
+    session, client, _ = _asking(mocker, tmp_path)
     assert session.view().queue == QueueCounts(running=0, pending=1)
     assert "7" in _values(_open_queue(session))
 

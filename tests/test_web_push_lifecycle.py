@@ -104,7 +104,9 @@ def test_archiving_closes_a_pushed_question_and_it_is_never_pushed_again(tmp_pat
     )
     ctx = app.state.web
     headers = {"Authorization": f"Bearer {ctx.sessions.create('phone')}"}
-    notice = UserNotification("questions:s", "questions", "alpha-one", "s", "Asks", "Deploy?", START)
+    notice = UserNotification(
+        "questions:s", "questions", "alpha-one", "s", "Asks", "Deploy?", START
+    )
     with TestClient(app) as client:
         client.put("/api/push/subscription", headers=headers, json=subscription())
         client.put(

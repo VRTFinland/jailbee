@@ -1286,8 +1286,8 @@ class DashboardSession:
         """Whether `d` does anything to ``entry``: a running command has only Stop."""
         if entry.finished:
             return True
-        return entry.state == "awaiting" and not entry.archived and bool(
-            self._question_key(entry.id)
+        return (
+            entry.state == "awaiting" and not entry.archived and bool(self._question_key(entry.id))
         )
 
     def _question_key(self, entry_id: int) -> str:
