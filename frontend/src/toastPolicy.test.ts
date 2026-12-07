@@ -14,6 +14,9 @@ describe('attention toast policy', () => {
         const entries = [notice('q', 'questions'), notice('w', 'waiting'), notice('f', 'action_failed'), notice('a'), notice('d', 'action_succeeded'), notice('c', 'child'), {...notice('r'), resolved: true}]
         expect(attentionToasts([entries[0]!], entries, false, elsewhere).map(n => n.key)).toEqual(['w', 'f', 'a', 'd', 'c'])
     })
+    it('never toasts an archived notice (#239)', () => {
+        expect(attentionToasts([], [{...notice('q', 'questions'), archived: true}], false, elsewhere)).toEqual([])
+    })
     it('suppresses repository and host action notices in their actual view', () => {
         expect(attentionToasts([], [{...notice('repo', 'action_failed'), container: 'repo', session: null}], false, {name: 'repo', params: {prefix: 'repo'}})).toEqual([])
         expect(attentionToasts([], [{...notice('host', 'action_failed'), container: 'Host', prefix: '', session: null}], false, elsewhere)).toEqual([])

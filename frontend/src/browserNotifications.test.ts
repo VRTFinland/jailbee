@@ -58,6 +58,16 @@ it('shows hidden-tab notices with stable tags, replaces updates and closes resol
     expect(shown[1].close).toHaveBeenCalledOnce()
 })
 
+it('closes an archived notice and does not show it again when it is refined (#239)', () => {
+    const delivery = new BrowserNotifications(vi.fn(), vi.fn())
+    const prefs = {...defaultNotificationSettings(), browser_enabled: true}
+    delivery.update([notice()], prefs)
+    delivery.update([notice({archived: true})], prefs)
+    expect(shown[0]!.close).toHaveBeenCalledOnce()
+    delivery.update([notice({archived: true, body: 'Needs Bash'})], prefs)
+    expect(shown).toHaveLength(1)
+})
+
 it('never alerts for a visible tab or disabled types and never replays on a later state update', () => {
     const delivery = new BrowserNotifications(vi.fn(), vi.fn())
     const prefs = {...defaultNotificationSettings(), browser_enabled: true}

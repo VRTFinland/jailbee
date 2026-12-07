@@ -260,6 +260,51 @@ describe('action notifications', () => {
     })
 })
 
+describe('archived notifications (#239 dismiss model)', () => {
+    const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
+        created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
+    const commandNotice = (archived: boolean, question_id = 1) => notice({key: `["command_question","9","${question_id}"]`, type: 'questions', archived})
+
+    it('archives a dismissed command question: still answerable, no longer attention', () => {
+        const rows = notificationRows([entry(9, 'awaiting')], [question(9, 'Merge?')], null, [commandNotice(true)])
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toMatchObject({kind: 'question', archived: true})
+        expect(rows.filter(archiveNotification)).toHaveLength(1)
+        expect(rowActions(rows[0]!)).toContain('answer')
+        expect(attentionCount(rows)).toBe(0)
+        expect(notificationMenuRows(rows)).toEqual([])
+        expect(notificationSummary(rows)).toMatchObject({severity: null, unread: 0, questions: 0})
+        // Clear archive puts away finished work only: an archived question is not swept.
+        expect(sweepable(rows[0]!)).toBe(false)
+    })
+
+    it('treats a new question of the same command as active', () => {
+        const next = {...question(9, 'Really?'), question_id: 2}
+        const rows = notificationRows([entry(9, 'awaiting')], [next], null, [commandNotice(true, 1), commandNotice(false, 2)])
+        expect(rows[0]).toMatchObject({kind: 'question'})
+        expect(rows[0]!.archived).toBeFalsy()
+        expect(notificationSummary(rows)).toMatchObject({severity: 'attention', questions: 1})
+    })
+
+    it('archives a dismissed question set and waiting agent of a session', () => {
+        const rows = notificationRows([], [], null, [
+            notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'has questions', archived: true}),
+            notice({key: 'wait', type: 'waiting', session: 's2', agent: 'claude', title: 'waiting', archived: true}),
+            notice({key: 'other', type: 'waiting', session: 's3', agent: 'claude', title: 'other waiting'}),
+        ])
+        expect(rows.filter(archiveNotification).map(row => row.title)).toEqual(['has questions', 'waiting'])
+        expect(attentionCount(rows)).toBe(1)
+        expect(notificationSummary(rows)).toMatchObject({severity: 'attention', waiting: 1, questions: 0, unread: 1})
+    })
+
+    it('files an acknowledged failure in the archive', () => {
+        const rows = notificationRows([entry(2, 'failed'), entry(3, 'failed')], [], null, [notice({key: '["action","2"]', type: 'action_failed', resolved: true})])
+        expect(rows.filter(archiveNotification).map(row => row.key)).toEqual(['entry:2'])
+        expect(notificationSummary(rows).severity).toBe('failed')
+        expect(attentionCount(rows)).toBe(1)
+    })
+})
+
 describe('row menu and dismissability', () => {
     const entry = (fields: Partial<ActionEntry>): ActionEntry => ({entry_id: 1, argv: ['stop', 'a'], target: 'a', origin: 'Phone', state: 'done', finished: true, ...fields})
     const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'a', session: null, title: 'T', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})

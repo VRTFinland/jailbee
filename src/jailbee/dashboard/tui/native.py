@@ -932,6 +932,18 @@ class PickerBox(OverlayBox):
                 if entry.value.isdigit():
                     return self.Chosen(self.key, PickerEntry(entry.label, f"stop:{entry.value}"))
             return True
+        if (
+            event.character == "d"
+            and self.display
+            and self.picker.purpose in ("queue", "queue-archive")
+        ):
+            # Dismiss the selected entry (#239): archive, acknowledge or remove.
+            index = self.query_one(OverlayList).highlighted
+            if index is not None and 0 <= index < len(self.picker.entries):
+                entry = self.picker.entries[index]
+                if entry.value.isdigit():
+                    return self.Chosen(self.key, PickerEntry(entry.label, f"dismiss:{entry.value}"))
+            return True
         if event.character and self.display:
             keys = [_entry_key(e) for e in self.picker.entries]
             if event.character in keys:

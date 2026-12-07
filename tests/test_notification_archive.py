@@ -1,0 +1,302 @@
+"""The dismiss model (#239): dismissing puts a notification away without destroying work.
+
+Questions and waiting agents are archived: still pending and answerable, no
+longer attention. Failures are acknowledged. The state is the state service's,
+shared by every client.
+"""
+
+from __future__ import annotations
+
+import threading
+from datetime import UTC, datetime
+
+import pytest
+
+from jailbee.state_service.client import StateClient
+from jailbee.state_service.notifications import NotificationProducer
+from jailbee.state_service.protocol import ActionEntry, RunAction, UserNotification
+from tests.test_state_client import _until
+from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
+from tests.test_user_notifications import QUESTION, Gathered
+
+NOW = datetime.now(UTC)
+
+
+def _notice(key, type_, session=None):
+    return UserNotification(key, type_, "alpha-one", session, f"{key} title", None, NOW)
+
+
+def _client(name, **kw):
+    client = StateClient(
+        None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,), **kw
+    )
+    client.start()
+    client.wait_first_snapshot(3)
+    return client
+
+
+@pytest.fixture
+def service(runtime_dir):
+    from jailbee.state_service import paths
+
+    paths.ensure_runtime_dir()
+    return paths.socket_path()
+
+
+def _questions(producer):
+    return {key: e for key, e in producer.entries.items() if e.type == "questions"}
+
+
+def _waiting(producer):
+    return {key: e for key, e in producer.entries.items() if e.type == "waiting"}
+
+
+def _state(entry):
+    return (entry.archived, entry.resolved)
+
+
+def test_an_archived_question_set_stays_pending_and_archived_across_gathers():
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [key] = _questions(producer)
+    assert producer.archive(key)
+    assert _state(_questions(producer)[key]) == (True, False)
+    # The same question set is gathered again: still pending, still archived.
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    assert _state(_questions(producer)[key]) == (True, False)
+    # Archiving twice changes nothing.
+    assert producer.archive(key) is False
+
+
+def test_a_new_question_set_of_an_archived_session_is_active():
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [old] = _questions(producer)
+    producer.archive(old)
+    gathered.push(
+        "idle", question_source="message-2", question_title="Continue?", questions_known=True
+    )
+    producer.observe(gathered.take())
+    [new] = [k for k, e in _questions(producer).items() if not e.resolved]
+    assert new != old
+    assert _questions(producer)[new].archived is False
+
+
+def test_an_archived_waiting_notice_stays_archived_for_its_episode_only():
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("waiting")
+    producer.observe(gathered.take())
+    [key] = _waiting(producer)
+    assert producer.archive(key)
+    gathered.push("waiting", latest_task="still waiting")
+    producer.observe(gathered.take())
+    assert _state(_waiting(producer)[key]) == (True, False)
+    # The session works, then waits again: a new episode, active.
+    gathered.push("busy")
+    producer.observe(gathered.take())
+    gathered.push("waiting")
+    producer.observe(gathered.take())
+    assert _state(_waiting(producer)[key]) == (False, False)
+
+
+def test_a_resolved_or_unknown_notice_cannot_be_archived():
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("waiting")
+    producer.observe(gathered.take())
+    [key] = _waiting(producer)
+    producer.resolve(key)
+    assert producer.archive(key) is False
+    assert producer.archive("missing") is False
+
+
+# --- through the state service, shared by every client ------------------------
+
+
+@pytest.mark.parametrize(
+    ("type_", "session", "archived", "resolved"),
+    [
+        # Pending questions and waiting agents: archived, not answered.
+        ("questions", "session-1", True, False),
+        # A failure is acknowledged; one-shot notices resolve as before.
+        ("action_failed", None, False, True),
+        ("action_succeeded", None, False, True),
+        ("agent", "session-1", False, True),
+        ("child", None, False, True),
+    ],
+)
+def test_dismissing_a_notice_has_its_kinds_outcome_for_every_client(
+    service, type_, session, archived, resolved
+):
+    running = Running(FakeGatherer(), service)
+    running.server.notifications.entries["notice"] = _notice("notice", type_, session)
+    one, two = _client("one"), _client("two")
+    try:
+        _until(lambda: "notice" in two.notifications())
+        assert one.dismiss_notification("notice") is True
+        _until(lambda: two.notifications()["notice"] != _notice("notice", type_, session))
+        shared = two.notifications()["notice"]
+        assert (shared.archived, shared.resolved) == (archived, resolved)
+        # A second dismissal has nothing left to do.
+        assert one.dismiss_notification("notice") is False
+    finally:
+        one.close()
+        two.close()
+
+
+def test_a_waiting_agent_dismissed_stays_archived_while_it_waits(service):
+    # A gathered session: the gather keeps the waiting notice alive.
+    gathered = Gathered()
+    Running(gathered, service)
+    gathered.push("waiting")
+    one = _client("one")
+    gathered.push("waiting")
+    two = _client("two")
+    try:
+        _until(lambda: bool(two.notifications()))
+        [key] = two.notifications()
+        assert one.dismiss_notification(key) is True
+        _until(lambda: two.notifications()[key].archived)
+        gathered.push("waiting", latest_task="Approve deployment")
+        _until(lambda: two.notifications()[key].body == "Approve deployment")
+        assert (two.notifications()[key].archived, two.notifications()[key].resolved) == (
+            True,
+            False,
+        )
+    finally:
+        one.close()
+        two.close()
+
+
+def test_a_dashboard_cannot_dismiss_outside_its_scope(service):
+    from dataclasses import replace
+
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    running.server.notifications.entries["ask"] = replace(
+        _notice("ask", "questions", "session-1"), prefix="alpha"
+    )
+    running.server._actions[5] = ActionEntry(
+        5, ["merge"], "/", "alpha", "dashboard", "none", "/", "alpha", state="failed", finished=True
+    )
+    outsider = _client("outside", excluded_prefixes=("alpha",))
+    try:
+        assert outsider.dismiss_notification("ask") is False
+        assert outsider.dismiss_notification(action_key(5)) is False
+        held = running.server.notifications.entries
+        assert held["ask"].archived is False
+        assert action_key(5) not in held
+    finally:
+        outsider.close()
+
+
+def test_dismissing_a_missing_notice_is_refused(service):
+    Running(FakeGatherer(), service)
+    client = _client("one")
+    try:
+        assert client.dismiss_notification("missing") is False
+    finally:
+        client.close()
+
+
+def test_dismissing_an_unnoticed_failure_acknowledges_it_and_keeps_the_entry(service):
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    # A stopped command finishes interrupted, without a failure notice of its own.
+    running.server._actions[5] = ActionEntry(
+        5, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="interrupted", finished=True
+    )
+    one, two = _client("one"), _client("two")
+    try:
+        _until(lambda: 5 in two.action_entries())
+        assert one.dismiss_notification(action_key(5)) is True
+        _until(lambda: action_key(5) in two.notifications())
+        notice = two.notifications()[action_key(5)]
+        assert (notice.type, notice.resolved) == ("action_failed", True)
+        assert 5 in two.action_entries()
+    finally:
+        one.close()
+        two.close()
+
+
+def test_a_running_or_successful_action_without_a_notice_is_not_acknowledged(service):
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    running.server._actions[5] = ActionEntry(
+        5, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="running"
+    )
+    running.server._actions[6] = ActionEntry(
+        6, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="done", finished=True
+    )
+    client = _client("one")
+    try:
+        _until(lambda: {5, 6} <= set(client.action_entries()))
+        assert client.dismiss_notification(action_key(5)) is False
+        assert client.dismiss_notification(action_key(6)) is False
+        assert action_key(5) not in client.notifications()
+    finally:
+        client.close()
+
+
+def test_an_archived_command_question_stays_answerable_and_the_next_is_active(service):
+    from jailbee.prompt_channel import CommandEnd, Prompt
+
+    answers = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                command = CommandEnd(sock)
+                answers.append(command.ask(lambda n: Prompt(n, "confirm", "Proceed?")))
+                answers.append(command.ask(lambda n: Prompt(n, "confirm", "Really?")))
+                command.close()
+
+            self.thread = threading.Thread(target=ask)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(timeout=3)
+            return 0
+
+        def kill(self):
+            pass
+
+    Running(FakeGatherer(), service, action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
+    one, two = _client("one"), _client("two")
+    try:
+        one.run_action(RunAction(17, ["ls"], "/", "target", "one", "none", "/", "repo"))
+        _until(lambda: 17 in two.action_questions())
+        first = two.action_questions()[17]
+        key = f'["command_question","17","{first.question_id}"]'
+        _until(lambda: key in two.notifications())
+        assert two.dismiss_notification(key) is True
+        _until(lambda: one.notifications()[key].archived)
+        assert one.notifications()[key].resolved is False
+        # Archiving is not an answer: the command still waits for one.
+        assert one.action_questions()[17] == first
+        assert one.action_entries()[17].state == "awaiting"
+        assert answers == []
+        one.answer_action_question(17, first.question_id, True)
+        _until(lambda: 17 in two.action_questions() and two.action_questions()[17] != first)
+        second = two.action_questions()[17]
+        newer = f'["command_question","17","{second.question_id}"]'
+        _until(lambda: newer in two.notifications())
+        assert (two.notifications()[newer].archived, two.notifications()[newer].resolved) == (
+            False,
+            False,
+        )
+        assert answers[0].value is True
+        # The answered question's notice closed.
+        assert two.notifications()[key].resolved
+        one.answer_action_question(17, second.question_id, True)
+        _until(lambda: len(answers) == 2)
+    finally:
+        one.close()
+        two.close()

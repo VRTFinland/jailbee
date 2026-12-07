@@ -114,6 +114,8 @@ class NotificationProducer:
                 entry,
                 created_at=held.created_at,
                 title=held.title if entry.type in ("waiting", "questions") else entry.title,
+                # An archived notice stays archived while its episode lasts.
+                archived=held.archived or entry.archived,
             )
         if entry == held:
             return False
@@ -162,6 +164,14 @@ class NotificationProducer:
             return False
         self.entries[key] = replace(held, resolved=True)
         self._hook_bodies.pop(key, None)
+        return True
+
+    def archive(self, key: str) -> bool:
+        """Put a pending notice away without resolving it: it stays answerable."""
+        held = self.entries.get(key)
+        if held is None or held.resolved or held.archived:
+            return False
+        self.entries[key] = replace(held, archived=True)
         return True
 
     def _drop_orphan_questions(self, snapshot: Snapshot) -> bool:
