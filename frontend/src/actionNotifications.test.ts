@@ -175,6 +175,16 @@ describe('action notifications', () => {
         expect(activityParts(summary)).toEqual(['1 waiting', '1 running', '1 failed', '1 finished', '2 messages'])
     })
 
+    it('keeps the log of a read action failure without counting it as unread', () => {
+        const rows = notificationRows([entry(2, 'failed')], [], null, [
+            notice({key: '["action","2"]', type: 'action_failed', resolved: true}),
+        ])
+        expect(rows.map(row => row.key)).toEqual(['entry:2'])
+        expect(rowActions(rows[0]!)).toEqual(['log'])
+        expect(attentionCount(rows)).toBe(0)
+        expect(notificationSummary(rows)).toMatchObject({failed: 1, unread: 0, severity: null})
+    })
+
     it('counts a waiting session once when its question set is also waiting', () => {
         const rows = notificationRows([], [], null, [
             notice({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'waiting'}),

@@ -20,6 +20,8 @@ export interface NotificationRow {
     /** The container or repository the row concerns ('' when unknown). */
     target: string
     entry?: ActionEntry
+    /** The shared completion notice was acknowledged; the command log is still retained. */
+    acknowledged?: boolean
     question?: PendingCommandQuestion
     notice?: UserNotification
     /** A container's background lifecycle job: the container menu's job entries it offers. */
@@ -103,12 +105,15 @@ function entryKind(entry: ActionEntry): NotificationKind {
  *  Each unresolved notice is a row of its own unless its action entry's row
  *  already stands for it. */
 export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null, notices: UserNotification[] = []): NotificationRow[] {
+    const acknowledged = new Set(notices.filter(notice => notice.resolved).map(notice => notice.key))
     const rows: NotificationRow[] = entries.map(entry => {
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
+        const read = entry.finished && acknowledged.has(actionNoticeKey(entry.entry_id))
+        const kind = entryKind(entry)
         return pending
             ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending}
-            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entryKind(entry) === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry}
+            : {key: `entry:${entry.entry_id}`, kind, title: command, detail: kind === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry, ...(read ? {acknowledged: true} : {})}
     })
     for (const question of questions) {
         if (entries.some(entry => entry.entry_id === question.entry_id)) continue
@@ -158,7 +163,7 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
 
 /** Important rows require attention; running work and archive entries do not. */
 export function importantNotification(row: NotificationRow): boolean {
-    return row.kind === 'question' || row.kind === 'waiting' || row.kind === 'failed'
+    return row.kind === 'question' || row.kind === 'waiting' || (row.kind === 'failed' && !row.acknowledged)
 }
 
 /** Informational rows retained in the archive. */
