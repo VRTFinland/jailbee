@@ -2218,15 +2218,18 @@ def test_terminal_container_menu_separates_quick_actions_without_a_visible_quick
 def test_headed_menu_cursor_highlights_only_the_action(mocker, tmp_path):
     from jailbee.dashboard.context_menu import MenuNode
 
-    menu = tmenu.GlobalMenuState([], tree=(
-        MenuNode("First action", "first", "f", section="Quick"),
-        MenuNode("Following action", "following", "a", section="Configure"),
-    ))
+    menu = tmenu.GlobalMenuState(
+        [],
+        tree=(
+            MenuNode("First action", "first", "f", section="Quick"),
+            MenuNode("Following action", "following", "a", section="Configure"),
+        ),
+    )
     seen = []
 
     def inspect(app):  # type: ignore[no-untyped-def]
         region = app.frame.native_box.query_one(OverlayList).region
-        for strip in app.screen._compositor.render_strips()[region.y:region.bottom]:
+        for strip in app.screen._compositor.render_strips()[region.y : region.bottom]:
             strip = strip.crop(region.x, region.right)
             plain = "".join(segment.text for segment in strip)
             if "Configure" in plain or "Following action" in plain:
@@ -2239,8 +2242,12 @@ def test_headed_menu_cursor_highlights_only_the_action(mocker, tmp_path):
                         seen.append((plain, segment.style))
                         break
 
-    run = drive(mocker, [lambda app: setattr(app.session, "overlay", menu), "j", inspect],
-          [alpha_group(tmp_path)], size=(100, 40))
+    run = drive(
+        mocker,
+        [lambda app: setattr(app.session, "overlay", menu), "j", inspect],
+        [alpha_group(tmp_path)],
+        size=(100, 40),
+    )
     heading, action = seen
     assert run.natives[2] == NativeState("menu", 1, level=None)
     assert "  Following action" in action[0]

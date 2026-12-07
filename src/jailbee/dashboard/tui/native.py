@@ -993,13 +993,17 @@ class MenuBox(OverlayBox):
             label = label.removesuffix(" →")
             text = Text(no_wrap=True, overflow="ellipsis")
             headed = item.section not in {"", "Quick", "Housekeeping", "Ancestors"}
-            text.append(("  " if headed else "") + label + " " * (label_width - cell_len(label) + 1))
+            text.append(
+                ("  " if headed else "") + label + " " * (label_width - cell_len(label) + 1)
+            )
             key = f"[{item.key}]" if item.key else ""
             text.append(" " * (key_width - cell_len(key)) + key, style="bold")
             text.append(" →" if item.children else "  ")
             if item.section != previous_section:
                 if item.section in {"Housekeeping", "Ancestors"}:
-                    options.append(Option(_one_line("─" * (label_width + key_width + 5), "dim"), disabled=True))
+                    options.append(
+                        Option(_one_line("─" * (label_width + key_width + 5), "dim"), disabled=True)
+                    )
                 elif headed:
                     if previous_section:
                         options.append(Option("", disabled=True))
@@ -1009,7 +1013,9 @@ class MenuBox(OverlayBox):
         return options
 
     def _row_index(self, index: int) -> int:
-        return next((i for i, option in enumerate(self._options()) if option.id == f"entry-{index}"), 0)
+        return next(
+            (i for i, option in enumerate(self._options()) if option.id == f"entry-{index}"), 0
+        )
 
     def _entry_index(self, row: int | None) -> int | None:
         options = self._options()
@@ -1093,7 +1099,9 @@ class MenuBox(OverlayBox):
         return menu_width(self.menu) + 7  # border, padding, scrollbar and section indent
 
     def state(self) -> NativeState:
-        return NativeState("menu", self._entry_index(self.query_one(OverlayList).highlighted), level=self.group)
+        return NativeState(
+            "menu", self._entry_index(self.query_one(OverlayList).highlighted), level=self.group
+        )
 
 
 class SettingsTabs(Tabs, can_focus=False):
