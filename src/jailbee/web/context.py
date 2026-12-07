@@ -121,6 +121,7 @@ class WebContext:
     deps: WebDeps
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    view_settings_revision: int = 0
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
         default_factory=dict

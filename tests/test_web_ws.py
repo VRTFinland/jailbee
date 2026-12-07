@@ -504,3 +504,38 @@ def test_notification_replay_waits_for_the_service_and_is_sent_even_when_empty(s
         while (message := ws.receive_json())["type"] != "notifications":
             pass
         assert [entry["key"] for entry in message["entries"]] == ["new"]
+
+
+def test_web_view_settings_round_trip_and_reject_unknown(started):
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        ws.send_json({"type": "get_view_settings", "v": PROTOCOL_VERSION})
+        default = ws.receive_json()
+        assert default["type"] == "view_settings"
+        assert default["columns"][0] == "name"
+        assert not {"base", "role", "children"} & set(default["columns"])
+        assert any(f["name"] == "name" and f["sortable"] for f in default["fields"])
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name", "state"],
+                "sort_field": "name",
+                "sort_desc": True,
+            }
+        )
+        saved = ws.receive_json()
+        assert saved["columns"] == ["name", "state"]
+        assert saved["sort_field"] == "name" and saved["sort_desc"] is True
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["bogus"],
+                "sort_field": None,
+                "sort_desc": False,
+            }
+        )
+        assert ws.receive_json()["type"] == "view_settings_error"

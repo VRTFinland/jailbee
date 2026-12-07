@@ -296,6 +296,8 @@ to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bul
 actions work as on cards. Selection, the filter and folded repositories stay in
 place when you switch layouts.
 
+In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
+
 In the list, the tree indents children under their orchestrator. On cards,
 an orchestrator and its children form a labelled family group with an equal-width
 grid. The orchestrator comes first; the header names it and counts children.

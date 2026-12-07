@@ -40,6 +40,16 @@ const quiet = computed(() => {
         return [repo.prefix, {count: hidden.length, stopped: hidden.filter(row => row.state.toLowerCase() === 'stopped').length}]
     }))
 })
+const sortSettings = computed(() => dashboard?.state.viewSettings)
+const sortable = computed(() => new Set(sortSettings.value?.fields.filter(field => field.sortable).map(field => field.name) ?? []))
+function sortBy(name: string) {
+    const state = sortSettings.value
+    if (!state) return
+    const field = state.fields.find(field => field.name === name)
+    if (!field?.sortable) return
+    dashboard?.saveViewSettings(state.columns, name, state.sort_field === name ? !state.sort_desc : field.sort_desc_first)
+}
+watch(() => [sortSettings.value?.sort_field, sortSettings.value?.sort_desc], () => { order.value = {} })
 const order = ref<Record<string, string[]>>({})
 watch(() => props.view.repos, repos => {
     const next: Record<string, string[]> = {}
@@ -90,7 +100,7 @@ const ordered = computed(() => props.view.repos.map(repo => {
 }))
 const repos = computed(() => {
     // The table follows the snapshot order; cards keep their stable reading order.
-    const source = props.layout === "list" ? props.view.repos : ordered.value
+    const source = props.layout === "list" || sortSettings.value?.sort_field ? props.view.repos : ordered.value
     if (!selection.value) return source
     const visible = new Set(selection.value.visible)
     return source.map(repo => ({...repo,
@@ -190,7 +200,7 @@ onBeforeUnmount(() => {
 <template>
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
-    <ContainerList v-if="layout === 'list' && repos.length" :columns="view.columns" :repos="repos" :folded="folded"
+    <ContainerList v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
         :selecting="selecting" :selected="selected" @select="selectRow">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
