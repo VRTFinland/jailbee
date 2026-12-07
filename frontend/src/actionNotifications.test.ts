@@ -85,7 +85,9 @@ describe('action notifications', () => {
     it('runs without a severity of its own, and an awaiting entry needs you', () => {
         const running = notificationSummary(notificationRows([entry(1, 'running')], [], null))
         expect(running).toMatchObject({severity: null, running: 1})
-        expect(notificationSummary(notificationRows([entry(1, 'awaiting')], [], null))).toMatchObject({severity: 'attention', questions: 1, running: 0})
+        const waiting = notificationRows([entry(1, 'awaiting')], [], null)
+        expect(notificationSummary(waiting)).toMatchObject({severity: 'attention', questions: 1, running: 0})
+        expect(waiting[0]?.detail).toBe('Waiting for answer · box-1')
     })
 
     it('counts a refused request as failed', () => {
@@ -97,7 +99,7 @@ describe('action notifications', () => {
     it('shows an entry with a pending question once, as the question', () => {
         const rows = notificationRows([entry(9, 'awaiting', {argv: ['merge', 'alpha'], target: 'alpha'})], [question(9, 'Merge now?'), question(4, 'Token?')], null)
         expect(rows.map(row => [row.kind, row.title])).toEqual([['question', 'Merge now?'], ['question', 'Token?']])
-        expect(rows[0]).toMatchObject({detail: 'alpha · merge alpha', question: {entry_id: 9}, entry: {entry_id: 9}})
+        expect(rows[0]).toMatchObject({detail: 'Waiting for answer · alpha · merge alpha', question: {entry_id: 9}, entry: {entry_id: 9}})
         expect(rows[1]!.entry).toBeUndefined()
     })
 

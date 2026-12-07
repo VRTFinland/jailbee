@@ -5,6 +5,16 @@ import QueueEntry from './QueueEntry.vue'
 const entry = {entry_id: 1, argv: ['restart', 'alpha-one'], target: 'alpha-one', origin: 'Terminal dashboard', state: 'running', finished: false, output: 'first\nsecond\nthird\nfourth\n'}
 
 describe('QueueEntry', () => {
+    it('shows waiting for answer and reopens the pending question', async () => {
+        const wrapper = mount(QueueEntry, {props: {entry: {...entry, state: 'awaiting'}, originLabel: 'Phone', question: 'Proceed?'}})
+        expect(wrapper.text()).toContain('Waiting for answer')
+        await wrapper.get('button[aria-label="Answer pending question: Proceed?"]').trigger('click')
+        expect(wrapper.emitted('answer')).toHaveLength(1)
+        await wrapper.setProps({entry, question: undefined})
+        expect(wrapper.text()).not.toContain('Waiting for answer')
+        expect(wrapper.find('button[aria-label^="Answer pending question"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
     it('follows initially expanded output and layout resizes, stopping when collapsed or unmounted', async () => {
         const resized: ResizeObserverCallback[] = []
         const disconnect = vi.fn()
