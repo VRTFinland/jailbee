@@ -249,7 +249,7 @@ describe('Outbox and Mounts in the shared context tree', () => {
 describe('container action surface scope', () => {
     it.each([false, true])('chooses the matching server tree, ancestors=%s', async includeAncestors => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.menuSections = [{path: 'Ancestors', label: '', kind: 'group'}]
+        dashboard.state.menuSections = [{path: 'Ancestors', label: '', icon: '', kind: 'group'}]
         dashboard.state.actionMenus = {box: [{id: 'full', label: 'Full context', section: '', danger: false}, {label: 'Repository', section: 'Ancestors', items: [{id: 'repo', label: 'Repo action', section: '', danger: false}]}]}
         const router = createAppRouter(createMemoryHistory())
         await router.push('/')

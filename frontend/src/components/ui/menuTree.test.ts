@@ -29,7 +29,7 @@ describe("menu icon keys", () => {
 })
 
 it("carries the server quick title alongside the full label", () => {
-    const entries = actionMenuEntries([{...item('outbox', 'Quick'), label: 'Outbox (3 pending)', short_title: 'Outbox'}], [{path: 'Quick', label: '', kind: 'group'}])
+    const entries = actionMenuEntries([{...item('outbox', 'Quick'), label: 'Outbox (3 pending)', short_title: 'Outbox'}], [{path: 'Quick', label: '', icon: '', kind: 'group'}])
     expect(menuRows(entries)[0]).toMatchObject({kind: 'quick', items: [{label: 'Outbox (3 pending)', shortTitle: 'Outbox'}]})
 })
 
