@@ -14,6 +14,11 @@ class FakeNotification {
 beforeEach(() => { shown = []; vi.stubGlobal('Notification', FakeNotification); vi.stubGlobal('isSecureContext', true); vi.spyOn(document, 'hidden', 'get').mockReturnValue(true) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
+it('routes canonical command question notices to their exact answer target', () => {
+    expect(notificationTarget(notice({type: 'questions', session: null, key: '["command_question","9","2"]'}))).toEqual({name: 'front', query: {commandQuestion: '9:2'}})
+    expect(notificationTarget(notice({type: 'questions', session: null, key: '["command_question","9007199254740992","2"]'}))).not.toHaveProperty('query.commandQuestion')
+})
+
 it('shortens presentation tokens once and preserves real paths and longer identities', () => {
     const delivery = new BrowserNotifications(vi.fn(), vi.fn(), () => 'alpha-two (one)')
     delivery.update([notice({container: 'alpha-one', title: 'alpha-one needs attention', body: 'alpha-one: /home/alpha-one/log; alpha-one-long; https://example/alpha-one'})], {...defaultNotificationSettings(), browser_enabled: true})

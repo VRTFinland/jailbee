@@ -156,6 +156,12 @@ describe('action notifications', () => {
     const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
         created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
 
+    it('does not duplicate a command question already in the queue', () => {
+        const rows = notificationRows([], [question(1, 'Continue?')], null, [notice({type: 'questions', key: '["command_question","1","1"]'})])
+        expect(rows).toHaveLength(1)
+        expect(rows[0]?.question?.prompt.question).toBe('Continue?')
+    })
+
     it('lists unresolved notices with a kind each and counts every row but running work', () => {
         const rows = notificationRows([entry(1, 'running'), entry(2, 'done')], [], null, [
             notice({key: '["action","2"]', type: 'action_succeeded', title: 'Action succeeded: restart box-2'}),

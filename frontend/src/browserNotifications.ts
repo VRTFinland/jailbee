@@ -16,7 +16,19 @@ export const notificationTypes: {type: UserNotificationType; label: string}[] = 
 export function defaultNotificationSettings(): NotificationSettings {
     return {browser_enabled: false, enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed'], toast_types: ['questions', 'waiting', 'action_failed', 'agent']}
 }
+export function commandQuestionTarget(notice: UserNotification): string | null {
+    if (notice.type !== 'questions' || notice.session !== null) return null
+    try {
+        const key: unknown = JSON.parse(notice.key)
+        if (!Array.isArray(key) || key.length !== 3 || key[0] !== 'command_question' ||
+            !key.slice(1).every(id => typeof id === 'string' && /^(0|[1-9]\d*)$/.test(id) && Number.isSafeInteger(Number(id)))) return null
+        return `${key[1]}:${key[2]}`
+    } catch { return null }
+}
+
 export function notificationTarget(notice: UserNotification, view?: FrontPageView | null): RouteLocationRaw {
+    const question = commandQuestionTarget(notice)
+    if (question !== null) return {name: 'front', query: {commandQuestion: question}}
     if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent', 'cache_cooling'].includes(notice.type)) {
         return {name: 'session', params: {prefix: notice.prefix, agent: notice.agent, sessionId: notice.session}, query: notice.type === 'questions' ? {answers: '1'} : {}}
     }

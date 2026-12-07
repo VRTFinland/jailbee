@@ -6,6 +6,10 @@ const notice = (key: string, type: UserNotification['type'] = 'agent'): UserNoti
 const elsewhere = {name: 'front', params: {}}
 
 describe('attention toast policy', () => {
+    it('leaves command question feedback to the action queue', () => {
+        const command = {...notice('["command_question","9","2"]', 'questions'), session: null}
+        expect(attentionToasts([], [command], false, {name: 'container', params: {name: 'other'}})).toEqual([])
+    })
     it('selects only new unresolved attention notices', () => {
         const entries = [notice('q', 'questions'), notice('w', 'waiting'), notice('f', 'action_failed'), notice('a'), notice('d', 'action_succeeded'), notice('c', 'child'), {...notice('r'), resolved: true}]
         expect(attentionToasts([entries[0]!], entries, false, elsewhere).map(n => n.key)).toEqual(['w', 'f', 'a', 'd', 'c'])

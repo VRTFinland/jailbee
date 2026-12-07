@@ -2,7 +2,7 @@
 // command questions and the service's unresolved user notifications, as rows
 // with one kind each, and the summary the menu button, the menu's summary rows
 // and the tab title show. Pure: no Vue, no socket.
-import type {NotificationSettings} from './browserNotifications'
+import {commandQuestionTarget, type NotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
 import {containerName, displayContainerText} from './containerNames'
 import {flatMenuItems} from './components/ui/menuTree'
@@ -128,7 +128,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
     const waiting = new Set(notices.filter(notice => !notice.resolved && notice.type === 'waiting').map(sessionOf))
     for (const notice of notices) {
         // A waiting session whose question set waits too is one item: the questions.
-        if (notice.resolved || listed.has(notice.key) || (notice.type === 'waiting' && asking.has(sessionOf(notice)))) continue
+        if (notice.resolved || listed.has(notice.key) || questions.some(q => commandQuestionTarget(notice) === `${q.entry_id}:${q.question_id}`) || (notice.type === 'waiting' && asking.has(sessionOf(notice)))) continue
         // A session that waits or asks already has its row; its cooling cache adds none.
         if (notice.type === 'cache_cooling' && (waiting.has(sessionOf(notice)) || asking.has(sessionOf(notice)))) continue
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,

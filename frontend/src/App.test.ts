@@ -475,6 +475,26 @@ describe("App", () => {
         expect(document.activeElement).toBe(wrapper.get('[aria-label="Quick settings"][aria-haspopup]').element)
     })
 
+    it('opens the exact command question from a cold deep link after the authoritative list arrives', async () => {
+        setToken('tok')
+        const {wrapper, router, sockets} = await mountAt('/?commandQuestion=9:2')
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        expect(router.currentRoute.value.query.commandQuestion).toBe('9:2')
+        sockets[0].handlers.onMessage({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 9, question_id: 2, can_answer: true, reason: null, show_now: false, prompt: {id: 2, kind: 'text', question: 'Exact question?', options: []}}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Command question"]').text()).toContain('Exact question?')
+        expect(router.currentRoute.value.query.commandQuestion).toBeUndefined()
+    })
+
+    it('consumes a stale deep link without opening its successor', async () => {
+        setToken('tok')
+        const {wrapper, router, sockets} = await mountAt('/?commandQuestion=9:2')
+        sockets[0].handlers.onMessage({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 9, question_id: 3, can_answer: true, reason: null, show_now: true, prompt: {id: 3, kind: 'text', question: 'Successor?', options: []}}]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        expect(router.currentRoute.value.query.commandQuestion).toBeUndefined()
+    })
+
     it.each(['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)('answers a command %s prompt through its own controls', async kind => {
         setToken('tok')
         const {wrapper, sockets} = await mountAt('/')

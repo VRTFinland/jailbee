@@ -30,6 +30,23 @@ it('resolves the scope-relative push URL under a sub-path proxy and navigates an
     expect(openWindow).not.toHaveBeenCalled()
 })
 
+it('opens a command question push target under the service worker scope', async () => {
+    const handlers: Record<string, (event: unknown) => void> = {}
+    const showNotification = vi.fn()
+    const openWindow = vi.fn().mockResolvedValue(undefined)
+    runInNewContext(readFileSync('public/notification-worker.js', 'utf8'), {
+        URL, self: {addEventListener: (name: string, callback: (event: unknown) => void) => handlers[name] = callback,
+            location: {origin: 'https://dashboard.example'}, registration: {scope: 'https://dashboard.example/jb/', showNotification},
+            clients: {matchAll: vi.fn().mockResolvedValue([]), openWindow}},
+    })
+    let pending: Promise<unknown> = Promise.resolve()
+    handlers.push!({data: {json: () => ({kind: 'notification', tag: 'q', title: 'Question', url: './#/?commandQuestion=9:2'})}, waitUntil: (promise: Promise<unknown>) => pending = promise})
+    await pending
+    handlers.notificationclick!({notification: {close: vi.fn(), data: showNotification.mock.calls[0]![1].data}, waitUntil: (promise: Promise<unknown>) => pending = promise})
+    await pending
+    expect(openWindow).toHaveBeenCalledWith('https://dashboard.example/jb/#/?commandQuestion=9:2')
+})
+
 it('shows a content-free push as is and opens the dashboard root on click, with no content deep link', async () => {
     const handlers: Record<string, (event: unknown) => void> = {}
     const showNotification = vi.fn()

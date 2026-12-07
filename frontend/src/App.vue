@@ -51,6 +51,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+// Wait for the authoritative snapshot before consuming a push target.
+watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynced] as const, ([target, synced]) => {
+    if (typeof target !== 'string' || !synced || !dashboard || route.meta.public) return
+    const match = /^(0|[1-9]\d*):(0|[1-9]\d*)$/.exec(target)
+    if (match) {
+        const entryId = Number(match[1]), questionId = Number(match[2])
+        if (Number.isSafeInteger(entryId) && Number.isSafeInteger(questionId)) {
+            const question = dashboard.state.commandQuestions.find(q => q.entry_id === entryId && q.question_id === questionId)
+            if (question) {
+                dashboard.state.questionQueueOpen = false
+                dashboard.openQuestion(question)
+            } else {
+                dashboard.state.activeQuestion = null
+            }
+        }
+    }
+    const {commandQuestion: _commandQuestion, ...query} = route.query
+    void router.replace({query, hash: route.hash})
+}, {immediate: true})
 const notificationBadge = createNotificationBadge()
 const pushActive = ref(false)
 let pushEpoch = 0

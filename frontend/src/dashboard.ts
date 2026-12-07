@@ -86,6 +86,7 @@ export interface DashboardState {
     notifications: UserNotification[]
     /** The first authoritative replay arrived: what it held is history. */
     notificationsSynced: boolean
+    commandQuestionsSynced: boolean
     notificationSettings: NotificationSettings | null
     notificationSettingsError: string | null
     notificationSettingsPending: boolean
@@ -189,6 +190,7 @@ function emptyState(): DashboardState {
     return {
         notifications: [],
         notificationsSynced: false,
+        commandQuestionsSynced: false,
         notificationSettings: null,
         notificationSettingsError: null,
         notificationSettingsPending: false,
@@ -449,6 +451,7 @@ export class Dashboard {
         this.state.toasts = []
         this.clearDismissals()
         this.state.notificationsSynced = false
+        this.state.commandQuestionsSynced = false
         this.notificationSettingsEpoch++
         this.notificationSettingsLoad = null
         this.state.notificationSettings = null
@@ -1288,6 +1291,7 @@ export class Dashboard {
             }
             case 'action_questions': {
                 this.state.commandQuestions = message.questions
+                this.state.commandQuestionsSynced = true
                 for (const pending of [...this.state.pendingActions]) {
                     const question = message.questions.find(q => q.entry_id === pending.entryId)
                     if (question && !pending.cancelRequested) {
