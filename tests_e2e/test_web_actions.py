@@ -14,7 +14,12 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion, DismissBatchReply
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
-from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications, show_container_cards
+from tests_e2e.flows import (
+    choose_row_action,
+    log_in_with_pin,
+    open_notifications,
+    show_container_cards,
+)
 from tests_e2e.server import E2EServer
 
 
