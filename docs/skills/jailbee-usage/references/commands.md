@@ -743,7 +743,7 @@ The right-edge ⋮ (Quick settings) menu is available on every page. Its Setting
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
 remains available as a direct page. Both edit per-device preferences without Save,
-including fonts, content width (a shared 50-120 character slider, five-character steps, then Full width; transcript, composer, answers and file Markdown, including maximized readers; source code stays full-width), interface scale, theme, follow, thinking and agent context. The same width slider is in session Quick settings; old named widths migrate.
+including fonts, content width (a shared 50-120 character slider, five-character steps, then Full width; transcript, composer, answers and file Markdown, including maximized readers; source code stays full-width), interface scale, theme, follow, thinking and agent context. The slider is only in Settings; old named widths migrate.
 E-ink mode enables the monochrome theme and e-ink profile together, hides theme choice while on, and restores the previous theme when off. Existing e-ink theme/profile choices migrate to this switch. Settings shows the last key's key/code for checking hardware buttons.
 Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer
@@ -863,7 +863,7 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Three-dot menus share theme, scale and Settings
-controls, content width, the current compact card where applicable, up to five
+controls, the current compact card where applicable, up to five
 important notifications with All notifications, and compact quota last. Questions
 waiting agents and refusals take priority, followed by the newest failures. Container
 and session actions remain in their breadcrumb and card/status menus. Unavailable menu leaves put reasons in
@@ -3027,7 +3027,7 @@ are unknown and expired ones omitted.
 Web Quick settings (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
 after notifications, with the current context's account first and highlighted. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
-content width and the current compact container card outside the dashboard.
+the current compact container card outside the dashboard.
 Container and session actions stay in breadcrumb/card and session-status menus,
 not inline in Quick settings. Up to five important notifications precede an All notifications link: questions
 waiting agents and refusals first, then newest failures. **Dismiss all (N)** sweeps all

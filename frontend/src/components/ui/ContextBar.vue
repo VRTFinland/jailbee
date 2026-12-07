@@ -1,9 +1,7 @@
 <script setup lang="ts">
-// The bottom panel's top-edge strip: a 3px context fill and, once the prompt
-// cache is cooling or cold, its icon. No text; the detail is a tooltip.
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue'
 import type {QuotaRow} from '../../protocol'
-import CompactQuota from './CompactQuota.vue'
+import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
@@ -93,8 +91,12 @@ onBeforeUnmount(hideQuota)
 const open = ref(false)
 const id = useId()
 const percent = computed(() => props.context ? contextPercent(props.context) : null)
-const contextText = computed(() => props.context?.context_window
-    ? `Context ${compactNumber(props.context.context_tokens)} / ${compactNumber(props.context.context_window)} · ${percent.value} % · ${props.context.context_level}`
+const known = computed(() => percent.value !== null)
+const used = computed(() => props.context ? compactNumber(props.context.context_tokens) : '')
+const capacity = computed(() => props.context?.context_window ? compactNumber(props.context.context_window) : '')
+const level = computed(() => props.context?.context_level === 'high' ? 'crit' : props.context?.context_level)
+const contextText = computed(() => known.value
+    ? `Context ${used.value} / ${capacity.value} · ${percent.value} % · ${props.context?.context_level}`
     : '')
 const idle = computed(() => props.cacheAge == null ? '' : exactAge(props.cacheAge))
 const cacheText = computed(() => !props.cache ? '' : props.cache === 'warm' || !idle.value ? `Cache ${props.cache}` : `Cache ${props.cache} · idle ${idle.value}`)
@@ -102,18 +104,19 @@ const label = computed(() => props.cache && props.cache !== 'warm' && idle.value
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div class="context-strip" @keydown.esc="open = false">
-        <div v-if="context?.context_window && context.context_window > 0" class="context-bar" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
-            <div class="context-track"><div class="context-fill" :style="{width: `${Math.min(100, percent ?? 0)}%`}" /></div>
+    <div class="context-strip ui-load-track" :data-level="known ? level : undefined" @keydown.esc="open = false">
+        <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
+        <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
+            <span class="context-value" aria-hidden="true">{{ used }}<span class="context-capacity"> / {{ capacity }}</span></span>
             <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
         </div>
-        <div v-else class="context-bar" role="img" aria-label="Context usage unknown"><div class="context-track" /><span>—</span></div>
-        <button v-if="model" ref="runner" type="button" class="runner-label ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
-            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</button>
+        <div v-else class="context-bar ui-load-figure" role="img" aria-label="Context usage unknown">—</div>
+        <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
+            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
         <Teleport to="body">
             <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
                 <div class="quota-tooltip-heading">Quota <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
-                <CompactQuota v-for="row in quota" :key="`${row.agent}:${row.account}:${row.group}`" :row="row" />
+                <CompactQuotaList v-if="quota?.length" :rows="quota" />
                 <p v-if="!quota?.length">No reported quota for this session</p>
                 <p v-if="quotaError" role="status">{{ quotaError }}</p>
             </div>
@@ -121,33 +124,23 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
         <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText }}</span> <span v-if="cacheText">{{ cacheText }}</span></div>
     </div>
 </template>
+<style src="./load-track.css"></style>
 <style scoped>
-.context-strip { --strip-icon: var(--md-type-label-small-size); position: relative; height: var(--md-space-12); display: flex; align-items: center; }
-.runner-label { position: relative; flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 var(--md-space-8) 0 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--md-type-label-small-size); line-height: 1; cursor: pointer; text-decoration: underline dotted; text-underline-offset: var(--md-space-4); touch-action: manipulation; }
-/* Extend upwards, never into the composer; arriving context data cannot move the runner. */
-.runner-label::before { content: ''; position: absolute; inset: auto 0 0 auto; width: max(100%, var(--md-target-min)); height: var(--md-target-min); }
+.context-strip { display: flex; align-items: stretch; }
+.runner-label { flex: 0 1 auto; min-width: var(--md-target-min); max-width: 70%; padding: 0 var(--md-space-8); border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
+.runner-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Both targets extend upwards without moving the figures or covering composer controls. */
+.runner-label::before, .context-bar[tabindex]::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
 .quota-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); padding-inline: var(--md-space-16); }
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .quota-tooltip p { margin: var(--md-space-8) var(--md-space-16); }
 [data-profile="eink"] .quota-tooltip, [data-theme="eink"] .quota-tooltip { box-shadow: none; }
-@media (width < 600px) { .runner-profile { display: none; } }
-.context-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); height: 100%; padding-inline: var(--md-space-12); cursor: default; }
-.context-track { flex: 1; height: calc(var(--md-space-4) * .75); border-radius: var(--md-shape-full); background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); overflow: hidden; }
-.context-fill { height: 100%; background: var(--md-primary); pointer-events: none; }
-.context-bar[data-level="warn"] .context-fill { background: var(--md-indicator-load-mid); }
-.context-bar[data-level="high"] .context-fill { background: var(--md-indicator-load-hi); }
-.cache-icon { width: var(--strip-icon); font-size: var(--strip-icon); line-height: 1; text-align: center; }
-[data-cache="cooling"] .context-fill { background: var(--md-cache-cooling); }
-[data-cache="cooling"] .cache-icon { color: var(--md-cache-cooling); }
-[data-cache="cold"] .context-track { background: var(--md-cache-cold); }
-[data-cache="cold"] .context-fill { background: var(--md-cache-cold); }
-[data-cache="cold"] .cache-icon { color: var(--md-cache-cold); }
-/* Cache state stays visible in its icon; the track uses solid ink. */
-[data-profile="eink"] .context-track, [data-theme="eink"] .context-track { height: var(--md-space-4); background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }
-[data-profile="eink"] .context-fill, [data-theme="eink"] .context-fill { background: var(--md-indicator-load-ok); }
-[data-profile="eink"] [data-cache="cold"] .cache-icon, [data-theme="eink"] [data-cache="cold"] .cache-icon, [data-profile="eink"] [data-cache="cooling"] .cache-icon, [data-theme="eink"] [data-cache="cooling"] .cache-icon { color: var(--md-on-surface); }
-.context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-space-12) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
+@media (width < 600px) { .runner-profile, .context-capacity { display: none; } }
+.context-bar { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); padding-inline: var(--md-space-8); cursor: default; }
+.context-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cache-icon { flex: none; }
+.context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-load-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
 .context-tooltip > span { display: block; }
 [data-profile="eink"] .context-tooltip, [data-theme="eink"] .context-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 </style>

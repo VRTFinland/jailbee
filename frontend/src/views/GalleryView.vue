@@ -61,7 +61,8 @@ import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import MenuButton from "../components/ui/MenuButton.vue"
 import QuotaRow from "../components/ui/QuotaRow.vue"
-import CompactQuota from "../components/ui/CompactQuota.vue"
+import CompactQuotaList from "../components/ui/CompactQuotaList.vue"
+import type {QuotaRow as QuotaReading} from "../protocol"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import BusyPill from "../components/ui/BusyPill.vue"
@@ -277,6 +278,13 @@ function typeStyle(token: string): Record<string, string> {
         fontWeight: `var(--md-type-${token}-weight)`,
     }
 }
+const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
+    {agent: 'claude', account: 'main@example.test#12345678', display_label: 'main', current: true, group: 'shared', repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}, {name: 'seven_day', used_percentage: 61, resets_at: '2099-01-01T00:00:00Z'}]},
+    {agent: 'claude', account: 'build-automation.shared-account@example.test#23456789', display_label: 'build-automation.shared-account', group: 'shared', repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2099-01-01T00:00:00Z'}, {name: 'seven_day', used_percentage: 93, resets_at: '2099-01-01T00:00:00Z'}]},
+    {agent: 'codex', account: 'weekly only', display_label: 'weekly only', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'seven_day', used_percentage: 93, resets_at: '2099-01-01T00:00:00Z'}]},
+    {agent: 'claude', account: 'No observation', display_label: 'No observation', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: []},
+    {agent: 'claude', account: 'Expired', display_label: 'Expired', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-04T11:59:00Z'}]},
+]
 </script>
 
 <template>
@@ -371,11 +379,8 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group" data-group="compact-quota">
                         <h3 class="group-title">Compact quota</h3>
-                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'main@example.test#12345678', display_label: 'main', current: true, group: 'shared', repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}, {name: 'seven_day', used_percentage: 61, resets_at: '2099-01-01T00:00:00Z'}]}" action />
-                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'build-automation.shared-account@example.test#23456789', display_label: 'build-automation.shared-account', group: 'shared', repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2099-01-01T00:00:00Z'}, {name: 'seven_day', used_percentage: 93, resets_at: '2099-01-01T00:00:00Z'}]}" />
-                        <CompactQuota :now="1796385600000" :row="{agent: 'codex', account: 'weekly only', display_label: 'weekly only', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'seven_day', used_percentage: 93, resets_at: '2099-01-01T00:00:00Z'}]}" />
-                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'No observation', display_label: 'No observation', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: []}" />
-                        <CompactQuota :now="1796385600000" :row="{agent: 'claude', account: 'Expired', display_label: 'Expired', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-04T11:59:00Z'}]}" />
+                        <CompactQuotaList :now="1796385600000" :rows="COMPACT_QUOTA_SAMPLES.slice(0, 3).filter(row => row.current || row.agent === 'codex')" action />
+                        <CompactQuotaList :now="1796385600000" :rows="COMPACT_QUOTA_SAMPLES" />
                     </div>
                     <div class="group" data-group="skeleton">
                         <h3 class="group-title">Skeleton</h3>
@@ -612,7 +617,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
+                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="250" />
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
                         </div>

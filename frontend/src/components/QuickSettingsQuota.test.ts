@@ -9,6 +9,25 @@ config.global.stubs.DialogPortal = {template: '<slot />'}
 const quota = (agent: string, account: string, percent: number): QuotaRow => ({agent, account, display_label: account, group: null, repos: ['repo'], containers: ['box'], observed_at: '2026-01-01T00:00:00Z', windows: [{name: 'five_hour', used_percentage: percent, resets_at: '2099-01-01T00:00:00Z'}]})
 
 describe('quick settings quota', () => {
+    it('shows only the agent for a single login and distinguishes multiple logins of that agent', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const claude = quota('claude', 'primary', 42)
+        const codex = quota('codex', 'work', 8)
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [claude, codex]} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            await wrapper.get('button.quick-trigger').trigger('click')
+            await flushPromises()
+            const group = document.querySelector('[aria-label="Quota"]')!
+            const accountLabels = () => [...group.querySelectorAll('[title="primary"], [title="backup"], [title="work"]')].map(label => label.textContent)
+            expect(accountLabels()).toEqual([])
+            dashboard.state.view!.quota = [claude, quota('claude', 'backup', 51), codex]
+            await flushPromises()
+            expect(accountLabels()).toEqual(['primary', 'backup'])
+        } finally { wrapper.unmount() }
+    })
     it('requests quota only when the menu opens', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const request = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
@@ -134,7 +153,6 @@ describe('quick settings quota', () => {
         const panel = document.querySelector('[role="dialog"][aria-label="Quick settings"]')!
         const ordered = [
             panel.querySelector('[aria-label="Display shortcuts"]')!,
-            panel.querySelector('[aria-label="Content width"]')!,
             panel.querySelector('[aria-label="Notifications"]')!,
             panel.querySelector('[aria-label="Quota"]')!,
         ]

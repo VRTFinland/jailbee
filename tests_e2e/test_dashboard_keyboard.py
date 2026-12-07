@@ -175,8 +175,8 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
     page.keyboard.press("Escape")
     expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
-    expect(quick.get_by_role("slider", name="Content width")).to_be_visible()
-    assert quick.get_by_role("slider", name="Content width").evaluate(
+    expect(quick.get_by_role("slider", name="Content width")).to_have_count(0)
+    assert quick.get_by_role("group", name="Display shortcuts").evaluate(
         "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
         card.element_handle(),
     )

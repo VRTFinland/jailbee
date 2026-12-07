@@ -363,7 +363,8 @@
     --safe-area-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--interface-scale));
     /* Title row plus the host row beneath it: the whole sticky header. The row collapses (html[data-no-host]) while there is no host data. */
     --title-row-height: 44px;
-    --host-row-height: 16px;
+    --md-load-row-height: 16px;
+    --host-row-height: var(--md-load-row-height);
     /* The host row's chips (HostBar): 12px tall inside the 16px row, a
        monospace figure written on a translucent level fill, the kind's icon
        at the left edge. Fixed px like the row itself. Theme colours come from

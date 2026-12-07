@@ -8,27 +8,27 @@ const row: QuotaRow = {agent: 'codex', account: 'work', display_label: 'work', g
 
 describe('CompactQuota', () => {
     it('shows the short label with the full identifier and highlights the current account', () => {
-        const wrapper = mount(CompactQuota, {props: {row: {...row, account: 'alex@example.com#12345678', display_label: 'alex', current: true}, now}})
+        const wrapper = mount(CompactQuota, {props: {row: {...row, account: 'alex@example.com#12345678', display_label: 'alex', current: true}, showAccount: true, now}})
         expect(wrapper.get('[title="alex@example.com#12345678"]').text()).toBe('alex')
         expect(wrapper.get('[aria-current="true"]').text()).toContain('alex')
         const other = mount(CompactQuota, {props: {row, now}})
         expect(other.find('[aria-current]').exists()).toBe(false)
     })
-    it.each([[90, 42], [42, 90], [42, 42]])('meters the weekly window and warns for either window (%s, %s)', (fiveHour, sevenDay) => {
+    it.each([[90, 42], [42, 90], [42, 42]])('overlays the percentage in both quota bars (%s, %s)', (fiveHour, sevenDay) => {
         const wrapper = mount(CompactQuota, {props: {row: {...row, windows: [{name: 'five_hour', used_percentage: fiveHour, resets_at: '2026-12-10T12:00:00Z'}, {name: 'seven_day', used_percentage: sevenDay, resets_at: '2026-12-10T12:00:00Z'}]}, now}})
         const meters = wrapper.findAll('[role="meter"]')
-        expect(meters).toHaveLength(1)
-        expect(meters[0]!.attributes('aria-label')).toBe('7-day quota')
-        expect(meters[0]!.attributes('aria-valuenow')).toBe(String(sevenDay))
-        expect(meters[0]!.get('.compact-fill').attributes('style')).toContain(`width: ${sevenDay}%`)
-        expect(meters[0]!.get('.compact-fill').attributes('data-high')).toBe(fiveHour >= 90 || sevenDay >= 90 ? 'true' : undefined)
-        expect(wrapper.text()).toContain(`5h ${fiveHour}%${fiveHour >= 90 ? ' · High' : ''}`)
-        expect(wrapper.text()).toContain(`7d ${sevenDay}%${sevenDay >= 90 ? ' · High' : ''}`)
+        expect(meters).toHaveLength(2)
+        for (const [index, [name, short, value]] of [['5-hour quota', '5h', fiveHour], ['7-day quota', '7d', sevenDay]].entries()) {
+            const meter = meters[index]!
+            expect(meter.attributes('aria-label')).toBe(name)
+            expect(meter.attributes('aria-valuenow')).toBe(String(value))
+            expect(meter.text()).toBe(`${short} ${value}%${Number(value) >= 90 ? ' · High' : ''}`)
+        }
     })
     it('keeps an unreported weekly window unknown and ignores expired high usage', () => {
         const fiveHour = {name: 'five_hour', used_percentage: 95, resets_at: '2026-12-10T12:00:00Z'}
         const wrapper = mount(CompactQuota, {props: {row: {...row, windows: [fiveHour]}, now}})
-        expect(wrapper.find('[role="meter"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="7-day quota"]').exists()).toBe(false)
         expect(wrapper.text()).toContain('7d —')
         expect(wrapper.text()).toContain('5h 95% · High')
         const expired = mount(CompactQuota, {props: {row: {...row, windows: [{...fiveHour, resets_at: '2026-12-04T11:00:00Z'}, ...row.windows]}, now}})
@@ -38,7 +38,8 @@ describe('CompactQuota', () => {
     })
     it('labels account-scoped reported windows without inventing missing windows or models', async () => {
         const wrapper = mount(CompactQuota, {props: {row, now, action: true}})
-        expect(wrapper.text()).toContain('codexwork')
+        expect(wrapper.text()).toContain('codex')
+        expect(wrapper.text()).not.toContain('work')
         expect(wrapper.text()).toContain('7d 42%')
         expect(wrapper.text()).toContain('5h —')
         expect(wrapper.text()).not.toContain('Unknown')

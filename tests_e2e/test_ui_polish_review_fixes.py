@@ -215,8 +215,7 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     expect(page.get_by_role("button", name="Context usage details", exact=True)).to_have_count(0)
     bar = page.locator(".agent-composer").get_by_role("progressbar", name="Context usage")
     expect(bar).to_be_visible()
-    assert bar.evaluate("el => el.parentElement.offsetHeight") == 12
-    assert bar.evaluate("el => el.textContent.trim()") == ""
+    assert bar.inner_text() == ("124k" if width < 600 else "124k / 200k")
     bar.hover()
     expect(page.get_by_role("tooltip")).to_contain_text("Context 124k / 200k · 62 % · ok")
     page.mouse.move(0, 0)

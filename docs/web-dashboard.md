@@ -1460,21 +1460,23 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-Theme, scale and **Settings** buttons start the menu, followed by content width,
+Theme, scale and **Settings** buttons start the menu, followed by
 the current container's compact card (except on the dashboard), up to five
 important notifications (questions, waiting agents and refusals first, then newest failures), **All notifications (n) →** and quota. The Settings button's tooltip
 is **Settings · F2** and opens the existing Settings overlay. There are no inline
 container commands or ancestor submenus; the card retains its own nested action
 menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
 The final compact quota block lists every visible Claude and codex account on
-one line each: agent, short account label, a 7d bar and 5h percentage. Either
-window at 90% or above warns on the bar and keeps a visible High label. The current
+one line each. The 5h and 7d usage bars share columns and show their figures
+inside the bars. Account labels appear only when that agent has more than one
+login. A window at 90% or above keeps a visible High label. The current
 context's accounts come first and are highlighted; on a repository route these
 are the accounts used by its containers. Labels use the email local part, adding
 the domain and organisation prefix only to disambiguate within an agent; truncated
 labels retain the full identifier in a tooltip. Missing or expired windows remain
 unknown. Select an account to open Accounts, whose detailed quota rows are unchanged. In the transcript reader,
-hover, focus or tap the underlined runner label (for example **claude · opus**)
+the bar shows context usage beside the underlined runner label. Hover, focus
+or tap the runner label (for example **claude · opus**)
 to see cached quota immediately while an updating spinner marks its on-demand
 refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
 or leaving the runner and tooltip closes it. The tooltip lists all accounts too,
@@ -1508,8 +1510,7 @@ one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink mode remains selectable only in Settings. **Content width** is a
 50-120 character slider in steps of five, with Full width at its far end (80 characters
 by default). It sets the transcript, composer, answer panel and file Markdown width,
-including maximized file readers. Source code remains full-width. The same per-device
-slider is in Settings and Quick settings on session pages, and changes live. Existing
+including maximized file readers. Source code remains full-width. The per-device slider is in Settings and changes live. Existing
 named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for

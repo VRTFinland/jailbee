@@ -1045,6 +1045,12 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- The built-in Codex profile routes Astra and Sol to GPT-6.2. Egress add and
+  remove take multiple entries in one validated batch, with the container
+  before or after them. The web dashboard aligns the 5h and 7d quota bars,
+  puts usage figures inside the transcript context bar, uses amber, orange
+  and red for load indicators, and keeps content width in Settings only
+  ([#238](https://github.com/VRTFinland/jailbee/issues/238)).
 - `make install` installs runtime dependencies from `uv.lock`, including the
   SSH extra and excluding development and docs groups, instead of silently
   resolving newer versions on each reinstall. Package metadata also excludes
