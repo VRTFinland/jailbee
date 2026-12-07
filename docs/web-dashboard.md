@@ -531,7 +531,12 @@ refused). Done, cancelled and message entries never count in the browser title
 or colour the dot. Opening the notification list marks visible rows as read in
 that tab; a waiting question or agent stays unread until answered. Under reduced
 motion or the e-ink display profile the ring is static and dashed, and in e-ink
-the dot is black. The menu lists up to five important entries, questions and
+the dot is black. The menu also lists every running action and container job,
+with a spinner, after urgent entries and before failures. They do not consume
+the five important-entry slots, and the trigger spins only while at least one
+such row is listed. Answer reopens a pending question; Stop is available on
+work the dashboard can cancel and asks for confirmation. Among the five
+important entries, questions and
 waiting agents and refusals first, then newest failures, followed by **All notifications (N)**.
 Running work stays on the cards and in the full sheet, not in this menu list.
 The delete-sweep icon button in the Notifications heading, named **Dismiss all (N)**
@@ -769,8 +774,10 @@ the dashboard to the home screen and open that installed app to enable push;
 Settings says so when it is opened in Safari instead.
 
 With push enabled, the service worker can show notifications while the tab or
-installed app is closed. Push payloads contain only the short title, body and
-navigation target, encrypted before they leave the host: the push service
+installed app is closed. Both browser and push notifications use the JailBee
+app icon and a monochrome bee badge. Push payloads contain the short title,
+body, navigation target and a dismissal proof scoped to that notice and login,
+encrypted before they leave the host: the push service
 cannot read their content. It can still observe delivery metadata. The host
 keeps its VAPID private key locally; only the public key reaches the browser.
 Turning notifications off, logging out or login expiry removes this device's
@@ -783,6 +790,11 @@ close message to each device it was pushed to, even if that device now hides
 the type or has the dashboard open. A waiting notification resolves when the
 session stops waiting, and question notifications resolve when answered or
 discarded. Opening or dismissing a one-shot item resolves it across devices.
+On browsers that report a swipe dismissal (such as Android Chrome), swiping
+a one-shot notification marks it read. For a live question or waiting notice,
+a swipe only closes the system notifications across devices and prevents
+another push for that episode; it does not answer or dismiss the question in
+the dashboard. Browsers that do not report the swipe do not sync it.
 Container-sent messages remain plain text, carry the host-provided container
 name, and cannot navigate outside that container. Rate limits fold excess
 messages into a single “+N more” notification.

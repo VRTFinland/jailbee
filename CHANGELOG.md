@@ -10,6 +10,14 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Dashboard actions distinguish running from waiting for an answer, and can be
+  stopped from their notifications after confirmation. Quick settings lists
+  running actions and container jobs without using up the important-notification
+  slots. Repository removal opens its confirmation from the terminal dashboard.
+  Web Push uses a JailBee icon and badge, and swiping a supported system
+  notification clears it across devices without answering pending questions
+  ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
+
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
   mid-turn appear where Claude absorbs them, with a faded queued bubble while

@@ -67,7 +67,8 @@ a push failed and a stop finished:
 
 Choose an entry to see its state and the tail of its output. `o` shows all of
 it, and `d` dismisses a finished entry (`D` in the list dismisses every
-finished one):
+finished one). Press `s` on a running or waiting action to confirm stopping
+it; stopping also closes its pending question:
 
 ![One failed entry of the queue](images/dashboard/dashboard-queue-entry.png)
 

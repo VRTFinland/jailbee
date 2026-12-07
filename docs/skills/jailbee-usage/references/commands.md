@@ -1756,7 +1756,11 @@ actions retain the 100 newest per repository without an age cutoff; `action_fail
 notices retain 100 globally, and older failures may be evicted without dismissal.
 Resolved notices retain the existing seven-day / 100-entry limit; informational
 command history keeps its 100-entry cap. Archive entries never raise a badge. The
-web three-dot menu lists up to five important notifications; **Dismiss all (N)**
+web three-dot menu lists up to five important notifications plus running actions
+and jobs, with spinners. Answer reopens a pending question. Stop asks for
+confirmation; in the terminal notification list use `s` on the selected action.
+Supported browsers sync system swipes across devices: one-shot notices are
+marked read, but a question stays pending. **Dismiss all (N)**
 clears all eligible archive entries, failures and failed job rows, including unseen
 rows, never unanswered questions, waiting agents or running work. N is the number
 of swept rows and appears in the accessible name. The sheet keeps informational
