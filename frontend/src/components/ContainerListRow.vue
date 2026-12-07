@@ -32,7 +32,7 @@ function rowClick(event: MouseEvent) {
             <div v-if="column.name === 'name'" class="name-cell" :style="{'--depth': row.depth}">
                 <span v-if="selecting" class="selection-mark" role="img" :aria-label="selected ? 'Selected' : 'Not selected'">{{ selected ? '✓' : '' }}</span>
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
-                <router-link class="ui-focus-ring" data-row-link :to="{name: 'container', params: {name: row.name}}">{{ row.cells[cellIndices[index]] }}</router-link>
+                <router-link class="ui-focus-ring" data-row-link :title="row.name" :to="{name: 'container', params: {name: row.name}}">{{ row.cells[cellIndices[index]] }}</router-link>
                 <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
             <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" />
@@ -50,8 +50,8 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .container-row.cursor { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .container-row.selected, .container-row.selected .identity-cell { background: var(--md-primary-container); }
 .container-row[data-context] td { border-bottom-style: dashed; }
-.name-cell { display: flex; align-items: center; gap: var(--md-space-4); padding-inline-start: calc(var(--depth) * var(--md-space-12)); }
-.name-cell a { color: var(--md-primary); text-decoration: none; }
+.name-cell { max-inline-size: calc(var(--md-target-min) * 4); display: flex; align-items: center; gap: var(--md-space-4); padding-inline-start: calc(var(--depth) * var(--md-space-12)); }
+.name-cell a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--md-primary); text-decoration: none; }
 .name-cell a:hover { text-decoration: underline; }
 .tree-mark { color: var(--md-on-surface-variant); }
 .selection-mark { display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }

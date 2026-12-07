@@ -33,7 +33,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <thead>
                 <tr>
                     <th v-for="column in shown" :key="column.name" scope="col" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
-                        <button v-if="sortable.has(column.name)" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name"> {{ sortDesc ? '▼' : '▲' }}</span></button>
+                        <button v-if="sortable.has(column.name)" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
                     </th>
                     <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" @change="dashboard.saveViewSettings($event, dashboard.state.viewSettings!.sort_field, dashboard.state.viewSettings!.sort_desc)" /></th>
@@ -52,10 +52,11 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <style scoped>
 .table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
 thead th { height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+.sort-mark { margin-inline-start: var(--md-space-4); }
 thead button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
 </style>

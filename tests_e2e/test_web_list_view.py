@@ -119,13 +119,13 @@ def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: 
     name = table.get_by_role("button", name="NAME", exact=True)
     name.click()
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("alpha")
-    expect(table.get_by_role("columnheader", name="NAME ▲")).to_have_attribute(
+    expect(table.get_by_role("columnheader", name="NAME", exact=True)).to_have_attribute(
         "aria-sort", "ascending"
     )
-    table.get_by_role("button", name="NAME ▲").click()
+    table.get_by_role("button", name="NAME", exact=True).click()
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")
     page.reload()
-    expect(table.get_by_role("columnheader", name="NAME ▼")).to_have_attribute(
+    expect(table.get_by_role("columnheader", name="NAME", exact=True)).to_have_attribute(
         "aria-sort", "descending"
     )
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")

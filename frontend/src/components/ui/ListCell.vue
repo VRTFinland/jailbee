@@ -77,6 +77,9 @@ const childSummary = computed(() => [
 <style scoped>
 .resource, .badge, .sync { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .bar { display: inline-block; width: var(--md-space-32); height: var(--md-space-4); background: var(--md-surface-container-highest); }
+.resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
+.resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
+.resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
 .bar, .bar span { border-radius: var(--md-shape-extra-small); }
 .bar span { display: block; height: 100%; background: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] .bar span { background: var(--md-indicator-load-mid); }
