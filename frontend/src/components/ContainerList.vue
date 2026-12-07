@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type {ColumnHead, RepoRow} from '../protocol'
 import ContainerListRow from './ContainerListRow.vue'
+import ColumnChooser from './ColumnChooser.vue'
+import {useDashboard} from '../dashboard'
+const dashboard = useDashboard()
 import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
 
 defineProps<{
@@ -20,7 +23,7 @@ const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; 
                         <button v-if="sortable.has(column.name)" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name"> {{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
                     </th>
-                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" @change="dashboard.saveViewSettings($event, dashboard.state.viewSettings!.sort_field, dashboard.state.viewSettings!.sort_desc)" /></th>
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">

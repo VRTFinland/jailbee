@@ -863,6 +863,8 @@ Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
 Switching layouts preserves the filter, selection and folded repositories.
 
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+
 In list view, click a sortable column header to sort within repositories; click again to reverse. The arrow shows direction. The order also applies to cards, keeps families together, and persists across reloads independently of terminal preferences.
 In the card layout, orchestrators and children appear in equal-size cards under
 a family header naming the orchestrator and child count, without terminal tree

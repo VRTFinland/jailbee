@@ -296,6 +296,8 @@ to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bul
 actions work as on cards. Selection, the filter and folded repositories stay in
 place when you switch layouts.
 
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+
 In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
 
 In the list, the tree indents children under their orchestrator. On cards,
