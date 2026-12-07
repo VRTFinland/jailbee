@@ -18,6 +18,7 @@ import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui
 import {presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
 import {menuContainers, menuSiblings} from "./menuOrder"
+import {settings} from "../settings"
 
 const props = withDefaults(defineProps<{
     label: string; level: 'global' | 'repository' | 'container' | 'session'
@@ -50,7 +51,7 @@ function selectNewContainer(repo: RepoRow, id: string) {
     actions.select(item)
 }
 provide('compact-context-actions', actions)
-const siblings = computed(() => menuSiblings(props.repo?.containers ?? [], props.row?.name))
+const siblings = computed(() => props.repo ? menuSiblings(dashboard?.state.view, props.repo, props.row?.name, settings.menuOrder) : [])
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
@@ -103,7 +104,7 @@ function select(id: string) {
                     <template v-for="selectedRepo in [repository(entry)]" :key="entry.repoPrefix">
                         <template v-if="selectedRepo">
                             <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
-                            <ContainerCard v-for="container in menuContainers(selectedRepo.containers)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
+                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
                             <MenuRowList :rows="newContainerRows(selectedRepo)" @select="id => selectNewContainer(selectedRepo!, id)" />
                         </template>
                     </template>

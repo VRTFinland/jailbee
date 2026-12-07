@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 62
+export const PROTOCOL_VERSION = 63
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -187,7 +187,9 @@ export interface GrantEdit {
 }
 /** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+/** The user opened a repository, container or session view: recent use, recorded per user on the host. */
+export interface Visit {type: 'visit'; v: number; prefix: string; container?: string | null}
+export type ClientMessage = Visit | NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string
@@ -319,6 +321,10 @@ export interface FrontPageView {
     columns: ColumnHead[]
     repos: RepoRow[]
     repository_activity_order?: string[]
+    /** Repository prefixes the user used, most recent first; unused ones are absent. */
+    recent_repositories?: string[]
+    /** Per repository, the container names the user used, most recent first. */
+    recent_containers?: Record<string, string[]>
     filters?: Partial<Record<Exclude<ContainerFilter, "all">, ContainerFilterRows>>
     host?: HostStatus | null
 }

@@ -63,6 +63,7 @@ from jailbee.state_service.protocol import (
     ServiceActivity,
     Shutdown,
     Snapshot,
+    Visit,
     decode,
     encode,
 )
@@ -81,6 +82,7 @@ if TYPE_CHECKING:
         ResourceSample,
         UserNotification,
     )
+    from jailbee.state_service.recent_use import Use, UseKey
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
@@ -175,6 +177,14 @@ class StateServer:
         from jailbee.state_service.dismissed_jobs import load as load_dismissed_jobs
 
         self._dismissed_jobs = load_dismissed_jobs(engine) if engine else set()
+        from jailbee.state_service.recent_use import RecentUse
+
+        if engine is not None:
+            from jailbee.db.recent_use import load as load_recent_use
+
+            self.recent_use = RecentUse(load_recent_use(engine))
+        else:
+            self.recent_use = RecentUse()
         self._actions: dict[int, ActionEntry] = {}
         self._questions: dict[int, tuple[ActionQuestion, asyncio.Future[Any]]] = {}
         self._question_serial = 0
@@ -184,6 +194,7 @@ class StateServer:
             self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
         self._dismiss_tasks: set[asyncio.Task[None]] = set()
+        self._recent_use_tasks: set[asyncio.Task[None]] = set()
         self._action_cancellations: dict[int, ActionCancellation] = {}
         self._cancelled_actions: set[int] = set()
         self._persist_pending: dict[int, ActionEntry | None] = {}
@@ -237,6 +248,8 @@ class StateServer:
             await server.wait_closed()
             if self._dismiss_tasks:
                 await asyncio.gather(*self._dismiss_tasks)
+            if self._recent_use_tasks:
+                await asyncio.gather(*self._recent_use_tasks)
             # Action callbacks may arrive while the current write is in flight.
             # Drain them before closing persistence; later callbacks belong to a
             # stopped service and must not create orphan tasks.
@@ -290,6 +303,8 @@ class StateServer:
                     changed = self.notifications.observe(result)
                     if removed := self.drafts.observe(result):
                         await self._drafts_changed([], removed)
+                    if pruned := self.recent_use.observe(result):
+                        await self._persist_recent_use([], pruned)
                     reports, cursors = await asyncio.to_thread(
                         observe_reports, result, dict(self._notification_cursors)
                     )
@@ -305,10 +320,12 @@ class StateServer:
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
-                    result = replace(
-                        result,
-                        resource_history=history,
-                        dismissed_jobs=sorted(self._dismissed_jobs),
+                    result = self._with_recent_use(
+                        replace(
+                            result,
+                            resource_history=history,
+                            dismissed_jobs=sorted(self._dismissed_jobs),
+                        )
                     )
                     self._latest = result
                 await self._broadcast(result)
@@ -477,6 +494,48 @@ class StateServer:
             if entries or gone:
                 self._send_action(recipient, Drafts(entries, gone))
 
+    def _with_recent_use(self, snapshot: Snapshot) -> Snapshot:
+        return replace(
+            snapshot,
+            recent_repositories=self.recent_use.repositories(),
+            recent_containers=self.recent_use.containers(),
+        )
+
+    def _record_use(self, client: _Client, prefix: str, container: str | None) -> bool:
+        """Record a visit the client may make: to a repository it may see that
+        is gathered (once gathering has begun), and only to that repository's
+        own container. Whether it was recorded."""
+        if not prefix or not self._draft_visible(client, prefix):
+            return False
+        if self._latest is not None:
+            group = next((g for g in self._latest.groups if g.prefix == prefix), None)
+            if group is None or (
+                container and all(info.name != container for info in group.containers)
+            ):
+                return False
+        changed = self.recent_use.visit(prefix, container, datetime.now(UTC))
+        task = asyncio.create_task(self._recent_use_changed(changed))
+        self._recent_use_tasks.add(task)
+        task.add_done_callback(self._recent_use_tasks.discard)
+        return True
+
+    async def _recent_use_changed(self, changed: list[Use]) -> None:
+        """Persist a visit, then send every client the latest snapshot with the new order."""
+        await self._persist_recent_use(changed, [])
+        if self._latest is not None:
+            self._latest = self._with_recent_use(self._latest)
+            await self._broadcast(self._latest)
+
+    async def _persist_recent_use(self, changed: list[Use], removed: list[UseKey]) -> None:
+        if self._engine is None:
+            return
+        from jailbee.db.recent_use import save
+
+        try:
+            await self._write(save, self._engine, changed, removed)
+        except Exception:
+            log.exception("Could not persist recent use")
+
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
             info.name: self._history.card_samples(info.name, info.uuid)
@@ -600,6 +659,8 @@ class StateServer:
                         self._send_action(
                             client, ResolveNotificationReply(message.request_id, resolved)
                         )
+                elif isinstance(message, Visit):
+                    self._record_use(client, message.prefix, message.container)
                 elif isinstance(message, DismissNotification):
                     dismissed = await self._dismiss_notification(client, message.key)
                     if dismissed:
@@ -937,7 +998,24 @@ class StateServer:
         self._actions[entry.entry_id] = entry
         self._broadcast_action(entry)
         self._action_changed(entry)
+        self._record_action_use(client, entry)
         self._launch_action(client, request, entry, policy)
+
+    def _record_action_use(self, client: _Client, entry: ActionEntry) -> None:
+        """A dashboard action started on a repository or its container is use
+        of it; an action of no repository (the host) is none."""
+        groups = self._latest.groups if self._latest is not None else []
+        container = next(
+            (
+                info.name
+                for group in groups
+                if group.prefix == entry.prefix
+                for info in group.containers
+                if info.name == entry.target
+            ),
+            None,
+        )
+        self._record_use(client, entry.prefix, container)
 
     def _launch_action(
         self, client: _Client, request: RunAction, entry: ActionEntry, policy: Any
@@ -1051,6 +1129,7 @@ class StateServer:
             self._actions[entry.entry_id] = entry
             self._broadcast_action(entry)
             self._action_changed(entry)
+            self._record_action_use(client, entry)
 
         if batch.mode == "parallel":
             for request, (entry, policy) in zip(requests, prepared, strict=True):
@@ -1720,6 +1799,13 @@ def run_service(incus: Incus) -> int:
 def _scope_quota(snapshot: Snapshot, excluded: frozenset[str]) -> Snapshot:
     if not excluded:
         return snapshot
+    snapshot = replace(
+        snapshot,
+        recent_repositories=[p for p in snapshot.recent_repositories if p not in excluded],
+        recent_containers={
+            p: names for p, names in snapshot.recent_containers.items() if p not in excluded
+        },
+    )
     quota = []
     for row in snapshot.quota:
         groups = [g for g in snapshot.groups if g.prefix not in excluded and g.prefix in row.repos]

@@ -519,15 +519,21 @@ to the container view, preserving the section when supplied; the container popup
 compact card (its ⋮ menu holds the container actions; the popup has no action
 rows), a divider, the Other containers heading and sibling cards.
 Menu category headings share the logo menu's heading style. Repository menus
-list all repositories in activity order, without a recent cap or More row. The
+list all repositories in the menu order, without a recent cap or More row. The
 logo lists Dashboard and global actions, plus repositories only on the front
 page; the repository breadcrumb lists Open repository view, an Actions submenu
 (the repository actions under their section headings; flyout on desktop, Back
 on narrow/touch), then all repositories with the current one marked. Action
 keys still work from the top of the container and repository popups. Each
 repository opens a submenu:
-Open repository view, all its compact container cards in activity order, then
+Open repository view, all its compact container cards in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
+The menu order (repositories and containers, Other containers included) is most
+recently used first: web views opened and dashboard actions started on a
+container or repository, recorded per host user so every
+device agrees. Settings → Menu order (per browser) offers Recently used
+(default), Agent activity and Name; unused items follow by agent activity, then
+name.
 Other containers are compact cards excluding the current one. Session popups
 put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More

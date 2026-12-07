@@ -109,7 +109,9 @@ from jailbee.state_service.protocol import UserNotification
 #    Child containers submenu node to container menus.
 # 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
 # 62 (#236) adds short_title to quick-action chips and removes card_containers.
-PROTOCOL_VERSION = 62
+# 63 (#239) adds the ``visit`` client message and the front page's recent-use order
+#    (``FrontPageView.recent_repositories`` and ``.recent_containers``).
+PROTOCOL_VERSION = 63
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -204,6 +206,14 @@ class DraftUpdate(_Message):
     writer: str = Field(default="", max_length=128)
     """The tab's own id, the same over its connections and reloads: its write
     stored on a connection that dropped before the ack never makes it stale."""
+
+
+class Visit(_Message):
+    """The user opened a repository, container or session view: recent use."""
+
+    type: Literal["visit"] = "visit"
+    prefix: str
+    container: str | None = None
 
 
 class ContainerDetailsRequest(_Message):
@@ -511,7 +521,8 @@ ClientMessage = Annotated[
     | CloseAgentSession
     | RestartAgentSession
     | EditOrchestration
-    | DraftUpdate,
+    | DraftUpdate
+    | Visit,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -541,6 +552,7 @@ _CLIENT: TypeAdapter[
     | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
+    | Visit
 ] = TypeAdapter(ClientMessage)
 
 
@@ -571,6 +583,7 @@ def decode_client(
     | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
+    | Visit
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -1102,6 +1115,10 @@ class FrontPageView(BaseModel):
     repos: list[RepoRow]
     repository_activity_order: list[str] = Field(default_factory=list)
     """Scoped repository prefixes, most recent agent activity first; unknowns last."""
+    recent_repositories: list[str] = Field(default_factory=list)
+    """Scoped repository prefixes the user used, most recent first; unused ones absent."""
+    recent_containers: dict[str, list[str]] = Field(default_factory=dict)
+    """Per scoped repository, the container names the user used, most recent first."""
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
     host: HostStatus | None = None
     """None when the state service could not read the host."""

@@ -9,6 +9,7 @@ import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import {containerActions} from "../composables/contextActions"
 import {menuRepositories} from "./menuOrder"
+import {settings} from "../settings"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
@@ -26,7 +27,17 @@ const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])
 const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route?.params.prefix || repo.containers.some(row => row.name === props.container || row.name === route?.params.name)))
-const recentRepos = computed(() => menuRepositories(dashboard?.state.view))
+const recentRepos = computed(() => menuRepositories(dashboard?.state.view, settings.menuOrder))
+// Opening a repository, container or session view is use: it moves up the recent-use menu order.
+const visited = computed(() => {
+    if (route?.name === 'repo') return {prefix: String(route.params.prefix), container: null}
+    if (route?.name === 'container') return activeRepo.value ? {prefix: activeRepo.value.prefix, container: String(route.params.name)} : null
+    if (route?.name === 'session') return {prefix: String(route.params.prefix), container: props.container ?? null}
+    return null
+})
+watch(() => visited.value && `${visited.value.prefix}\n${visited.value.container ?? ''}`, key => {
+    if (key && visited.value) dashboard?.visit?.(visited.value.prefix, visited.value.container)
+}, {immediate: true})
 interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => {
     const popup = crumbData(crumb)
