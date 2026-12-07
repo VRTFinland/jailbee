@@ -1218,9 +1218,11 @@ class DashboardSession:
             )
         ):
             entries.append(PickerEntry("Dismiss finished", QUEUE_DISMISS_FINISHED, "D"))
-        detail: tuple[str, ...] = ("s: stop selected action",) if any(
-            self._stoppable(entry.id) for entry in self.queue if not entry.finished
-        ) else ()
+        detail: tuple[str, ...] = (
+            ("s: stop selected action",)
+            if any(self._stoppable(entry.id) for entry in self.queue if not entry.finished)
+            else ()
+        )
         if not entries:
             detail = ("No background actions yet.",)
             entries.append(PickerEntry("Close", "close"))
@@ -1322,7 +1324,9 @@ class DashboardSession:
                 entry_id = int(entry.value.removeprefix("stop:"))
                 if not self._stoppable(entry_id):
                     return self.queue_picker()
-                return self._queue_chosen(self.queue_entry_picker(entry_id), PickerEntry("Stop", "stop"))
+                return self._queue_chosen(
+                    self.queue_entry_picker(entry_id), PickerEntry("Stop", "stop")
+                )
             if entry.value.startswith(QUEUE_JOB_PREFIX):
                 return self.queue_job_picker(entry.value.removeprefix(QUEUE_JOB_PREFIX))
             if entry.value == QUEUE_DISMISS_FINISHED:
