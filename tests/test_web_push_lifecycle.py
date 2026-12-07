@@ -89,6 +89,38 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
         assert len(sent) == 2
 
 
+def test_archiving_closes_a_pushed_question_and_it_is_never_pushed_again(tmp_path: Path) -> None:
+    """#239: an archived question stays pending but is no longer attention."""
+    sent: list[dict[str, Any]] = []
+    app = create_app(
+        WebDeps(
+            snapshot_source=FakeSourceFactory(),
+            engine=get_engine(),
+            clock=FakeClock(),
+            pin=PinHolder(generate=pin_sequence()),
+            push_key_path=tmp_path / "key",
+            push_send=lambda sub, payload, keys: sent.append(payload),
+        )
+    )
+    ctx = app.state.web
+    headers = {"Authorization": f"Bearer {ctx.sessions.create('phone')}"}
+    notice = UserNotification("questions:s", "questions", "alpha-one", "s", "Asks", "Deploy?", START)
+    with TestClient(app) as client:
+        client.put("/api/push/subscription", headers=headers, json=subscription())
+        client.put(
+            "/api/session/notifications",
+            headers=headers,
+            json={"browser_enabled": True, "enabled_types": ["questions"]},
+        )
+        client.portal.call(ctx.push_delivery.deliver, notice)
+        archived = replace(notice, archived=True)
+        client.portal.call(ctx.push_delivery.deliver, archived)
+        assert [payload["kind"] for payload in sent] == ["notification", "close"]
+        # Its session refines the question while it stays archived: no new push.
+        client.portal.call(ctx.push_delivery.deliver, replace(archived, body="Deploy now?"))
+        assert [payload["kind"] for payload in sent] == ["notification", "close"]
+
+
 @pytest.mark.parametrize("status", [404, 410])
 def test_gone_provider_deletes_subscription_without_retry(tmp_path: Path, status: int) -> None:
     from jailbee.web.push_transport import PushDeliveryError
