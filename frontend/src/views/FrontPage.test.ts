@@ -91,7 +91,7 @@ describe("FrontPage", () => {
         await key('j')
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
         await key('ArrowDown')
-        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-task-a')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
         await key(' ')
         expect(wrapper.get('tr[data-container="alpha-task-a"]').classes()).toContain('selected')
         await key(' ')
@@ -160,6 +160,38 @@ describe("FrontPage", () => {
         state.dispatchEvent(new Event('change', {bubbles: true}))
         await nextTick()
         expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false})
+        wrapper.unmount()
+    })
+    it('does not open a medium-width modal while navigating rows', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true})
+        const {wrapper, push, message} = setup()
+        push(orchestrationView())
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+        await nextTick()
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+        await nextTick()
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+        await wrapper.get('button[aria-label="Expand details"]').trigger('click')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+    it('reorders columns using accessible buttons', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await wrapper.get('button[aria-label="Move STATE up"]').trigger('click')
+        expect(send).toHaveBeenCalledWith({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: null, sort_desc: false})
         wrapper.unmount()
     })
     it('reorders enabled columns by dragging without moving name', async () => {
@@ -522,8 +554,12 @@ describe("FrontPage", () => {
 
     it("updates an orchestrator family on live snapshots without reloading", async () => {
         const {wrapper, push} = setup()
-        push(orchestrationView())
+        const initial = orchestrationView()
+        initial.repos[0].containers[0].cells[0] = 'incorrect cell'
+        push(initial)
         await nextTick()
+        expect(wrapper.get('[data-family="alpha-orch"] .family-heading').text()).toContain('orch')
+        expect(wrapper.get('[data-family="alpha-orch"] .family-heading').text()).not.toContain('incorrect cell')
         expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual([
             "alpha-orch", "alpha-task-a", "alpha-task-b",
         ])

@@ -106,6 +106,40 @@ def test_action_fingerprint_changes_when_repository_becomes_view_only() -> None:
     assert before != after
 
 
+def test_stored_web_columns_and_sort_are_independent_of_tui(tmp_path, monkeypatch) -> None:
+    from jailbee.dashboard.columns import COLUMNS_VERSION, seed_view_state
+    from jailbee.db.view_prefs import ViewState, save_view_state
+    from jailbee.web.view import front_page_view
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    engine = get_engine()
+    save_view_state(engine, "tui", ViewState(columns=("name", "state"), columns_version=COLUMNS_VERSION))
+    save_view_state(engine, "web", ViewState(columns=("name", "state", "cpu"), sort_field="name", sort_desc=True, columns_version=COLUMNS_VERSION))
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-a", cpu_percent=12), container("alpha-z", cpu_percent=24)))
+    view = front_page_view(snapshot, RemoteRepoScope(frozenset()), START, seed_view_state(engine, "web"))
+    assert [c.name for c in view.columns] == ["name", "state", "cpu"]
+    assert [row.name for row in view.repos[0].containers] == ["alpha-z", "alpha-a"]
+    assert seed_view_state(engine, "tui").columns == ("name", "state")
+
+
+def test_invalid_stored_web_columns_fall_back_without_changing_tui(tmp_path, monkeypatch) -> None:
+    from jailbee.dashboard.columns import COLUMNS_VERSION, seed_view_state
+    from jailbee.db.view_prefs import ViewState, save_view_state
+    from jailbee.web.view import front_page_view
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    engine = get_engine()
+    save_view_state(engine, "tui", ViewState(columns=("name",), columns_version=COLUMNS_VERSION))
+    save_view_state(engine, "web", ViewState(columns=("removed",), sort_field="removed", columns_version=COLUMNS_VERSION))
+    state = seed_view_state(engine, "web")
+    assert state.columns == default_columns()
+    snapshot = snapshot_of(repo_group("alpha", container("alpha-a")))
+    view = front_page_view(snapshot, RemoteRepoScope(frozenset()), START, state)
+    assert view.repos[0].containers[0].name == "alpha-a"
+    assert "name" in [c.name for c in view.columns]
+    assert seed_view_state(engine, "tui").columns == ("name",)
+
+
 def test_live_create_row_exposes_its_phase() -> None:
     from jailbee.web.view import front_page_view
 

@@ -37,7 +37,6 @@ const overlayOpen = ref(false)
 const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)
 function selectCursor(name: string) {
     cursor.value = name
-    if (!docked.value && settings.detailsPaneOpen) overlayOpen.value = true
 }
 watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)

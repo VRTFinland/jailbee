@@ -3,6 +3,7 @@ import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import {mergeLiveDetails} from "../components/containerDetailsLive"
 import Disclosure from "../components/ui/Disclosure.vue"
 import {compactNumber} from "../components/ui/context"
 import {isNavigationFailure, NavigationFailureType, useRoute, useRouter} from "vue-router"
@@ -53,16 +54,7 @@ onBeforeUnmount(() => cancelDetails?.())
  * and resource samples change on every gather, and the details are fetched
  * again only when the container's lifecycle changes (`Dashboard.detailsKey`).
  */
-const shownDetails = computed(() => {
-    const fetched = details.value
-    const card = info.value?.card
-    if (!fetched || !card) return fetched
-    const last = fetched.history.at(-1)?.at
-    const newer = (card.history ?? []).filter(sample => !last || sample.at > last)
-    // Same window as fetched: newer samples push the oldest out.
-    const history = [...fetched.history, ...newer].slice(-Math.max(fetched.history.length, card.history?.length ?? 0))
-    return {...fetched, card, history}
-})
+const shownDetails = computed(() => mergeLiveDetails(details.value, info.value?.card))
 const detailsOpen = ref(false)
 const childrenOpen = ref(false)
 watch(name, () => { detailsOpen.value = false; childrenOpen.value = children.value.length > 0 })

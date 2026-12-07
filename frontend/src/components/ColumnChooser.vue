@@ -21,6 +21,16 @@ function toggle(name: string, checked: boolean) {
     if (checked) enabled.add(name); else enabled.delete(name)
     emit('change', order.value.filter(item => enabled.has(item)))
 }
+function move(name: string, direction: number) {
+    const index = order.value.indexOf(name)
+    const target = index + direction
+    if (index < 1 || target < 1 || target >= order.value.length) return
+    const next = [...order.value]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    order.value = next
+    const enabled = new Set(props.settings.columns)
+    emit('change', next.filter(item => enabled.has(item)))
+}
 function drop(target: string) {
     const source = dragged.value
     dragged.value = null
@@ -40,11 +50,15 @@ function drop(target: string) {
     <Dialog title="Columns" placement="popover" preserve-scroll>
         <template #trigger><IconButton icon="all" label="Choose columns" /></template>
         <p class="hint">Drag to reorder</p>
-        <div v-for="field in fields" :key="field.name" class="column-row" :draggable="field.name !== 'name'"
+        <div v-for="(field, index) in fields" :key="field.name" class="column-row" :draggable="field.name !== 'name'"
             @dragstart="dragged = field.name" @dragend="dragged = null" @dragover.prevent @drop.prevent="drop(field.name)">
             <label><input type="checkbox" :checked="settings.columns.includes(field.name)" :disabled="field.name === 'name'"
                 @change="toggle(field.name, ($event.target as HTMLInputElement).checked)" /> {{ field.label }}</label>
-            <span v-if="field.name === 'name'" class="hint">Always</span><span v-else aria-hidden="true">⋮⋮</span>
+            <span v-if="field.name === 'name'" class="hint">Always</span>
+            <span v-else>
+                <button type="button" :aria-label="`Move ${field.label} up`" :disabled="index <= 1" @click="move(field.name, -1)">↑</button>
+                <button type="button" :aria-label="`Move ${field.label} down`" :disabled="index === fields.length - 1" @click="move(field.name, 1)">↓</button>
+            </span>
         </div>
     </Dialog>
 </template>
