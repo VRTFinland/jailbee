@@ -26,8 +26,10 @@ def _notice(key, type_, session=None):
     return UserNotification(key, type_, "alpha-one", session, f"{key} title", None, NOW)
 
 
-def _client(name):
-    client = StateClient(None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,))
+def _client(name, **kw):
+    client = StateClient(
+        None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,), **kw
+    )
     client.start()
     client.wait_first_snapshot(3)
     return client
@@ -166,6 +168,29 @@ def test_a_waiting_agent_dismissed_stays_archived_while_it_waits(service):
     finally:
         one.close()
         two.close()
+
+
+def test_a_dashboard_cannot_dismiss_outside_its_scope(service):
+    from dataclasses import replace
+
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    running.server.notifications.entries["ask"] = replace(
+        _notice("ask", "questions", "session-1"), prefix="alpha"
+    )
+    running.server._actions[5] = ActionEntry(
+        5, ["merge"], "/", "alpha", "dashboard", "none", "/", "alpha", state="failed", finished=True
+    )
+    outsider = _client("outside", excluded_prefixes=("alpha",))
+    try:
+        assert outsider.dismiss_notification("ask") is False
+        assert outsider.dismiss_notification(action_key(5)) is False
+        held = running.server.notifications.entries
+        assert held["ask"].archived is False
+        assert action_key(5) not in held
+    finally:
+        outsider.close()
 
 
 def test_dismissing_a_missing_notice_is_refused(service):

@@ -1231,8 +1231,9 @@ class DashboardSession:
             if any(self._stoppable(entry.id) for entry in self.queue if not entry.finished)
             else ()
         )
-        if any(self._dismissable(entry) for entry in self.queue if not entry.archived):
-            detail += ("d: dismiss selected",)
+        if detail and any(self._dismissable(e) for e in self.queue if not e.archived):
+            # One hint line: the list must still fit a short terminal.
+            detail = ("s: stop · d: dismiss selected action",)
         if not entries:
             detail = ("No background actions yet.",)
             entries.append(PickerEntry("Close", "close"))
