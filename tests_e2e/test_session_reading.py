@@ -453,8 +453,12 @@ def test_content_width_setting_resizes_reading_page_and_composer(
 
     initial = widths()
     open_quick_settings(page)
-    page.get_by_role("dialog", name="Quick settings").get_by_role("button", name="Settings", exact=True).click()
-    slider = page.get_by_role("dialog", name="Settings", exact=True).get_by_role("slider", name="Content width")
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Settings", exact=True
+    ).click()
+    slider = page.get_by_role("dialog", name="Settings", exact=True).get_by_role(
+        "slider", name="Content width"
+    )
     slider.fill("120")
     wide = widths()
     assert wide[0] > initial[0] and wide[1] > initial[1]
@@ -472,8 +476,12 @@ def test_content_width_slider_widens_transcript_prose(
     open_transcript(page, make_server, tmp_path)
     page.set_viewport_size({"width": 1600, "height": 800})
     open_quick_settings(page)
-    page.get_by_role("dialog", name="Quick settings").get_by_role("button", name="Settings", exact=True).click()
-    slider = page.get_by_role("dialog", name="Settings", exact=True).get_by_role("slider", name="Content width")
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Settings", exact=True
+    ).click()
+    slider = page.get_by_role("dialog", name="Settings", exact=True).get_by_role(
+        "slider", name="Content width"
+    )
     widths = []
     for value in ("50", "80", "120", "125"):
         slider.fill(value)
