@@ -738,6 +738,11 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"base_build"}),
         reason="`claude-jb` records and exports its resolved profile for session quota",
     ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason="the built-in Codex profile routes to GPT-6.2 Astra and Sol",
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 
