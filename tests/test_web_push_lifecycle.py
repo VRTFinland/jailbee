@@ -241,42 +241,53 @@ def test_reused_session_id_does_not_inherit_old_login_presence(tmp_path: Path) -
     assert sent == ["https://fcm.googleapis.com/fcm/send/new"]
 
 
-def test_state_service_resolution_reaches_the_device_as_a_close(tmp_path: Path) -> None:
-    from tests.web_fakes import snapshot, wait_until
+@pytest.mark.parametrize("via_websocket", [False, True])
+def test_shared_question_resolution_closes_all_notified_devices(
+    tmp_path: Path, via_websocket: bool
+) -> None:
+    from jailbee.web.protocol import PROTOCOL_VERSION
+    from tests.web_fakes import wait_until
 
-    sent: list[dict[str, Any]] = []
-
-    class ReplayedFactory(FakeSourceFactory):
-        def __call__(self, callback):  # type: ignore[no-untyped-def]
-            source = super().__call__(callback)
-            source.notification_generation = 1  # the service's replay is in
-            return source
-
-    factory = ReplayedFactory(initial=snapshot("alpha-one"))
-    app = create_app(
-        WebDeps(
-            snapshot_source=factory,
-            engine=get_engine(),
-            clock=FakeClock(),
-            pin=PinHolder(generate=pin_sequence()),
-            push_key_path=tmp_path / "key",
-            push_send=lambda sub, payload, keys: sent.append(payload),
-        )
+    sent: list[tuple[str, dict[str, Any]]] = []
+    app, factory = _replayed_app(
+        tmp_path, [], push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload))
     )
-    token = app.state.web.sessions.create("phone")
+    tokens = [app.state.web.sessions.create(name) for name in ("phone", "tablet")]
+    endpoints = [f"https://fcm.googleapis.com/fcm/send/{name}" for name in ("phone", "tablet")]
     with TestClient(app) as client:
-        _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
-        wait_until(lambda: len(factory.made) == 1)
+        for token, endpoint in zip(tokens, endpoints, strict=True):
+            headers = _enroll(client, token, endpoint)
+            client.put(
+                "/api/session/notifications",
+                headers=headers,
+                json={"browser_enabled": True, "enabled_types": ["questions"]},
+            )
         source = factory.only
-        source.on_update()  # Baseline replay: nothing announced.
-        source.user_notifications[NOTICE.key] = replace(NOTICE, prefix="alpha")
+        notice = replace(NOTICE, key="questions:s", type="questions", prefix="alpha")
+        source.user_notifications[notice.key] = notice
         source.on_update()
-        wait_until(lambda: len(sent) == 1)
-        source.resolve_notification(NOTICE.key)
         wait_until(lambda: len(sent) == 2)
-    assert sent[1]["kind"] == "close"
-    assert sent[1]["tag"] == "waiting:s"
-    assert len(sent[1]["also"]) == 1 and sent[1]["also"][0] != "waiting:s"
+        if via_websocket:
+            with client.websocket_connect("/api/ws") as ws:
+                ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": tokens[0]})
+                assert ws.receive_json()["type"] == "hello"
+                ws.send_json({
+                    "type": "resolve_notification", "v": PROTOCOL_VERSION, "key": notice.key,
+                    "request_id": "close-question",
+                })
+                while (reply := ws.receive_json()).get("request_id") != "close-question":
+                    pass
+                assert reply.get("removed") == [notice.key], reply
+                wait_until(lambda: len(sent) == 4)
+        else:
+            # The terminal and agent-driven resolutions arrive via shared state.
+            assert source.resolve_notification(notice.key)
+            wait_until(lambda: len(sent) == 4)
+    assert {endpoint for endpoint, _ in sent[2:]} == set(endpoints)
+    for _, payload in sent[2:]:
+        assert payload["kind"] == "close"
+        assert payload["tag"] == notice.key
+        assert len(payload["also"]) == 1 and payload["also"][0] != notice.key
 
 
 def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tuple[Any, Any]:
