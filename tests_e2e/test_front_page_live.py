@@ -262,6 +262,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
     )
     desktop = logged_in
     desktop.set_viewport_size({"width": 1280, "height": 844})
+    show_container_cards(desktop)
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         phone = context.new_page()
@@ -619,6 +620,7 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
     # that grows when its menu button appears shifts every card under an
     # e-ink page turn already in progress.
     page = logged_in
+    show_container_cards(page)
     held: list[tuple[WebSocketRoute, str | bytes]] = []
 
     def connect(route: WebSocketRoute) -> None:
