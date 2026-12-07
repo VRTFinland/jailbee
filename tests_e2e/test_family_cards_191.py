@@ -8,10 +8,12 @@ from playwright.sync_api import Page, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
+from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
 
 
 def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Page) -> None:
+    show_container_cards(logged_in)
     parent = container("work-parent", "work", grant=GrantView(4, (), (), False, ()))
     active = container(
         "work-active",
@@ -124,6 +126,7 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
 
 
 def test_creation_pill_matches_session_pill_typography(server: E2EServer, logged_in: Page) -> None:
+    show_container_cards(logged_in)
     from jailbee.agent_status import AgentSummary
     from tests.web_fakes import START
 
@@ -161,6 +164,7 @@ def test_creation_pill_matches_session_pill_typography(server: E2EServer, logged
 def test_selection_marks_orchestrator_and_child_inside_family(
     server: E2EServer, logged_in: Page
 ) -> None:
+    show_container_cards(logged_in)
     server.push(
         snapshot_of(
             repo_group(
@@ -210,6 +214,7 @@ def test_selection_marks_orchestrator_and_child_inside_family(
 
 @pytest.mark.parametrize("width", [390, 1440])
 def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, width: int) -> None:
+    show_container_cards(logged_in)
     long_name = "work-" + "extraordinary-container-name-" * 8
     server.push(
         snapshot_of(

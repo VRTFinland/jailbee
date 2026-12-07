@@ -9,7 +9,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import open_settings
+from tests_e2e.flows import open_settings, show_container_cards
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import wait_for_scroll_settled
 
@@ -19,6 +19,7 @@ def test_hierarchy_links_counts_and_live_renesting(
     server: E2EServer, logged_in: Page, width: int
 ) -> None:
     page = logged_in
+    show_container_cards(page)
     page.set_viewport_size({"width": width, "height": 800})
     parent = container("work-orch", repo="work", grant=GrantView(4, (), (), False, ()))
     first = container(

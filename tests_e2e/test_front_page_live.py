@@ -12,7 +12,7 @@ from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings, open_settings_overlay
+from tests_e2e.flows import log_in_with_pin, open_settings, open_settings_overlay, show_container_cards
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -33,6 +33,7 @@ def test_front_page_rows_match_gallery_primitives(
     server: E2EServer, logged_in: Page, theme: str
 ) -> None:
     page = logged_in
+    show_container_cards(page)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     page.evaluate("t => localStorage.setItem('jailbee.theme', t)", theme)
     page.reload()
@@ -55,6 +56,7 @@ def test_front_page_rows_match_gallery_primitives(
 
 
 def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in: Page) -> None:
+    show_container_cards(logged_in)
     server.push(
         snapshot_of(
             repo_group("work", *(container(f"work-{n}", "work") for n in ("one", "two", "three")))
@@ -82,6 +84,7 @@ def test_front_page_gutter_and_family_overhang(
     from jailbee.orchestration.view import ChildView
 
     page = logged_in
+    show_container_cards(page)
     parent = container("work-orch", repo="work")
     child = container(
         "work-task", repo="work", child=ChildView(parent.name, "working", (), False, ())
@@ -141,6 +144,7 @@ def test_desktop_card_opens_container_view_with_details(server: E2EServer, logge
     from tests.web_fakes import START
 
     page = logged_in
+    show_container_cards(page)
     page.set_viewport_size({"width": 1280, "height": 844})
     info = container(
         "work-main",
@@ -344,6 +348,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
 
 
 def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logged_in: Page) -> None:
+    show_container_cards(logged_in)
     from datetime import timedelta
 
     from jailbee.agent_status import AgentSummary
@@ -380,6 +385,7 @@ def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logge
 def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     server: E2EServer, logged_in: Page, width: int, card_width: int | None
 ) -> None:
+    show_container_cards(logged_in)
     from datetime import timedelta
 
     from jailbee.agent_status import AgentSummary, SessionMark
@@ -429,6 +435,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
 def test_container_view_opens_from_row_metadata_not_only_its_name(
     server: E2EServer, logged_in: Page
 ) -> None:
+    show_container_cards(logged_in)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
@@ -443,6 +450,7 @@ def test_container_view_opens_from_row_metadata_not_only_its_name(
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     server: E2EServer, logged_in: Page
 ) -> None:
+    show_container_cards(logged_in)
     server.push(
         snapshot_of(
             repo_group(

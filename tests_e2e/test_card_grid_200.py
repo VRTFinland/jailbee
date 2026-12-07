@@ -8,6 +8,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.orchestration.view import GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -30,6 +31,7 @@ def test_grid_fills_wide_screens_and_is_one_column_on_a_phone(
     _push(server)
     logged_in.set_viewport_size({"width": 1600, "height": 900})
     logged_in.goto(server.url)
+    show_container_cards(logged_in)
     expect(logged_in.locator('[data-repo="work"] [data-container]')).to_have_count(9)
     assert _columns(logged_in) > 2
     cards = logged_in.locator('[data-repo="work"] [data-container]')
@@ -42,6 +44,7 @@ def test_grid_fills_wide_screens_and_is_one_column_on_a_phone(
 def test_only_the_orchestrator_card_is_emphasised(server: E2EServer, logged_in: Page) -> None:
     _push(server)
     logged_in.goto(server.url)
+    show_container_cards(logged_in)
     orchestrator = logged_in.locator('[data-container="work-ork"]')
     plain = logged_in.locator('[data-container="work-task-0"]')
     expect(orchestrator).to_contain_text("⎈")
