@@ -416,6 +416,9 @@ def test_closing_or_editing_from_a_locked_or_revoked_socket_runs_nothing(
     with rig.connect() as ws:
         reader = open_socket(rig, ws)
         assert reader.next_type() == "hello"
+        # Finish the initial view before testing the revoked socket's next response.
+        while reader.next_type() != "front_page":
+            pass
         # the request runs from an open socket: the refusal below is the lock's
         _request(ws, kind, "open")
         reply = reader.next()

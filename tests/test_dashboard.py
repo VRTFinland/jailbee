@@ -3056,7 +3056,9 @@ def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
     save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name",)))
 
     assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == ("name",)
-    assert dcolumns.seed_view_state(engine, "web").columns == dcolumns.default_columns()
+    assert dcolumns.seed_view_state(engine, "web").columns == tuple(
+        name for name in dcolumns.default_columns() if name not in {"base", "role", "children"}
+    )
 
 
 def test_seed_view_state_filters_a_stale_column_name(mocker):
