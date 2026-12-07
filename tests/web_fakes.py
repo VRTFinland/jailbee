@@ -190,6 +190,27 @@ class FakeSnapshotSource:
             return True
         return False
 
+    dismissed_notices: list[str] = field(default_factory=list)
+
+    def dismiss_notification(self, key: str) -> bool:
+        """The service's dismiss model, as far as the web needs it: a pending
+        question or wait is archived, anything else resolved; a failed entry's
+        action key acknowledges it."""
+        from jailbee.state_service.action_notifications import action_entry_id
+
+        entry = self.user_notifications.get(key)
+        entry_id = action_entry_id(key)
+        if entry is None and entry_id is None:
+            return False
+        self.dismissed_notices.append(key)
+        if entry is not None:
+            pending = entry.type in ("questions", "waiting")
+            self.user_notifications[key] = replace(
+                entry, archived=pending, resolved=entry.resolved or not pending
+            )
+            self.on_update()
+        return entry is not None or entry_id in self.entries
+
     view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     view_error: str | None = None
     view_queries: list[Any] = field(default_factory=list)

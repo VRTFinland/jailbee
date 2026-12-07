@@ -111,7 +111,10 @@ from jailbee.state_service.protocol import UserNotification
 # 62 (#236) adds short_title to quick-action chips and removes card_containers.
 # 63 (#239) adds the ``visit`` client message and the front page's recent-use order
 #    (``FrontPageView.recent_repositories`` and ``.recent_containers``).
-PROTOCOL_VERSION = 63
+# 64 (#239) adds the ``dismiss_notification`` client message (the dismiss model:
+#    archive a pending question or wait, acknowledge a failure), answered by
+#    ``resolve_result``.
+PROTOCOL_VERSION = 64
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -470,6 +473,14 @@ class ResolveUserNotification(_Message):
     key: str = Field(max_length=2048)
 
 
+class DismissUserNotification(_Message):
+    """The row's X: the state service archives, acknowledges or resolves by kind."""
+
+    type: Literal["dismiss_notification"] = "dismiss_notification"
+    request_id: str = Field(default="", max_length=128)
+    key: str = Field(max_length=2048)
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -513,6 +524,7 @@ ClientMessage = Annotated[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
@@ -543,6 +555,7 @@ _CLIENT: TypeAdapter[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
@@ -574,6 +587,7 @@ def decode_client(
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
