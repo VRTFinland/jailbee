@@ -4412,7 +4412,7 @@ class DashboardSession:
                 )
             elif isinstance(following, (Picker, TextPrompt)) and (
                 following.back is None
-                or isinstance(following.back, Picker) and following.back.purpose == picker.purpose
+                or (isinstance(following.back, Picker) and following.back.purpose == picker.purpose)
             ):
                 following = replace(following, back=picker)
         self.overlay = following
