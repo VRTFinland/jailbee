@@ -128,9 +128,13 @@ def test_eink_details_button_leaves_page_navigation_clear(
     next_page = page.get_by_role("button", name="Next page", exact=True)
     expect(button).to_be_visible()
     expect(next_page).to_be_visible()
-    button_box, next_box = button.bounding_box(), next_page.bounding_box()
-    assert button_box is not None and next_box is not None
-    assert button_box["x"] + button_box["width"] <= next_box["x"]
+    expect(page.locator("tr[data-container]")).to_have_count(40)
+    page.wait_for_function(
+        """([button, next]) => button.getBoundingClientRect().right
+            <= next.getBoundingClientRect().left""",
+        arg=[button.element_handle(), next_page.element_handle()],
+        timeout=2000,
+    )
     next_page.click()
     assert page.locator(".table-scroll").evaluate("el => el.scrollTop") > 0
     button.click()
