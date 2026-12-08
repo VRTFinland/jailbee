@@ -638,6 +638,17 @@ def test_outbox_pre_spawn_refusal_stays_in_notification_queue(mocker, tmp_path):
     pending.assert_not_called()
 
 
+def approve_outbox_plan(session, jobs) -> None:
+    from jailbee.dashboard.jobs import JobResult
+    from tests.test_dashboard_outbox_flow import _plan
+
+    (_, argv, done), = jobs.started
+    assert "--dry-run" in argv
+    done(JobResult(0, "", _plan()))
+    assert session.outbox.state.question.title == "Publish pr/a.json?"
+    session.outbox_intent("answer", None, "publish")
+
+
 def test_late_job_result_after_close_is_a_notice(mocker, tmp_path):
     from jailbee.dashboard.runner import ActionOutcome, RunResult
 
@@ -648,6 +659,7 @@ def test_late_job_result_after_close_is_a_notice(mocker, tmp_path):
     session.jobs = jobs
     _open_box(session)
     session.outbox_intent("publish", ("alpha-x", "pr/a.json", None, None))
+    approve_outbox_plan(session, jobs)
     session.overlay_cancel()
     menu = session.overlay
     pending.call_args.args[1](ActionOutcome([RunResult(status=0)], "Published 1 action\n"))
@@ -664,12 +676,16 @@ def test_late_job_result_does_not_overwrite_a_reopened_box(mocker, tmp_path):
     _quiet(mocker)
     session, terminal = bare_session(mocker, [_outbox_group(tmp_path)])
     pending = mocker.patch.object(terminal, "run_actions")
+    jobs = _HeldJobs()
+    session.jobs = jobs
     _open_box(session)
     session.outbox_intent("publish", ("alpha-x", "pr/a.json", None, None))
+    approve_outbox_plan(session, jobs)
     session.overlay_cancel()
     session.menu_chosen("outbox browse", None, 0)
     reopened = session.overlay
     pending.call_args.args[1](ActionOutcome([RunResult(status=0)], "Published 1 action\n"))
+    jobs.poll()
     assert isinstance(session.overlay, tsession.OutboxState)
     assert session.overlay.question is None
     assert reopened.question is None

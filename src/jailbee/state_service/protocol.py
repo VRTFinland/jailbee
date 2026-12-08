@@ -120,7 +120,7 @@ from jailbee.update_check import UpdateNotice
 # 85 adds UserNotification.archived and DismissNotification (#239 dismiss model).
 # 86 (#239) adds Visit and the snapshot's recent-use order: Snapshot.recent_repositories
 #    and .recent_containers.
-PROTOCOL = 86
+PROTOCOL = 87
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -411,6 +411,8 @@ class RunAction:
     environment: dict[str, str] = field(default_factory=dict)
     owner_id: str | None = None
     request_id: str | None = None
+    # Set by the web server only after the user accepts its Outbox plan.
+    approved_outbox: bool = False
 
 
 @dataclass(frozen=True)

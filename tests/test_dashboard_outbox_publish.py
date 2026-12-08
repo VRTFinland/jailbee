@@ -296,6 +296,43 @@ def test_cancelled_apply_does_not_report_success(tmp_path, cancelled, declined):
     assert next(iter(queue)).state == "failed"
 
 
+def test_local_dashboard_asks_once_before_publishing_marked_proposals():
+    from jailbee.dashboard.outbox_flow import OutboxController
+    from tests.test_dashboard_outbox_flow import C, FakeRunner, _listing, _plan, _proposal
+
+    runner = FakeRunner(_listing(_proposal(), _proposal("issue/b.json", revision="r2")))
+    executions = []
+    questions = []
+
+    def start_apply(argv, done):
+        executions.append(list(argv))
+        assert "-y" in argv, "an interactive apply would ask a second question"
+        done(JobResult(1, "Outcome uncertain") if argv[3].startswith("pr/") else JobResult(0, ""))
+
+    ctl = OutboxController(
+        runner, title="Outbox", container=C, standalone=False,
+        on_change=lambda state: questions.append(state.question) if state.question else None,
+        run_publish=start_apply,
+    )
+    ctl.load()
+    for pid in ("pr/a.json", "issue/b.json"):
+        ctl.intent("mark", (C, pid, None, None))
+    ctl.intent("publish", None)
+    runner.finish(JobResult(0, "", _plan(notes=["first plan"])))
+    runner.finish(JobResult(0, "", _plan(proposal="issue/b.json", revision="r2", notes=["second plan"])))
+    (question,) = questions
+    assert question.title == "Publish 2 proposals?"
+    assert {"first plan", "second plan"}.issubset(question.lines)
+    assert executions == []
+    ctl.intent("answer", None, "publish")
+    assert executions == [
+        ["outbox", "apply", C, "pr/a.json", "--revision", "r1", "-y"],
+        ["outbox", "apply", C, "issue/b.json", "--revision", "r2", "-y"],
+    ]
+    assert questions == [question]
+    assert ctl.state.status == ("pr/a.json: Outcome uncertain", "issue/b.json: published")
+
+
 @pytest.mark.parametrize("remote", [False, True])
 def test_marked_manifest_then_source_publish_without_handoff(remote):
     from jailbee.dashboard.outbox_flow import OutboxController

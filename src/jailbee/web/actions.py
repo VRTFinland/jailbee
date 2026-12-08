@@ -1052,6 +1052,7 @@ class BrowserActions:
         root: str,
         prefix: str,
         originating_surface: str | None = None,
+        approved_outbox: bool = False,
     ) -> ActionStarted:
         """Check ``argv`` against the web policy, then run it on the action runner.
 
@@ -1065,6 +1066,7 @@ class BrowserActions:
             self.ctx.deps.action_policy.policy,
             transport="web",
             excluded_prefixes=self.ctx.scope.excluded,
+            approved_outbox=approved_outbox,
         )
         entry_id = new_entry_id()
         request = RunAction(
@@ -1080,6 +1082,7 @@ class BrowserActions:
             environment=host_environment(),
             owner_id=self.ctx.hub.source.dashboard_id,
             request_id=request_id,
+            approved_outbox=approved_outbox,
         )
         self._start(
             request_id,

@@ -349,8 +349,7 @@ def test_prompt_during_action_is_a_modal_and_the_answer_reaches_the_child(mocker
     assert spawn.calls[0]["argv"][-2:] == ["merge", "alpha-x"]
 
 
-@pytest.mark.parametrize("kind", ["pr", "issue", "source"])
-@pytest.mark.parametrize("transport", ["none", "ssh"])
+@pytest.mark.parametrize("kind, transport", [("pr", "ssh"), ("issue", "ssh"), ("source", "none"), ("source", "ssh")])
 def test_outbox_publish_uses_runner_modal_and_keeps_queue_result(mocker, tmp_path, kind, transport):
     from jailbee.dashboard.accounts import CliResult
     from tests.test_dashboard_outbox_flow import _listing, _proposal

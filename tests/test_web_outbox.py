@@ -11,7 +11,7 @@ from jailbee.db import get_engine
 from jailbee.state_service.protocol import ActionEntry
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from tests.test_dashboard_outbox_flow import _action, _listing, _proposal
+from tests.test_dashboard_outbox_flow import _action, _listing, _plan, _proposal
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSourceFactory, snapshot
 
@@ -191,39 +191,34 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         question = intent("delete", key)["question"]
         assert "pr/a.json (whole)" in question["lines"]
         intent("cancel")
-        # Unmarked publication is interactive and pins exactly the shown revision.
+        # An unmarked proposal uses the same plan/approve/apply path.
         intent("publish", key)
+        plan = factory.only.runs[-1]
+        assert plan.argv == [
+            "outbox", "apply", "alpha-one", "pr/a.json", "--dry-run", "--foreign",
+            "--revision", "r1", "-o", "json",
+        ]
+        factory.only.entries[plan.entry_id] = ActionEntry(
+            plan.entry_id, plan.argv, plan.cwd, plan.target, plan.origin, plan.transport,
+            plan.repo_root, plan.prefix, status=0, finished=True, state="done", output=_plan(),
+        )
+        state = intent("state")
+        assert state["question"]["title"] == "Publish pr/a.json?"
+        intent("answer", answer="draft")
         run = factory.only.runs[-1]
-        assert run.argv == ["outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1"]
-        assert "--force" not in run.argv and "--foreign" not in run.argv
+        assert run.argv == [
+            "outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1", "-y", "--draft",
+        ]
+        assert run.approved_outbox
         factory.only.entries[run.entry_id] = ActionEntry(
-            run.entry_id,
-            run.argv,
-            run.cwd,
-            run.target,
-            run.origin,
-            run.transport,
-            run.repo_root,
-            run.prefix,
-            status=1,
-            finished=True,
-            state="failed",
-            output="Proposal changed",
+            run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
+            run.repo_root, run.prefix, status=1, finished=True, state="failed", output="Proposal changed",
         )
         state = intent("state")
         assert "Proposal changed" in "\n".join(state["status"])
         marked = intent("mark", key)
         assert marked["rows"][0]["marked"] is True
         assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
-        intent("publish-this", key)
-        assert factory.only.runs[-1].argv == [
-            "outbox",
-            "apply",
-            "alpha-one",
-            "pr/a.json",
-            "--revision",
-            "r1",
-        ]
         # A second dialog has independent presentation state.
         send(
             ws,
@@ -326,102 +321,64 @@ def test_preview_keeps_comments_under_actions_and_selects_rows():
         assert comment["blocks"][0]["comments"][0]["body"] == "<p>second comment</p>"
 
 
-def test_outbox_marked_publication_pins_each_apply_and_continues_after_close():
-    from jailbee.prompt_channel import Prompt
-    from jailbee.state_service.protocol import ActionQuestion
+def test_outbox_marked_publication_asks_once_and_pins_each_apply():
     from tests.web_fakes import wait_until
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    deps = WebDeps(
-        snapshot_source=factory,
-        engine=get_engine(),
-        pin=PinHolder(),
-        auth_enabled=False,
-        allow_unauthenticated_remote=True,
-        action_policy=RemoteWebConfig(commands={"mode": "full"}),
-    )
-    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+    with TestClient(create_app(_deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
         source = factory.only
         source.view_rows["outbox"] = [
             {
                 "listing": json.loads(
-                    _listing(_proposal(), _proposal("issue/b.json"), name="alpha-one")
+                    _listing(_proposal(), _proposal("issue/b.json", revision="r2"), name="alpha-one")
                 ),
                 "sent": [],
             }
         ]
 
-        def intent(value, key=None, answer=None):
-            send(
-                ws,
-                "get_action_view",
-                request_id=value,
-                view="outbox",
-                name="alpha-one",
-                dialog_id="one",
-                intent=value,
-                key=key,
-                value=answer,
-            )
-            result = receive(ws, "action_view")
-            assert result["error"] is None
-            return result["editor"]
+        def intent(*args, **kwargs):
+            reply = _intent(ws, *args, **kwargs)
+            assert reply["error"] is None
+            return reply["editor"]
 
-        rows = intent("refresh")["rows"]
+        def finish(run, status, output):
+            source.entries[run.entry_id] = ActionEntry(
+                run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
+                run.repo_root, run.prefix, status=status, finished=True,
+                state="done" if status == 0 else "failed", output=output,
+            )
+
+        rows = intent()["rows"]
         for row in rows:
             intent("mark", row["key"])
-        intent("publish")
-        plan = source.runs[-1]
-        # Web cannot use --yes: the CLI owns consent for every marked proposal.
-        apply = plan
-        assert apply.argv == ["outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1"]
-        assert "--foreign" not in apply.argv and "--force" not in apply.argv
-        assert len(source.runs) == 1
-        intent("close")
-        source.entries[apply.entry_id] = ActionEntry(
-            apply.entry_id,
-            apply.argv,
-            apply.cwd,
-            apply.target,
-            apply.origin,
-            apply.transport,
-            apply.repo_root,
-            apply.prefix,
-            state="awaiting",
-        )
-        source.questions[apply.entry_id] = ActionQuestion(
-            apply.entry_id, 9, Prompt(9, "confirm", "Confirm foreign plan?"), True
-        )
-        source.push(snapshot("alpha-one", seq=2))
-        send(ws, "get_action_state")
-        receive(ws, "action_state")
-        source.questions.clear()
-        source.entries[apply.entry_id] = __import__("dataclasses").replace(
-            source.entries[apply.entry_id], state="done", finished=True, status=0
-        )
+        state = intent("publish")
+        assert state["question"] is None
+        first = source.runs[-1]
+        assert "--dry-run" in first.argv and "-y" not in first.argv
+        finish(first, 0, _plan(notes=["First plan detail"]))
         wait_until(lambda: len(source.runs) == 2)
-        followup = source.runs[-1]
-        assert followup.argv == ["outbox", "apply", "alpha-one", "issue/b.json", "--revision", "r1"]
-        source.push(snapshot("alpha-one", seq=3))
-        started = receive(ws, "action_started")
-        while started["entry_id"] != followup.entry_id:
-            started = receive(ws, "action_started")
-        assert started["request_id"].startswith("outbox-one-")
-        source.entries[followup.entry_id] = ActionEntry(
-            followup.entry_id,
-            followup.argv,
-            followup.cwd,
-            followup.target,
-            followup.origin,
-            followup.transport,
-            followup.repo_root,
-            followup.prefix,
-            finished=True,
-            state="done",
-            status=0,
-        )
+        second = source.runs[-1]
+        assert "--dry-run" in second.argv and "-y" not in second.argv
+        finish(second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"]))
+        question = intent("state")["question"]
+        assert question["title"] == "Publish 2 proposals?"
+        assert "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
+        assert len(source.runs) == 2
+
+        intent("answer", value="publish")
+        first = source.runs[-1]
+        assert first.argv == ["outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1", "-y"]
+        finish(first, 1, "Proposal changed; refresh the outbox")
+        wait_until(lambda: len(source.runs) == 4)
+        second = source.runs[-1]
+        assert second.argv == ["outbox", "apply", "alpha-one", "issue/b.json", "--revision", "r2", "-y"]
+        assert intent("state")["question"] is None
+        finish(second, 0, "Published issue")
+        state = intent("state")
+        assert state["question"] is None
+        assert state["status"] == ["pr/a.json: Proposal changed; refresh the outbox", "issue/b.json: Published issue"]
 
 
 def test_outbox_intent_serializes_publication_completion(mocker):
@@ -704,7 +661,7 @@ def test_publish_this_ignores_other_marks():
         assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
         assert _intent(ws, "publish-this", b)["error"] is None
         assert [run.argv for run in factory.only.runs] == [
-            ["outbox", "apply", "alpha-one", "pr/b.json", "--revision", "r2"]
+            ["outbox", "apply", "alpha-one", "pr/b.json", "--dry-run", "--foreign", "--revision", "r2", "-o", "json"]
         ]
 
 
