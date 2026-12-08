@@ -35,6 +35,7 @@ const router = useRouter()
 const cursor = ref<string | null>(null)
 const docked = useMediaQuery('(width >= 1200px)')
 const overlayOpen = ref(false)
+const selectionHeight = ref(0)
 const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)
 const sectionRequest = ref<{name: string; section: string} | null>(null)
 function selectCursor(name: string) {
@@ -139,7 +140,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main class="workspace">
                 <div class="list-area">
                     <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
+                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
                     <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
@@ -150,7 +151,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                         <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </aside>
-                    <IconButton v-if="!paneOpen" class="floating-details" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
+                    <IconButton v-if="!paneOpen" class="floating-details" :style="{'--selection-height': `${selectionHeight}px`}" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
                     <Dialog v-if="!docked" v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </Dialog>
@@ -167,7 +168,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
-.floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--safe-area-bottom) + var(--md-target-row) + var(--md-space-32)); z-index: var(--md-layer-sticky); }
+.floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(max(var(--md-space-16), var(--safe-area-bottom)) + var(--selection-height) + var(--md-space-16)); z-index: var(--md-layer-sticky); }
 /* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
     margin: 0 auto;

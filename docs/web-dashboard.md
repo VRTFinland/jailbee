@@ -291,24 +291,31 @@ switches layouts. The browser remembers an explicit choice on this device. Until
 you choose, the front page uses a list at 900 px and wider, and cards on narrower
 screens or with the e-ink display profile. The list shows the dashboard columns in
 a compact table, with a creation phase for containers still being created. Use the
-chevron on a repository heading to fold or unfold its rows, or the container name
-to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bulk
-actions work as on cards. Selection, the filter and folded repositories stay in
-place when you switch layouts. Click a list row to inspect it in the right-hand
-details pane; double-click the row or follow its name link to open the container.
-Collapse or expand the pane and drag its left edge to resize it. With the
-resize handle focused, Left and Right resize the pane, and Home and End set its
-minimum and maximum width. Its visibility and width are remembered on this
-device. On narrower windows the pane opens as a dismissible overlay. The table
-hides lower-priority columns first, then scrolls horizontally with the container
-name pinned.
+chevron on a repository heading to fold or unfold its rows. The column headers
+and container names stay visible while scrolling, and repository headings stay
+at the left. Right-click a row to open its menu at the pointer; the row's
+three-dot button opens the same menu next to the button. Both start with a
+compact container card. Ctrl/Shift and touch long-press still select rows.
+
+A plain row click moves the cursor. Clicking the name opens the docked details
+pane at 1200 px and wider, or the container page at narrower widths. The floating
+**Expand details** button opens the pane or drawer explicitly. Double-click a row
+or choose **Open container** in details to open the full page. Collapse the pane
+or drag its left edge to resize it; with the handle focused, use Left, Right,
+Home or End. Its visibility and width are remembered on this device.
+
+Click the state for lifecycle actions, a session pill to open its transcript,
+or the outbox or child count to open its dialog. Extra sessions are in **+N**.
+Git, network, mounts and inbox cells jump to their matching section in the
+docked pane or full container page. A warning icon beside a name lists the
+container's warnings on hover.
 
 In list view, `j`/`k` or Up and Down
 move the cursor and update the pane, Enter opens the container, Space toggles
 its bulk selection, and `/` focuses the container filter. These shortcuts do not
 intercept browser modifier shortcuts or keys entered in fields.
 
-Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The optional **Context** column shows a usage bar and percentage, or token count when the window is unknown. The web column selection is shared across devices and independent of the terminal dashboard.
 
 In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
 

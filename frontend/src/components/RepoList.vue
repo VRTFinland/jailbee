@@ -12,7 +12,7 @@ import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
 import {handleDashboardKey} from '../dashboardKeyboard'
 const dashboard = useDashboard()
-const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]}>()
+const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; selectionHeight: [height: number]}>()
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -134,6 +134,15 @@ function families(rows: ContainerRow[]) {
     for (const row of rows) append(row)
     return result
 }
+const selectionBar = ref<HTMLElement>()
+watch(selectionBar, (bar, _old, onCleanup) => {
+    const measure = () => emit('selectionHeight', bar?.offsetHeight ?? 0)
+    measure()
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    onCleanup(() => observer.disconnect())
+}, {flush: 'post'})
 const selecting = ref(false)
 const selected = ref<string[]>([])
 let anchor: string | null = null
@@ -256,7 +265,7 @@ onBeforeUnmount(() => {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><SelectionBar class="floating-selection" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" @close="closeSelection" @select="dashboard.runBulkAction($event, selected)" /></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection"><SelectionBar :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" @close="closeSelection" @select="dashboard.runBulkAction($event, selected)" /></div></div>
 </template>
 
 <style scoped>

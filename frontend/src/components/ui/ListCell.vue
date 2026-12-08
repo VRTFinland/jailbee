@@ -115,7 +115,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
-.shortcut { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.shortcut { min-inline-size: var(--md-target-min); min-block-size: var(--md-target-min); justify-content: center; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .badge { padding: 0 var(--md-space-4); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .section-cell { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 a.section-cell { color: inherit; text-decoration: none; }

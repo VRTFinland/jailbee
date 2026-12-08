@@ -42,6 +42,10 @@ before editing `## Unreleased`.
   orchestration trees, configurable columns and a container details pane.
   Narrow screens and the e-ink profile still default to cards. The layouts
   share filters, selection and actions; the device remembers the chosen layout.
+  The table keeps headers visible, shares badges and session pills with cards,
+  and provides cell shortcuts, row warnings and an optional Context column.
+  Its context menu opens at the pointer, and the details toggle floats above
+  the list controls ([#240](https://github.com/VRTFinland/jailbee/issues/240)).
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
   mid-turn appear where Claude absorbs them, with a faded queued bubble while

@@ -884,6 +884,13 @@ the minimum and maximum width. Visibility and width are remembered on this
 device. On narrower windows the pane opens as a dismissible overlay. The table
 hides lower-priority columns first, then scrolls with the container name pinned.
 
+Click the name to open docked details at 1200 px and wider, or the container
+page at narrower widths; **Expand details** opens the pane or drawer explicitly.
+State, session, outbox and children cells open their own actions or destinations.
+Git, network, mounts and inbox cells link to the matching section. Right-click
+opens the table menu at the pointer; its compact card has live links. Enable
+**Context** in Choose columns for usage, or a token count when the window is unknown.
+
 In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
 it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
 modifier shortcuts retain their normal keys.

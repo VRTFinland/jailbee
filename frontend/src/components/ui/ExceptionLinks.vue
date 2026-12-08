@@ -13,7 +13,7 @@ function sectionRoute(section: string) { return {name: 'container', params: {nam
 </template>
 <style scoped>
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
-.loose { color: var(--md-indicator-network); }
+.loose { background: var(--md-indicator-surface); color: var(--md-indicator-network); }
 .mount-letter { font-weight: var(--md-type-emphasis-weight); }
 .mount-letter[data-level="off"] { font-weight: normal; color: var(--md-outline); }
 .mount-letter[data-level="short"] { color: var(--md-mount-short); }
