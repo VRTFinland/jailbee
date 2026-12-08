@@ -90,9 +90,13 @@ def test_restart_replaces_the_session_and_reader_follows(
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="main", exact=True
         ).click()
-        menu = page.get_by_role("dialog", name="main", exact=True)
-        menu.get_by_role("button", name="Agent", exact=True).click()
-        menu.get_by_role("button", name="Restart session", exact=True).click()
+        # The popup has no action rows: the container card's menu holds them.
+        card = page.get_by_role("dialog", name="main", exact=True).locator(
+            '[data-container="work-main"]'
+        )
+        card.get_by_role("button", name="Actions for main", exact=True).click()
+        page.get_by_role("menuitem", name="Agent", exact=True).click()
+        page.get_by_role("menuitem", name="Restart session", exact=True).click()
     else:
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="Original session", exact=True

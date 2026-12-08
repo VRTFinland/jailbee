@@ -248,8 +248,9 @@ def test_markdown_code_folded_tools_and_subagent_transcript(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
+    # The row also carries its pill's name ("No status" when not live).
     page.get_by_role("dialog", name=SESSION_TITLE, exact=True).get_by_role(
-        "link", name=SESSION_TITLE, exact=True
+        "link", name=SESSION_TITLE
     ).click()
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()
     expect(page.get_by_text("Parent reply while reading the subagent.", exact=True)).to_be_visible()

@@ -190,7 +190,8 @@ describe("TitleBar breadcrumbs", () => {
         await user.keyboard('{Escape}')
         await user.click(getByRole(wrapper.element, 'button', {name: 'Closed task'}))
         const dialog = getByRole(document.body, 'dialog', {name: 'Closed task'})
-        expect(getByRole(dialog, 'link', {name: 'Closed task'}).getAttribute('aria-current')).toBe('true')
+        // The row carries its placeholder pill's name: the session has no live state.
+        expect(getByRole(dialog, 'link', {name: /^Closed task\s*No status$/}).getAttribute('aria-current')).toBe('true')
         expect(getByRole(dialog, 'button', {name: 'More sessions'})).toBeTruthy()
         expect(dialog.textContent).not.toContain('Close session')
     })
