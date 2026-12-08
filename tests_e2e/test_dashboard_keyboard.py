@@ -195,6 +195,37 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
+    # The container's compact card now lives in its breadcrumb menu: its PR link and
+    # its ⋮ actions close that menu, as they closed the Quick settings menu before.
+    breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    breadcrumb.get_by_role("button", name="1", exact=True).click()
+    container_popup = page.get_by_role("dialog", name="1", exact=True)
+    card = container_popup.locator('[data-container="work-1"]')
+    pr = card.locator("a.pr")
+    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    original_url = page.url
+    page.context.route(
+        "https://github.com/acme/widgets/pull/42",
+        lambda route: route.fulfill(status=200, body="PR"),
+    )
+    with page.expect_popup() as popup:
+        pr.click()
+    expect(container_popup).not_to_be_visible()
+    assert page.url == original_url
+    popup.value.close()
+    breadcrumb.get_by_role("button", name="1", exact=True).click()
+    expect(container_popup).to_be_visible()
+    container_popup.locator('[data-container="work-1"]').get_by_role(
+        "button", name="Actions for 1"
+    ).click()
+    page.get_by_role("menu", name="Actions for 1").get_by_role(
+        "menuitem", name="Outbox · o", exact=True
+    ).click()
+    expect(container_popup).not_to_be_visible()
+    outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
+    expect(outbox).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(outbox).not_to_be_visible()
 
 
 def test_card_menu_omits_ancestors_but_container_context_keeps_them(
@@ -244,7 +275,8 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     )
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
-    # The container menu holds no action rows, so no keycaps either.
-    container_popup = page.get_by_role("dialog", name="one")
+    container_popup = page.get_by_role("dialog", name="one", exact=True)
     expect(container_popup).to_be_visible()
-    assert container_popup.locator(".ui-menu-key kbd").count() == 0
+    # The container menu holds no action rows of its own, but its card's ⋮ menu does.
+    container_popup.get_by_role("button", name="Actions for one", exact=True).click()
+    assert_aligned('[role="menu"] .ui-menu-key kbd')

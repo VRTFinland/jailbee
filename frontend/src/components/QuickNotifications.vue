@@ -15,7 +15,7 @@ import IconButton from './ui/IconButton.vue'
 import MenuRow from './ui/MenuRow.vue'
 import NotificationArchive from './NotificationArchive.vue'
 import NotificationListRow from './NotificationListRow.vue'
-import {dashboardNotificationRows, dismissAllPlan, notificationGroups, rowControls, rowDismissal, seenKey, sweepable, sweepPlan,
+import {dashboardNotificationRows, dismissAllPlan, notificationGroups, rowControls, seenKey, sweepable, sweepPlan,
     type NotificationGroups, type NotificationRow} from '../actionNotifications'
 import {notificationTarget} from '../browserNotifications'
 
