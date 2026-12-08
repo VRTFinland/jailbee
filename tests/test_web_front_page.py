@@ -47,6 +47,45 @@ def agent(state: str) -> AgentSummary:
 
 
 @pytest.mark.parametrize(
+    ("tokens", "window", "label", "level"),
+    [
+        (62_500, 100_000, "63%", "ok"),
+        (70_000, 100_000, "70%", "warn"),
+        (90_000, 100_000, "90%", "high"),
+        (305_000, None, "305k", "high"),
+    ],
+)
+def test_optional_context_column_matches_the_card(tokens, window, label, level):
+    from dataclasses import replace
+
+    from jailbee.config.models_columns import ColumnConfig, validate_column_blocks
+    from jailbee.dashboard.columns import all_column_names
+    from jailbee.db.view_prefs import ViewState
+    from jailbee.web.view import front_page_view
+
+    assert "context" in all_column_names()
+    assert "context" not in default_columns()
+    assert validate_column_blocks([("ls", ColumnConfig(fields=["name", "context"]))]) == []
+    summary = replace(
+        agent("busy"),
+        count=2,
+        sessions=(
+            SessionMark("busy", context_tokens=10_000, context_window=10_000),
+            SessionMark("idle", context_tokens=tokens, context_window=window),
+        ),
+    )
+    info = container("alpha-one", agent_status=(summary,))
+    snap = snapshot_of(repo_group("alpha", info))
+    prefs = ViewState(columns=("name", "context"))
+    view = front_page_view(snap, RemoteRepoScope(frozenset()), START, prefs)
+    assert [column.name for column in view.columns] == ["name", "context"]
+    row = view.repos[0].containers[0]
+    assert row.cells[1] == label
+    assert row.card.context.context_level == level
+    assert Text.from_markup(visible_fields(START, [info], ["context"])[0].cell(info)).plain == label
+
+
+@pytest.mark.parametrize(
     "change",
     [
         {"alias": "review"},

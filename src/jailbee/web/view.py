@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
 
+from jailbee.agent_status import context_level, fullest_context
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
@@ -266,22 +267,6 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
-CONTEXT_WARN_TOKENS = 150_000
-CONTEXT_HIGH_TOKENS = 300_000
-CONTEXT_WARN_PERCENT = 70
-CONTEXT_HIGH_PERCENT = 90
-
-
-def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
-    if tokens is None:
-        return None
-    if tokens >= CONTEXT_HIGH_TOKENS or (window and tokens * 100 >= window * CONTEXT_HIGH_PERCENT):
-        return "high"
-    if tokens >= CONTEXT_WARN_TOKENS or (window and tokens * 100 >= window * CONTEXT_WARN_PERCENT):
-        return "warn"
-    return "ok"
-
-
 def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
@@ -344,20 +329,16 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
     sessions = _sessions(info, now)
-    fullest = max(
-        (s for s in sessions if s.context_tokens is not None),
-        key=lambda s: s.context_tokens or 0,
-        default=None,
-    )
-    context = (
-        CardContext(
+    fullest = fullest_context(info.agent_status)
+    context = None
+    if fullest and fullest.context_tokens is not None:
+        level = context_level(fullest.context_tokens, fullest.context_window)
+        assert level is not None
+        context = CardContext(
             context_tokens=fullest.context_tokens,
             context_window=fullest.context_window,
-            context_level=fullest.context_level,
+            context_level=level,
         )
-        if fullest and fullest.context_tokens is not None and fullest.context_level
-        else None
-    )
     marks = [
         mark
         for summary in info.agent_status

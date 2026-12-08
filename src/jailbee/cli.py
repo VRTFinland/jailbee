@@ -2251,7 +2251,7 @@ def list_cmd(
                 "Comma-separated list of fields to show. Allowed: name, "
                 "full_name, alias, repo, mode, base, state, created, job, network, "
                 "ttl, loose_until, mounts, ip, memory_limit, mem, mem_used, mem_pct, "
-                "cpu, doing, agent, agent_compact, "
+                "cpu, doing, agent, agent_compact, context, "
                 "wt, sync, target_diff, ahead_count, behind_count, conflict, "
                 "host_ahead, host_behind, local_diff, local_count, "
                 "git_status, "

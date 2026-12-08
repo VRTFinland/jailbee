@@ -2928,7 +2928,7 @@ Allowed names (also the `jailbee ls --fields` vocabulary): `name`, `full_name`, 
 `repo`, `mode`, `base`, `state`, `created`, `job`, `network`, `ttl`,
 `loose_until`, `mounts`, `ip`, `memory_limit`, `mem`, `mem_used`, `mem_pct`, `wt`, `sync`, `target_diff`,
 `ahead_count`, `behind_count`, `conflict`, `host_ahead`, `host_behind`, `local_diff`, `local_count`, `git_status`, `pr`,
-`issues`, `outbox`, `group`, `autostart_profile`, `role`, `children`, `inbox`, `cpu`, `doing`, `agent`, `agent_compact`. The 1.x
+`issues`, `outbox`, `group`, `autostart_profile`, `role`, `children`, `inbox`, `cpu`, `doing`, `agent`, `agent_compact`, `context`. The 1.x
 aliases `claude` and `claude_group` are gone; use `group`. `sync` is table-only; use `git_status` for
 structured JSON. Saved dashboard column sets replace `target_diff` with `sync`
 and remove the separate `ahead_count`/`behind_count` columns once on upgrade.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import type {ContainerRow, SyncTargetKind} from '../../protocol'
+import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
 import Icon from './Icon.vue'
@@ -9,6 +10,9 @@ import {agentStatus, compactAge, containerStatus, sortSessions} from './status'
 
 const props = defineProps<{column: string; text: string; row: ContainerRow}>()
 const card = computed(() => props.row.card)
+const context = computed(() => props.column === 'context' ? card.value?.context : null)
+const contextFill = computed(() => context.value ? contextPercent(context.value) : null)
+const contextLoad = computed(() => context.value?.context_level === 'high' ? 'hi' : context.value?.context_level === 'warn' ? 'mid' : 'ok')
 const session = computed(() => sortSessions(card.value?.sessions ?? [])[0])
 const agent = computed(() => agentStatus(session.value?.state ?? props.row.agent))
 const age = computed(() => session.value?.state_age_seconds ?? session.value?.activity_age_seconds)
@@ -47,6 +51,10 @@ const childSummary = computed(() => [
             <span v-if="fill !== null" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span>{{ text }}
         </span>
     </MetricPopover>
+    <span v-else-if="context" class="resource" :data-load="contextLoad" role="img" :aria-label="contextLabel(context)" :title="contextLabel(context)">
+        <span v-if="contextFill !== null" class="bar ui-load-track" :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
+        {{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
+    </span>
     <StatusChip v-else-if="(column === 'agent' || column === 'agent_compact') && agent" v-bind="agent"
         :label="`${session?.state ?? row.agent}${age == null ? '' : ` ${compactAge(age)}`}`" />
     <StatusChip v-else-if="column === 'state'" v-bind="state" :icon-only="state.status === 'running'" />

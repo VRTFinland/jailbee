@@ -54,6 +54,26 @@ async function chooseFilter(wrapper: ReturnType<typeof mount>, name: string) {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it.each([[70_000, 100_000, '70%', 'warn', 'warn'], [90_000, 100_000, '90%', 'high', 'crit'], [305_000, null, '305k', 'high', null]] as const)(
+        'shows context usage and the server level (%s tokens)', (tokens, window, text, level, track) => {
+            const row = {...view.repos[0].containers[0], cells: ['1', text], card: {
+                sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+                memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const},
+                git: {ahead: null, behind: null},
+                context: {context_tokens: tokens, context_window: window, context_level: level},
+            }}
+            const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
+                columns: [view.columns[0], {name: 'context', header: 'CONTEXT'}],
+                repos: [{prefix: 'alpha', containers: [row]}],
+            }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+            const cell = wrapper.get('tr[data-container="alpha-1"]').findAll('td')[1]
+            expect(cell.text()).toContain(text)
+            expect(cell.get('[aria-label]').attributes('aria-label')).toContain(level)
+            if (track) expect(cell.get(`[data-level="${track}"]`).get('span').attributes('style')).toContain(`width: ${text}`)
+            else expect(cell.find('.ui-load-track').exists()).toBe(false)
+        },
+    )
+
     it("keeps shared actions on unchanged pushes and refetches selected state changes", async () => {
         updateSettings({containerFilter: 'all'})
         let handlers!: SocketHandlers

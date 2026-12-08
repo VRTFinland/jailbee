@@ -1226,7 +1226,7 @@ def sample_ls_columns(
 
     names = {name.strip() for name in requested}
     rates = bool(names & {"cpu", "doing"})
-    agent = bool(names & {"agent", "agent_compact"})
+    agent = bool(names & {"agent", "agent_compact", "context"})
     if not (rates or agent):
         return
     if sampler is None:
@@ -1238,8 +1238,18 @@ def sample_ls_columns(
         annotate_activity(containers, sampler)
     if agent:
         own = [c for c in containers if c.repo == cfg.container_prefix]
-        homes = agent_homes(cfg, [c.name for c in own])
-        annotate_agent_status(own, agent_status.read_sessions(homes), sampler)
+        own_names = [c.name for c in own]
+        homes = agent_homes(cfg, own_names)
+        activity = None
+        if "context" in names:
+            from jailbee.agent_activity import ActivityReader
+
+            activity = ActivityReader().lookup_for(
+                {(name, agent): home for name, agent, home in agent_config_homes(cfg, own_names)},
+                sampler.processes,
+                cmdline=sampler.cmdline,
+            )
+        annotate_agent_status(own, agent_status.read_sessions(homes), sampler, activity=activity)
 
 
 def container_repo_dir(cfg: Config, incus: Incus, name: str) -> str:
@@ -4528,6 +4538,20 @@ def ls_field_specs(
             names.append(f"[dim]+{hidden}[/dim]")
         return ", ".join(names)
 
+    def _context_cell(c: ContainerInfo) -> str:
+        mark = agent_status.fullest_context(c.agent_status)
+        if mark is None or mark.context_tokens is None:
+            return "[dim]—[/dim]"
+        tokens, window = mark.context_tokens, mark.context_window
+        if window:
+            return f"{(200 * tokens + window) // (2 * window)}%"
+        if tokens < 1_000:
+            return str(tokens)
+        scale, unit = (1_000, "k") if tokens < 1_000_000 else (1_000_000, "M")
+        digits = 10 if tokens < 10 * scale else 1
+        rounded = (2 * tokens * digits + scale) // (2 * scale)
+        return f"{rounded / digits:g}{unit}"
+
     def _agent_text(s: AgentSummary) -> str:
         text = f"{s.agent}: {s.state}"
         if s.since is not None and s.since <= now:
@@ -5044,6 +5068,15 @@ def ls_field_specs(
             default_json=False,
             dashboard_min_width=6,
             dashboard_max_width=AGENT_COMPACT_MAX_CELLS,
+        ),
+        table_format.FieldSpec(
+            name="context",
+            header="CONTEXT",
+            cell=_context_cell,
+            json=lambda c: _context_cell(c) if agent_status.fullest_context(c.agent_status) else None,
+            default_table=False,
+            default_dashboard=False,
+            default_json=False,
         ),
         table_format.FieldSpec(
             name="wt",

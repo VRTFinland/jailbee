@@ -212,12 +212,13 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
 const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
+        context: {context_tokens: 90_000, context_window: 100_000, context_level: 'high'},
         pr: {number: 42, state: 'draft', slug: 'example/widgets'}},
 }
 const LIST_CELLS = [
     ['cpu', '42%'], ['mem_pct', '50%'], ['agent_compact', 'waiting'], ['doing', 'pytest x2'],
     ['wt', '+12 -3'], ['sync', ''], ['conflict', 'conflict'], ['pr', '#42'], ['outbox', '✉3'],
-    ['children', '1/2'], ['state', 'Running'], ['age', '3d'],
+    ['children', '1/2'], ['state', 'Running'], ['age', '3d'], ['context', '90%'],
 ]
 
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [

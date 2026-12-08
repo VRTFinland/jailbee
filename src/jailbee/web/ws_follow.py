@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.agent_status import context_level
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state
 from jailbee.web.protocol import (
@@ -28,7 +29,6 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import render_entries
-from jailbee.web.view import context_level
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
