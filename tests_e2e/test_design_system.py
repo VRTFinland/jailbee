@@ -577,7 +577,9 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
         else:
             assert all(animation.startswith("skeleton-shimmer") for animation in animations), name
     # The context strip's working LED breathes at its own documented cadence.
-    activity_pulses = {where for where, ms in declared if ".activity-led[data-pulse]" in where and ms == 1600}
+    activity_pulses = {
+        where for where, ms in declared if ".activity-led[data-pulse]" in where and ms == 1600
+    }
     assert len(activity_pulses) == 1, activity_pulses
     too_long = [
         (where, ms)
