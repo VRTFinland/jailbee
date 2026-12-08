@@ -450,7 +450,8 @@ def test_close_session_from_the_session_breadcrumb(server: E2EServer, logged_in:
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
-    menu = page.get_by_role("dialog")
+    menu = page.get_by_role("dialog", name=SESSION_TITLE, exact=True)
+    expect(menu.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
     labels = ["Restart session", "Close session…", "Jump to…", "Jump to end", "More sessions"]
     assert (
         menu.get_by_role("button").evaluate_all(
