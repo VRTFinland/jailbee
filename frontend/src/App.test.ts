@@ -714,7 +714,8 @@ describe("App", () => {
         const failed = await openLog(wrapper, 'stop beta')
         expect(failed.text()).toContain('From Boox')
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
+        // An unread failure is archived from its log like the menu X, not deleted.
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","2"]'})
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
         // The dismissed entry is gone at once; a newly finished one is what Dismiss all archives.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})

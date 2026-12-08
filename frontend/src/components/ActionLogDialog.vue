@@ -6,6 +6,7 @@ import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
+import {dashboardNotificationRows} from '../actionNotifications'
 import {containerName} from '../containerNames'
 const dashboard = useDashboard()
 const logSize = ref<'normal' | 'maximized' | 'minimized'>('normal')
@@ -19,7 +20,9 @@ const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e =
 function dismissActive(entry_id: number) {
     if (!dashboard) return
     dashboard.state.activeAction = null
-    dashboard.dismissActions(entry_id)
+    // The menu row's X: an unread finished entry is archived, only an acknowledged one is deleted.
+    const row = dashboardNotificationRows(dashboard.state).find(r => r.key === `entry:${entry_id}`)
+    if (row) dashboard.dismissRow(row)
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const displayActive = computed(() => {

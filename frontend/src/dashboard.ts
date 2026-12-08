@@ -5,7 +5,7 @@
 import {inject, reactive, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import {defaultNotificationSettings, type NotificationSettings} from './browserNotifications'
-import {actionNoticeKey} from './actionNotifications'
+import {actionNoticeKey, rowDismissal, type NotificationRow} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
 import {showUnavailable} from './menuFeedback'
 
@@ -971,6 +971,15 @@ export class Dashboard {
     dismissNotification(key: string): void {
         const request_id = `dismiss-notice-${++this.actionSerial}`
         if (this.sendUserRequest({type: 'dismiss_notification', v: PROTOCOL_VERSION, request_id, key})) this.noticeDismissals.set(request_id, key)
+    }
+
+    /** A notification row's X: the one dismissal every surface (menu row, action log) uses. */
+    dismissRow(row: NotificationRow): void {
+        const dismissal = rowDismissal(row)
+        if (dismissal?.kind === 'notice') this.dismissNotification(dismissal.key)
+        else if (dismissal?.kind === 'entry') this.dismissActions(dismissal.entryId)
+        else if (dismissal?.kind === 'refusal') this.state.actionNotice = null
+        else if (dismissal?.kind === 'job') this.runMenuItem(dismissal.itemId)
     }
 
     /** Open the quick-settings menu at its notifications (the old notification panel's entry points). */

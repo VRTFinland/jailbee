@@ -11,8 +11,8 @@ afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
 const running: ActionEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x', origin: 'Phone', state: 'running', finished: false, output: 'Stopping\n'}
 const failed: ActionEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Boox', state: 'failed', finished: true, error: 'disk quota', output: 'boom\n'}
 
-function log(setup: (dashboard: Dashboard) => void = () => {}) {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+function log(setup: (dashboard: Dashboard) => void = () => {}, sent: {type: string; [key: string]: unknown}[] = []) {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message) { sent.push(message as never) }}))
     dashboard.start()
     dashboard.state.actionsDisabled = false
     dashboard.state.actionEntries = [failed, running]
@@ -50,13 +50,29 @@ describe("Action log dialog", () => {
         expect(output().get('[aria-label="Output for destroy feat-x"]').text()).toBe('Stopping\nDone')
     })
 
-    it("dismisses from the output dialog the same instant", async () => {
-        const {dashboard, output} = log(d => { d.state.activeAction = 2 })
+    it("dismisses an unread failure like the menu X: archived, not deleted", async () => {
+        const sent: {type: string; [key: string]: unknown}[] = []
+        const {dashboard, output} = log(d => { d.state.activeAction = 2 }, sent)
         await flushPromises()
         await output().get('[aria-label="Dismiss fork review-2"]').trigger('click')
         await flushPromises()
+        expect(sent.map(m => m.type)).toEqual(['dismiss_notification'])
+        expect(sent[0]).toMatchObject({key: '["action","2"]'})
+        expect(dashboard.state.activeAction).toBeNull()
+        expect(output().exists()).toBe(false)
+    })
+
+    it("deletes an already acknowledged entry from the output dialog the same instant", async () => {
+        const sent: {type: string; [key: string]: unknown}[] = []
+        const {dashboard, output} = log(d => {
+            d.state.activeAction = 2
+            d.state.notifications = [{key: '["action","2"]', type: 'action_failed', container: 'review-2', session: null, title: 'fork failed', body: null, created_at: '2026-11-28T12:00:00Z', resolved: true, prefix: 'alpha', repo_root: null, agent: null, source: null}]
+        }, sent)
+        await flushPromises()
+        await output().get('[aria-label="Dismiss fork review-2"]').trigger('click')
+        await flushPromises()
+        expect(sent.map(m => m.type)).toEqual(['dismiss_actions'])
         expect(dashboard.state.pendingDismiss).toContain('entry:2')
         expect(output().exists()).toBe(false)
-        expect(dashboard.state.activeAction).toBeNull()
     })
 })
