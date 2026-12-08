@@ -1,5 +1,6 @@
 """Outbox and Mounts dialogs through the real authenticated browser channel."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -7,7 +8,6 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
 from jailbee.state_service.protocol import ActionEntry
-from tests.test_dashboard_outbox_flow import _plan
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -86,7 +86,27 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
         state="done",
         status=0,
         finished=True,
-        output=_plan(proposal="pr/review.json", notes=["review → example/repo#42: Review sync"]),
+        output=json.dumps(
+            {
+                "schema": 1,
+                "proposal": "pr/review.json",
+                "revision": "r1",
+                "login": "octo",
+                "total": 1,
+                "foreign": False,
+                "draftable": True,
+                "warnings": [],
+                "actions": [
+                    {
+                        "index": 0,
+                        "kind": "review",
+                        "target": "example/repo#42",
+                        "will": "publish Review sync",
+                        "will_draft": "save as a draft review",
+                    }
+                ],
+            }
+        ),
     )
     server.push(initial)
     question = page.get_by_role("dialog", name="Publish 1 proposal?", exact=True)
