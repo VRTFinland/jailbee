@@ -30,6 +30,11 @@ _MAX_TRANSITION_MS = """
             const workingPulse =
                 el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
+            const activityPulse =
+                el.matches('.activity-led[data-pulse="true"][data-activity="busy"]') &&
+                style.animationName.startsWith('activity-pulse') &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                !el.closest('[data-theme="eink"], [data-profile="eink"]')
             // Running indicators may turn, except under reduced motion and e-ink.
             const runningSpin =
                 el.matches('.menu-button-ring, .spinner') &&
@@ -42,7 +47,8 @@ _MAX_TRANSITION_MS = """
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-theme="eink"], [data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
-                workingPulse || runningSpin || loadingShimmer ? 0 : ms(style.animationDuration))
+                workingPulse || activityPulse || runningSpin || loadingShimmer
+                    ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -570,6 +576,9 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
             assert set(animations) == {"none"}, name
         else:
             assert all(animation.startswith("skeleton-shimmer") for animation in animations), name
+    # The context strip's working LED breathes at its own documented cadence.
+    activity_pulses = {where for where, ms in declared if ".activity-led[data-pulse]" in where and ms == 1600}
+    assert len(activity_pulses) == 1, activity_pulses
     too_long = [
         (where, ms)
         for where, ms in declared
@@ -577,6 +586,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
         and not ('data-pulse="true"' in where and ms == 2100)
         and where not in spinners
         and where not in skeletons
+        and not (where in activity_pulses and ms == 1600)
         and ms > 150
     ]
     assert too_long == []
