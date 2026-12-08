@@ -125,7 +125,10 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
         assert client.post(url, json=other).status_code == 504
         late = factory.only.runs[-1]
         factory.only.entries[late.entry_id] = replace(
-            factory.only.entries[run.entry_id], entry_id=late.entry_id, target="other", argv=late.argv
+            factory.only.entries[run.entry_id],
+            entry_id=late.entry_id,
+            target="other",
+            argv=late.argv,
         )
         assert client.post(url, json={"branch": "next", "base": "dev"}).status_code == 504
         assert [action.target for action in factory.only.runs] == ["work", "other", "next"]
