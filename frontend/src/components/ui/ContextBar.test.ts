@@ -237,3 +237,51 @@ it.each([
     expect(wrapper.find('[aria-haspopup]').exists()).toBe(false)
     wrapper.unmount()
 })
+
+
+it.each([true, false])('opens activity details by keyboard and tap (known context: %s)', async known => {
+    const wrapper = mount(ContextBar, {props: {context: known ? context : null, agentState: 'waiting', agentAge: 180}})
+    try {
+        const figure = wrapper.get('.context-bar[tabindex="0"]')
+        const spoken = figure.attributes(known ? 'aria-valuetext' : 'aria-label')
+        expect(spoken).toContain('Agent: waiting for you · 3m')
+        await figure.trigger('focus')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Agent: waiting for you · 3m')
+        await figure.trigger('keydown', {key: 'Escape'})
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        // Touch focus must not make the first tap close the tooltip.
+        await figure.trigger('focus')
+        figure.element.dispatchEvent(new PointerEvent('click', {pointerType: 'touch'}))
+        await nextTick()
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Agent: waiting for you · 3m')
+        figure.element.dispatchEvent(new PointerEvent('click', {pointerType: 'touch'}))
+        await nextTick()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    } finally { wrapper.unmount() }
+})
+
+it.each([['theme', 'eink'], ['profile', 'eink'], ['motion', 'reduce']] as const)('only pulses while motion is allowed (%s)', async (mode, value) => {
+    let update: ((event: {matches: boolean}) => void) | undefined
+    vi.stubGlobal('matchMedia', (media: string) => ({media, matches: false, addEventListener: (_name: string, listener: typeof update) => { if (media.includes('reduced-motion')) update = listener }, removeEventListener() {}}))
+    const host = document.createElement('div')
+    document.body.append(host)
+    const wrapper = mount(ContextBar, {attachTo: host, props: {context, agentState: 'busy'}})
+    const led = () => wrapper.get('[role="img"][aria-label="working"]')
+    try {
+        expect(led().attributes('data-pulse')).toBe('true')
+        if (mode === 'motion') update?.({matches: true})
+        else host.dataset[mode] = value
+        await nextTick()
+        await nextTick()
+        expect(led().attributes('data-pulse')).toBeUndefined()
+    } finally { wrapper.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+it('uses a distinct shape for an error even without color or motion', () => {
+    const wrapper = mount(ContextBar, {props: {context, agentState: 'error:rate limit'}})
+    try {
+        const led = wrapper.get('[role="img"][aria-label="API error: rate limit"]')
+        expect(led.attributes('data-shape')).toBe('square')
+        expect(led.attributes('data-pulse')).toBeUndefined()
+    } finally { wrapper.unmount() }
+})

@@ -41,6 +41,12 @@ def test_activity_led_gives_state_age_without_a_title_bar_button(
     led = page.locator(".context-strip").get_by_role("img", name="working · 3m", exact=True)
     expect(led).to_be_visible()
     expect(led).to_have_attribute("title", "working · 3m")
+    details = page.locator(".context-strip .context-bar")
+    if width == 390:
+        details.click()
+    else:
+        details.focus()
+    expect(page.get_by_role("tooltip")).to_contain_text("Agent: working · 3m")
     expect(page.get_by_role("banner").get_by_role("button", name="● working · 3m")).to_have_count(0)
 
 
@@ -79,6 +85,14 @@ def test_reader_state_changes_without_new_transcript_entries(
     push_state("busy")
     expect(led).to_have_css("animation-name", "none")
     expect(led).to_have_css("mix-blend-mode", "difference")
+    expect(led).not_to_have_css("border-radius", "0px")
+    push_state("error:rate limit")
+    error = strip.get_by_role("img", name="API error: rate limit", exact=True)
+    expect(error).to_have_css("border-radius", "0px")
+    expect(error).to_have_css("mix-blend-mode", "difference")
+    page.emulate_media(forced_colors="active")
+    expect(error).to_have_css("border-radius", "0px")
+    expect(error).to_have_css("mix-blend-mode", "normal")
 
     push_state("waiting")
     expect(strip.get_by_role("img", name="waiting for you", exact=True)).to_be_visible()

@@ -9,6 +9,7 @@ import type {CacheState, CardContext} from '../../protocol'
 import {compactNumber, contextPercent} from './context'
 import {agentStatus, compactAge, exactAge} from './status'
 import {quotaLevel, quotaWindow} from '../../quota'
+import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
 const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
@@ -91,6 +92,19 @@ watch(() => [props.quotaKey, props.profile, props.model], hideQuota, {flush: 'sy
 watch(() => props.quota, () => { void nextTick(positionQuota) }, {deep: true})
 onBeforeUnmount(hideQuota)
 const open = ref(false)
+const tapped = ref(false)
+function closeDetails() {
+    open.value = false
+    tapped.value = false
+}
+function inspectDetails(event: MouseEvent) {
+    if (!canInspect.value) return
+    if ('pointerType' in event && event.pointerType === 'touch') {
+        // Touch focus can precede the click; only a previous tap counts as open.
+        tapped.value = !tapped.value
+        open.value = tapped.value
+    } else open.value = true
+}
 const id = useId()
 const percent = computed(() => props.context ? contextPercent(props.context) : null)
 const known = computed(() => percent.value !== null)
@@ -102,7 +116,7 @@ const contextText = computed(() => known.value
     : '')
 const idle = computed(() => props.cacheAge == null ? '' : exactAge(props.cacheAge))
 const cacheText = computed(() => !props.cache ? '' : props.cache === 'warm' || !idle.value ? `Cache ${props.cache}` : `Cache ${props.cache} · idle ${idle.value}`)
-const label = computed(() => props.cache && props.cache !== 'warm' && idle.value ? `${contextText.value}. Cache ${props.cache}, idle ${idle.value}` : cacheText.value ? `${contextText.value}. ${cacheText.value}` : contextText.value)
+const contextLabel = computed(() => props.cache && props.cache !== 'warm' && idle.value ? `${contextText.value}. Cache ${props.cache}, idle ${idle.value}` : cacheText.value ? `${contextText.value}. ${cacheText.value}` : contextText.value)
 const now = useClock()
 const currentQuota = computed(() => props.quota?.find(row => 'current' in row && row.current))
 const weekly = computed(() => quotaWindow(currentQuota.value, 'seven_day', now.value))
@@ -137,18 +151,31 @@ onBeforeUnmount(() => fitObserver?.disconnect())
 watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
 const activity = computed(() => agentStatus(props.agentState ?? null))
 const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}`)
+const activityText = computed(() => activityLabel.value ? `Agent: ${activityLabel.value}` : '')
+const label = computed(() => [known.value ? contextLabel.value : 'Context usage unknown', activityText.value].filter(Boolean).join('. '))
+const canInspect = computed(() => known.value || !!activity.value)
+const stripScope = useOverlayScope(strip, computed(() => !!activity.value))
+const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+const pulse = computed(() => activity.value?.status === 'busy' && !reducedMotion.value
+    && stripScope.value['data-theme'] !== 'eink' && stripScope.value['data-profile'] !== 'eink')
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="open = false">
+    <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
-            <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
-        <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
-            <span class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
-        </div>
-        <div v-else class="context-bar ui-load-figure" role="img" aria-label="Context usage unknown">—</div>
-        <span v-if="icon" class="cache-icon ui-load-figure" :data-cache="cache" :aria-hidden="known || undefined" :title="cacheText">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.max(0, Math.floor(cacheAge / 60)) }}</b><span class="cache-long"> min</span><span class="cache-short">m</span></template></span>
+            <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
+                :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
+                :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
+            <div class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
+                :aria-label="known ? 'Context usage' : label" :aria-valuemin="known ? 0 : undefined" :aria-valuemax="known ? 100 : undefined"
+                :aria-valuenow="known ? Math.min(100, percent ?? 0) : undefined" :aria-valuetext="known ? label : undefined"
+                :tabindex="canInspect ? 0 : undefined" :data-level="known ? context?.context_level : undefined" :data-cache="cache || undefined"
+                @click="inspectDetails" @mouseenter="open = canInspect" @mouseleave="closeDetails" @focus="open = canInspect" @blur="closeDetails">
+                <span v-if="known" class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
+                <template v-else>—</template>
+            </div>
+            <span v-if="icon" class="cache-icon ui-load-figure" :data-cache="cache" :aria-hidden="known || undefined" :title="cacheText">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.max(0, Math.floor(cacheAge / 60)) }}</b><span class="cache-long"> min</span><span class="cache-short">m</span></template></span>
         </div>
         <div ref="limits" class="quota-limits">
             <span class="quota-value ui-load-figure" data-window="seven_day" :data-level="weekly ? quotaLevel(weekly.used_percentage) : undefined">7d <b>{{ weekly?.used_percentage ?? "—" }}</b><template v-if="weekly"> %</template></span>
@@ -165,7 +192,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
                 <p v-if="quotaError" role="status">{{ quotaError }}</p>
             </div>
         </Teleport>
-        <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText }}</span> <span v-if="cacheText">{{ cacheText }}</span></div>
+        <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></div>
     </div>
 </template>
 <style src="./load-track.css"></style>
@@ -185,9 +212,10 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .activity-led[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
 .activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
 .activity-led[data-activity="error"] { color: var(--md-agent-error); background: currentColor; }
-.activity-led[data-activity="busy"] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
+.activity-led[data-shape="square"] { border-radius: var(--md-shape-none); }
+.activity-led[data-pulse] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
 @keyframes activity-pulse { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .activity-led[data-activity="busy"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .activity-led[data-pulse] { animation: none; } }
 .runner-label { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; width: max-content; white-space: nowrap; }
 .context-strip[data-crowded] .runner-label { position: absolute; inset: 0 0 0 auto; width: var(--md-target-min); }
@@ -199,7 +227,6 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .quota-tooltip p { margin: var(--md-space-8) var(--md-space-16); }
 [data-profile="eink"] .quota-tooltip, [data-theme="eink"] .quota-tooltip { box-shadow: none; }
-@media (width < 600px) { .runner-profile { display: none; } }
 @media (width < 600px) {
     .runner-profile { display: none; }
     .context-strip[data-crowded] .cache-long { position: absolute; visibility: hidden; white-space: pre; }

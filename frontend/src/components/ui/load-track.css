@@ -31,5 +31,5 @@
 @media (forced-colors: active) {
     .ui-load-track { outline: 1px solid currentColor; }
     .ui-load-track[data-level] .ui-load-fill { forced-color-adjust: none; background: GrayText; }
-    .ui-load-figure { color: CanvasText; mix-blend-mode: normal; }
+    .ui-load-track .ui-load-figure { color: CanvasText; mix-blend-mode: normal; }
 }
