@@ -422,7 +422,7 @@ def group_menu_actions(
             if "pr" not in seen:
                 result.append(MenuGroup("PR →", pr_actions))
                 seen.add("pr")
-        elif verb in _GIT_MENU_VERBS:
+        elif bare_verb(verb) in _GIT_MENU_VERBS:
             if "git" not in seen:
                 result.append(MenuGroup("Git →", git_actions))
                 seen.add("git")

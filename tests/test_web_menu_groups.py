@@ -161,6 +161,18 @@ def test_clear_name_stays_right_after_rename() -> None:
     assert result.count(clear) == 1
 
 
+def test_contextual_merge_leaves_appear_only_in_the_git_group() -> None:
+    merges = (
+        ("Merge one into two", "merge-from:alpha-one"),
+        ("Merge two into one", "merge-into:alpha-one"),
+    )
+    result = grouped([*LEAVES, *merges])
+    git = next(i for i in result if isinstance(i, MenuGroup) and i.label == "Git →")
+    for merge in merges:
+        assert merge in git.actions
+        assert merge not in result
+
+
 def test_lifecycle_leaves_nest_under_the_terminals_group() -> None:
     result = grouped(LEAVES)
     group = next(
