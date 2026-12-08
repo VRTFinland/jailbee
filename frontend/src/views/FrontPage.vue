@@ -42,7 +42,7 @@ const {shown: view, refresh} = useSlowView(
 )
 const router = useRouter()
 const cursor = ref<string | null>(null)
-const docked = useMediaQuery('(width >= 1200px)')
+const docked = useMediaQuery('(width >= 600px)')
 const overlayOpen = ref(false)
 const selectionHeight = ref(0)
 const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)

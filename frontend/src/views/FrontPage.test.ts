@@ -206,7 +206,7 @@ describe("FrontPage", () => {
     })
 
     it.each([true, false])('opens the git section at the appropriate surface (docked: %s)', async docked => {
-        vi.stubGlobal('matchMedia', (query: string) => ({matches: docked && query === '(width >= 1200px)', addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: docked && query === '(width >= 600px)', addEventListener() {}, removeEventListener() {}}))
         updateSettings({containerLayout: 'list', detailsPaneOpen: false})
         const {wrapper, push, router, send, message} = setup()
         const view = viewWith('alpha-1', 2)
@@ -309,8 +309,8 @@ describe("FrontPage", () => {
         } finally { wrapper.unmount(); vi.unstubAllGlobals() }
     })
 
-    it('does not open a medium-width modal while navigating rows', async () => {
-        vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
+    it('updates docked details while navigating rows at medium widths', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 600px)' || query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
         updateSettings({containerLayout: 'list', detailsPaneOpen: true})
         const {wrapper, push, message} = setup()
         push(orchestrationView())
@@ -322,8 +322,8 @@ describe("FrontPage", () => {
         window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
         await nextTick()
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
-        await wrapper.get('button[aria-label="Expand details"]').trigger('click')
-        expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+        expect(wrapper.get('aside[aria-label="Container details"]').text()).toContain('alpha-task-a')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
         wrapper.unmount()
         vi.unstubAllGlobals()
     })
@@ -708,7 +708,7 @@ describe("FrontPage", () => {
     })
     beforeEach(() => {
         vi.useFakeTimers()
-        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(width >= 1200px)", addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(width >= 600px)", addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
     })
     afterEach(() => {

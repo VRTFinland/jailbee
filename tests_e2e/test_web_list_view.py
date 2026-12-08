@@ -74,31 +74,62 @@ def test_automatic_layout_follows_resize_until_a_choice_is_saved(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_medium_list_shows_dismissible_details_overlay(server: E2EServer, logged_in: Page) -> None:
+@pytest.mark.parametrize("width", [600, 1000, 1440])
+def test_list_details_dock_and_leave_rows_usable(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 1000, "height": 844})
-    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.set_viewport_size({"width": width, "height": 600})
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work"), container("work-next", "work"))
+        )
+    )
+    page.reload()
     table = page.get_by_role("table", name="Containers")
-    row = table.locator('tr[data-container="work-main"]')
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(pane).to_be_visible(timeout=3000)
+    expect(page.get_by_role("dialog", name="Container details")).to_have_count(0)
+    viewport = page.locator(".table-scroll").bounding_box()
+    details = pane.bounding_box()
+    assert viewport is not None and details is not None
+    assert viewport["x"] + viewport["width"] <= details["x"] + 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+
+    table.get_by_role("link", name="main", exact=True).click()
+    expect(pane.get_by_role("link", name="main", exact=True)).to_be_visible()
+    table.get_by_role("link", name="next", exact=True).click()
+    expect(pane.get_by_role("link", name="next", exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/")
+
+
+def test_list_details_below_600_open_as_dismissible_drawer(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 599, "height": 600})
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
-    before = table.bounding_box()
-    assert before is not None
     row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_have_count(0)
     drawer = page.get_by_role("dialog", name="Container details")
     expect(drawer).not_to_be_visible()
     page.get_by_role("button", name="Expand details", exact=True).click()
     expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).not_to_be_visible()
-    after = table.bounding_box()
-    assert after is not None
-    assert after["width"] == pytest.approx(before["width"])
 
 
 def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.get_by_role("button", name="Collapse details").click()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
     row.locator("td").first.click(modifiers=["Control"])
