@@ -1,18 +1,22 @@
 """The web front page chooses a layout from the viewport until the user overrides it."""
 
 import re
+from collections.abc import Callable, Iterator
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, expect
 
 from jailbee.git_status import GitStatus
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
-    return {**browser_type_launch_args, "ignore_default_args": ["--hide-scrollbars"]}
+@pytest.fixture(scope="module")
+def browser(launch_browser: Callable[..., Browser]) -> Iterator[Browser]:
+    # The session browser may already have been launched by another module
+    # with Playwright's default hidden scrollbars.
+    with launch_browser(ignore_default_args=["--hide-scrollbars"]) as visible_scrollbars:
+        yield visible_scrollbars
 
 
 @pytest.mark.parametrize(
