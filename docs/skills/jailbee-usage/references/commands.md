@@ -533,6 +533,10 @@ keys still work from the top of the container and repository popups. Each
 repository opens a submenu:
 Open repository view, all its compact container cards in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
+**New container…** asks for the new branch and its base in one form. The
+repository's default branch is prefilled; pick a host branch or type another
+name. **Create** starts background creation with the configured autostart
+defaults. A refusal keeps both inputs and shows the reason in the form.
 The menu order (repositories and containers, Other containers included) is most
 recently used first: web views opened and dashboard actions started on a
 container or repository, recorded per host user so every
@@ -2580,7 +2584,7 @@ the batch. The standalone manager still uses terminal hand-offs and refuses Esc,
 
 | Command | What it does |
 |---|---|
-| `jailbee outbox [CONTAINER]` / `outbox browse [CONTAINER] [--all-repos]` | The full-screen outbox manager on a TTY — this repo's containers, the named one, or (`--all-repos`, `a` inside) every registered repo's, as a tree with a preview: `Space` mark a row and everything under it, `d` delete the marked, `p` publish the marked proposals (or the one under the cursor) after one question (a PR creation runs `pr push`), `X` clear, `v`/`m` preview/raw, `f` full-screen reader, `r` refresh, `q` quit — and the overview table off one. A container with `--all-repos` is exit 2. `browse` is the unambiguous spelling for a container named like a subcommand. Read-only over remote SSH. |
+| `jailbee outbox [CONTAINER]` / `outbox browse [CONTAINER] [--all-repos]` | The full-screen outbox manager on a TTY — this repo's containers, the named one, or (`--all-repos`, `a` inside) every registered repo's, as a tree with a preview: `Space` mark a row and everything under it, `d` delete the marked, `p` publish the marked proposals (or the one under the cursor) after one approval showing their plans; approved revisions are applied without repeat confirmations (a PR creation runs `pr push`), `X` clear, `v`/`m` preview/raw, `f` full-screen reader, `r` refresh, `q` quit — and the overview table off one. A container with `--all-repos` is exit 2. `browse` is the unambiguous spelling for a container named like a subcommand. Read-only over remote SSH. |
 | `jailbee outbox ls [CONTAINER] [--all-repos] [-o table\|json]` | List proposals, including containers whose outbox cannot be read. |
 | `jailbee outbox show [CONTAINER] [PROPOSAL] [-o table\|json] [--color\|--no-color]` | The complete proposal, with zero-based action and inline-comment indices. Markdown bodies are rendered on a terminal, verbatim in a pipe unless `--color`. |
 | `jailbee outbox drop [CONTAINER] [PROPOSAL] [--action N [--comment M]] [--with-dependents] [--archive-journal] [-y] [--revision TOKEN]` | Delete locally — the whole proposal, one action, or one inline review comment — after showing the exact scope. `--with-dependents` takes issue `create` actions others refer to; `--revision` refuses if the proposal changed since you inspected it. `-y` only confirms. |

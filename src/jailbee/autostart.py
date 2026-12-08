@@ -58,6 +58,17 @@ _EXIT_HINTS: dict[int, str] = {
 }
 
 
+class _StepTimeout(NamedTuple):
+    limit: int
+    elapsed: float
+
+    def describe(self) -> str:
+        return (
+            f"timed out after {self.elapsed:.1f}s (limit: {self.limit}s). "
+            "Raise `autostart.step_timeout` or the step's `timeout`"
+        )
+
+
 class AutostartStepError(RuntimeError):
     """An autostart step failed. Renders to a user-facing message that
     names the container and step and points at ``jailbee tmux`` for inspection,
@@ -76,7 +87,9 @@ class AutostartStepError(RuntimeError):
         reason: str,
         exit_code: int | None = None,
         original: BaseException | None = None,
+        timeout: _StepTimeout | None = None,
     ) -> None:
+        self.timeout = timeout
         self.container = container
         self.step_name = step_name
         self.reason = reason
@@ -89,7 +102,7 @@ class AutostartStepError(RuntimeError):
             hint = _EXIT_HINTS.get(self.exit_code or -1)
             cause = f"{hint} (exit {self.exit_code})" if hint else f"exit code {self.exit_code}"
         elif self.reason == "timeout":
-            cause = "timed out"
+            cause = self.timeout.describe() if self.timeout is not None else "timed out"
         elif self.reason == "died_early":
             cause = "exited immediately after launch"
         elif self.reason == "crashed":
@@ -945,8 +958,12 @@ def _step_invocation(cfg: Config, step: AutostartStep, repo_dir: str) -> _StepIn
     return _StepInvocation(
         env=env,
         cwd=repo_dir if not step.working_dir else f"{repo_dir}/{step.working_dir}",
-        timeout=step.timeout if step.timeout is not None else cfg.autostart.step_timeout,
+        timeout=_step_timeout(cfg, step),
     )
+
+
+def _step_timeout(cfg: Config, step: AutostartStep) -> int:
+    return step.timeout if step.timeout is not None else cfg.autostart.step_timeout
 
 
 def _run_chain_serially(
@@ -1014,6 +1031,7 @@ def _run_chains_in_parallel(
         reason: str,
         exit_code: int | None = None,
         original: BaseException | None = None,
+        timeout: _StepTimeout | None = None,
     ) -> None:
         """Remember the first failure; the stage raises it once it is quiet."""
         nonlocal failure
@@ -1024,6 +1042,7 @@ def _run_chains_in_parallel(
                 reason=reason,
                 exit_code=exit_code,
                 original=original,
+                timeout=timeout,
             )
 
     def launch_next(chain: AutostartChain) -> None:
@@ -1102,6 +1121,7 @@ def _run_chains_in_parallel(
                     tmux.interrupt_step(incus, container, handle)
                     in_flight.pop(name)
                     timed_out = step_by_name[name]
+                    timeout = _StepTimeout(_step_timeout(cfg, timed_out), now - started[name])
                     _finish_step(cfg, incus, container, timed_out, -1, stage, on_progress, started)
                     # The exit-code branch above, for the other way a step can
                     # fail: `continue_on_error` covers a timeout too. The
@@ -1111,11 +1131,11 @@ def _run_chains_in_parallel(
                     # must not behave differently just because its stage has a
                     # second chain.
                     if timed_out.continue_on_error:
-                        warn(f"Step '{name}' timed out (continue_on_error)")
+                        warn(f"Step '{name}' {timeout.describe()} (continue_on_error)")
                         if failure is None:
                             launch_next(by_name[chain_by_step[name]])
                     else:
-                        record_failure(name, reason="timeout")
+                        record_failure(name, reason="timeout", timeout=timeout)
 
             if in_flight:
                 time.sleep(_POLL_INTERVAL_SEC)
@@ -1217,6 +1237,9 @@ def _apply_step(
                 reason=e.reason,
                 exit_code=e.exit_code,
                 original=e,
+                timeout=_StepTimeout(timeout, time.monotonic() - t0)
+                if e.reason == "timeout"
+                else None,
             ) from e
         except AutostartCancelledError:
             # The stage's `finally` is about to flip the network back — under a step

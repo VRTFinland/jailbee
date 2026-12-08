@@ -587,7 +587,7 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Answer pending question: New name?"]').exists()).toBe(false)
     })
 
-    it('starts New from an empty repository heading (filter All) and opens its command question on front and repo pages', async () => {
+    it('opens the New container form from an empty repository heading on front and repo pages', async () => {
         setToken('tok')
         reloadSettings()
         settings.containerFilter = 'all'
@@ -595,7 +595,17 @@ describe("App", () => {
         const socket = sockets[0]
         const push = socket.handlers.onMessage
         push({type: 'front_page', v: 17, view: {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: []}]}})
-        push({type: 'action_menus', v: 17, disabled: false, repositories: {alpha: [{id: 'new-alpha', label: 'New container…', section: '', danger: false}]}})
+        push({type: 'action_menus', v: 17, disabled: false, repositories: {alpha: [{id: 'new-alpha', label: 'New container…', section: '', danger: false, context: 'repository', target: 'repo:alpha'}]}})
+        vi.mocked(fetch).mockImplementation(async (input, options) => {
+            if (input !== '/api/repos/alpha/new-container') return new Response('{}', {status: 404})
+            if (options?.method === 'POST') {
+                if (JSON.parse(String(options.body)).branch === 'blocked') {
+                    return Response.json({detail: 'Creation not allowed for this repository.'}, {status: 409})
+                }
+                return Response.json({entry_id: 10})
+            }
+            return Response.json({default_branch: 'dev', branches: ['dev', 'feature/local']})
+        })
         await flushPromises()
         for (const path of ['/', '/repos/alpha']) {
             await router.push(path)
@@ -606,13 +616,33 @@ describe("App", () => {
             expect(item).toBeDefined()
             item.click()
             await flushPromises()
-            const request = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
-            expect(request).toMatchObject({item_id: 'new-alpha'})
-            push({type: 'action_started', v: 17, request_id: request.request_id, entry_id: 10})
-            push({type: 'action_questions', v: 17, questions: [{entry_id: 10, question_id: 1, prompt: {id: 1, kind: 'text', question: 'Branch to work on', default: '', options: []}, can_answer: true, reason: null, show_now: true}]})
-            await flushPromises()
-            expect(wrapper.get('[aria-label="Command question"]').text()).toContain('Branch to work on')
-            push({type: 'action_questions', v: 17, questions: []})
+            const dialog = getByRole(wrapper.element, 'dialog', {name: 'New container'})
+            const branch = getByRole(dialog, 'textbox', {name: 'New branch'}) as HTMLInputElement
+            const base = getByRole(dialog, 'combobox', {name: 'Base branch'}) as HTMLInputElement
+            expect(base.value).toBe('dev')
+            expect(Array.from(base.list!.options, option => option.value)).toEqual(['dev', 'feature/local'])
+            expect(socket.sent.some(m => m.type === 'run_menu_item')).toBe(false)
+            if (path === '/') {
+                await new DOMWrapper(branch).setValue('work/review')
+                await new DOMWrapper(base).setValue('origin/unlisted')
+                getByRole(dialog, 'button', {name: 'Create'}).click()
+                await flushPromises()
+                expect(fetch).toHaveBeenCalledWith('/api/repos/alpha/new-container', expect.objectContaining({
+                    method: 'POST', body: JSON.stringify({branch: 'work/review', base: 'origin/unlisted'}),
+                }))
+                push({type: 'action_state', v: 17, entries: [{entry_id: 10, argv: ['new'], target: 'work/review', origin: 'Browser', state: 'failed', finished: true, status: 1, output: 'That branch already has a container.'}]})
+                await flushPromises()
+                expect(getByRole(dialog, 'alert').textContent).toContain('That branch already has a container.')
+                expect(branch.value).toBe('work/review')
+                expect(base.value).toBe('origin/unlisted')
+                await new DOMWrapper(branch).setValue('blocked')
+                getByRole(dialog, 'button', {name: 'Create'}).click()
+                await flushPromises()
+                expect(getByRole(dialog, 'alert').textContent?.trim()).toBe('Creation not allowed for this repository.')
+                expect(branch.value).toBe('blocked')
+                expect(base.value).toBe('origin/unlisted')
+            }
+            getByRole(dialog, 'button', {name: 'Cancel'}).click()
             await flushPromises()
         }
         push(contextMenus({commands: false}))

@@ -1,14 +1,13 @@
 """Outbox and Mounts dialogs through the real authenticated browser channel."""
 
+import json
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
-from jailbee.prompt_channel import Prompt
-from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -73,10 +72,9 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     dialog.get_by_role("button", name="Publish 1…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
-    assert request.argv[-2:] == ["--revision", "r1"]
-    wait_until(lambda: bool(server.snapshots.made))
+    assert "--dry-run" in request.argv and "-y" not in request.argv
     source = server.snapshots.only
-    entry = ActionEntry(
+    source.entries[request.entry_id] = ActionEntry(
         request.entry_id,
         request.argv,
         request.cwd,
@@ -85,30 +83,51 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
         "web",
         request.repo_root,
         request.prefix,
-        state="awaiting",
-    )
-    source.entries[entry.entry_id] = entry
-    source.questions[entry.entry_id] = ActionQuestion(
-        entry.entry_id,
-        1,
-        Prompt(
-            1,
-            "confirm",
-            "Publish 1 pending actions?",
-            detail="review → example/repo#42: Review sync",
-            default=False,
+        state="done",
+        status=0,
+        finished=True,
+        output=json.dumps(
+            {
+                "schema": 1,
+                "proposal": "pr/review.json",
+                "revision": "r1",
+                "login": "octo",
+                "total": 1,
+                "foreign": False,
+                "draftable": True,
+                "warnings": [],
+                "actions": [
+                    {
+                        "index": 0,
+                        "kind": "review",
+                        "target": "example/repo#42",
+                        "will": "publish Review sync",
+                        "will_draft": "save as a draft review",
+                    }
+                ],
+            }
         ),
-        True,
     )
     server.push(initial)
-    question = page.get_by_role("dialog", name="Command question", exact=True)
+    question = page.get_by_role("dialog", name="Publish 1 proposal?", exact=True)
     expect(question).to_be_visible()
     expect(question).to_contain_text("example/repo#42")
-    question.get_by_role("button", name="Yes", exact=True).click()
-    wait_until(lambda: bool(source.answers))
-    source.questions.clear()
-    source.entries[entry.entry_id] = replace(
-        entry,
+    question.get_by_role("button", name="Publish", exact=True).click()
+    wait_until(lambda: len(source.runs) == 2)
+    apply = source.runs[-1]
+    assert apply.argv[-3:] == ["--revision", "r1", "-y"]
+    assert apply.approved_outbox
+    expect(page.get_by_role("dialog", name="Command question", exact=True)).to_have_count(0)
+    assert not source.answers
+    source.entries[apply.entry_id] = ActionEntry(
+        apply.entry_id,
+        apply.argv,
+        apply.cwd,
+        apply.target,
+        apply.origin,
+        "web",
+        apply.repo_root,
+        apply.prefix,
         finished=True,
         state="done",
         status=0,

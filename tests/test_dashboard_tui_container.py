@@ -1048,36 +1048,6 @@ def test_outbox_delete_confirm_no_runs_nothing(mocker, tmp_path):
     assert quiet.call_count == 1  # only the listing
 
 
-def test_outbox_publish_defers_plan_and_questions_to_the_channel_child(mocker, tmp_path):
-    group = cfg_group(tmp_path, (ci("alpha-x", "alpha"),))
-    _fake_outbox_ls(mocker)
-    child = mocker.patch.object(
-        tsession.subprocess,
-        "run",
-        return_value=mocker.Mock(returncode=0, stdout="Published 1 action\n", stderr=""),
-    )
-    wait = patch_pause(mocker)
-
-    run = drive(mocker, [*container_menu_keys(group, "outbox browse"), "p"], [group])
-    assert run.rc == 0
-    # The CLI owns the plan and consent; the prompt-channel pilot covers its modal.
-    assert not [b.question for b in _boxes(run) if b.question is not None]
-    flags = ["--config", str(group.config_path)]
-    child.assert_called_once()
-    assert child.call_args.args[0] == [
-        "jailbee",
-        "outbox",
-        "apply",
-        "alpha-x",
-        "pr/a.json",
-        "--revision",
-        "r1",
-        *flags,
-    ]
-    assert _boxes(run)[-1].status == ("published",)
-    wait.assert_not_called()
-
-
 def test_outbox_publish_runs_pr_push_in_the_box(mocker, tmp_path):
     group = cfg_group(tmp_path, (ci("alpha-x", "alpha"),))
     payload = _ob_listing(

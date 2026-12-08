@@ -1470,7 +1470,7 @@ def test_publish_batch_plan_start_error_excludes_target():
 
 
 def test_publish_batch_draft_only_when_all_draftable():
-    _, ctl = _batch(
+    blocked_runner, ctl = _batch(
         "pr/a.json",
         "issue/b.json",
         plans={
@@ -1480,6 +1480,8 @@ def test_publish_batch_draft_only_when_all_draftable():
     )
     assert ctl.state.question is not None
     assert tuple(v for _, v in ctl.state.question.choices) == ("publish", "cancel")
+    ctl.intent("answer", None, "draft")
+    assert _apply_jobs(blocked_runner) == []
     runner, ctl = _batch("pr/a.json", "issue/b.json", plans=_two_plans())
     assert ctl.state.question is not None
     assert tuple(v for _, v in ctl.state.question.choices) == ("publish", "draft", "cancel")

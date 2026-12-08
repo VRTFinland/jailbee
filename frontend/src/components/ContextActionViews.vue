@@ -8,11 +8,13 @@ import AccountsView from './AccountsView.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import OutboxDialog from './OutboxDialog.vue'
 import MountsDialog from './MountsDialog.vue'
+import NewContainerDialog from './NewContainerDialog.vue'
 import type {useContextActions} from '../composables/contextActions'
 defineProps<{actions: ReturnType<typeof useContextActions>}>()
 const dashboard = useDashboard()
 </script>
 <template>
+    <NewContainerDialog v-if="actions.newContainer.value" :key="actions.newContainer.value" :prefix="actions.newContainer.value" @close="actions.newContainer.value = ''" />
     <Dialog :open="!!actions.egress.value" :title="`Egress for ${containerName(dashboard?.state.view, actions.egress.value).replace(/^repo:/, 'repository ')}`" close-label="Close egress" placement="drawer" @update:open="value => { if (!value) actions.egress.value = '' }">
         <EgressPanel v-if="actions.egress.value" :name="actions.egress.value" @launched="actions.egress.value = ''" />
     </Dialog>

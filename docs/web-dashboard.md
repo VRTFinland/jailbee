@@ -528,7 +528,13 @@ Repository headings offer repository actions grouped as creating (New container,
 New from PR), configuring (a **Network** submenu with Egress, then Agent and
 Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
-terminal dashboard's repository menu. Repository **Network → Egress…** opens a
+terminal dashboard's repository menu. **New container…** opens a form for the
+new branch and its base. The base starts at the repository's default branch;
+choose a local or fetched branch from the suggestions, or type another name.
+**Create** starts background creation with the configured autostart defaults.
+Progress appears in the repository's container list. If creation cannot start,
+the form keeps both fields and shows the reason so you can correct it.
+Repository **Network → Egress…** opens a
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
