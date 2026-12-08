@@ -233,6 +233,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Shape | `--md-shape-*` (`none`, `extra-small` 4px, `small` 8px, `medium` 12px, `large` 16px, `extra-large` 28px, `full`) | Every border radius. |
 | Spacing | `--md-space-*` (`4`, `6`, `8`, `12`, `16`, `24`, `28`, `32`) | Every margin, padding, gap and inset. See the naming rule below. |
 | Content layout | `--md-layout-content-max`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min`, `--md-layout-details-width`, `--md-layout-drawer-width`, `--md-layout-image-height`, `--md-layout-image-full-height` | Maximum readable content width and the e-ink edge tap-zone inset, shared by the transcript and its composer; answer-section viewport cap, the sample-table cap, and the desktop drawer width. |
+| List layout | `--md-layout-list-table-min`, `--md-layout-list-table-compact-min` | Minimum table allocation beside docked details, in full and compact list layouts. |
 | Resource charts | `--md-chart-height`, `--md-chart-stroke` | Compact resource-history plot height and non-scaling stroke thickness, with ordinary surface text/outline roles rather than a new categorical palette. |
 | Status ring | `--md-status-ring-size` | Drawn status-ring diameter, independent of its full-size interactive target. |
 | Marks | `--md-badge-dot-size`, `--md-activity-led-size`, `--md-logo-size`, `--md-pill-height` | The state dot on a `MenuButton` (also the container filter's active-filter dot), the session activity LED, the title-bar logo image and the `SessionPill` height. |
