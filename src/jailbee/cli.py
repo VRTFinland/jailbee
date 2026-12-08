@@ -3574,7 +3574,9 @@ def _finalize_new(
 def _new_worker(
     job: Annotated[Path, typer.Option("--job", help="Path to the JSON job file.")],
     config: ConfigOption = None,
-    launch_gate: Annotated[bool, typer.Option("--launch-gate", hidden=True)] = False,
+    launch_gate: Annotated[
+        bool, typer.Option("--launch-gate", hidden=True, help="Wait for parent registration.")
+    ] = False,
 ) -> None:
     """Internal: run a `jailbee new` operation detached, tracking phase in SQLite.
 

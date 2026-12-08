@@ -279,7 +279,7 @@
        "target": "alpha-one"
       },
       {
-       "asks_itself": true,
+       "asks_itself": false,
        "context": "container",
        "danger": true,
        "hotkey": "D",
@@ -1326,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 65
+  "v": 66
  },
  "action_state": {
   "entries": [
@@ -1352,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 65
+  "v": 66
  },
  "answers": {
   "content_blocks": {
@@ -1893,7 +1893,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 65,
+  "v": 66,
   "view": {
    "columns": [
     {
@@ -3550,7 +3550,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 65,
+  "v": 66,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -3768,7 +3768,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 65
+  "v": 66
  },
  "transcript": {
   "agent": "claude",

@@ -4118,7 +4118,8 @@ def test_resolve_clone_ref_without_a_remote_does_not_advise_fetching(tmp_path, m
     message = str(excinfo.value)
     assert "no remote named 'origin'" in message
     assert "git fetch" not in message
-    assert "--base" in message
+    assert "jailbee new feat/foo <base-branch>" in message
+    assert "--base" not in message
 
 
 def test_resolve_clone_ref_keeps_the_fetch_advice_when_the_remote_exists(tmp_path, mocker):
