@@ -37,6 +37,36 @@ pre[data-mermaid] img {
     box-sizing: border-box;
 }
 
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-scrollbar-thumb) var(--md-scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+    width: var(--md-scrollbar-size);
+    height: var(--md-scrollbar-size);
+}
+*::-webkit-scrollbar-thumb {
+    background: var(--md-scrollbar-thumb);
+}
+*::-webkit-scrollbar-thumb:hover {
+    background: var(--md-scrollbar-thumb-hover);
+}
+*::-webkit-scrollbar-track {
+    background: var(--md-scrollbar-track);
+}
+
+/* Chromium ignores WebKit thumb hover when a standard scrollbar color is set. */
+@supports selector(::-webkit-scrollbar) {
+    * { scrollbar-width: auto; scrollbar-color: auto; }
+}
+
+@media (forced-colors: active) {
+    * { scrollbar-color: auto; }
+    *::-webkit-scrollbar-thumb, *::-webkit-scrollbar-thumb:hover { background: ButtonText; }
+    *::-webkit-scrollbar-track { background: Canvas; }
+}
+
 html {
     zoom: var(--interface-scale, 1);
     font-size: var(--font-size-body);
