@@ -128,6 +128,51 @@ describe("RepoList", () => {
         expect(second.emitted('cursor')).toBeUndefined()
     })
 
+    it.each(['agent', 'agent_compact'])('links each %s session without moving the cursor', async column => {
+        const row = {...view.repos[0].containers[0], cells: ['1', ''], card: {
+            sessions: [{agent: 'codex', session_id: 'two', state: 'idle', activity_age_seconds: 120}, {agent: 'claude', session_id: 'one', state: 'waiting', activity_age_seconds: 5}],
+            cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+        }}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, columns: [view.columns[0], {name: column, header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const links = wrapper.get('tr[data-container="alpha-1"]').findAll('td')[1].findAll('a')
+        expect(links).toHaveLength(2)
+        expect(links[0].attributes('href')).toContain('/claude/one')
+        expect(links[1].attributes('href')).toContain('/codex/two')
+        expect(links[0].text()).toContain('claude')
+        await links[0].trigger('click')
+        expect(wrapper.emitted('cursor')).toBeUndefined()
+    })
+
+    it('folds overflowing sessions and opens the selected session', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(80)
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-pill-more') ? 30 : 50 })
+        const row = {...view.repos[0].containers[0], cells: ['1', ''], card: {
+            sessions: [{agent: 'claude', session_id: 'one', state: 'waiting', activity_age_seconds: 5}, {agent: 'codex', session_id: 'two', state: 'idle', activity_age_seconds: 120}],
+            cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+        }}
+        const router = createAppRouter(createMemoryHistory())
+        const push = vi.spyOn(router, 'push')
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view, columns: [view.columns[0], {name: 'agent', header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}}, global: {plugins: [router]}})
+        await flushPromises()
+        const more = wrapper.get('[data-pill-more]')
+        expect(more.text()).toBe('+1')
+        await more.trigger('click')
+        await flushPromises()
+        getByRole(document.body, 'menuitem', {name: /codex: idle/}).click()
+        await flushPromises()
+        expect(push).toHaveBeenCalledWith({name: 'session', params: {prefix: 'alpha', agent: 'codex', sessionId: 'two'}})
+        expect(wrapper.emitted('cursor')).toBeUndefined()
+        vi.restoreAllMocks()
+    })
+
+    it.each(['agent', 'agent_compact'])('links an empty %s cell to the container', async column => {
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, columns: [view.columns[0], {name: column, header: 'AI'}], repos: [{prefix: 'alpha', containers: [view.repos[0].containers[1]]}]}}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const link = wrapper.get('tr[data-container="alpha-2"]').findAll('td')[1].get('a')
+        expect(link.attributes('href')).toBe('/containers/alpha-2')
+        await link.trigger('click')
+        expect(wrapper.emitted('cursor')).toBeUndefined()
+    })
+
     it('shows every card warning beside the table name only when warnings exist', async () => {
         const info = view.repos[0].containers[0]
         const base = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},

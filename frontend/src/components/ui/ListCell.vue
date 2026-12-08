@@ -15,9 +15,10 @@ import PrBadge from './PrBadge.vue'
 import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
-import {agentStatus, compactAge, containerStatus, sortSessions} from './status'
+import {containerStatus, sortSessions} from './status'
+import SessionPillStrip from './SessionPillStrip.vue'
 
-const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean}>()
+const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string}>()
 const emit = defineEmits<{section: [section: string, event: MouseEvent]}>()
 const sectionColumns: Record<string, string> = {
     sync: 'git', wt: 'git', conflict: 'git', ahead_count: 'git', behind_count: 'git', host_ahead: 'git', host_behind: 'git',
@@ -44,9 +45,7 @@ const card = computed(() => props.row.card)
 const context = computed(() => props.column === 'context' ? card.value?.context : null)
 const contextFill = computed(() => context.value ? contextPercent(context.value) : null)
 const contextLoad = computed(() => context.value?.context_level === 'high' ? 'hi' : context.value?.context_level === 'warn' ? 'mid' : 'ok')
-const session = computed(() => sortSessions(card.value?.sessions ?? [])[0])
-const agent = computed(() => agentStatus(session.value?.state ?? props.row.agent))
-const age = computed(() => session.value?.state_age_seconds ?? session.value?.activity_age_seconds)
+const sessions = computed(() => sortSessions(card.value?.sessions ?? []))
 const state = computed(() => containerStatus(props.row))
 const metric = computed(() => props.column === 'cpu' ? 'cpu' : ['mem_pct', 'mem', 'mem_used'].includes(props.column) ? 'memory' : null)
 const load = computed(() => metric.value === 'cpu' ? card.value?.cpu.load_level : card.value?.memory.load_level)
@@ -84,8 +83,10 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
         <span v-if="contextFill !== null" class="bar ui-load-track" :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
         {{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
     </span>
-    <StatusChip v-else-if="(column === 'agent' || column === 'agent_compact') && agent" v-bind="agent"
-        :label="`${session?.state ?? row.agent}${age == null ? '' : ` ${compactAge(age)}`}`" />
+    <template v-else-if="column === 'agent' || column === 'agent_compact'">
+        <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.short_name" dense />
+        <router-link v-else :to="{name: 'container', params: {name: row.name}}" @click.stop>{{ text || '—' }}</router-link>
+    </template>
     <template v-else-if="column === 'state'"><StatusMenu v-if="dashboard && !dashboard.state.actionsDisabled" :name="row.name" :status="state" :icon-only="state.status === 'running'" /><StatusChip v-else v-bind="state" :icon-only="state.status === 'running'" /></template>
     <span v-else-if="column === 'doing'" class="process" :title="text">{{ text }}</span>
     <template v-else-if="column === 'conflict'">
