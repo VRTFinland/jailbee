@@ -514,6 +514,16 @@ def launch_background(
     job = bg.op_to_job(opts, container_name=container_name, log_path=str(log_path))
     job_file = log_dir / f"{container_name}-{stamp}.job.json"
     with creation_locked(cfg.container_prefix):
+        from jailbee.lifecycle import lookup_background_job
+
+        existing = lookup_background_job(cfg, container_name)
+        if (
+            existing is not None
+            and existing.container_name == container_name
+            and existing.op_kind == bg.JOB_CREATE
+            and existing.observed_live
+        ):
+            raise CreateError(f"A creation is already running for {container_name}", exit_code=1)
         job_file.write_text(json.dumps(job))
         read_fd, write_fd = os.pipe()
         try:

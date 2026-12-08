@@ -646,6 +646,96 @@ def test_destroy_named_unknown_with_no_op_errors(tmp_path, monkeypatch, mocker):
     destroy_mock.assert_not_called()
 
 
+def test_destroy_refuses_when_creation_finishes_during_confirmation(tmp_path, monkeypatch, mocker):
+    import os
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    incus, destroy = _setup(tmp_path, mocker, [])
+    name = "myrepo-feat-a"
+    incus.exists.return_value = False
+    with Session(get_engine()) as session:
+        background.start_job(
+            session, container_name=name, container_prefix="myrepo", branch="a",
+            pid=os.getpid(), log_path="/l", now=datetime.now(UTC),
+        )
+
+    def confirm(*args, **kwargs):
+        assert "Stop creation and destroy" in kwargs["question"]
+        with Session(get_engine()) as session:
+            background.delete_job(session, name)
+        incus.exists.side_effect = lambda candidate: candidate == name
+        return True
+
+    mocker.patch("jailbee.cli.confirm_destroy_risk", side_effect=confirm)
+    result = CliRunner().invoke(app, ["destroy", "feat-a", "--no-background"])
+    assert result.exit_code == 1, result.output
+    assert "target changed" in result.output.lower()
+    destroy.assert_not_called()
+
+
+def test_destroy_waits_outside_creation_lock_and_keeps_job_on_timeout(tmp_path, monkeypatch, mocker):
+    import os
+    from contextlib import contextmanager
+
+    from jailbee.lifecycle import prepare_destroy_target
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    incus, _ = _setup(tmp_path, mocker, [])
+    cfg = __import__("jailbee.cli", fromlist=["_load_or_exit"])._load_or_exit(None)
+    name = "myrepo-feat-a"
+    incus.exists.return_value = False
+    with Session(get_engine()) as session:
+        background.start_job(session, container_name=name, container_prefix="myrepo", branch="a",
+                             pid=os.getpid(), log_path="/l", now=datetime.now(UTC))
+    locked = False
+
+    @contextmanager
+    def lock(_prefix):
+        nonlocal locked
+        assert not locked
+        locked = True
+        try:
+            yield
+        finally:
+            locked = False
+
+    def stop(_job):
+        assert not locked
+        raise ValueError("create worker is still stopping; retry destroy after it exits")
+
+    mocker.patch("jailbee.container_locks.creation_locked", side_effect=lock)
+    mocker.patch("jailbee.background.stop_create_worker", side_effect=stop)
+    with pytest.raises(ValueError, match="still stopping.*retry"):
+        prepare_destroy_target(cfg, incus, name)
+    with Session(get_engine()) as session:
+        assert background.get_job(session, name) is not None
+
+
+def test_listed_destroy_cleans_dead_creation_without_instance(tmp_path, monkeypatch, mocker):
+    from jailbee.lifecycle import prepare_destroy_target
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    incus, _ = _setup(tmp_path, mocker, [])
+    cfg = __import__("jailbee.cli", fromlist=["_load_or_exit"])._load_or_exit(None)
+    name = "myrepo-feat-a"
+    incus.exists.return_value = False
+    with Session(get_engine()) as session:
+        background.start_job(session, container_name=name, container_prefix="myrepo", branch="a",
+                             pid=2**31, log_path="/l", now=datetime.now(UTC))
+    assert prepare_destroy_target(cfg, incus, name, listed=True) == (None, None)
+    with Session(get_engine()) as session:
+        assert background.get_job(session, name) is None
+
+
+def test_new_worker_launch_gate_eof_refuses_creation(tmp_path, mocker):
+    create = mocker.patch("jailbee.lifecycle.new_container")
+    result = CliRunner().invoke(
+        app, ["_new-worker", "--job", str(tmp_path / "job"), "--launch-gate"], input=""
+    )
+    assert result.exit_code == 1
+    create.assert_not_called()
+
+
 @pytest.mark.skipif(not hasattr(signal, "pidfd_send_signal"), reason="requires Linux pidfds")
 @pytest.mark.parametrize(
     "recycled, selector", [(False, "feat-a"), (True, "feat-a"), (False, "--all")]

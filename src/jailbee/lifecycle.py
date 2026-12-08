@@ -3526,20 +3526,30 @@ def prepare_destroy_target(
                 and target.instance == target.job.container_name
             ):
                 raise ValueError("Destroy target changed; confirm the new target first")
-        resolved, job = target.instance, target.job
-        stopped = False
-        if (
+        job = target.job
+        stop_job = (
             job is not None
             and job.op_kind == background.JOB_CREATE
             and (approved is None or approved.instance is not None or approved.creating)
+        )
+
+    # The worker can take up to 30 seconds to leave an in-flight Incus call.
+    # Other creations must not wait behind that process-wide operation.
+    stopped = background.stop_create_worker(job) if stop_job and job is not None else False
+    with creation_locked(cfg.container_prefix):
+        current = inspect_destroy_target(cfg, incus, name, listed=listed)
+        if (
+            _job_identity(current.job) not in (_job_identity(job), None)
+            or (not stop_job and current.instance != target.instance)
         ):
-            stopped = background.stop_create_worker(job)
-            if stopped or resolved is None:
-                try:
-                    remaining = resolve_container_name(cfg, incus, job.container_name)
-                except ValueError:
-                    remaining = None
-                resolved = remaining if remaining == job.container_name else None
+            raise ValueError("Destroy target changed; confirm the new target first")
+        resolved = current.instance
+        if stop_job and job is not None:
+            try:
+                remaining = resolve_container_name(cfg, incus, job.container_name)
+            except ValueError:
+                remaining = None
+            resolved = remaining if remaining == job.container_name else None
         if resolved is not None:
             return resolved, None
         if job is not None:
