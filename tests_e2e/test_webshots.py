@@ -58,7 +58,9 @@ def test_relative_activity_uses_fixture_now(tmp_path: Path, browser: Browser) ->
         def step(self, page: Page, kind: str) -> None:
             if kind == "goto":
                 age = 3 + self.opened
-                expect(page.get_by_role("img", name=f"claude: idle, {age}m", exact=True)).to_be_visible()
+                expect(
+                    page.get_by_role("img", name=f"claude: idle, {age}m", exact=True)
+                ).to_be_visible()
                 self.opened += 1
 
     # Advance the logical clock without a one-minute real sleep.
