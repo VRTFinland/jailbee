@@ -165,6 +165,25 @@ def test_a_visit_outside_the_client_s_scope_or_to_an_unknown_target_is_ignored(r
         full.close()
 
 
+def test_a_visit_before_the_first_gather_is_ignored(recent_socket):
+    gathered = Gathered()
+    gathered.pending.get_nowait()  # nothing gathered yet
+    Running(gathered, recent_socket)
+    client = connect()
+    try:
+        wait_until(lambda: client.notification_connection() is not None, "the connection")
+        client.visit("gamma", "made-up")  # unknown: no gather has named any repository
+        client.visit("beta")
+        gathered.push(*two_repos())
+        client.wait_first_snapshot(3)
+        client.visit("alpha")
+        wait_until(lambda: latest(client).recent_repositories[:1] == ["alpha"], "the visit")
+        assert latest(client).recent_repositories == ["alpha"]
+        assert latest(client).recent_containers == {}
+    finally:
+        client.close()
+
+
 def test_a_scoped_client_sees_no_excluded_repository_in_the_order(recent_socket):
     Running(Gathered(*two_repos()), recent_socket)
     scoped = connect(excluded_prefixes=["beta"])

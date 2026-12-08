@@ -503,16 +503,16 @@ class StateServer:
 
     def _record_use(self, client: _Client, prefix: str, container: str | None) -> bool:
         """Record a visit the client may make: to a repository it may see that
-        is gathered (once gathering has begun), and only to that repository's
-        own container. Whether it was recorded."""
-        if not prefix or not self._prefix_visible(client, prefix):
+        the latest gather holds, and only to that repository's own container.
+        Before the first gather nothing is known, so nothing is recorded.
+        Whether it was recorded."""
+        if not prefix or not self._prefix_visible(client, prefix) or self._latest is None:
             return False
-        if self._latest is not None:
-            group = next((g for g in self._latest.groups if g.prefix == prefix), None)
-            if group is None or (
-                container and all(info.name != container for info in group.containers)
-            ):
-                return False
+        group = next((g for g in self._latest.groups if g.prefix == prefix), None)
+        if group is None or (
+            container and all(info.name != container for info in group.containers)
+        ):
+            return False
         changed = self.recent_use.visit(prefix, container, datetime.now(UTC))
         task = asyncio.create_task(self._recent_use_changed(changed))
         self._recent_use_tasks.add(task)
