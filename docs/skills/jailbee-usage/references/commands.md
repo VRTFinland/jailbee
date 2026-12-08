@@ -542,7 +542,7 @@ name.
 Other containers are compact cards excluding the current one. Session popups
 put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More
-sessions. Close from the breadcrumb or status pill uses the same confirmation;
+sessions. Close from the session breadcrumb asks for confirmation;
 container-level Restart targets the current session in a reader for the same
 container; otherwise the CLI resolves or prompts for the session. Titles in session menus
 and More sessions clamp to two lines and keep their full tooltip. Inside the quick menu,
@@ -912,7 +912,7 @@ following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Three-dot menus share theme, scale and Settings
 controls, compact quota and then every notification, grouped Needs you, Running,
 Recent and Archive. Container
-and session actions remain in their breadcrumb and card/status menus. Compact
+and session actions remain in breadcrumb and container card menus. Compact
 cards use the same container actions as the container view. On a wide display
 with a fine pointer, submenus fly out beside the opening row; on narrow or touch
 screens they replace the menu and show a Back control and path. Quick-access
@@ -924,6 +924,10 @@ unavailable menu items** setting hides them and empty headings, default off.
 The logo offers Dashboard, Repositories, Settings, Actions and Help; Notifications
 is in the three-dot summary, and Global config directs users to a local terminal.
 The context strip is reserved before usage arrives, with a dash instead of zero.
+Its activity LED shows state and age on hover, and the strip shows cooling or cold
+cache idle minutes, weekly quota and five-hour quota when tighter or ≥70%.
+Start another session from the session breadcrumb; a successful start opens it.
+Standalone command questions can maximize on desktop and open full-screen on phones.
 Side panels fill the window except above an open reader composer/answer panel.
 The shared container merge label is **Merge this container into…**. The hierarchy follows live snapshots; nesting uses
 indentation and a `Child of` label, not the e-ink job-phase edge style.
@@ -3087,7 +3091,7 @@ Web Quick settings (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
 directly beneath its shortcuts, without a heading, with the current context's account first and highlighted. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
 then quota, then the notifications. It has no container card.
-Container and session actions stay in breadcrumb/card and session-status menus,
+Container and session actions stay in breadcrumb and container card menus,
 not inline in Quick settings. **Dismiss all (N)** applies the × of every active
 row at once (questions and waiting agents are archived, failures acknowledged,
 finished work archived or removed; running work stays); N appears in its

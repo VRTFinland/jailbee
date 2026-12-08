@@ -637,10 +637,10 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" profile="default" model="opus-5.5" :quota="[COMPACT_QUOTA_SAMPLES[0]!]" />
-                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
-                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" />
+                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="[COMPACT_QUOTA_SAMPLES[0]!]" />
+                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" agent-state="idle" />
+                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" agent-state="error:rate limit" />
                         </div>
                         <ContextMeter :context="{context_tokens: 100000, context_window: 200000, context_level: 'ok'}" />
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />

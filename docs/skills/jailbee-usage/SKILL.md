@@ -1217,6 +1217,10 @@ context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Context is on by
 default on both surfaces; timeline and tokens default to Panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
+The reader's context strip shows agent activity, cooling or cold cache idle minutes,
+weekly quota and five-hour quota when tighter or at least 70%. Start another session
+from the session breadcrumb; the new session opens automatically. Standalone command
+questions can maximize on desktop and open full-screen on phones.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
 Its quick menu shows display settings, compact quota without a heading, then all

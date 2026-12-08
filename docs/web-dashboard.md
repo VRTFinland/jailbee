@@ -60,6 +60,7 @@ the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
 
+Two-space nested Markdown lists render as nested items; fenced code stays verbatim.
 Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
 Sentence punctuation stays outside bare links, while balanced parentheses in a URL
 are kept. Surrounding Markdown emphasis stays outside the link, including
@@ -79,10 +80,11 @@ a session on its own, however many are live.
 `jailbee agent close` through the action runner: the session's tmux window is
 killed and the agent ends, while the transcript stays readable. It is a dedicated
 request like New session, checked against `remote.web`; the menu offers it only
-for a live session and while commands are enabled. The session breadcrumb popup
-and the reader's status pill offer the same ordered actions: **Restart session**,
-**Close session…**, **Jump to…**, **Jump to end**, **More sessions**. Both use the
-same Close confirmation; container-level Restart uses the same restart path.
+for a live session and while commands are enabled. The session breadcrumb popup offers: **Restart session**,
+**Close session…**, **Jump to…**, **Jump to end**, **More sessions**. Container-level Restart uses the same restart path. The
+breadcrumb also offers **New session** with the container’s default agent and
+**New session with** entries for its other agents. A successful start opens the
+new session; a refusal is shown without leaving the current one.
 Titles in these menus and More sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
@@ -805,7 +807,9 @@ Settings says so when it is opened in Safari instead.
 
 With push enabled, the service worker can show notifications while the tab or
 installed app is closed. Dashboard command questions use the Questions setting.
-Opening one shows the pending command question; its notification includes the
+Opening one shows the pending command question. Maximize or restore it in the
+header on desktop; each new question starts at normal size. On a phone the
+question is already full-screen. Its notification includes the
 command and question text, not the prompt default or answer. Answering, aborting
 or stopping the command closes the push on every device. Later leaves it pending. Both browser and push notifications use the JailBee
 app icon and a monochrome bee badge. Push payloads contain the short title,
@@ -1039,7 +1043,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge always reserves the session's context area (unknown usage shows an empty muted track and a dash, never zero percent, without moving the runner label) and shows its context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
+in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context usage and an activity LED. Hover over the LED for the agent state and age; it pulses while working unless reduced motion or e-ink is active. Cooling (⧗) and cold (❆) show whole cache-idle minutes without changing the context fill; warm has no marker. Unknown usage is a dash, not zero. The strip shows the account's 7-day usage and adds 5-hour usage when it exceeds the weekly figure or reaches 70%. The runner profile is hidden on phones; the model label also hides if the figures need the space, but its quota tooltip remains available. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: **Preview message**, note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
@@ -1530,17 +1534,15 @@ refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
 or leaving the runner and tooltip closes it. The tooltip lists all accounts too,
 with the session container's native/proxy account first and highlighted. Values
 belong to accounts, not to the displayed model.
-In the transcript reader, the session status menu contains up to three other live sessions most
-recently opened on this device, filled by recent activity when needed. Ended sessions are omitted.
-Each row shows the task (or agent name), container and state; selecting it opens
-that transcript. **More sessions** lists every live session, grouped waiting,
+In the transcript reader, the session breadcrumb lists sessions in the current container.
+Select a row to open its transcript. **More sessions** lists every live session, grouped waiting,
 working and idle, highlights the current session and counts waiting sessions.
 This bounded recent history stays in this browser only; blocked storage still
 allows the activity-based list.
 
 **Jump to** opens a submenu with Start, Latest answer, End and user
-prompts. A back row or Escape returns to the session status menu when opened
-there; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
+prompts. A back row or Escape returns to the session actions when opened
+from the breadcrumb; Escape then closes it. The reader's **j** shortcut opens Jump to directly.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 

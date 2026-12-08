@@ -1,5 +1,5 @@
 import {seedContextMenus} from "../test-data/contextMenus"
-import {h, nextTick, reactive} from "vue"
+import {nextTick, reactive} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
@@ -195,7 +195,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(dialog, 'button', {name: 'More sessions'})).toBeTruthy()
         expect(dialog.textContent).not.toContain('Close session')
     })
-    it.each(['breadcrumb', 'status'] as const)('closes the live session from the %s using the pushed own-session list', async surface => {
+    it('closes the live session from the breadcrumb using the pushed own-session list', async () => {
         reloadSettings()
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         view.repos[0]!.containers[0]!.card!.sessions[0]!.session_id = 'live'
@@ -215,15 +215,12 @@ describe("TitleBar breadcrumbs", () => {
             {id: 'pushed-more', label: 'More sessions', view: 'more-sessions', section: '', danger: false, context: 'session'},
         ]
         const close = vi.spyOn(dashboard, 'closeAgentSession').mockResolvedValue({entryId: 1})
-        let openStatus: ((origin: HTMLElement | null, header: string) => void) | null = null
         const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Live task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'live', models: []}}, global: {plugins: [router], provide: {
             [DASHBOARD]: dashboard,
-            'session-status-menu': {register: (opener: typeof openStatus) => { openStatus = opener }},
         }}})
         mounted.push(wrapper)
         const user = userEvent.setup()
-        if (surface === 'breadcrumb') await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
-        else openStatus!(null, 'Working')
+        await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
         await flushPromises()
         const actions = Array.from(getByRole(document.body, 'dialog').querySelectorAll('button')).map(button => button.textContent?.trim())
         expect(actions.filter(label => ['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'].includes(label!))).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'])
@@ -348,16 +345,7 @@ describe("TitleBar breadcrumbs", () => {
         await wrapper.setProps({crumbs: [{label: 'Missing', to: {name: 'container', params: {name: 'missing'}}}]})
         expect(getByRole(wrapper.element, 'link', {name: 'Missing'}).getAttribute('href')).toBe('/containers/missing')
     })
-    it("shows a named icon-only status in the session title bar", async () => {
-        const {default: StatusChip} = await import("./ui/StatusChip.vue")
-        const wrapper = mount(TitleBar, {props: {title: "Session", context: "session"},
-            slots: {default: ({iconOnlyStatus}: {iconOnlyStatus: boolean}) => h(StatusChip, {status: "waiting", iconOnly: iconOnlyStatus})},
-            global: {stubs: {QuickSettings: true, RouterLink: true, BreadcrumbPopup: true}}})
-        mounted.push(wrapper)
-        const status = wrapper.get('[role="img"][aria-label="waiting for you"]')
-        expect(status.attributes("title")).toBe("waiting for you")
-        expect(status.text()).toBe("")
-    })
+
     it("shows an icon and current filter only in the front-page slot and persists a menu choice", async () => {
         reloadSettings()
         updateSettings({containerFilter: "active"})

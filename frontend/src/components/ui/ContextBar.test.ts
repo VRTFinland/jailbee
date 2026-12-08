@@ -224,3 +224,16 @@ it('shows cache minutes only for cooling or cold and uses bold figures', async (
     await wrapper.setProps({cache: 'warm'})
     expect(wrapper.find('.cache-icon').exists()).toBe(false)
 })
+
+it.each([
+    ['busy', 'busy', 'working'], ['waiting', 'waiting', 'waiting for you'],
+    ['idle', 'idle', 'idle'], ['error:rate limit', 'error', 'API error: rate limit'],
+])('shows %s activity with its state and age without a menu', (state, tone, label) => {
+    const wrapper = mount(ContextBar, {props: {context, agentState: state, agentAge: 120}})
+    const led = wrapper.get(`[role="img"][aria-label="${label} · 2m"]`)
+    expect(led.attributes('title')).toBe(`${label} · 2m`)
+    expect(led.attributes('data-activity')).toBe(tone)
+    expect(led.classes()).toContain('ui-load-figure')
+    expect(wrapper.find('[aria-haspopup]').exists()).toBe(false)
+    wrapper.unmount()
+})

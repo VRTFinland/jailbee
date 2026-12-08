@@ -7,11 +7,11 @@ import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
 import {compactNumber, contextPercent} from './context'
-import {exactAge} from './status'
+import {agentStatus, compactAge, exactAge} from './status'
 import {quotaLevel, quotaWindow} from '../../quota'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
 const tooltip = ref<HTMLElement>()
@@ -135,12 +135,15 @@ onMounted(() => {
 })
 onBeforeUnmount(() => fitObserver?.disconnect())
 watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
+const activity = computed(() => agentStatus(props.agentState ?? null))
+const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}`)
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
     <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="open = false">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
+            <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
         <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
             <span class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
         </div>
@@ -171,6 +174,20 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .context-facts, .quota-limits { display: flex; flex: none; align-items: center; gap: var(--md-space-6); white-space: nowrap; }
 .quota-limits { margin-inline-start: auto; }
 .quota-separator { opacity: var(--md-context-opacity); }
+.activity-led {
+    box-sizing: border-box;
+    width: var(--md-activity-led-size);
+    height: var(--md-activity-led-size);
+    border: 1px solid currentColor;
+    border-radius: var(--md-shape-full);
+    color: var(--md-agent-idle);
+}
+.activity-led[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
+.activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
+.activity-led[data-activity="error"] { color: var(--md-agent-error); background: currentColor; }
+.activity-led[data-activity="busy"] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
+@keyframes activity-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .activity-led[data-activity="busy"] { animation: none; } }
 .runner-label { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; width: max-content; white-space: nowrap; }
 .context-strip[data-crowded] .runner-label { position: absolute; inset: 0 0 0 auto; width: var(--md-target-min); }
@@ -197,12 +214,15 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 @scope ([data-theme="eink"]) to ([data-theme]) {
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
+    .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
+    .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
 }
-@media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache] { color: CanvasText; } }
+@media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
+    .activity-led { forced-color-adjust: none; } }
 .context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-load-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
 .context-tooltip > span { display: block; }
 [data-profile="eink"] .context-tooltip, [data-theme="eink"] .context-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }

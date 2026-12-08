@@ -25,6 +25,8 @@
     --md-chart-stroke: 2px;
     --md-status-ring-size: 28px;
     --md-badge-dot-size: 0.5rem;
+    --md-activity-led-size: 0.4375rem;
+    --md-motion-activity-pulse: 1.6s;
     --md-logo-size: 1.75rem;
     --md-pill-height: 1.375rem;
     --md-layout-reader-min: 10rem;
