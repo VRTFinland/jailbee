@@ -332,6 +332,13 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         </ul>
                     </div>
 
+                    <div class="group" data-group="scrollbars">
+                        <h3 class="group-title">Scrollbars</h3>
+                        <div class="scrollbar-sample" tabindex="0" aria-label="Scrollable sample">
+                            <p v-for="n in 8" :key="n">Scrollable content {{ n }}</p>
+                        </div>
+                    </div>
+
                     <div class="group">
                         <h3 class="group-title">Type scale</h3>
                         <p v-for="role in TYPE_ROLES" :key="role.token" class="type-sample" :style="typeStyle(role.token)">
@@ -948,6 +955,11 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
     margin-top: var(--md-space-16);
 }
 .sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
+.scrollbar-sample {
+    height: var(--md-chart-height);
+    overflow: auto;
+    background: var(--md-surface);
+}
 .group-title {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);

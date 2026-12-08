@@ -21,6 +21,7 @@
     --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
     --md-layout-drawer-width: 28rem;
+    --md-scrollbar-size: 8px;
     --md-chart-height: 4rem;
     --md-chart-stroke: 2px;
     --md-status-ring-size: 28px;
@@ -140,6 +141,9 @@
 /* Light: the default, and the light panel of the gallery. */
 :root,
 [data-theme="light"] {
+    --md-scrollbar-thumb: #8e9099;
+    --md-scrollbar-thumb-hover: #555861;
+    --md-scrollbar-track: #f3f2ef;
     color-scheme: light;
     --md-indicator-surface: transparent;
     --md-indicator-load-ok: var(--md-primary);
@@ -212,6 +216,9 @@
 /* Dark: the same seed's dark scheme. */
 [data-theme="dark"] {
     color-scheme: dark;
+    --md-scrollbar-thumb: #8e9099;
+    --md-scrollbar-thumb-hover: #696d75;
+    --md-scrollbar-track: #1b1e24;
     --md-indicator-surface: transparent;
     --md-indicator-load-ok: var(--md-primary);
     --md-indicator-load-mid: #ed8230;
@@ -278,6 +285,9 @@
    underlined links, no shadows or tints. Overrides the design language. */
 [data-theme="eink"] {
     color-scheme: light;
+    --md-scrollbar-thumb: #000000;
+    --md-scrollbar-thumb-hover: #000000;
+    --md-scrollbar-track: #ffffff;
     --md-indicator-surface: #ffffff;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
