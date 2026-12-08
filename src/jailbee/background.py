@@ -494,7 +494,9 @@ def stop_create_worker(row: BackgroundJob, *, timeout: float = 30) -> bool:
                 return False
             signal.pidfd_send_signal(fd, signal.SIGTERM)
             if not poll.poll(round(timeout * 1000)):
-                raise ValueError(f"create worker {pid} is still stopping; retry destroy after it exits")
+                raise ValueError(
+                    f"create worker {pid} is still stopping; retry destroy after it exits"
+                )
             return True
         finally:
             os.close(fd)

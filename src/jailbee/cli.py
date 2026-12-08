@@ -5953,7 +5953,8 @@ def destroy(
         if not force and resolved is None and stopping_create:
             assert job is not None
             if not confirm_destroy_risk(
-                [short_name(cfg, job.container_name)], [],
+                [short_name(cfg, job.container_name)],
+                [],
                 question=f"Stop creation and destroy '{short_name(cfg, job.container_name)}'?",
             ):
                 raise typer.Abort()

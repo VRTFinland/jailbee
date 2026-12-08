@@ -1171,9 +1171,13 @@ class BrowserActions:
                     )
                     if group.repo_root is None:
                         raise ValueError("Repository unavailable")
-                    argv = bulk_argv(plan.verb, name) if plan.verb == "destroy" else (
-                        dashboard_action_argv(plan.verb, name)
-                        + (["--background"] if plan.verb in TRACKED_VERBS else [])
+                    argv = (
+                        bulk_argv(plan.verb, name)
+                        if plan.verb == "destroy"
+                        else (
+                            dashboard_action_argv(plan.verb, name)
+                            + (["--background"] if plan.verb in TRACKED_VERBS else [])
+                        )
                     )
                     resolved.append((argv, group.repo_root, group.prefix, name))
             requests = []
