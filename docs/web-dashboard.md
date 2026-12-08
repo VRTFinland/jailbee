@@ -60,7 +60,7 @@ the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
 
-Two-space nested Markdown lists render as nested items; fenced code stays verbatim.
+Compact Markdown list indentation, including three spaces under ordered items, renders as nested items; fenced code stays verbatim.
 Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
 Sentence punctuation stays outside bare links, while balanced parentheses in a URL
 are kept. Surrounding Markdown emphasis stays outside the link, including
@@ -809,7 +809,7 @@ With push enabled, the service worker can show notifications while the tab or
 installed app is closed. Dashboard command questions use the Questions setting.
 Opening one shows the pending command question. Maximize or restore it in the
 header on desktop; each new question starts at normal size. On a phone the
-question is already full-screen. Its notification includes the
+question and its Preparing phase are already full-screen. Its notification includes the
 command and question text, not the prompt default or answer. Answering, aborting
 or stopping the command closes the push on every device. Later leaves it pending. Both browser and push notifications use the JailBee
 app icon and a monochrome bee badge. Push payloads contain the short title,
@@ -1043,7 +1043,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> - title", with the title bold and the full text in a tooltip when it truncates on one line, and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context usage and an activity LED. Hover over the LED for the agent state and age; it pulses while working unless reduced motion or e-ink is active. Cooling (⧗) and cold (❆) show whole cache-idle minutes without changing the context fill; warm has no marker. Unknown usage is a dash, not zero. The strip shows the account's 7-day usage and adds 5-hour usage when it exceeds the weekly figure or reaches 70%. The runner profile is hidden on phones; the model label also hides if the figures need the space, but its quota tooltip remains available. There is no separate fold control.
+in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context usage and an activity LED. Hover over the LED or focus or tap the context figure for the agent state and age; it pulses while working unless reduced motion or e-ink is active. Cooling (⧗) and cold (❆) show whole cache-idle minutes without changing the context fill; warm has no marker. Unknown usage is a dash, not zero. The strip shows the account's 7-day usage and adds 5-hour usage when it exceeds the weekly figure or reaches 70%. The runner profile is hidden on phones; the model label also hides if the figures need the space, but its quota tooltip remains available. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: **Preview message**, note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
