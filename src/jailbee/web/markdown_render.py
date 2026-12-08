@@ -276,6 +276,45 @@ _ORDERED_RE = re.compile(r"^\s*\d+[.)] ")
 _FENCED_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
+def _normalize_nested_lists(text: str) -> str:
+    """Expand agent-style two-space list nesting without touching fenced code."""
+    result: list[str] = []
+    fence: str | None = None
+    list_indent: int | None = None
+    expand = False
+    for line in text.split("\n"):
+        opening = _FENCED_RE.match(line)
+        if fence is not None:
+            if opening and opening.group(1).startswith(fence):
+                fence = None
+            result.append(line)
+            list_indent = None
+            continue
+        if opening:
+            fence = opening.group(1)
+            result.append(line)
+            list_indent = None
+            continue
+        match = _LIST_RE.match(line)
+        if match:
+            indent = len(line) - len(line.lstrip(" "))
+            if indent == 0:
+                list_indent = None
+                expand = False
+            elif list_indent is None:
+                list_indent = indent
+                expand = indent == 2
+            if expand:
+                line = " " * (indent * 2) + line[indent:]
+            result.append(line)
+        else:
+            result.append(line)
+            if line.strip():
+                list_indent = None
+                expand = False
+    return "\n".join(result)
+
+
 def _ensure_blank_lines(text: str) -> str:
     """Insert the blank line Python-Markdown needs before a table, list or fence.
 
@@ -389,4 +428,4 @@ def render_markdown(
         output_format="html",
     )
     md.preprocessors.register(_MermaidFences(md), "jailbee_mermaid", 26)
-    return md.convert(_ensure_blank_lines(text))
+    return md.convert(_ensure_blank_lines(_normalize_nested_lists(text)))

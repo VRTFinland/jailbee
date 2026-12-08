@@ -10,6 +10,44 @@ from tests.test_web_files import files_client as _files_client
 files_client = _files_client
 
 
+def test_two_space_nested_lists_render_nested_without_changing_code_or_four_space_lists():
+    source = """\
+- Prepare the release
+  1. Review the changes
+    - Check the renderer
+      1. Verify the HTML
+
+```markdown
+- literal list
+  - literal nested list
+```
+
+- Existing four-space form
+    - remains a nested item
+"""
+
+    html = render_markdown(source)
+    root = ET.fromstring("<div>" + html + "</div>")
+
+    lists = root.findall(".//ul")
+    assert len(lists) == 4
+    top = lists[0]
+    prepare = top.find("li")
+    assert prepare is not None and prepare.find("p").text == "Prepare the release"
+    review = prepare.find("./ol/li")
+    assert review is not None and review.find("p").text == "Review the changes"
+    check = review.find("./ul/li")
+    assert check is not None and check.find("p").text == "Check the renderer"
+    verify = check.find("./ol/li")
+    assert verify is not None and verify.text == "Verify the HTML"
+
+    code = root.find(".//pre/code")
+    assert code is not None
+    assert "- literal list\n  - literal nested list" in "".join(code.itertext())
+
+    assert "<li>Existing four-space form<ul>\n<li>remains a nested item</li>" in html
+
+
 def test_mermaid_fence_keeps_escaped_source_and_other_fences_unchanged():
     html = render_markdown(
         '```mermaid\ngraph LR\n A["<script>alert(1)</script>"] --> B\n```\n\n```text\nhello\n```'
