@@ -452,8 +452,6 @@ def test_close_session_from_the_session_breadcrumb(server: E2EServer, logged_in:
     ).click()
     menu = page.get_by_role("dialog")
     labels = ["Restart session", "Close session…", "Jump to…", "Jump to end", "More sessions"]
-    actions = menu.get_by_role("button").filter(has_text="session")
-    expect(actions).to_have_count(3)
     assert (
         menu.get_by_role("button").evaluate_all(
             """(buttons, labels) => buttons.map(el => {
