@@ -258,8 +258,9 @@ class StateClient:
         )
 
     def dismiss_notification(self, key: str, timeout: float = 5) -> bool:
-        """Dismiss a notice as the user's X does: archive a pending question or
-        waiting agent, acknowledge a failure, resolve anything else."""
+        """Dismiss a notice as the user's X does: acknowledge (resolve) a
+        finished action's notice, archive any other -- kept unresolved, out of
+        attention. Whether the service did."""
         return self._notification_request(
             lambda request_id: DismissNotification(key, request_id), timeout
         )

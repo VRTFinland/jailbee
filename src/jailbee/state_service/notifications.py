@@ -137,13 +137,15 @@ class NotificationProducer:
         return len(failures) > MAX_FAILED_NOTICES
 
     def _cap_one_shot(self, container: str) -> None:
+        # Archived notices were already seen: they go before any unseen one,
+        # oldest first within each.
         live = sorted(
             (
                 e
                 for e in self.entries.values()
                 if e.type in BOUNDED_ONE_SHOT_TYPES and not e.resolved
             ),
-            key=lambda e: e.created_at,
+            key=lambda e: (not e.archived, e.created_at),
         )
         mine = [e for e in live if e.container == container]
         for entry in mine[: max(0, len(mine) - MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER)]:

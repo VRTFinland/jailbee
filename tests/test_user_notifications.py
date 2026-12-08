@@ -1024,3 +1024,27 @@ def test_action_archive_expiry_starts_at_finish_not_request_or_launch():
     assert set(server._actions) == {1}
     server.expire_archive_actions(T0 + timedelta(minutes=59, seconds=1))
     assert not server._actions
+
+
+def test_the_one_shot_cap_drops_archived_notices_before_unseen_ones():
+    from jailbee.state_service.notifications import (
+        MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER,
+        NotificationProducer,
+    )
+    from jailbee.state_service.protocol import UserNotification
+
+    def notice(key, index):
+        return UserNotification(
+            key, "agent", "busy", None, key, None, T0 + timedelta(seconds=index)
+        )
+
+    producer = NotificationProducer()
+    producer.publish(notice("unseen-oldest", 0))
+    for index in range(1, MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER):
+        producer.publish(notice(f"seen-{index}", index))
+        assert producer.archive(f"seen-{index}")
+    producer.publish(notice("newest", 1000))
+    # The newest pushes one out: an archived one goes, not the unseen oldest.
+    assert "unseen-oldest" in producer.entries
+    assert "seen-1" not in producer.entries
+    assert "newest" in producer.entries

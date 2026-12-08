@@ -66,16 +66,42 @@ def ws(factory):
 
 
 def test_a_view_visit_reaches_the_state_service(ws, factory):
+    from tests.web_fakes import wait_until
+
     send(ws, "visit", prefix="alpha", container="alpha-one")
     send(ws, "visit", prefix="alpha")
-    settled(ws)
+    wait_until(lambda: len(factory.only.visits) == 2)
     assert factory.only.visits == [("alpha", "alpha-one"), ("alpha", None)]
 
 
+def test_a_slow_visit_does_not_hold_up_the_socket(ws, factory):
+    """The state service call waits on a socket: it runs off the receive loop."""
+    import threading
+
+    source = factory.only
+    answered = threading.Event()
+    seen_while_blocked: list[bool] = []
+    done = threading.Event()
+
+    def slow_visit(prefix, container=None):
+        seen_while_blocked.append(answered.wait(3))
+        done.set()
+
+    source.visit = slow_visit
+    send(ws, "visit", prefix="alpha")
+    settled(ws)  # answered while the visit is still in flight
+    answered.set()
+    assert done.wait(5)
+    assert seen_while_blocked == [True]
+
+
 def test_a_visit_to_an_excluded_repository_is_dropped(ws, factory):
+    from tests.web_fakes import wait_until
+
     send(ws, "visit", prefix="secret", container="secret-one")
-    settled(ws)
-    assert factory.only.visits == []
+    send(ws, "visit", prefix="alpha")  # visits run in order: this one shows last
+    wait_until(lambda: ("alpha", None) in factory.only.visits)
+    assert factory.only.visits == [("alpha", None)]
 
 
 def test_the_front_page_carries_the_scoped_recent_use_order(ws):

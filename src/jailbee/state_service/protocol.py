@@ -297,9 +297,12 @@ class ResolveNotification:
 class DismissNotification:
     """The user dismissed a notice; the service picks the outcome by its kind.
 
-    A pending question or waiting agent is archived (still pending), a failure
-    acknowledged, any other notice resolved. An action key (``["action", id]``)
-    of a failed entry without a notice of its own acknowledges that entry.
+    A finished action entry's notice is acknowledged (resolved), which files the
+    entry in the archive; every other notice -- a pending question or waiting
+    agent, a message, a one-shot notice -- is archived: kept unresolved and out
+    of attention until the archive expiry or Clear archive resolves it. An
+    action key (``["action", id]``) of finished work without a notice of its
+    own gets an acknowledged one.
     Answered by a :class:`ResolveNotificationReply` with the same request id.
     """
 

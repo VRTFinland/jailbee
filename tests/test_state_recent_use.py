@@ -78,6 +78,33 @@ def test_a_container_visit_lifts_the_container_and_its_repository(recent_socket)
         client.close()
 
 
+def test_a_visit_that_keeps_the_order_sends_no_snapshot(recent_socket):
+    Running(Gathered(*two_repos()), recent_socket)
+    seen: list[Snapshot] = []
+    client: StateClient
+
+    def collect() -> None:
+        snapshot = client.latest()
+        if snapshot is not None and all(snapshot is not s for s in seen):
+            seen.append(snapshot)
+
+    client = connect(on_update=collect)
+    try:
+        client.wait_first_snapshot(3)
+        client.visit("alpha", "alpha-one")
+        wait_until(lambda: latest(client).recent_repositories == ["alpha"], "the first visit")
+        before = len(seen)
+        for _ in range(3):
+            client.visit("alpha", "alpha-one")  # already on top: the order stays
+            client.visit("alpha")
+        client.visit("beta")
+        wait_until(lambda: latest(client).recent_repositories == ["beta", "alpha"], "the move")
+        # Only beta's visit changed the order, so only it sent a snapshot.
+        assert len(seen) - before == 1
+    finally:
+        client.close()
+
+
 def test_the_order_survives_a_service_restart(recent_socket):
     from jailbee.db import get_engine
 
@@ -163,6 +190,25 @@ def test_a_visit_outside_the_client_s_scope_or_to_an_unknown_target_is_ignored(r
     finally:
         scoped.close()
         full.close()
+
+
+def test_a_visit_before_the_first_gather_is_ignored(recent_socket):
+    gathered = Gathered()
+    gathered.pending.get_nowait()  # nothing gathered yet
+    Running(gathered, recent_socket)
+    client = connect()
+    try:
+        wait_until(lambda: client.notification_connection() is not None, "the connection")
+        client.visit("gamma", "made-up")  # unknown: no gather has named any repository
+        client.visit("beta")
+        gathered.push(*two_repos())
+        client.wait_first_snapshot(3)
+        client.visit("alpha")
+        wait_until(lambda: latest(client).recent_repositories[:1] == ["alpha"], "the visit")
+        assert latest(client).recent_repositories == ["alpha"]
+        assert latest(client).recent_containers == {}
+    finally:
+        client.close()
 
 
 def test_a_scoped_client_sees_no_excluded_repository_in_the_order(recent_socket):
