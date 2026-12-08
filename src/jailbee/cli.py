@@ -5804,27 +5804,6 @@ def _spawn_destroy_worker(cfg: "Config", config_path: Path | None, full_name: st
     )
 
 
-def _prune_orphan_job(cfg: "Config", name: str) -> str | None:
-    """Delete a background job row for ``name`` (raw or repo-prefixed) when no
-    container exists for it — e.g. a background ``jailbee new`` that failed before
-    ``incus init`` ever created the container. Returns the pruned full name,
-    or ``None`` if there was no matching row.
-    """
-    from sqlmodel import Session
-
-    from jailbee import background as bg
-    from jailbee.db import get_engine
-
-    candidates = [name, f"{cfg.container_prefix}-{name}"]
-    with Session(get_engine()) as session:
-        ops = bg.list_jobs(session, cfg.container_prefix)
-        for cand in candidates:
-            if cand in ops:
-                bg.delete_job(session, cand)
-                return cand
-    return None
-
-
 def _warn_before_destroy(
     cfg: "Config", infos: list["ContainerInfo"], *, question: str | None = None
 ) -> bool:
@@ -5914,16 +5893,20 @@ def destroy(
     in this repo after a single confirmation; ``--stopped`` does the same
     for the stopped ones only.
     """
+    from jailbee import background as bg
     from jailbee.incus import Incus
     from jailbee.lifecycle import (
+        clear_destroy_job,
         destroy_container,
         list_containers,
+        lookup_background_job,
         resolve_container_name,
         short_name,
         snapshot_targets_for,
         stamp_issue_outbox,
         stamp_pr_outbox,
     )
+    from jailbee.remote_ssh.repo_scope import scope_for_session
 
     cfg = _load_or_exit(config)
 
@@ -5953,22 +5936,28 @@ def destroy(
     incus = Incus()
 
     if name is not None:
+        can_use_jobs = scope_for_session().allows(cfg.container_prefix)
+        job = lookup_background_job(cfg, name) if can_use_jobs else None
+        missing: ValueError | None = None
+        resolved: str | None
         try:
             resolved = resolve_container_name(cfg, incus, name)
         except ValueError as e:
-            # No live container. It may be an orphaned background job row from
-            # a background `jailbee new` that failed before the container was
-            # created — clear it so `jailbee ls` stops showing the dead job.
-            pruned = _prune_orphan_job(cfg, name)
-            if pruned is not None:
-                success(
-                    f"Cleared background job record for '{short_name(cfg, pruned)}' "
-                    f"(no container existed)."
-                )
-                return
-            error(str(e))
-            raise typer.Exit(1) from e
-        if not force:
+            resolved, missing = None, e
+
+        # When a short name collides with an exact instance name, retain the
+        # normal resolution precedence rather than stopping the other job.
+        if job is not None and resolved not in (None, job.container_name):
+            job = None
+        stopping_create = job is not None and job.op_kind == bg.JOB_CREATE and job.observed_live
+        if not force and resolved is None and stopping_create:
+            assert job is not None
+            if not confirm_destroy_risk(
+                [short_name(cfg, job.container_name)], [],
+                question=f"Stop creation and destroy '{short_name(cfg, job.container_name)}'?",
+            ):
+                raise typer.Abort()
+        if not force and resolved is not None:
             # Probe before asking, so the risk summary and the confirmation
             # are one prompt. The single-name path never fetched git status;
             # probe just this one container (one `incus exec`, same timeout
@@ -6006,6 +5995,34 @@ def destroy(
                 stamp_pr_outbox(info_)
                 if not _warn_before_destroy(cfg, [info_], question=question):
                     raise typer.Abort()
+        stopped_create = False
+        if (
+            job is not None
+            and job.op_kind == bg.JOB_CREATE
+            and (force or resolved is not None or stopping_create)
+        ):
+            try:
+                stopped_create = bg.stop_create_worker(job)
+            except ValueError as e:
+                error(str(e))
+                raise typer.Exit(1) from e
+            # The worker may finish publishing the instance while it stops.
+            # Recheck the job's exact name, never a new alias or prefix match.
+            if stopped_create or resolved is None:
+                try:
+                    remaining = resolve_container_name(cfg, incus, job.container_name)
+                except ValueError:
+                    remaining = None
+                resolved = remaining if remaining == job.container_name else None
+        if resolved is None:
+            if job is not None and clear_destroy_job(job):
+                info(f"Cleared background job record for '{short_name(cfg, job.container_name)}'.")
+            if stopped_create:
+                assert job is not None
+                success(f"Stopped creation: {short_name(cfg, job.container_name)}")
+                return
+            error(f"Nothing to destroy: {missing or f'no such container: {name!r}'}")
+            raise typer.Exit(1) from missing
         if run_in_background:
             _spawn_destroy_worker(cfg, config_path, resolved)
             return

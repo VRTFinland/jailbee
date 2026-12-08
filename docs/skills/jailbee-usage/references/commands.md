@@ -1337,7 +1337,10 @@ you just chose.
 | `--background` / `-b` | Detached destroy; track via `jailbee ls`. Overrides `destroy.background`. `--no-background` forces foreground. |
 
 A container mid-background-destroy refuses attach (`jailbee shell` reports it's being
-destroyed).
+destroyed). When you name a background creation that is still running, `destroy`
+stops its worker before deleting any partial container. If neither a container nor
+its create worker exists, `destroy NAME` clears the stale job record, if any, and
+exits 1 with `Nothing to destroy`.
 
 Unlike `stop`/`restart`, `destroy` has **no guard** against a detached
 autostart run — destroying a container mid-run tears it down out from

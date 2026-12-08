@@ -452,6 +452,43 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     assert len(source.runs) == 1
 
 
+def test_creating_container_destroy_confirms_once_before_dispatch(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["destroy"])
+        )
+    )
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one", state="Creating"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+
+    def select_destroy() -> None:
+        page.get_by_role("button", name="Actions for one", exact=True).click()
+        lifecycle = page.get_by_role("menuitem", name="Lifecycle", exact=True)
+        if lifecycle.count():
+            lifecycle.click()
+        page.get_by_role("menuitem", name="Destroy", exact=True).click()
+
+    select_destroy()
+    dialog = page.get_by_role("dialog", name="Destroy one?")
+    expect(dialog).to_be_visible()
+    assert not server.snapshots.only.runs
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    expect(dialog).not_to_be_visible()
+    assert not server.snapshots.only.runs
+
+    select_destroy()
+    dialog.get_by_role("button", name="Destroy", exact=True).click()
+    expect(dialog).not_to_be_visible()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert [r.argv for r in server.snapshots.only.runs] == [
+        ["destroy", "alpha-one", "--force", "--background"]
+    ]
+    expect(page.get_by_role("dialog", name="Command question")).not_to_be_visible()
+
+
 def test_phone_restarts_from_card_and_observes_completion(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:

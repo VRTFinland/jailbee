@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import signal
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlmodel import Session
 from typer.testing import CliRunner
 
+from jailbee import background
 from jailbee.cli import app
+from jailbee.db import get_engine
 from tests.conftest import make_cfg, panel_text
 
 
@@ -586,8 +594,7 @@ def test_destroy_no_args_zero_containers_exits_clean(tmp_path, mocker):
 
 
 def test_destroy_named_prunes_orphaned_op_when_no_container(tmp_path, monkeypatch, mocker):
-    """A failed background `gie new` (no container) leaves a job row; destroying
-    its name clears the row instead of erroring."""
+    """A failed background create leaves a job row, not a container to destroy."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     _, destroy_mock = _setup(tmp_path, mocker, [])
     mocker.patch(
@@ -608,14 +615,15 @@ def test_destroy_named_prunes_orphaned_op_when_no_container(tmp_path, monkeypatc
             container_name="myrepo-feat-pre",
             container_prefix="myrepo",
             branch="feat/pre",
-            pid=1,
+            pid=2**31,
             log_path="/l",
             now=datetime.now(UTC),
         )
 
     result = CliRunner().invoke(app, ["destroy", "feat-pre", "--force"])
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
+    assert "nothing to destroy" in result.output.lower()
     assert "feat-pre" in result.output
     destroy_mock.assert_not_called()
     with Session(get_engine()) as s:
@@ -636,6 +644,77 @@ def test_destroy_named_unknown_with_no_op_errors(tmp_path, monkeypatch, mocker):
     assert result.exit_code == 1
     assert "no such container" in result.output
     destroy_mock.assert_not_called()
+
+
+@pytest.mark.skipif(not hasattr(signal, "pidfd_send_signal"), reason="requires Linux pidfds")
+@pytest.mark.parametrize("recycled", [False, True])
+def test_destroy_waits_for_in_flight_create_but_never_signals_a_recycled_pid(
+    tmp_path, mocker, recycled
+):
+    name = "myrepo-feat-a"
+    ready = tmp_path / "ready"
+    instance = tmp_path / name
+    incus, destroy = _setup(tmp_path, mocker, [])
+    # Exercise the actual teardown; only Incus is faked at this seam.
+    mocker.stop(destroy)
+    incus.exists.side_effect = lambda candidate: candidate == name and instance.exists()
+    incus.list_containers.side_effect = lambda **kwargs: (
+        [_payload(name, "Stopped")] if instance.exists() else []
+    )
+    incus.delete.side_effect = lambda *args, **kwargs: instance.unlink()
+    # Model an init that is already in flight but not visible to Incus list.
+    # The worker finishes that call after receiving SIGTERM, then exits.
+    script = """
+import signal, sys, time
+from pathlib import Path
+def finish_init(*_):
+    time.sleep(0.1)
+    Path(sys.argv[2]).touch()
+    sys.exit(0)
+signal.signal(signal.SIGTERM, finish_init)
+Path(sys.argv[1]).touch()
+time.sleep(10)
+"""
+    with subprocess.Popen([sys.executable, "-c", script, str(ready), str(instance)]) as proc:
+        try:
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert ready.exists(), "worker did not enter init"
+            with Session(get_engine()) as s:
+                background.start_job(
+                    s,
+                    container_name=name,
+                    container_prefix="myrepo",
+                    branch="feat-a",
+                    pid=proc.pid,
+                    log_path="/l",
+                    now=datetime.now(UTC),
+                )
+                if recycled:
+                    row = background.get_job(s, name)
+                    assert row is not None and row.pid_start is not None
+                    row.pid_start -= 1
+                    s.commit()
+            send = mocker.spy(signal, "pidfd_send_signal")
+
+            result = CliRunner().invoke(app, ["destroy", "feat-a", "--force", "--no-background"])
+
+            if recycled:
+                send.assert_not_called()
+                assert result.exit_code == 1, result.output
+                assert "nothing to destroy" in result.output.lower()
+                incus.delete.assert_not_called()
+            else:
+                assert result.exit_code == 0, result.output
+                assert proc.poll() == 0, "destroy returned before the create worker exited"
+                incus.delete.assert_called_once_with(name, force=True)
+            assert not instance.exists()
+            with Session(get_engine()) as s:
+                assert background.get_job(s, name) is None
+        finally:
+            if proc.poll() is None:
+                proc.kill()
 
 
 def test_destroy_worker_success_deletes_op(tmp_path, monkeypatch, mocker):
@@ -870,13 +949,14 @@ def test_destroy_background_orphan_op_prune_stays_synchronous(tmp_path, monkeypa
             container_name="myrepo-ghost",
             container_prefix="myrepo",
             branch=None,
-            pid=1,
+            pid=2**31,
             log_path="/l",
             now=datetime.now(UTC),
         )
 
     result = CliRunner().invoke(app, ["destroy", "ghost", "--background", "--force"])
-    assert result.exit_code == 0, result.stdout
+    assert result.exit_code == 1, result.output
+    assert "nothing to destroy" in result.output.lower()
     popen_mock.assert_not_called()
     with Session(get_engine()) as s:
         assert background.list_jobs(s, "myrepo") == {}

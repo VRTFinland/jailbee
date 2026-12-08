@@ -1866,6 +1866,36 @@ def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
     assert actions.attention.overlay == "none"
 
 
+def test_web_single_destroy_of_creating_container_uses_bulk_destroy_argv():
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    name = "alpha-creating"
+    factory = FakeSourceFactory(
+        initial=snapshot_of(repo_group("alpha", container(name, state="Creating")))
+    )
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["destroy"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = flat_items(receive(ws, "action_menus")["containers"][name])
+        destroy = next(item for item in items if item["label"] == "Destroy")
+        send(ws, "run_menu_item", request_id="single", item_id=destroy["id"])
+        receive(ws, "action_started")
+        send(ws, "run_bulk_action", request_id="bulk", verb="destroy", targets=[name])
+        receive(ws, "action_started")
+
+    assert factory.only.runs[0].argv == ["destroy", name, "--force", "--background"]
+    assert factory.only.runs[0].argv == factory.only.batches[0].requests[0].argv
+
+
 def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
     """A browser-started action gets the host user's environment (HOME, PATH,
     the SSH agent), the same as a terminal-dashboard action; without it `git

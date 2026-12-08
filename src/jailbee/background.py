@@ -16,6 +16,8 @@ with the default, and nothing fails. Whenever `NewContainerOptions` or
 from __future__ import annotations
 
 import os
+import select as io_select
+import signal
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -462,6 +464,44 @@ def process_start_ticks(pid: int, *, proc_root: Path = _PROC_ROOT) -> int | None
     """
     stat = _proc_stat(proc_root, pid)
     return None if stat is None else stat[1]
+
+
+def stop_create_worker(row: BackgroundJob, *, timeout: float = 30) -> bool:
+    """Stop and wait for the identified create worker, or return False if gone.
+
+    Open the pidfd *before* checking start ticks. It pins the signal and the
+    wait to the same process, even if the numeric pid is recycled after the
+    check. A timeout is a refusal, not a reason to interrupt an Incus copy.
+    """
+    pid = row.pid
+    if pid <= 0:
+        return False
+    if row.pid_start is None or not hasattr(os, "pidfd_open"):
+        if not worker_alive(pid, pid_start=row.pid_start):
+            return False
+        raise ValueError(f"cannot verify the create worker (pid {pid}); retry after it exits")
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            poll = io_select.poll()
+            poll.register(fd, io_select.POLLIN)
+            if poll.poll(0):
+                return False
+            start = process_start_ticks(pid)
+            if start is None and not poll.poll(0):
+                raise ValueError(f"cannot verify the create worker (pid {pid})")
+            if start != row.pid_start:
+                return False
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            if not poll.poll(round(timeout * 1000)):
+                raise ValueError(f"create worker {pid} is still stopping; retry destroy after it exits")
+            return True
+        finally:
+            os.close(fd)
+    except (ProcessLookupError, OverflowError):
+        return False
+    except OSError as exc:
+        raise ValueError(f"could not stop create worker {pid}: {exc}") from exc
 
 
 def worker_alive(

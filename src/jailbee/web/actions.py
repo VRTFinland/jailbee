@@ -19,6 +19,7 @@ from jailbee.dashboard.bulk import (
     TRACKED_VERBS,
     BulkAction,
     bulk_actions,
+    bulk_argv,
     foreground_runs,
 )
 from jailbee.dashboard.commands import (
@@ -290,7 +291,7 @@ class BrowserActions:
                 from jailbee.dashboard.bulk import ASKS_ITSELF
 
                 item["asks_itself"] = (
-                    bare_verb(verb) in ASKS_ITSELF
+                    bare_verb(verb) in ASKS_ITSELF - {"destroy"}
                     or bare_verb(verb)
                     in {"fork", "agent-restart", "snapshot:restore", "snapshot:delete"}
                     or verb == "view:restart-session"
@@ -1034,9 +1035,15 @@ class BrowserActions:
                     commands = dact.container_prompt_commands(
                         container, group, self.ctx.deps.action_policy.policy, transport="web"
                     )
-                    argv = (
-                        commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
-                    )
+                    if verb == "destroy":
+                        # The browser has already confirmed the destructive action.
+                        argv = bulk_argv(verb, name)
+                    else:
+                        argv = (
+                            commands[verb][1]
+                            if verb in commands
+                            else dashboard_action_argv(verb, name)
+                        )
             return self.start_command(
                 message.request_id, argv, target=name, root=root, prefix=prefix
             )
@@ -1159,9 +1166,10 @@ class BrowserActions:
                     )
                     if group.repo_root is None:
                         raise ValueError("Repository unavailable")
-                    argv = dashboard_action_argv(plan.verb, name)
-                    if plan.verb in TRACKED_VERBS:
-                        argv.append("--background")
+                    argv = bulk_argv(plan.verb, name) if plan.verb == "destroy" else (
+                        dashboard_action_argv(plan.verb, name)
+                        + (["--background"] if plan.verb in TRACKED_VERBS else [])
+                    )
                     resolved.append((argv, group.repo_root, group.prefix, name))
             requests = []
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)

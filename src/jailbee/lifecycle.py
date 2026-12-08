@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import re
+import signal
+import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1935,6 +1938,32 @@ def _record_child_baseline(cfg: Config, incus: Incus, name: str, repo_dir: str) 
         warn(f"Container created, but failed to record the child's starting commit: {e}")
 
 
+@contextmanager
+def _finish_instance_creation() -> Iterator[None]:
+    """Keep the worker alive until the synchronous Incus create has settled.
+
+    Killing the Python worker (or the Incus client) cannot cancel a request
+    already accepted by incusd. Destroy must not observe its absence before
+    that request makes an instance visible.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield  # The detached worker runs creation on its main thread.
+        return
+    interrupted = False
+
+    def defer(signum: int, frame: object) -> None:
+        nonlocal interrupted
+        interrupted = True
+
+    previous = signal.signal(signal.SIGTERM, defer)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        if interrupted:
+            signal.raise_signal(signal.SIGTERM)
+
+
 def _create_instance(cfg: Config, incus: Incus, opts: NewContainerOptions, name: str) -> None:
     """Create the instance: copy the golden instance, or init from an image.
 
@@ -1958,9 +1987,11 @@ def _create_instance(cfg: Config, incus: Incus, opts: NewContainerOptions, name:
                 f"Copying the golden to pool '{opts.storage_pool}' "
                 f"(golden is on '{golden_pool}'): a full copy, not a snapshot"
             )
-        incus.copy(golden, name, storage_pool=target, instance_only=True, **extra)
+        with _finish_instance_creation():
+            incus.copy(golden, name, storage_pool=target, instance_only=True, **extra)
         return
-    incus.init(opts.from_base, name, storage_pool=opts.storage_pool, **extra)
+    with _finish_instance_creation():
+        incus.init(opts.from_base, name, storage_pool=opts.storage_pool, **extra)
 
 
 @dataclass
@@ -3396,6 +3427,20 @@ def boot_container(
             sync.refresh_container_base(cfg, incus, name, base_branch=base_branch, force=False)
         except Exception:
             pass
+
+
+def clear_destroy_job(job: BackgroundJob) -> bool:
+    """Clear a dead job, but not a replacement that started during destroy."""
+    from sqlmodel import Session
+
+    from jailbee import background
+    from jailbee.db import get_engine
+
+    with Session(get_engine()) as session:
+        current = background.get_job(session, job.container_name)
+        if current is None or (current.pid, current.started_at) != (job.pid, job.started_at):
+            return False
+        return background.clear_job(session, job.container_name).cleared
 
 
 def destroy_container(
