@@ -502,9 +502,12 @@ def launch_background(
     """
     from datetime import datetime as _dt
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from jailbee import background as bg
     from jailbee.container_locks import creation_locked
     from jailbee.db import state_dir
+    from jailbee.lifecycle import lookup_background_job
 
     log_dir = state_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -514,9 +517,12 @@ def launch_background(
     job = bg.op_to_job(opts, container_name=container_name, log_path=str(log_path))
     job_file = log_dir / f"{container_name}-{stamp}.job.json"
     with creation_locked(cfg.container_prefix):
-        from jailbee.lifecycle import lookup_background_job
-
-        existing = lookup_background_job(cfg, container_name)
+        try:
+            existing = lookup_background_job(cfg, container_name)
+        except (SQLAlchemyError, OSError) as exc:
+            raise CreateError(
+                "Cannot start background creation without a job record; try --no-background"
+            ) from exc
         if (
             existing is not None
             and existing.container_name == container_name

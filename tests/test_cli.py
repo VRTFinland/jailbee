@@ -8867,9 +8867,8 @@ def test_new_background_refuses_to_release_worker_without_a_job_table(
     result = CliRunner().invoke(app, ["new", "feat/foo", "--background"])
 
     assert result.exit_code == 1, result.output
-    popen_mock.assert_called_once()
+    popen_mock.assert_not_called()
     combined = result.output + (result.stderr or "")
-    assert "could not record the new job row" in combined
     assert "Cannot start background creation without a job record" in combined
 
 

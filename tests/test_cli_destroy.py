@@ -748,15 +748,6 @@ def test_listed_destroy_cleans_dead_creation_without_instance(tmp_path, monkeypa
         assert background.get_job(session, name) is None
 
 
-def test_new_worker_launch_gate_eof_refuses_creation(tmp_path, mocker):
-    create = mocker.patch("jailbee.lifecycle.new_container")
-    result = CliRunner().invoke(
-        app, ["_new-worker", "--job", str(tmp_path / "job"), "--launch-gate"], input=""
-    )
-    assert result.exit_code == 1
-    create.assert_not_called()
-
-
 @pytest.mark.skipif(not hasattr(signal, "pidfd_send_signal"), reason="requires Linux pidfds")
 @pytest.mark.parametrize(
     "recycled, selector", [(False, "feat-a"), (True, "feat-a"), (False, "--all")]

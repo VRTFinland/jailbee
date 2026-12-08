@@ -163,7 +163,8 @@ def test_new_wait_and_no_wait_are_mutually_exclusive(tmp_path, mocker):
     assert "mutually exclusive" in result.output
 
 
-def test_new_worker_does_not_spawn_a_supervisor(tmp_path, mocker):
+@pytest.mark.parametrize("gate_input", ["", "1"])
+def test_new_worker_checks_launch_gate_before_creating(tmp_path, mocker, gate_input):
     """A background `jailbee new` is already a detached worker: it continues
     past the boundary in-process rather than handing to a second one, whose
     `start_job` would replace its own job row."""
@@ -195,7 +196,14 @@ def test_new_worker_does_not_spawn_a_supervisor(tmp_path, mocker):
         json.dumps(background.op_to_job(opts, container_name="myrepo-feat-a", log_path="/l"))
     )
 
-    result = runner.invoke(app, ["_new-worker", "--job", str(job_file)])
+    result = runner.invoke(
+        app, ["_new-worker", "--job", str(job_file), "--launch-gate"], input=gate_input
+    )
+
+    if not gate_input:
+        assert result.exit_code == 1, result.output
+        new_container.assert_not_called()
+        return
 
     assert result.exit_code == 0, result.output
     assert spawn.call_count == 0
