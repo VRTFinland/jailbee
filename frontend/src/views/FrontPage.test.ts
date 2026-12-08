@@ -26,12 +26,13 @@ function viewWith(name: string, seq: number): FrontPageView {
 
 function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
-    const send = vi.fn()
+    const send = vi.fn((_message: any) => true)
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
         return {start() {}, stop() {}, send}
     })
     dashboard.start()
+    handlers!.onConnectionChange?.(true)
     const push = (view: FrontPageView) => {
         handlers!.onMessage({type: "front_page", v: PROTOCOL_VERSION, view})
     }
@@ -55,6 +56,448 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it('handles list keys from a focused sort header without taking horizontal arrows', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, message, router} = setup()
+        const view = orchestrationView()
+        push(view)
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+        ]})
+        document.body.append(wrapper.element)
+        try {
+            await nextTick()
+            const header = getByRole(wrapper.element, 'button', {name: /^NAME$/})
+            header.focus()
+            const press = async (value: string) => {
+                const event = new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true})
+                header.dispatchEvent(event)
+                await nextTick()
+                return event.defaultPrevented
+            }
+            expect(await press('j')).toBe(true)
+            expect(await press('ArrowRight')).toBe(false)
+            expect(await press('ArrowLeft')).toBe(false)
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+            expect(await press('Enter')).toBe(true)
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        } finally { wrapper.unmount() }
+    })
+
+    it('previews drag widths without saving until release and supports keyboard resizing', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
+        const {wrapper} = setup()
+        const handle = wrapper.get('[role="separator"][aria-label="Resize container details"]')
+        const pane = wrapper.get('aside[aria-label="Container details"]').element as HTMLElement
+        const pointer = (target: EventTarget, kind: string, x: number) => {
+            const event = new MouseEvent(kind, {clientX: x, button: 0, bubbles: true, cancelable: true})
+            Object.defineProperty(event, 'pointerId', {value: 1})
+            target.dispatchEvent(event)
+        }
+        const saved = () => localStorage.getItem('jailbee.detailsPaneWidth')
+        try {
+            pointer(handle.element, 'pointerdown', 600)
+            pointer(window, 'pointermove', 555)
+            await nextTick()
+            expect(pane.style.width).toBe('405px')
+            expect(saved()).toBe('360')
+            pointer(window, 'pointerup', 555)
+            expect(saved()).toBe('405')
+            await handle.trigger('keydown', {key: 'ArrowLeft'})
+            expect(pane.style.width).toBe('421px')
+            expect(saved()).toBe('421')
+            pointer(handle.element, 'pointerdown', 600)
+            pointer(window, 'pointermove', 580)
+            pointer(window, 'pointercancel', 580)
+            await nextTick()
+            expect(pane.style.width).toBe('421px')
+            expect(saved()).toBe('421')
+        } finally { wrapper.unmount() }
+    })
+    it('keeps the cursor on the same container after reorder and remembers pane controls', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
+        const {wrapper, push} = setup()
+        const view = orchestrationView()
+        push(view)
+        await nextTick()
+        await wrapper.get('tr[data-container="alpha-task-a"]').trigger('click')
+        view.repos[0].containers.reverse()
+        push({...view, seq: view.seq + 1})
+        await nextTick()
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
+        await wrapper.get('button.pane-toggle').trigger('click')
+        expect(wrapper.find('[aria-label="Container details"]').exists()).toBe(false)
+        wrapper.unmount()
+        reloadSettings()
+        const next = setup().wrapper
+        expect(next.find('[aria-label="Container details"]').exists()).toBe(false)
+        await next.get('button[aria-label="Expand details"]').trigger('click')
+        expect(next.find('[aria-label="Container details"]').exists()).toBe(true)
+        next.unmount()
+    })
+
+    it('navigates and selects visible list rows with the keyboard', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'all', detailsPaneOpen: true})
+        const {wrapper, push, message, router} = setup()
+        push(orchestrationView())
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const key = async (value: string, options: KeyboardEventInit = {}) => {
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: value, cancelable: true, ...options}))
+            await nextTick()
+        }
+        await key('j')
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('ArrowDown')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
+        await key(' ')
+        expect(wrapper.get('tr[data-container="alpha-task-a"]').classes()).toContain('selected')
+        await key(' ')
+        expect(wrapper.get('tr[data-container="alpha-task-a"]').classes()).not.toContain('selected')
+        await key('k')
+        await key('ArrowRight', {ctrlKey: true})
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('Enter')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        wrapper.unmount()
+    })
+
+    it('focuses the filter and leaves fields and browser modifiers alone', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'all'})
+        const {wrapper} = setup()
+        document.body.append(wrapper.element)
+        const input = document.createElement('input')
+        document.body.append(input)
+        try {
+            const key = (target: EventTarget, value: string, options: KeyboardEventInit = {}) => {
+                const event = new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true, ...options})
+                target.dispatchEvent(event)
+                return event
+            }
+            input.focus()
+            expect(key(input, 'j').defaultPrevented).toBe(false)
+            await nextTick()
+            expect(wrapper.find('tr.cursor').exists()).toBe(false)
+            input.blur()
+            expect(key(window, 'j', {metaKey: true}).defaultPrevented).toBe(false)
+            await nextTick()
+            expect(wrapper.find('tr.cursor').exists()).toBe(false)
+            expect(key(window, '/').defaultPrevented).toBe(true)
+            expect(document.activeElement?.getAttribute('aria-label')).toBe('Container filter: All')
+        } finally { wrapper.unmount(); input.remove() }
+    })
+
+    it('shows details for the clicked row without navigating', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, send, router} = setup()
+        wrapper.vm.$.appContext.provides[DASHBOARD as symbol].state.connected = true
+        await wrapper.get('tr[data-container="alpha-1"]').trigger('click')
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('alpha-1')
+        expect(send.mock.calls.map(call => call[0])).toContainEqual(expect.objectContaining({type: 'container_details', name: 'alpha-1'}))
+        wrapper.unmount()
+    })
+    it("chooses columns through the list header and saves the selection", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        const name = getByRole(dialog, 'checkbox', {name: 'NAME'}) as HTMLInputElement
+        expect(name.checked).toBe(true)
+        expect(name.disabled).toBe(true)
+        const state = getByRole(dialog, 'checkbox', {name: 'STATE'}) as HTMLInputElement
+        expect(state.checked).toBe(false)
+        state.checked = true
+        state.dispatchEvent(new Event('change', {bubbles: true}))
+        await nextTick()
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false}))
+        wrapper.unmount()
+    })
+    it('does not open a medium-width modal while navigating rows', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true})
+        const {wrapper, push, message} = setup()
+        push(orchestrationView())
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+        await nextTick()
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+        await nextTick()
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+        await wrapper.get('button[aria-label="Expand details"]').trigger('click')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+    it('keeps rapid column toggles before the server replies', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        for (const label of ['CPU', 'STATE']) {
+            const input = getByRole(dialog, 'checkbox', {name: label}) as HTMLInputElement
+            input.checked = true
+            input.dispatchEvent(new Event('change', {bubbles: true}))
+            await nextTick()
+        }
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'state']}))
+        wrapper.unmount()
+    })
+    it('shows a rejected column change and restores the confirmed selection', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
+        const input = getByRole(dialog, 'checkbox', {name: 'CPU'}) as HTMLInputElement
+        input.checked = true
+        input.dispatchEvent(new Event('change', {bubbles: true}))
+        await nextTick()
+        expect(getByRole(dialog, 'status').textContent).toContain('Saving')
+        const request = send.mock.calls.at(-1)![0]
+        message({type: 'view_settings_error', v: PROTOCOL_VERSION, request_id: request.request_id, message: 'Rejected'})
+        await nextTick()
+        expect(getByRole(dialog, 'alert').textContent).toBe('Rejected')
+        expect(input.checked).toBe(false)
+        wrapper.unmount()
+    })
+    it('reorders columns using accessible buttons', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await wrapper.get('button[aria-label="Move STATE up"]').trigger('click')
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: null, sort_desc: false}))
+        wrapper.unmount()
+    })
+    it('reorders enabled columns by dragging without moving name', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, message, send} = setup()
+        message({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: 'cpu', sort_desc: true, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
+            {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
+        ]})
+        await nextTick()
+        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        const rows = wrapper.findAll('.column-row')
+        expect(rows.map(row => row.get('label').text().trim())).toEqual(['NAME', 'CPU', 'STATE'])
+        expect(rows[0].attributes('draggable')).toBe('false')
+        await rows[2].trigger('dragstart')
+        await rows[0].trigger('drop')
+        expect(send).not.toHaveBeenCalled()
+        await rows[2].trigger('dragstart')
+        await rows[1].trigger('drop')
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: 'cpu', sort_desc: true}))
+        wrapper.unmount()
+    })
+
+    it("renders rich list cells and preserves unknown column text", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push} = setup()
+        const view = viewWith('alpha-1', 2)
+        const names = ['name', 'cpu', 'mem_pct', 'agent_compact', 'wt', 'ahead_count', 'conflict', 'pr', 'outbox', 'children', 'state', 'custom']
+        view.columns = names.map(name => ({name, header: name}))
+        const row = view.repos[0].containers[0]
+        row.cells = ['alpha-1', '45%', '50%', 'busy', '+12 -3', '2', 'conflict', '#42', '3', '1/2', 'Running', 'plain value']
+        row.card = {cpu: {percent: 45, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: 50, limit_bytes: 100, load_level: 'mid'}, git: {ahead: 2, behind: 0}, sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 120}], pr: {number: 42, state: 'open', slug: 'example/repo'}}
+        row.orchestrator = true; row.child_count = 2; row.active_child_count = 1
+        push(view)
+        await nextTick()
+        const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
+        expect(cells[1].find('[data-resource-bar]').exists()).toBe(true)
+        expect(cells[2].find('[data-resource-bar]').exists()).toBe(true)
+        expect(cells[3].text()).toContain('busy')
+        expect(cells[4].find('[data-additions]').text()).toBe('+12')
+        expect(cells[4].find('[data-deletions]').text()).toBe('-3')
+        expect(cells[5].text()).toContain('2')
+        expect(cells[6].text()).toContain('conflict')
+        expect(cells[7].get('a').attributes('href')).toBe('https://github.com/example/repo/pull/42')
+        expect(cells[8].text()).toContain('3')
+        expect(cells[9].text()).toContain('1/2')
+        expect(cells[10].get('[role="img"]').attributes('aria-label')).toBe('running')
+        expect(cells[11].text()).toBe('plain value')
+        wrapper.unmount()
+    })
+    it.each([
+        {width: 1280, eink: false, list: true},
+        {width: 390, eink: false, list: false},
+        {width: 1280, eink: true, list: false},
+    ])("defaults to list=$list at $width px (e-ink=$eink)", async ({width, eink, list}) => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(width >= 900px)" && width >= 900,
+            addEventListener() {}, removeEventListener() {},
+        }))
+        updateSettings({einkMode: eink})
+        const {wrapper} = setup()
+        try {
+            await nextTick()
+            expect(wrapper.find('table[aria-label="Containers"]').exists()).toBe(list)
+            expect(wrapper.find('li[data-container="alpha-1"]').exists()).toBe(!list)
+        } finally {
+            wrapper.unmount()
+        }
+    })
+
+    it("remembers the title bar layout choice across reloads, overriding width and e-ink", async () => {
+        updateSettings({einkMode: true})
+        const initial = setup().wrapper
+        const toggle = () => initial.get('header button[aria-label="Show list"]')
+        expect(initial.find('header button[aria-label="Container filter: All"]').exists()).toBe(true)
+        await toggle().trigger('click')
+        expect(initial.find('table[aria-label="Containers"]').exists()).toBe(true)
+        initial.unmount()
+
+        reloadSettings()
+        const reloaded = setup().wrapper
+        expect(reloaded.find('table[aria-label="Containers"]').exists()).toBe(true)
+        await reloaded.get('header button[aria-label="Show cards"]').trigger('click')
+        expect(reloaded.find('li[data-container="alpha-1"]').exists()).toBe(true)
+        reloaded.unmount()
+
+        updateSettings({einkMode: false})
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {},
+        }))
+        reloadSettings()
+        const desktop = setup().wrapper
+        expect(desktop.find('li[data-container="alpha-1"]').exists()).toBe(true)
+        desktop.unmount()
+    })
+
+    it("renders repository headings and a linked family tree with the snapshot's cells", async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, router} = setup()
+        const view = orchestrationView()
+        view.columns.push({name: 'doing', header: 'DOING'})
+        const rows = view.repos[0].containers
+        rows[0].agent = 'waiting'
+        rows[0].cells.push('Review requested')
+        rows[1].agent = 'busy'
+        rows[1].cells.push('Running tests')
+        rows[2].create_phase = 'Provisioning'
+        push(view)
+        await nextTick()
+
+        const table = wrapper.get('table')
+        expect(table.findAll('th[scope="col"]').map(cell => cell.text()).slice(0, 2)).toEqual(['NAME', 'DOING'])
+        const group = table.get('tbody[data-repo="alpha"]')
+        const header = group.get('th[scope="rowgroup"]')
+        expect(header.text()).toContain('1 waiting')
+        expect(header.text()).toContain('1 working')
+        expect(header.find('button[aria-label="Actions for repository alpha"]').exists()).toBe(true)
+        expect(group.findAll('tr[data-container]').map(row => row.attributes('data-container'))).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
+        expect(group.get('[data-container="alpha-orch"]').text()).not.toContain('└')
+        const child = group.get('[data-container="alpha-task-a"]')
+        expect(child.text()).toContain('└')
+        expect(child.text()).toContain('Running tests')
+        expect(group.get('[data-container="alpha-task-b"]').text()).toContain('Creating · Provisioning')
+        const link = child.get('a')
+        expect(link.text()).toBe('task-a')
+        await link.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-task-a')
+        wrapper.unmount()
+    })
+
+    it('keeps the active filter and folded repositories when switching layouts', async () => {
+        updateSettings({containerLayout: 'list', containerFilter: 'active'})
+        const {wrapper, push} = setup()
+        const view = orchestrationView()
+        view.filters = {active: {visible: ['alpha-orch', 'alpha-task-a'], context: ['alpha-orch']}}
+        push(view)
+        await nextTick()
+        const button = (label: string) => getByRole(wrapper.element, 'button', {name: label})
+        expect(wrapper.find('[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        button('Collapse repository alpha').click()
+        await nextTick()
+        expect(wrapper.findAll('[data-container]')).toHaveLength(0)
+        button('Show cards').click()
+        await nextTick()
+        expect(wrapper.findAll('[data-container]')).toHaveLength(0)
+        expect(button('Expand repository alpha').getAttribute('aria-expanded')).toBe('false')
+        button('Expand repository alpha').click()
+        await nextTick()
+        expect(wrapper.find('li[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        button('Show list').click()
+        await nextTick()
+        expect(wrapper.find('tr[data-container="alpha-task-a"]').exists()).toBe(true)
+        expect(wrapper.find('[data-container="alpha-task-b"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('uses the same row actions and bulk selection in list and cards', async () => {
+        updateSettings({containerLayout: 'list'})
+        const {wrapper, push, send, message, router} = setup()
+        const view = orchestrationView()
+        push(view)
+        message(contextMenus({commands: true, names: view.repos[0].containers.map(row => row.name)}))
+        await nextTick()
+
+        const row = (name: string) => wrapper.get(`tr[data-container="${name}"]`)
+        const trigger = 'button[aria-label="Actions for orch"]'
+        expect(row('alpha-orch').find(trigger).exists()).toBe(true)
+        await row('alpha-orch').get(trigger).trigger('click')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+        await row('alpha-orch').trigger('contextmenu')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+
+        await row('alpha-orch').get('a').trigger('click', {ctrlKey: true})
+        await row('alpha-orch').get(trigger).trigger('click')
+        expect(row('alpha-orch').get(trigger).attributes('aria-expanded')).toBe('true')
+        await row('alpha-orch').get(trigger).trigger('click')
+        await row('alpha-task-b').trigger('click', {shiftKey: true})
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        await wrapper.get('header button[aria-label="Show cards"]').trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        expect(wrapper.findAll('li.selected[data-container]')).toHaveLength(3)
+        await wrapper.get('header button[aria-label="Show list"]').trigger('click')
+        expect(wrapper.findAll('tr.selected[data-container]')).toHaveLength(3)
+        message({type: 'action_state', v: PROTOCOL_VERSION, entries: [{
+            entry_id: 123, argv: ['restart', 'alpha-orch'], target: 'alpha-orch', origin: 'Phone', state: 'running', finished: false,
+        }]})
+        await nextTick()
+        expect(row('alpha-orch').get('[role="status"]').text()).toContain('restart')
+        const current = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions').at(-1)
+        expect(current.targets).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: current.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        await nextTick()
+        getByRole(wrapper.get<HTMLElement>('[role="toolbar"]').element, 'button', {name: 'Restart'}).click()
+        expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'run_bulk_action', verb: 'restart', targets: current.targets})
+        wrapper.unmount()
+    })
+
     it("opens a repository's Session history from its heading menu while commands are disabled", async () => {
         const {wrapper, router} = setup()
         await wrapper.get('[aria-label="Actions for repository alpha"]').trigger("click")
@@ -176,7 +619,7 @@ describe("FrontPage", () => {
     })
     beforeEach(() => {
         vi.useFakeTimers()
-        vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(width >= 1200px)", addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
     })
     afterEach(() => {
@@ -213,8 +656,12 @@ describe("FrontPage", () => {
 
     it("updates an orchestrator family on live snapshots without reloading", async () => {
         const {wrapper, push} = setup()
-        push(orchestrationView())
+        const initial = orchestrationView()
+        initial.repos[0].containers[0].cells[0] = 'incorrect cell'
+        push(initial)
         await nextTick()
+        expect(wrapper.get('[data-family="alpha-orch"] .family-heading').text()).toContain('orch')
+        expect(wrapper.get('[data-family="alpha-orch"] .family-heading').text()).not.toContain('incorrect cell')
         expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual([
             "alpha-orch", "alpha-task-a", "alpha-task-b",
         ])

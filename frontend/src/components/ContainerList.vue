@@ -1,0 +1,62 @@
+<script setup lang="ts">
+import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
+import type {ColumnHead, RepoRow} from '../protocol'
+import {fitListColumns} from './listColumns'
+import ContainerListRow from './ContainerListRow.vue'
+import ColumnChooser from './ColumnChooser.vue'
+import {useDashboard} from '../dashboard'
+const dashboard = useDashboard()
+import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
+
+const props = defineProps<{
+    sortField: string | null; sortDesc: boolean; sortable: ReadonlySet<string>
+    columns: ColumnHead[]; repos: RepoRow[]; folded: ReadonlySet<string>
+    context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]; cursor?: string | null
+}>()
+const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]; sort: [name: string]}>()
+const viewport = ref<HTMLElement>()
+const width = ref(Infinity)
+const shown = computed(() => fitListColumns(props.columns, width.value))
+const indices = computed(() => shown.value.map(column => props.columns.indexOf(column)))
+let observer: ResizeObserver | undefined
+onMounted(() => {
+    if (!viewport.value || typeof ResizeObserver === 'undefined') return
+    observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width > 0) width.value = entry.contentRect.width })
+    observer.observe(viewport.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+</script>
+
+<template>
+    <div ref="viewport" class="table-scroll">
+        <table aria-label="Containers">
+            <thead>
+                <tr>
+                    <th v-for="column in shown" :key="column.name" scope="col" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
+                        <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
+                        <template v-else>{{ column.header }}</template>
+                    </th>
+                    <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></th>
+                </tr>
+            </thead>
+            <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
+                <tr class="repo-row"><th scope="rowgroup" :colspan="shown.length + 1"><slot name="heading" :repo="repo" /></th></tr>
+                <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
+                    :row="row" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
+                    :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
+                    @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
+            </tbody>
+        </table>
+    </div>
+</template>
+
+<style scoped>
+.table-scroll { overflow-x: auto; }
+table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
+.identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
+th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
+thead th { height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+.sort-mark { margin-inline-start: var(--md-space-4); }
+thead button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
+</style>

@@ -26,6 +26,7 @@ All live in `src/components/ui/`.
 
 | Job | Primitive | Notes |
 |---|---|---|
+| A container list value | `ListCell` | Renders a named dashboard column from its server-formatted text and optional card data, including status, resource metrics, session and git indicators; unknown columns retain their text. The List cells gallery covers the variants. |
 | A compact busy indicator | `BusyPill` | Displays an action in progress with its label, using the same small monospace typography as adjacent card session pills. |
 | An action preparing its first question | `PreparingAction` | Shows preparation progress and allows cancellation. |
 | A collapsible tool summary | `Disclosure` | `label`, optional `detail` summary, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. Labels share body typography with or without a summary. Container views use a collapsed Details summary (exceptions first, then uptime and tokens) and a separate Children disclosure, initially open when populated. |

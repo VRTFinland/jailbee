@@ -141,6 +141,12 @@ warnings, loose network). The slots keep a fixed order and column width, so the
 same fact sits in the same place on every card; an empty slot shows a faint dash.
 On a narrow card they wrap into two rows of three shared columns.
 Session icons reuse the ring's state vocabulary, including in the e-ink profile.
+In the container list, CPU and memory cells add a compact load bar and open their
+recent history on hover or focus. Agent state and age, non-clean merge state,
+linked pull requests, outbox counts, worktree additions and deletions, and active
+children are highlighted in their respective columns. Other columns retain the
+shared dashboard's text.
+
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
@@ -280,11 +286,38 @@ connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.
 This does not change the terminal dashboard's list.
 
-On the front page and repository lists, an orchestrator and its children form a
-labelled family group with an equal-width grid of cards. The orchestrator comes
-first; the header names it and counts children. Unlisted parents leave ordinary
-cards with a child badge. Names have no terminal tree glyphs. Child counts and container
-pages include children across all visible repositories; excluded repositories
+On the front page, **Show cards** / **Show list** next to the container filter
+switches layouts. The browser remembers an explicit choice on this device. Until
+you choose, the front page uses a list at 900 px and wider, and cards on narrower
+screens or with the e-ink display profile. The list shows the dashboard columns in
+a compact table, with a creation phase for containers still being created. Use the
+chevron on a repository heading to fold or unfold its rows, or the container name
+to open its page. Row action menus, right-click, Ctrl/Shift multi-select and bulk
+actions work as on cards. Selection, the filter and folded repositories stay in
+place when you switch layouts. Click a list row to inspect it in the right-hand
+details pane; double-click the row or follow its name link to open the container.
+Collapse or expand the pane and drag its left edge to resize it. With the
+resize handle focused, Left and Right resize the pane, and Home and End set its
+minimum and maximum width. Its visibility and width are remembered on this
+device. On narrower windows the pane opens as a dismissible overlay. The table
+hides lower-priority columns first, then scrolls horizontally with the container
+name pinned.
+
+In list view, `j`/`k` or Up and Down
+move the cursor and update the pane, Enter opens the container, Space toggles
+its bulk selection, and `/` focuses the container filter. These shortcuts do not
+intercept browser modifier shortcuts or keys entered in fields.
+
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+
+In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
+
+In the list, the tree indents children under their orchestrator. On cards,
+an orchestrator and its children form a labelled family group with an equal-width
+grid. The orchestrator comes first; the header names it and counts children.
+Unlisted parents leave ordinary cards with a child badge. Card names have no
+terminal tree glyphs. Child counts and container pages include children across all
+visible repositories; excluded repositories
 never contribute to counts. The orchestrator card shows active / total children,
 using the Active filter predicate; its tooltip breaks down orchestration states.
 Each child shows its state and runner when known.

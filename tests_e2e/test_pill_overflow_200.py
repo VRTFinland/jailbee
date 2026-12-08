@@ -6,6 +6,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import START, container, repo_group, snapshot_of
+from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
 
 STATES = ("busy", "idle", "waiting", "shell")
@@ -30,6 +31,7 @@ def _card_at(page: Page, server: E2EServer, count: int, width: int) -> Locator:
     _push(server, count)
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(server.url)
+    show_container_cards(page)
     card = page.locator('[data-container^="work-long-name"]')
     expect(card).to_be_visible()
     _resize(page, width)

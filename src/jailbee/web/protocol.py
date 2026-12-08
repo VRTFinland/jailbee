@@ -109,7 +109,8 @@ from jailbee.state_service.protocol import UserNotification
 #    Child containers submenu node to container menus.
 # 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
 # 62 (#236) adds short_title to quick-action chips and removes card_containers.
-PROTOCOL_VERSION = 62
+# 63 (#183) adds web list-view settings (columns, sort) and the view-settings messages.
+PROTOCOL_VERSION = 63
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -460,6 +461,40 @@ class ResolveUserNotification(_Message):
     key: str = Field(max_length=2048)
 
 
+class GetViewSettings(_Message):
+    type: Literal["get_view_settings"] = "get_view_settings"
+
+
+class SetViewSettings(_Message):
+    type: Literal["set_view_settings"] = "set_view_settings"
+    columns: list[str]
+    sort_field: str | None = None
+    sort_desc: bool = False
+    request_id: str | None = Field(default=None, max_length=128)
+
+
+class ViewField(BaseModel):
+    name: str
+    label: str
+    sortable: bool
+    sort_desc_first: bool
+
+
+class ViewSettings(_Message):
+    type: Literal["view_settings"] = "view_settings"
+    columns: list[str]
+    sort_field: str | None
+    sort_desc: bool
+    fields: list[ViewField]
+    request_id: str | None = None
+
+
+class ViewSettingsError(_Message):
+    type: Literal["view_settings_error"] = "view_settings_error"
+    message: str
+    request_id: str | None = None
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -492,6 +527,8 @@ ClientMessage = Annotated[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | GetViewSettings
+    | SetViewSettings
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
@@ -521,6 +558,8 @@ _CLIENT: TypeAdapter[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | GetViewSettings
+    | SetViewSettings
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
@@ -551,6 +590,8 @@ def decode_client(
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | GetViewSettings
+    | SetViewSettings
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
@@ -1225,6 +1266,8 @@ ServerMessageType = (
     | ContainerDetailsError
     | CardSettings
     | CardSettingsError
+    | ViewSettings
+    | ViewSettingsError
 )
 
 ServerMessage = Annotated[ServerMessageType, Field(discriminator="type")]

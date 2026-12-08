@@ -58,6 +58,7 @@ from jailbee.web.protocol import (
     GetActionView,
     GetBulkActions,
     GetCardSettings,
+    GetViewSettings,
     HistorySample,
     Locked,
     NotificationVisibility,
@@ -72,12 +73,15 @@ from jailbee.web.protocol import (
     RunMenuItem,
     ServerHello,
     SetCardSettings,
+    SetViewSettings,
     Status,
     StopAction,
     Subscribe,
     Unlocked,
     Unsubscribe,
     UserNotifications,
+    ViewSettings,
+    ViewSettingsError,
     decode_client,
     encode,
 )
@@ -281,6 +285,7 @@ async def _push(
     last_status: str | None = None
     last_notifications: UserNotifications | None = None
     last_snapshot: object = None
+    last_view_revision = -1
     while True:
         periodic_refresh = False
         try:
@@ -339,9 +344,25 @@ async def _push(
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.
-        if snapshot is not None and (snapshot is not last_snapshot or periodic_refresh):
+        if snapshot is not None and (
+            snapshot is not last_snapshot
+            or periodic_refresh
+            or last_view_revision != ctx.view_settings_revision
+        ):
             last_snapshot = snapshot
-            page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock()))
+            from jailbee.dashboard.columns import seed_view_state
+
+            if ctx.view_state is None:
+                async with ctx.card_settings_lock:
+                    if ctx.view_state is None:
+                        ctx.view_state = await run_in_threadpool(
+                            seed_view_state, ctx.deps.engine, "web"
+                        )
+            view_state = ctx.view_state
+            last_view_revision = ctx.view_settings_revision
+            page = FrontPage(
+                view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
+            )
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
@@ -740,6 +761,75 @@ async def _receive(
                 )
             )
 
+    async def view_settings_reply(message: GetViewSettings | SetViewSettings) -> None:
+        from dataclasses import replace
+
+        from jailbee.dashboard.columns import all_column_names, normalize_columns, seed_view_state
+        from jailbee.db.view_prefs import save_view_state
+        from jailbee.lifecycle import ls_field_specs
+        from jailbee.web.protocol import ViewField
+
+        async with ctx.card_settings_lock:
+            try:
+                if ctx.view_state is None:
+                    ctx.view_state = await run_in_threadpool(
+                        seed_view_state, ctx.deps.engine, "web"
+                    )
+                state = ctx.view_state
+                specs = ls_field_specs(now=ctx.deps.clock(), all_repos=False)
+                sortable = {spec.name for spec in specs if spec.sort is not None}
+                if isinstance(message, SetViewSettings):
+                    if any(name not in all_column_names() for name in message.columns):
+                        raise ValueError("Unknown column name")
+                    if message.sort_field is not None and message.sort_field not in sortable:
+                        raise ValueError("Unknown or non-sortable sort column")
+                    state = replace(
+                        state,
+                        columns=normalize_columns(message.columns),
+                        sort_field=message.sort_field,
+                        sort_desc=message.sort_desc,
+                    )
+                    await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
+                    ctx.view_state = state
+                valid_sort = state.sort_field in sortable
+                result = ViewSettings(
+                    columns=list(state.columns or ()),
+                    sort_field=state.sort_field if valid_sort else None,
+                    sort_desc=state.sort_desc if valid_sort else False,
+                    request_id=getattr(message, "request_id", None),
+                    fields=[
+                        ViewField(
+                            name=spec.name,
+                            label=spec.header,
+                            sortable=spec.sort is not None,
+                            sort_desc_first=spec.sort_desc_first,
+                        )
+                        for spec in specs
+                    ],
+                )
+                if isinstance(message, SetViewSettings):
+                    for listener, check in tuple(ctx.card_listeners.items()):
+                        if await check():
+                            await listener.send_quietly(result)
+                    ctx.view_settings_revision += 1
+                    ctx.hub.wake_subscribers()
+                else:
+                    await outbox.send(result)
+            except ValueError as exc:
+                await outbox.send(
+                    ViewSettingsError(
+                        message=str(exc), request_id=getattr(message, "request_id", None)
+                    )
+                )
+            except Exception:
+                log.exception("view settings failed")
+                await outbox.send(
+                    ViewSettingsError(
+                        message="View settings unavailable",
+                        request_id=getattr(message, "request_id", None),
+                    )
+                )
+
     async def card_settings_reply(message: GetCardSettings | SetCardSettings) -> None:
         async with ctx.card_settings_lock:
             try:
@@ -878,6 +968,8 @@ async def _receive(
                     else:
                         await outbox.send(ActionAccepted(request_id=message.request_id))
                         lanes.submit("runs", partial(resolve_run, message))
+                elif isinstance(message, (GetViewSettings, SetViewSettings)):
+                    lanes.submit("settings", partial(view_settings_reply, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):

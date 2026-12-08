@@ -19,6 +19,11 @@ before editing `## Unreleased`.
   notification clears it across devices without answering pending questions
   ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
 
+- Web dashboard container list ([#183](https://github.com/VRTFinland/jailbee/issues/183)):
+  wide screens default to a sortable table with foldable repositories,
+  orchestration trees, configurable columns and a container details pane.
+  Narrow screens and the e-ink profile still default to cards. The layouts
+  share filters, selection and actions; the device remembers the chosen layout.
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
   mid-turn appear where Claude absorbs them, with a faded queued bubble while

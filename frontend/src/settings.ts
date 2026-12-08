@@ -12,6 +12,7 @@ import {readItem, writeItem} from "./storage"
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]
 export const THEME_LABELS: Record<Theme, string> = {auto: "Auto", light: "Light", dark: "Dark", eink: "E-ink"}
+export type ContainerLayout = "cards" | "list"
 /** How the UI behaves: "eink" pages instead of scrolling and never animates. */
 export type DisplayProfile = "normal" | "eink"
 export const DISPLAY_PROFILES: readonly DisplayProfile[] = ["normal", "eink"]
@@ -43,6 +44,9 @@ export interface Settings {
     followNewMessages: boolean
     agentContext: MetaMode
     containerFilter: ContainerFilter
+    containerLayout: ContainerLayout | null
+    detailsPaneOpen: boolean
+    detailsPaneWidth: number
     liveSessionsOnly: boolean
     hideUnavailableMenuItems: boolean
 }
@@ -105,6 +109,14 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),
         serialize: String,
         fallback: () => "all",
+    },
+    detailsPaneOpen: {key: "jailbee.detailsPaneOpen", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
+    detailsPaneWidth: {key: "jailbee.detailsPaneWidth", parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= 280 && n <= 800 ? n : undefined }, serialize: String, fallback: () => 360},
+    containerLayout: {
+        key: "jailbee.containerLayout",
+        parse: raw => raw === "cards" || raw === "list" ? raw : undefined,
+        serialize: value => value ?? "",
+        fallback: () => null,
     },
     theme: {
         key: "jailbee.theme",
@@ -221,6 +233,9 @@ function loadAll(): Settings {
         followNewMessages: load("followNewMessages"),
         agentContext: load("agentContext"),
         containerFilter: load("containerFilter"),
+        containerLayout: load("containerLayout"),
+        detailsPaneOpen: load("detailsPaneOpen"),
+        detailsPaneWidth: load("detailsPaneWidth"),
         liveSessionsOnly: load("liveSessionsOnly"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
     }

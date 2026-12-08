@@ -5,12 +5,16 @@ export const PHONE_QUERY = "(width < 600px)"
 
 /** True while the viewport is phone-sized; false where `matchMedia` is missing. */
 export function usePhoneWidth(): Ref<boolean> {
-    const phone = ref(false)
-    if (typeof matchMedia === "undefined") return phone
-    const query = matchMedia(PHONE_QUERY)
-    phone.value = query.matches
-    const update = (event: {matches: boolean}) => { phone.value = event.matches }
+    return useMediaQuery(PHONE_QUERY)
+}
+
+export function useMediaQuery(media: string): Ref<boolean> {
+    const matches = ref(false)
+    if (typeof matchMedia === "undefined") return matches
+    const query = matchMedia(media)
+    matches.value = query.matches
+    const update = (event: {matches: boolean}) => { matches.value = event.matches }
     query.addEventListener?.("change", update)
     onBeforeUnmount(() => query.removeEventListener?.("change", update))
-    return phone
+    return matches
 }

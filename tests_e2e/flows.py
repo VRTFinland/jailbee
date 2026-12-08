@@ -27,6 +27,17 @@ def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     ).to_be_visible()
 
 
+def show_container_cards(page: Page) -> None:
+    """Use cards explicitly in scenarios that exercise the card layout."""
+    show_cards = page.get_by_role("button", name="Show cards", exact=True)
+    show_list = page.get_by_role("button", name="Show list", exact=True)
+    expect(show_cards.or_(show_list)).to_be_visible()
+    if show_list.is_visible():
+        show_list.click()
+    show_cards.click()
+    expect(show_list).to_be_visible()
+
+
 def pause_reader_follow(page: Page, *, title_visible: bool = True, from_end: bool = True) -> None:
     """Read from the top with real input; question navigation may already have left the end."""
     if from_end:

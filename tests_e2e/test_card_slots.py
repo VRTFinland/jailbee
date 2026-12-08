@@ -13,6 +13,7 @@ from playwright.sync_api import Page, WebSocketRoute, expect
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -57,6 +58,7 @@ def test_slots_share_columns_across_cards(
     server.push(snapshot_of(repo_group("work", *_cards())))
     logged_in.set_viewport_size({"width": width, "height": 900})
     logged_in.goto(server.url)
+    show_container_cards(logged_in)
     cards = logged_in.locator('[data-repo="work"] [data-container]')
     expect(cards).to_have_count(3)
     expect(logged_in.get_by_label("Orchestrator", exact=True)).to_be_visible()

@@ -13,7 +13,7 @@ from jailbee.accounts.models import AgentActivity
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView
 from tests.web_fakes import START, FakeClock, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin, reveal_setting
+from tests_e2e.flows import log_in_with_pin, reveal_setting, show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -22,6 +22,7 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     server: E2EServer, logged_in: Page, width: int
 ) -> None:
     page = logged_in
+    show_container_cards(page)
     page.set_viewport_size({"width": width, "height": 800})
     parent = container("work-orch", repo="work", state="Stopped")
     child = container(
@@ -102,6 +103,7 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
 
 
 def test_live_create_remains_visible_under_active(server: E2EServer, logged_in: Page) -> None:
+    show_container_cards(logged_in)
     creating = container(
         "work-new", "work", state="—", job_kind="create", job_phase="cloning", job_live=True
     )

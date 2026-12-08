@@ -1,0 +1,134 @@
+"""The web front page chooses a layout from the viewport until the user overrides it."""
+
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.server import E2EServer
+
+
+def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    header = page.get_by_role("button", name="NAME", exact=True)
+    header.click()
+    expect(header).to_be_focused()
+    page.keyboard.press("j")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+
+
+def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
+
+
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+def test_front_page_chooses_layout_for_viewport(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+
+    table = page.get_by_role("table", name="Containers")
+    card = page.get_by_role("listitem").filter(
+        has=page.get_by_role("link", name="main", exact=True)
+    )
+    if width == 1280:
+        expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
+        expect(card).to_have_count(0)
+        expect(page.get_by_role("button", name="Show cards", exact=True)).to_be_visible()
+    else:
+        expect(card).to_be_visible()
+        expect(table).to_have_count(0)
+        expect(page.get_by_role("button", name="Show list", exact=True)).to_be_visible()
+
+
+def test_automatic_layout_follows_resize_until_a_choice_is_saved(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    table = page.get_by_role("table", name="Containers")
+    expect(table).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(table).to_have_count(0)
+    page.get_by_role("button", name="Show list", exact=True).click()
+    expect(table).to_be_visible()
+    page.reload()
+    expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_medium_list_shows_dismissible_details_overlay(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    table = page.get_by_role("table", name="Containers")
+    row = table.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    before = table.bounding_box()
+    assert before is not None
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    drawer = page.get_by_role("dialog", name="Container details")
+    expect(drawer).not_to_be_visible()
+    page.get_by_role("button", name="Expand details", exact=True).click()
+    expect(drawer.get_by_role("heading", name="main", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(drawer).not_to_be_visible()
+    after = table.bounding_box()
+    assert after is not None
+    assert after["width"] == pytest.approx(before["width"])
+
+
+def test_very_narrow_list_scroll_keeps_container_name_visible(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-" + "long-name-" * 10, "work"))))
+    page.get_by_role("button", name="Show list", exact=True).click()
+    viewport = page.locator(".table-scroll")
+    link = viewport.locator("[data-row-link]")
+    expect(link).to_be_visible()
+    left = link.evaluate("el => el.getBoundingClientRect().left")
+    assert viewport.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft }") > 0
+    assert link.evaluate("el => el.getBoundingClientRect().left") == pytest.approx(left, abs=1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-zulu", "work"), container("work-alpha", "work"))
+        )
+    )
+    table = page.get_by_role("table", name="Containers")
+    name = table.get_by_role("button", name="NAME", exact=True)
+    name.click()
+    expect(table.locator("tbody tr[data-container]").first).to_contain_text("alpha")
+    expect(table.get_by_role("columnheader", name="NAME", exact=True)).to_have_attribute(
+        "aria-sort", "ascending"
+    )
+    table.get_by_role("button", name="NAME", exact=True).click()
+    expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")
+    page.reload()
+    expect(table.get_by_role("columnheader", name="NAME", exact=True)).to_have_attribute(
+        "aria-sort", "descending"
+    )
+    expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")

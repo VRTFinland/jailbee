@@ -25,7 +25,7 @@ from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
 from jailbee.dashboard.notifications import job_row
 from jailbee.dashboard.prompt_cache import session_cache
-from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
+from jailbee.dashboard.sorting import DEFAULT_SORT, SortSpec, sort_groups
 from jailbee.dashboard.system import pool_names
 from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import (
@@ -34,6 +34,7 @@ from jailbee.dashboard.visibility import (
     live_create,
     visible_repo_groups,
 )
+from jailbee.db.view_prefs import ViewState
 from jailbee.github_repo import is_github_slug
 from jailbee.lifecycle import (
     _parse_cpu_limit,
@@ -89,12 +90,15 @@ def agent_state(info: ContainerInfo) -> str | None:
     return info.agent_status[0].state if info.agent_status else None
 
 
-def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -> FrontPageView:
+def front_page_view(
+    snapshot: Snapshot, scope: RemoteRepoScope, now: datetime, state: ViewState | None = None
+) -> FrontPageView:
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
-    enabled = default_columns()
+    enabled = state.columns if state and state.columns else default_columns()
     shown = nonempty_columns(groups, now=now, enabled=enabled)
-    groups = sort_groups(groups, DEFAULT_SORT, shown, now=now)
+    sort = SortSpec(state.sort_field, state.sort_desc) if state else DEFAULT_SORT
+    groups = sort_groups(groups, sort, shown, now=now)
     containers = [c for g in groups for c in g.containers]
     prefixes = sorted(
         {g.prefix for g in snapshot.groups} | set(scope.excluded), key=len, reverse=True

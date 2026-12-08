@@ -769,6 +769,10 @@ agent (one state icon per live session, also in e-ink, and context %), tokens,
 CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
 network). An empty slot shows a faint dash; narrow cards wrap them into two rows
 of three columns. Compact rings keep full-size tap targets.
+In the container list, CPU and memory have compact load bars and hover/focus
+history; agent state and age, non-clean merge state, linked PRs, outbox counts,
+worktree additions/deletions and active children have dedicated cell renderings.
+Other columns keep the shared dashboard's plain text.
 CPU has a mini history; CPU and memory use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Git ahead, behind, PR and network have distinct indicator colours. Card bodies
@@ -851,9 +855,30 @@ Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
 The filter control also works on e-ink. The Settings overlay shows the device name and
 Log out, which returns to login. The terminal dashboard is unchanged.
-The front page and repository container lists group orchestrators and children in
-equal-size cards under a family header naming the orchestrator and child count;
-web names omit terminal tree glyphs. Orchestrator cards show active/total children,
+On the front page, **Show cards** / **Show list** next to the filter switches
+layouts and remembers the choice in this browser. Until set, the default is list
+at 900 px and wider, cards on narrower screens or in the e-ink display profile.
+The list uses the dashboard columns and indents children under their orchestrator.
+Repository chevrons fold or unfold their rows; container name links open their
+pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
+Switching layouts preserves the filter, selection and folded repositories. Click
+a list row to inspect it in the right-hand details pane; double-click the row or
+follow its name link to open the container. Drag the pane's left edge or
+focus its resize handle and press Left or Right to resize it. Home and End set
+the minimum and maximum width. Visibility and width are remembered on this
+device. On narrower windows the pane opens as a dismissible overlay. The table
+hides lower-priority columns first, then scrolls with the container name pinned.
+
+In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
+it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
+modifier shortcuts retain their normal keys.
+
+Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+
+In list view, click a sortable column header to sort within repositories; click again to reverse. The arrow shows direction. The order also applies to cards, keeps families together, and persists across reloads independently of terminal preferences.
+In the card layout, orchestrators and children appear in equal-size cards under
+a family header naming the orchestrator and child count, without terminal tree
+glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
 Their context menus begin with **Child containers (N)**, a submenu of
 compact child cards in activity order; selecting a card opens that container.
