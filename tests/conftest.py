@@ -707,7 +707,9 @@ def _isolate_state_dir(_test_isolation_dir, monkeypatch):
     iso.mkdir()
     monkeypatch.setenv("XDG_STATE_HOME", str(iso))
     yield
-    for engine in _ENGINES.values():
+    # A copy: a background thread a test leaves behind may still open an
+    # engine while this teardown runs.
+    for engine in list(_ENGINES.values()):
         engine.dispose()
     _ENGINES.clear()
 
