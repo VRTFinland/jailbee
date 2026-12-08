@@ -6,11 +6,13 @@ import type {ColumnHead, ContainerRow} from '../protocol'
 import ContainerActions from './ContainerActions.vue'
 import BusyPill from './ui/BusyPill.vue'
 import ListCell from './ui/ListCell.vue'
+import Icon from './ui/Icon.vue'
 
 const props = defineProps<{
     row: ContainerRow; columns: ColumnHead[]; cellIndices: number[]; context: boolean
     selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean
 }>()
+const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []}>()
@@ -33,6 +35,7 @@ function rowClick(event: MouseEvent) {
                 <span v-if="selecting" class="selection-mark" role="img" :aria-label="selected ? 'Selected' : 'Not selected'">{{ selected ? '✓' : '' }}</span>
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
                 <router-link class="ui-focus-ring" data-row-link :title="row.name" :to="{name: 'container', params: {name: row.name}}">{{ row.cells[cellIndices[index]] }}</router-link>
+                <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
                 <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
             <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" />
@@ -56,6 +59,7 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .name-cell a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--md-primary); text-decoration: none; }
 .name-cell a:hover { text-decoration: underline; }
 .tree-mark { color: var(--md-on-surface-variant); }
+.name-warning { flex: none; display: inline-flex; color: var(--md-indicator-negative); background: var(--md-indicator-surface); }
 .selection-mark { flex: none; display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }
 .selected .selection-mark { background: var(--md-primary); color: var(--md-on-primary); }
 .actions-cell { width: var(--md-target-min); padding-inline: 0; }

@@ -74,6 +74,25 @@ describe("RepoList", () => {
         },
     )
 
+    it('shows every card warning beside the table name only when warnings exist', async () => {
+        const info = view.repos[0].containers[0]
+        const base = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+            memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
+        const snapshot = (warnings: NonNullable<NonNullable<typeof info.card>['warnings']>) => ({...view,
+            repos: [{prefix: 'alpha', containers: [{...info, card: {...base, warnings}}]}],
+        })
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: snapshot([])},
+            global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const name = () => wrapper.get('tr[data-container="alpha-1"]').findAll('td')[0]
+        expect(queryByRole(name().element, 'img')).toBeNull()
+        await wrapper.setProps({view: snapshot([
+            {kind: 'conflict', label: 'Merge conflict'}, {kind: 'failed_job', label: 'Creation failed'},
+        ])})
+        const warning = getByRole(name().element, 'img', {name: /Merge conflict.*Creation failed/})
+        expect(warning.getAttribute('title')).toBe('Merge conflict · Creation failed')
+        expect(name().get('a').element.nextElementSibling).toBe(warning.closest('[title]'))
+    })
+
     it("keeps shared actions on unchanged pushes and refetches selected state changes", async () => {
         updateSettings({containerFilter: 'all'})
         let handlers!: SocketHandlers
