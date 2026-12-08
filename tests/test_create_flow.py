@@ -580,6 +580,33 @@ def test_preflight_autofetch_override(mocker, tmp_path, override, expected):
 # ---- launch
 
 
+def test_launch_background_rejects_duplicate_live_creation(mocker, tmp_path, monkeypatch):
+    import os
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+
+    from jailbee import background
+    from jailbee.db import get_engine
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    cfg, _, _ = _env(tmp_path, mocker)
+    with Session(get_engine()) as session:
+        background.start_job(
+            session,
+            container_name="p-x",
+            container_prefix=cfg.container_prefix,
+            branch="x",
+            pid=os.getpid(),
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
+    popen = mocker.patch("jailbee.create_flow.subprocess.Popen")
+    with pytest.raises(CreateError, match="creation is already running"):
+        launch_background(cfg, _opts(), container_name="p-x", config_path=None)
+    popen.assert_not_called()
+
+
 def test_launch_background_spawns_worker_and_tracks(mocker, tmp_path, monkeypatch):
     import json
 

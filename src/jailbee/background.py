@@ -817,10 +817,9 @@ def dict_to_autostart_job(raw: dict[str, Any]) -> AutostartJob:
 def job_engine() -> Engine | None:
     """The state-DB engine used for background-job tracking, or None.
 
-    Same contract as the advice helpers above, one step earlier: a job row is
-    bookkeeping for `jailbee ls` / `jailbee job`, not part of the container, so
-    an unwritable state dir or a database that refuses to open must cost the
-    user the tracking — not the create/destroy the worker exists to run.
+    Most job writes are best-effort bookkeeping. Background creation is the
+    exception: its parent must register the initial job before releasing the
+    worker's launch gate, and must refuse to launch if registration fails.
     """
     from jailbee.db import get_engine
     from jailbee.tui import warn_plain
@@ -830,7 +829,7 @@ def job_engine() -> Engine | None:
     except Exception as e:  # bookkeeping only; never abort the operation
         # `warn_plain`: a DBAPI error body carries `[SQL: ...]` /
         # `[parameters: ...]`, which Rich markup would silently eat.
-        warn_plain(f"Job tracking unavailable ({e}) — the operation itself continues")
+        warn_plain(f"Job tracking unavailable ({e})")
         return None
 
 
@@ -841,10 +840,10 @@ def track_job(
 ) -> bool:
     """Run one job-row write, warning instead of raising when the DB says no.
 
-    Every phase update, failure record and cleanup of a detached worker goes
-    through here, because the write is bookkeeping and the operation around it
-    is not: a locked database, a read-only state dir or a vanished table must
-    not abort a container create halfway.
+    The return value is mandatory for initial background-create registration:
+    the parent must not release the worker unless it is True. Subsequent phase
+    updates, failure records and cleanup are best-effort bookkeeping: a locked
+    database or vanished table must not abort a container create halfway.
 
     Not hypothetical. A *concurrently running older* jailbee is enough: older
     `db._ensure_schema` versions dropped and recreated every table they knew
