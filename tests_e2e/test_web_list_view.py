@@ -110,6 +110,46 @@ def test_very_narrow_list_scroll_keeps_container_name_visible(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_table_geometry_stays_visible_while_scrolling(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 600})
+    rows = [container(f"work-item-{i:02d}", "work") for i in range(40)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    table = page.get_by_role("table", name="Containers")
+    header = table.get_by_role("columnheader", name="NAME", exact=True)
+    expect(header).to_be_visible()
+    initial_top = header.bounding_box()["y"]
+    page.mouse.move(400, 400)
+    page.mouse.wheel(0, 900)
+    page.wait_for_timeout(200)
+    assert header.bounding_box()["y"] == pytest.approx(initial_top, abs=2)
+
+    page.set_viewport_size({"width": 280, "height": 600})
+    page.get_by_role("button", name="Show list", exact=True).click()
+    viewport = page.locator(".table-scroll")
+    heading = table.locator(".repo-row .table-heading")
+    left = heading.bounding_box()["x"]
+    assert viewport.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft }") > 0
+    assert heading.bounding_box()["x"] == pytest.approx(left, abs=1)
+
+
+def test_cursor_frame_and_selection_mark_cover_long_name(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 600})
+    long_name = "work-" + "long-name-" * 10
+    server.push(snapshot_of(repo_group("work", container(long_name, "work"))))
+    row = page.locator("tr[data-container]").first
+    expect(row).to_be_visible()
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(row).to_have_class(re.compile(r"\bcursor\b"))
+    identity = row.locator("td").first
+    assert identity.evaluate("el => getComputedStyle(el).boxShadow") != "none"
+    identity.click(position={"x": 2, "y": 2}, modifiers=["Control"])
+    mark = row.get_by_role("img", name="Selected")
+    expect(mark).to_be_visible()
+    assert mark.evaluate("el => el.getBoundingClientRect().width") >= 16
+
+
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
