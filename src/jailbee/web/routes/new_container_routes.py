@@ -23,7 +23,9 @@ from jailbee.web.deps import Context, RequireSession
 
 router = APIRouter(prefix="/api/repos/{prefix}/new-container")
 
-BranchInput = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)]
+BranchInput = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)
+]
 
 
 class NewContainerInput(BaseModel):
@@ -53,7 +55,10 @@ async def _repository(ctx: Context, prefix: str) -> RepoGroup:
 def _check_policy(ctx: Context, argv: list[str]) -> None:
     try:
         check_dashboard_command(
-            argv, ctx.deps.action_policy.policy, transport="web", excluded_prefixes=ctx.scope.excluded
+            argv,
+            ctx.deps.action_policy.policy,
+            transport="web",
+            excluded_prefixes=ctx.scope.excluded,
         )
     except RouteError as exc:
         raise HTTPException(403, str(exc)) from exc

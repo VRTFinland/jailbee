@@ -43,8 +43,14 @@ def test_new_container_form_dispatches_background_create(mocker):
     def admit(source, run):
         source.runs.append(run)
         source.entries[run.entry_id] = ActionEntry(
-            run.entry_id, run.argv, run.cwd, run.target, run.origin,
-            run.transport, run.repo_root, run.prefix,
+            run.entry_id,
+            run.argv,
+            run.cwd,
+            run.target,
+            run.origin,
+            run.transport,
+            run.repo_root,
+            run.prefix,
         )
         source.on_update()
 
@@ -67,7 +73,10 @@ def test_new_container_form_dispatches_background_create(mocker):
         assert response.json()["entry_id"] == run.entry_id
         assert run.argv == ["new", "--background", "--", "work/topic", "dev"]
         assert (run.cwd, run.prefix, run.target, run.transport) == (
-            "/repos/alpha", "alpha", "work/topic", "web",
+            "/repos/alpha",
+            "alpha",
+            "work/topic",
+            "web",
         )
 
 
@@ -91,7 +100,10 @@ def test_new_container_choices_use_the_selected_repos_default_and_host_branches(
     with TestClient(create_app(deps)) as client:
         response = client.get("/api/repos/alpha/new-container")
         assert response.status_code == 200
-        assert response.json() == {"default_branch": "develop", "branches": ["local/topic", "release"]}
+        assert response.json() == {
+            "default_branch": "develop",
+            "branches": ["local/topic", "release"],
+        }
         assert str(load.call_args.args[0]) == "/repos/alpha"
         branches.assert_called_once_with("/repos/alpha")
 
@@ -149,7 +161,9 @@ def test_new_container_form_reports_state_service_refusal(mocker):
         action_policy=RemoteWebConfig(commands={"mode": "full"}),
     )
     with TestClient(create_app(deps)) as client:
-        response = client.post("/api/repos/alpha/new-container", json={"branch": "work", "base": "dev"})
+        response = client.post(
+            "/api/repos/alpha/new-container", json={"branch": "work", "base": "dev"}
+        )
     assert response.status_code == 409
     assert response.json() == {"detail": "Repository is no longer visible"}
 

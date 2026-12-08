@@ -100,8 +100,11 @@ def test_phone_creates_container_from_repository_menu(
     from jailbee.web.routes import new_container_routes
 
     monkeypatch.setattr(
-        new_container_routes, "_branch_choices",
-        lambda _group: new_container_routes.BranchChoices(default_branch="dev", branches=("dev", "release")),
+        new_container_routes,
+        "_branch_choices",
+        lambda _group: new_container_routes.BranchChoices(
+            default_branch="dev", branches=("dev", "release")
+        ),
     )
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
@@ -125,13 +128,30 @@ def test_phone_creates_container_from_repository_menu(
     (request,) = source.runs
     assert request.argv == ["new", "--background", "--", "fresh", "release"]
     source.entries[request.entry_id] = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin,
-        "web", request.repo_root, request.prefix, state="done", finished=True, status=0,
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="done",
+        finished=True,
+        status=0,
     )
-    server.push(snapshot_of(repo_group(
-        "alpha", container("alpha-one"),
-        container("alpha-fresh", state="—", job_kind="create", job_live=True, job_phase="cloning"),
-    ), seq=2))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container("alpha-one"),
+                container(
+                    "alpha-fresh", state="—", job_kind="create", job_live=True, job_phase="cloning"
+                ),
+            ),
+            seq=2,
+        )
+    )
     expect(dialog).to_have_count(0)
     expect(page.locator('[data-container="alpha-fresh"]').get_by_role("status")).to_have_text(
         "Creating · cloning"
