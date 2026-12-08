@@ -945,7 +945,17 @@ async def _receive(
                     await drafts.update(message)
                 elif isinstance(message, Visit):
                     if ctx.scope.allows(message.prefix) and ctx.hub.connected:
-                        ctx.hub.source.visit(message.prefix, message.container)
+                        # A socket send to the state service: off the receive
+                        # loop, in a lane so visits keep their order.
+                        lanes.submit(
+                            "visits",
+                            partial(
+                                asyncio.to_thread,
+                                ctx.hub.source.visit,
+                                message.prefix,
+                                message.container,
+                            ),
+                        )
                 elif not isinstance(message, ClientAuth):
                     if isinstance(message, Subscribe):
                         # Before following: a push in between must not show it twice.
