@@ -98,6 +98,13 @@ def front_page_view(
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
     enabled = state.columns if state and state.columns else default_columns()
     shown = nonempty_columns(groups, now=now, enabled=enabled)
+    # The web network cell includes egress overrides even when the terminal's
+    # loose-network text is empty. Keep the column in its configured position.
+    if "network" in enabled and "network" not in shown and any(
+        c.egress_extra for group in groups for c in group.containers
+    ):
+        visible = {*shown, "network"}
+        shown = tuple(name for name in enabled if name in visible)
     sort = SortSpec(state.sort_field, state.sort_desc) if state else DEFAULT_SORT
     groups = sort_groups(groups, sort, shown, now=now)
     containers = [c for g in groups for c in g.containers]

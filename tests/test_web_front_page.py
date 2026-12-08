@@ -85,6 +85,20 @@ def test_optional_context_column_matches_the_card(tokens, window, label, level):
     assert Text.from_markup(visible_fields(START, [info], ["context"])[0].cell(info)).plain == label
 
 
+def test_network_column_is_visible_for_extra_egress_on_a_strict_container():
+    from jailbee.db.view_prefs import ViewState
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", network="strict", egress_extra=("packages.example",))
+    snap = snapshot_of(repo_group("alpha", info))
+    scope = RemoteRepoScope(frozenset())
+    enabled = front_page_view(snap, scope, START, ViewState(columns=("name", "network")))
+    assert [column.name for column in enabled.columns] == ["name", "network"]
+    assert enabled.repos[0].containers[0].card.exceptions.egress == ["packages.example"]
+    disabled = front_page_view(snap, scope, START, ViewState(columns=("name",)))
+    assert [column.name for column in disabled.columns] == ["name"]
+
+
 @pytest.mark.parametrize(
     "change",
     [
