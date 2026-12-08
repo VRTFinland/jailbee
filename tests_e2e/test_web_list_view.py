@@ -182,6 +182,7 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 700})
+    page.emulate_media(reduced_motion="reduce")
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     row = page.locator('tr[data-container="work-main"]')
     trigger = row.get_by_role("button", name="Actions for main", exact=True)
