@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
-import type {CardGit, ContainerCardData, ContainerRow, SyncTargetKind} from "../../protocol"
+import type {ContainerCardData, ContainerRow} from "../../protocol"
 import {busyContainer, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
 import Menu, {type MenuItem} from "./Menu.vue"
@@ -17,22 +17,12 @@ import StatusChip from "./StatusChip.vue"
 import BusyPill from "./BusyPill.vue"
 import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
-import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
-import type {IconName} from "./material-symbols/paths"
-
-const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
-
-/** What a card's sync slot shows: the sync target's counts, or the host branch's. */
-interface SyncView {kind: SyncTargetKind | null; fallback: boolean; ahead: number | null; behind: number | null; diff: string | null; ref: string | null}
-function syncView(git: CardGit, variant: "target" | "host"): SyncView {
-    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: git.host_ref_label ?? "vs host branch"}
-    return {kind: git.target ?? null, fallback: !!git.fallback, ahead: git.ahead, behind: git.behind, diff: git.diff ?? null, ref: git.ref_label ?? null}
-}
-function syncLabel(sync: SyncView): string {
-    const ref = sync.ref ? ` ${sync.ref}` : ""
-    const diff = sync.diff ? `, diff ${sync.diff}` : ""
-    return `Git${ref}: ahead ${sync.ahead ?? 'unavailable'}, behind ${sync.behind ?? 'unavailable'}${diff}`
-}
+import {hasExceptions} from "./exceptions"
+import SyncBadge from './SyncBadge.vue'
+import PrBadge from './PrBadge.vue'
+import ChildCountPill from './ChildCountPill.vue'
+import InboxBadge from './InboxBadge.vue'
+import ExceptionLinks from './ExceptionLinks.vue'
 
 /**
  * The card's slots in their fixed order, each with the card fields it shows
@@ -81,7 +71,6 @@ function shows(name: string): boolean {
 }
 const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows)))
 const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).join(" "))
-const sync = computed(() => props.row.card ? syncView(props.row.card.git, dashboard?.state.cardSettings?.sync ?? "target") : null)
 function filled(name: SlotName, card: ContainerCardData): boolean {
     switch (name) {
         case "context": return !!card.context
@@ -91,13 +80,8 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
     }
 }
 const containerRoute = computed(() => ({name: 'container', params: {name: props.row.name}}))
-/** Exception links address the same details sections in the container view. */
-function sectionRoute(section: string) {
-    return {...containerRoute.value, query: {section}}
-}
 /** The baseline deviations, only when there is one (#200). */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
-const attachedMounts = computed(() => exceptions.value?.mounts.some(m => m.attached) ?? false)
 function sessionRoute(session: CardSession) {
     return props.prefix && session.session_id ? {name: "session", params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
 }
@@ -111,11 +95,6 @@ function openSession(value: string) {
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
-/** The PR link's target, derived from the repository slug the server sends; null without one. */
-const prUrl = computed(() => {
-    const pr = props.row.card?.pr
-    return pr?.slug ? `https://github.com/${pr.slug}/pull/${pr.number}` : null
-})
 /** The container's own phase, only when it is not plainly Running. A failed
  * job's phase follows the warnings field, like its warning. */
 const phase = computed(() => {
@@ -173,10 +152,6 @@ function bytes(value: number | null): string {
     while (scaled >= 1024 && i < units.length - 1) { scaled /= 1024; i++ }
     return `${Number(scaled.toFixed(1))} ${units[i]}`
 }
-const childBreakdown = computed(() => [
-    `${props.row.active_child_count ?? 0} active`,
-    ...Object.entries(props.row.child_states ?? {}).map(([state, count]) => `${count} ${state}`),
-].join(' · '))
 </script>
 
 <template>
@@ -186,7 +161,7 @@ const childBreakdown = computed(() => [
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><span v-if="row.orchestrator && row.child_count" class="ui-pill" data-child-count :title="childBreakdown" :aria-label="childBreakdown">⎈ {{ row.active_child_count ?? 0 }}/{{ row.child_count }}</span><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" @click.stop="emit('navigate')" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" @click.stop="emit('navigate')" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
         <p v-if="compact && row.child || runner" class="runner"><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
@@ -201,20 +176,18 @@ const childBreakdown = computed(() => [
                         <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><span v-if="compact" class="compact-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><MetricPopover v-else metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
                         <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><span v-if="compact" class="compact-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><MetricPopover v-else metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
-                    <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
+                    <SyncBadge v-else-if="slot.name === 'sync'" :git="row.card.git" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
                     <template v-else-if="slot.name === 'attention'">
-                        <span v-if="shows('inbox') && row.card.inbox_unread" class="metric attention-item" :aria-label="`${row.card.inbox_unread} unread inbox messages`"><Icon name="mail" size="small" />{{ row.card.inbox_unread }}</span>
+                        <InboxBadge v-if="shows('inbox') && row.card.inbox_unread" :count="row.card.inbox_unread" />
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
                     </template>
                 </span>
             </div></div>
-            <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" @click.stop="prUrl && emit('navigate')" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
+            <span class="pr-cell"><PrBadge v-if="row.card.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
             </div>
         </div>
         <div v-if="exceptions" class="exceptions" data-exceptions>
-            <router-link v-if="exceptions.loose" :to="sectionRoute('attention')" class="exception loose ui-focus-ring" @click.stop="emit('navigate')" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</router-link>
-            <router-link v-if="attachedMounts" :to="sectionRoute('mounts')" class="exception mounts ui-focus-ring" @click.stop="emit('navigate')" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></router-link>
-            <router-link v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" @click.stop="emit('navigate')" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</router-link>
+            <ExceptionLinks :exceptions="exceptions" :name="row.name" @navigate="emit('navigate')" />
         </div>
         <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <slot />

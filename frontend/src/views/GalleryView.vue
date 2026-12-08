@@ -218,7 +218,7 @@ const LIST_CELL_SAMPLE: ContainerRow = {
 const LIST_CELLS = [
     ['cpu', '42%'], ['mem_pct', '50%'], ['agent_compact', 'waiting'], ['doing', 'pytest x2'],
     ['wt', '+12 -3'], ['sync', ''], ['conflict', 'conflict'], ['pr', '#42'], ['outbox', '✉3'],
-    ['children', '1/2'], ['state', 'Running'], ['age', '3d'], ['context', '90%'],
+    ['children', '1/2'], ['inbox', '3'], ['network', ''], ['loose_until', ''], ['mounts', ''], ['state', 'Running'], ['age', '3d'], ['context', '90%'],
 ]
 
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [

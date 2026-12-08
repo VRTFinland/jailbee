@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import type {ContainerRow, SyncTargetKind} from '../../protocol'
+import type {ContainerRow} from '../../protocol'
 import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
 import Icon from './Icon.vue'
-import type {IconName} from './material-symbols/paths'
+import SyncBadge from './SyncBadge.vue'
+import PrBadge from './PrBadge.vue'
+import ChildCountPill from './ChildCountPill.vue'
+import InboxBadge from './InboxBadge.vue'
+import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, compactAge, containerStatus, sortSessions} from './status'
 
 const props = defineProps<{column: string; text: string; row: ContainerRow}>()
@@ -28,21 +32,9 @@ const fill = computed(() => {
         : memory.used_bytes == null || !memory.limit_bytes ? null : memory.used_bytes / memory.limit_bytes * 100
     return percent == null ? null : `${Math.min(100, Math.max(0, percent))}%`
 })
-const sync = computed(() => props.column === 'sync' && card.value?.git.target ? card.value.git : null)
-const syncIcons: Record<SyncTargetKind, IconName> = {host: 'call-split', orchestrator: 'hub', pr: 'merge'}
-const syncLabel = computed(() => {
-    const git = sync.value
-    if (!git) return undefined
-    return `Git${git.ref_label ? ` ${git.ref_label}` : ''}: ahead ${git.ahead ?? 'unavailable'}, behind ${git.behind ?? 'unavailable'}${git.diff ? `, diff ${git.diff}` : ''}`
-})
-const diff = computed(() => (sync.value?.diff ?? props.text).match(/(\+\d+)\s+(-\d+)/))
+const diff = computed(() => props.text.match(/(\+\d+)\s+(-\d+)/))
 const mergeIssue = computed(() => !['', '—', '-', 'clean', 'ok', '✓'].includes(props.text.trim().toLowerCase()))
-const prUrl = computed(() => card.value?.pr?.slug ? `https://github.com/${card.value.pr.slug}/pull/${card.value.pr.number}` : null)
 const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1])
-const childSummary = computed(() => [
-    `${props.row.active_child_count ?? 0} active`,
-    ...Object.entries(props.row.child_states ?? {}).map(([kind, count]) => `${count} ${kind}`),
-].join(' · '))
 </script>
 
 <template>
@@ -62,22 +54,16 @@ const childSummary = computed(() => [
     <template v-else-if="column === 'conflict'">
         <span v-if="mergeIssue" class="badge conflict" data-merge-warning><Icon name="warning" size="small" />{{ text }}</span>
     </template>
-    <component :is="prUrl ? 'a' : 'span'" v-else-if="column === 'pr' && card?.pr" class="badge pr"
-        :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined"
-        :aria-label="`Pull request ${card.pr.number}: ${card.pr.state ?? 'unknown state'}`" @click.stop>
-        <Icon name="merge" size="small" />#{{ card.pr.number }}
-    </component>
+    <PrBadge v-else-if="column === 'pr' && card?.pr" :pr="card.pr" />
     <span v-else-if="column === 'outbox' && outbox" class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span>
-    <span v-else-if="column === 'sync' && sync" class="sync" :title="syncLabel">
-        <Icon v-if="sync.target" :name="syncIcons[sync.target]" size="small" />
-        <span v-if="sync.ahead !== 0" class="ahead">↑{{ sync.ahead ?? '•' }}</span>
-        <span v-if="sync.behind !== 0" class="behind">↓{{ sync.behind ?? '•' }}</span>
-        <span v-if="diff" class="diff"><span class="added" data-additions>{{ diff[1] }}</span> <span class="removed" data-deletions>{{ diff[2] }}</span></span>
-        <span v-else-if="sync.diff" class="muted">{{ sync.diff }}</span>
-    </span>
+    <SyncBadge v-else-if="column === 'sync' && card" :git="card.git" />
     <span v-else-if="column === 'wt' && diff" class="diff"><span class="added" data-additions>{{ diff[1] }}</span> <span class="removed" data-deletions>{{ diff[2] }}</span></span>
     <span v-else-if="column === 'wt' && text.trim() === 'clean'" class="muted" title="Clean worktree" aria-label="Clean worktree">✓</span>
-    <span v-else-if="column === 'children' && row.child_count" class="badge" :title="childSummary">{{ row.active_child_count ?? 0 }}/{{ row.child_count }}</span>
+    <ChildCountPill v-else-if="column === 'children' && row.child_count" :row="row" />
+    <InboxBadge v-else-if="column === 'inbox' && card?.inbox_unread" :count="card.inbox_unread" />
+    <ExceptionLinks v-else-if="column === 'network' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="egress" />
+    <ExceptionLinks v-else-if="column === 'loose_until' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="loose" />
+    <ExceptionLinks v-else-if="column === 'mounts' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="mounts" />
     <template v-else-if="column === 'ahead_count' || column === 'behind_count'">
         <span v-if="text.trim() !== '0'" :class="column === 'ahead_count' ? 'ahead' : 'behind'">{{ /^\d+$/.test(text.trim()) ? (column === 'ahead_count' ? '↑' : '↓') : '' }}{{ text }}</span>
     </template>
