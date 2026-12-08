@@ -3530,16 +3530,32 @@ def test_web_cancellation_rechecks_only_the_recorded_outbox_approval(
     )
     checks = mocker.spy(StateServer, "_check_policy")
     _, children = _stuck_server(tmp_path)
-    client = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
     client.start()
     root = str(tmp_path)
-    argv = ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"] if approved else ["ls"]
+    argv = (
+        ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"]
+        if approved
+        else ["ls"]
+    )
     try:
         client.wait_first_snapshot(3)
-        client.run_action(RunAction(
-            81, argv, root, "repo-x", "Phone", "web", root, "repo", owner_id="web",
-            approved_outbox=approved,
-        ))
+        client.run_action(
+            RunAction(
+                81,
+                argv,
+                root,
+                "repo-x",
+                "Phone",
+                "web",
+                root,
+                "repo",
+                owner_id="web",
+                approved_outbox=approved,
+            )
+        )
         _until(lambda: len(children) == 1 and 81 in client.action_entries())
         client.cancel_action(81)
         _until(lambda: client.action_entries()[81].finished)

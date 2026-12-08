@@ -103,8 +103,17 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
         assert client.post(url, json=payload).status_code == 504
         assert factory.only.runs == [run]
         factory.only.entries[run.entry_id] = ActionEntry(
-            run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
-            run.repo_root, run.prefix, finished=True, state="done", status=0,
+            run.entry_id,
+            run.argv,
+            run.cwd,
+            run.target,
+            run.origin,
+            run.transport,
+            run.repo_root,
+            run.prefix,
+            finished=True,
+            state="done",
+            status=0,
         )
         response = client.post(url, json=payload)
         assert response.status_code == 200

@@ -104,9 +104,14 @@ async def new_container(
                 del ctx.pending_creations[pending_key]
         pending = ctx.pending_creations.get(key)
         active = next(
-            (entry for entry in entries.values()
-             if not entry.finished and entry.prefix == prefix and entry.target == payload.branch
-             and entry.argv[:3] == ["new", "--background", "--"]),
+            (
+                entry
+                for entry in entries.values()
+                if not entry.finished
+                and entry.prefix == prefix
+                and entry.target == payload.branch
+                and entry.argv[:3] == ["new", "--background", "--"]
+            ),
             None,
         )
         if pending is None and active is not None:
@@ -119,7 +124,9 @@ async def new_container(
                 raise HTTPException(409, "This branch already has a creation awaiting admission")
         else:
             if len(ctx.pending_creations) >= _MAX_PENDING_CREATIONS:
-                raise HTTPException(503, "Too many creations are awaiting admission; check the action queue")
+                raise HTTPException(
+                    503, "Too many creations are awaiting admission; check the action queue"
+                )
             entry_id = new_entry_id()
             request = RunAction(
                 entry_id=entry_id,
