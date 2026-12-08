@@ -65,11 +65,7 @@ function run(row: NotificationRow, action: string) {
 }
 function dismiss(row: NotificationRow) {
     if (!dashboard) return
-    const dismissal = rowDismissal(row)
-    if (dismissal?.kind === 'notice') dashboard.dismissNotification(dismissal.key)
-    else if (dismissal?.kind === 'entry') dashboard.dismissActions(dismissal.entryId)
-    else if (dismissal?.kind === 'refusal') dashboard.state.actionNotice = null
-    else if (dismissal?.kind === 'job') dashboard.runMenuItem(dismissal.itemId)
+    dashboard.dismissRow(row)
 }
 
 // Stop interrupts a running command (SIGINT) or cancels a job, so it asks first; nothing is sent until confirmed.
