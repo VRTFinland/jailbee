@@ -464,6 +464,33 @@ def test_notification_replay_prunes_mutes_for_missing_episodes(tmp_path: Path) -
         assert sent == []
 
 
+def test_a_notice_archived_while_disconnected_is_closed_on_reconnect(tmp_path: Path) -> None:
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    other = replace(NOTICE, key="waiting:t", session="t")
+    with TestClient(app) as client:
+        _enroll(client, app.state.web.sessions.create("phone"), subscription()["endpoint"])
+        source = factory.only
+        source.user_notifications.update({NOTICE.key: NOTICE, other.key: other})
+        source.on_update()
+        wait_until(lambda: len(sent) == 2)
+        # Away from the service: one notice is archived (still pending), the
+        # other resolved. The replay after reconnecting carries both.
+        source.notification_generation = 2
+        source.user_notifications[NOTICE.key] = replace(NOTICE, archived=True)
+        source.user_notifications[other.key] = replace(other, resolved=True)
+        source.on_update()
+        # The archived notice comes first, so once the resolved one is closed
+        # the archived one was handled too.
+        wait_until(lambda: any(p["tag"] == other.key for p in sent[2:]))
+    assert [(p["kind"], p["tag"]) for p in sent[2:]] == [
+        ("close", NOTICE.key),
+        ("close", other.key),
+    ]
+
+
 @pytest.mark.parametrize("ending", ["terminal", "web", "abort", "stop", "eof", "swipe"])
 def test_command_question_push_lifecycle(runtime_dir, tmp_path, monkeypatch, ending):
     import threading
