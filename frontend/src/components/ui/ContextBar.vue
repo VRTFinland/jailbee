@@ -8,6 +8,7 @@ import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
 import {compactNumber, contextPercent} from './context'
 import {exactAge} from './status'
+import {useClock} from '../../composables/useClock'
 
 const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const quotaOpen = ref(false)
@@ -101,16 +102,25 @@ const contextText = computed(() => known.value
 const idle = computed(() => props.cacheAge == null ? '' : exactAge(props.cacheAge))
 const cacheText = computed(() => !props.cache ? '' : props.cache === 'warm' || !idle.value ? `Cache ${props.cache}` : `Cache ${props.cache} · idle ${idle.value}`)
 const label = computed(() => props.cache && props.cache !== 'warm' && idle.value ? `${contextText.value}. Cache ${props.cache}, idle ${idle.value}` : cacheText.value ? `${contextText.value}. ${cacheText.value}` : contextText.value)
+const now = useClock()
+const currentQuota = computed(() => props.quota?.find(row => 'current' in row && row.current))
+const weekly = computed(() => currentQuota.value?.windows.find(w => w.name === 'seven_day' && Date.parse(w.resets_at) > now.value))
+const fiveHour = computed(() => currentQuota.value?.windows.find(w => w.name === 'five_hour' && Date.parse(w.resets_at) > now.value))
+const showFiveHour = computed(() => fiveHour.value && (fiveHour.value.used_percentage >= 70 || (weekly.value && fiveHour.value.used_percentage > weekly.value.used_percentage)))
+function quotaLevel(value: number) { return value >= 90 ? 'crit' : value >= 70 ? 'warn' : 'ok' }
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
     <div class="context-strip ui-load-track" :data-level="known ? level : undefined" @keydown.esc="open = false">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
-            <span class="context-value" aria-hidden="true">{{ used }} / {{ capacity }}</span>
-            <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}</span>
+            <span class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
+            <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.floor(cacheAge / 60) }}</b> min</template></span>
         </div>
         <div v-else class="context-bar ui-load-figure" role="img" aria-label="Context usage unknown">—</div>
+        <span class="quota-spacer" />
+        <span class="quota-value ui-load-figure" :data-level="weekly ? quotaLevel(weekly.used_percentage) : undefined">7d <b>{{ weekly?.used_percentage ?? "—" }}</b><template v-if="weekly"> %</template></span>
+        <span v-if="showFiveHour" class="quota-value ui-load-figure" :data-level="quotaLevel(fiveHour!.used_percentage)">5h <b>{{ fiveHour!.used_percentage }}</b> %</span>
         <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
             @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
         <Teleport to="body">
@@ -137,7 +147,13 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-tooltip p { margin: var(--md-space-8) var(--md-space-16); }
 [data-profile="eink"] .quota-tooltip, [data-theme="eink"] .quota-tooltip { box-shadow: none; }
 @media (width < 600px) { .runner-profile { display: none; } }
-.context-bar { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); padding-inline: var(--md-space-8); cursor: default; }
+.quota-spacer { flex: 1 1 auto; }
+.quota-value { flex: none; white-space: nowrap; padding-inline: var(--md-space-4); }
+.quota-value[data-level="warn"] { color: var(--md-indicator-load-mid); }
+.quota-value[data-level="crit"] { color: var(--md-indicator-load-hi); }
+[data-profile="eink"] .quota-value, [data-theme="eink"] .quota-value { color: var(--md-indicator-surface); }
+@media (forced-colors: active) { .quota-value { color: CanvasText; } }
+.context-bar { flex: none; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); padding-inline: var(--md-space-8); cursor: default; }
 .context-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cache-icon { flex: none; }
 .context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-load-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }

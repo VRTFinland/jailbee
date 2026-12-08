@@ -148,10 +148,10 @@ describe('ContextBar (bottom-panel strip)', () => {
     it('marks a cooling cache with the hourglass and a cold one with the snowflake', () => {
         const cooling = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 250}})
         expect(cooling.get('[role="progressbar"]').attributes('data-cache')).toBe('cooling')
-        expect(cooling.get('.cache-icon').text()).toBe('⧗')
+        expect(cooling.get('.cache-icon').text()).toContain('⧗')
         const cold = mount(ContextBar, {props: {context, cache: 'cold', cacheAge: 3900}})
         expect(cold.get('[role="progressbar"]').attributes('data-cache')).toBe('cold')
-        expect(cold.get('.cache-icon').text()).toBe('❆')
+        expect(cold.get('.cache-icon').text()).toContain('❆')
         expect(cold.get('.cache-icon').attributes('aria-hidden')).toBe('true')
     })
     it('words tokens, percentage, cache state and idle time in the tooltip', async () => {
@@ -195,4 +195,24 @@ describe('ContextBar (bottom-panel strip)', () => {
         await wrapper.setProps({context})
         expect(wrapper.find('button').exists()).toBe(false)
     })
+})
+
+
+it('shows the current weekly quota and only a tighter or high five-hour quota', async () => {
+    const row = {...quota, current: true, windows: [{name: 'seven_day', used_percentage: 63, resets_at: '2099-01-01T00:00:00Z'}, {name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
+    const wrapper = mount(ContextBar, {props: {context, quota: [row]}})
+    expect(wrapper.text()).toContain('7d 63 %')
+    expect(wrapper.text()).not.toContain('5h 42 %')
+    await wrapper.setProps({quota: [{...row, windows: [row.windows[0]!, {...row.windows[1]!, used_percentage: 70}]}]})
+    expect(wrapper.text()).toContain('5h 70 %')
+})
+
+
+it('shows cache minutes only for cooling or cold and uses bold figures', async () => {
+    const wrapper = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 750}})
+    expect(wrapper.get('.cache-icon').text()).toContain('12 min')
+    expect(wrapper.get('.cache-icon b').text()).toBe('12')
+    expect(wrapper.get('.context-value b').text()).toBe('124k')
+    await wrapper.setProps({cache: 'warm'})
+    expect(wrapper.find('.cache-icon').exists()).toBe(false)
 })
