@@ -642,7 +642,7 @@ def approve_outbox_plan(session, jobs) -> None:
     from jailbee.dashboard.jobs import JobResult
     from tests.test_dashboard_outbox_flow import _plan
 
-    (_, argv, done), = jobs.started
+    ((_, argv, done),) = jobs.started
     assert "--dry-run" in argv
     done(JobResult(0, "", _plan()))
     assert session.outbox.state.question.title == "Publish pr/a.json?"

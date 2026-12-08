@@ -885,7 +885,10 @@ class StateServer:
             config, _ = load_global_config(default_global_config_path())
             policy = getattr(config.remote, client.transport)
         check_dashboard_command(
-            argv, policy, transport=client.transport, excluded_prefixes=client.excluded_prefixes,
+            argv,
+            policy,
+            transport=client.transport,
+            excluded_prefixes=client.excluded_prefixes,
             approved_outbox=approved_outbox,
         )
         return policy
@@ -961,7 +964,9 @@ class StateServer:
             )
             return None
         try:
-            policy = self._check_policy(client, request.argv, approved_outbox=request.approved_outbox)
+            policy = self._check_policy(
+                client, request.argv, approved_outbox=request.approved_outbox
+            )
             root, prefix, cwd = request.repo_root, request.prefix, request.cwd
             if client.transport != "none":
                 if self._repo_free_action(request.argv):

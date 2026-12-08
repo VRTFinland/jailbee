@@ -195,24 +195,59 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         intent("publish", key)
         plan = factory.only.runs[-1]
         assert plan.argv == [
-            "outbox", "apply", "alpha-one", "pr/a.json", "--dry-run", "--foreign",
-            "--revision", "r1", "-o", "json",
+            "outbox",
+            "apply",
+            "alpha-one",
+            "pr/a.json",
+            "--dry-run",
+            "--foreign",
+            "--revision",
+            "r1",
+            "-o",
+            "json",
         ]
         factory.only.entries[plan.entry_id] = ActionEntry(
-            plan.entry_id, plan.argv, plan.cwd, plan.target, plan.origin, plan.transport,
-            plan.repo_root, plan.prefix, status=0, finished=True, state="done", output=_plan(),
+            plan.entry_id,
+            plan.argv,
+            plan.cwd,
+            plan.target,
+            plan.origin,
+            plan.transport,
+            plan.repo_root,
+            plan.prefix,
+            status=0,
+            finished=True,
+            state="done",
+            output=_plan(),
         )
         state = intent("state")
         assert state["question"]["title"] == "Publish pr/a.json?"
         intent("answer", answer="draft")
         run = factory.only.runs[-1]
         assert run.argv == [
-            "outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1", "-y", "--draft",
+            "outbox",
+            "apply",
+            "alpha-one",
+            "pr/a.json",
+            "--revision",
+            "r1",
+            "-y",
+            "--draft",
         ]
         assert run.approved_outbox
         factory.only.entries[run.entry_id] = ActionEntry(
-            run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
-            run.repo_root, run.prefix, status=1, finished=True, state="failed", output="Proposal changed",
+            run.entry_id,
+            run.argv,
+            run.cwd,
+            run.target,
+            run.origin,
+            run.transport,
+            run.repo_root,
+            run.prefix,
+            status=1,
+            finished=True,
+            state="failed",
+            output="Proposal changed",
         )
         state = intent("state")
         assert "Proposal changed" in "\n".join(state["status"])
@@ -325,14 +360,19 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
     from tests.web_fakes import wait_until
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
-    with TestClient(create_app(_deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
         send(ws, "auth", token="")
         receive(ws, "hello")
         source = factory.only
         source.view_rows["outbox"] = [
             {
                 "listing": json.loads(
-                    _listing(_proposal(), _proposal("issue/b.json", revision="r2"), name="alpha-one")
+                    _listing(
+                        _proposal(), _proposal("issue/b.json", revision="r2"), name="alpha-one"
+                    )
                 ),
                 "sent": [],
             }
@@ -345,9 +385,18 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
 
         def finish(run, status, output):
             source.entries[run.entry_id] = ActionEntry(
-                run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
-                run.repo_root, run.prefix, status=status, finished=True,
-                state="done" if status == 0 else "failed", output=output,
+                run.entry_id,
+                run.argv,
+                run.cwd,
+                run.target,
+                run.origin,
+                run.transport,
+                run.repo_root,
+                run.prefix,
+                status=status,
+                finished=True,
+                state="done" if status == 0 else "failed",
+                output=output,
             )
 
         rows = intent()["rows"]
@@ -361,10 +410,14 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         wait_until(lambda: len(source.runs) == 2)
         second = source.runs[-1]
         assert "--dry-run" in second.argv and "-y" not in second.argv
-        finish(second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"]))
+        finish(
+            second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
+        )
         question = intent("state")["question"]
         assert question["title"] == "Publish 2 proposals?"
-        assert "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
+        assert (
+            "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
+        )
         assert len(source.runs) == 2
 
         intent("answer", value="publish")
@@ -373,12 +426,23 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         finish(first, 1, "Proposal changed; refresh the outbox")
         wait_until(lambda: len(source.runs) == 4)
         second = source.runs[-1]
-        assert second.argv == ["outbox", "apply", "alpha-one", "issue/b.json", "--revision", "r2", "-y"]
+        assert second.argv == [
+            "outbox",
+            "apply",
+            "alpha-one",
+            "issue/b.json",
+            "--revision",
+            "r2",
+            "-y",
+        ]
         assert intent("state")["question"] is None
         finish(second, 0, "Published issue")
         state = intent("state")
         assert state["question"] is None
-        assert state["status"] == ["pr/a.json: Proposal changed; refresh the outbox", "issue/b.json: Published issue"]
+        assert state["status"] == [
+            "pr/a.json: Proposal changed; refresh the outbox",
+            "issue/b.json: Published issue",
+        ]
 
 
 def test_outbox_intent_serializes_publication_completion(mocker):
@@ -661,7 +725,18 @@ def test_publish_this_ignores_other_marks():
         assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
         assert _intent(ws, "publish-this", b)["error"] is None
         assert [run.argv for run in factory.only.runs] == [
-            ["outbox", "apply", "alpha-one", "pr/b.json", "--dry-run", "--foreign", "--revision", "r2", "-o", "json"]
+            [
+                "outbox",
+                "apply",
+                "alpha-one",
+                "pr/b.json",
+                "--dry-run",
+                "--foreign",
+                "--revision",
+                "r2",
+                "-o",
+                "json",
+            ]
         ]
 
 

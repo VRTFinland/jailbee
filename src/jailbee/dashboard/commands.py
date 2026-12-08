@@ -61,9 +61,15 @@ def _approved_outbox_policy_argv(argv: Sequence[str]) -> Sequence[str]:
     if len(args) >= 7 and args[:2] == ["outbox", "apply"]:
         _, _, name, proposal, _, revision, *_ = args
         if (
-            revision and all(value and not value.startswith("-") for value in (name, proposal, revision))
-            and args == outbox_apply_argv(
-                name, proposal, revision, yes=True, draft="--draft" in args[7:],
+            revision
+            and all(value and not value.startswith("-") for value in (name, proposal, revision))
+            and args
+            == outbox_apply_argv(
+                name,
+                proposal,
+                revision,
+                yes=True,
+                draft="--draft" in args[7:],
                 foreign="--foreign" in args[7:],
             )
         ):

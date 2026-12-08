@@ -458,7 +458,10 @@ def run_action(
 
         excluded = scope_for_session(environment).excluded if environment is not None else None
         check_dashboard_command(
-            argv, policy, transport=transport, excluded_prefixes=excluded,
+            argv,
+            policy,
+            transport=transport,
+            excluded_prefixes=excluded,
             approved_outbox=approved_outbox,
         )
     except (RouteError, ValueError) as exc:  # ValueError: unreadable repo scope snapshot

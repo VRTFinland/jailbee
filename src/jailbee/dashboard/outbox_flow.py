@@ -1298,7 +1298,11 @@ class OutboxController:
             self.state = replace(self.state, busy=None)
             self._after_mutation(
                 _lines(result.stdout, result.stderr)
-                or ("published" if result.returncode == 0 else f"publication exited {result.returncode}",)
+                or (
+                    "published"
+                    if result.returncode == 0
+                    else f"publication exited {result.returncode}",
+                )
             )
 
         self._start(
@@ -1665,7 +1669,9 @@ class OutboxController:
             def done(result: JobResult) -> None:
                 self.state = replace(self.state, busy=None)
                 summary = _lines(result.stdout, result.stderr) or (
-                    "published" if result.returncode == 0 else f"publication exited {result.returncode}",
+                    "published"
+                    if result.returncode == 0
+                    else f"publication exited {result.returncode}",
                 )
                 results.extend(f"{_safe(pid)}: {line}" for line in summary)
                 advance()

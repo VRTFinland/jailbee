@@ -335,14 +335,18 @@ def test_only_server_approved_pinned_web_outbox_apply_can_skip_cli_confirmation(
     with pytest.raises(RouteError, match="may not set --yes"):
         check_dashboard_command(approved, RemoteSSHConfig(), transport="ssh", approved_outbox=True)
     for invalid in (
-        [*approved[:4], "-y"], [*approved, "--force"], [*approved, "--config=/tmp/host"],
+        [*approved[:4], "-y"],
+        [*approved, "--force"],
+        [*approved, "--config=/tmp/host"],
     ):
         with pytest.raises(RouteError):
             check_dashboard_command(invalid, policy, transport="web", approved_outbox=True)
     with pytest.raises(RouteError, match="not allowed"):
         check_dashboard_command(
-            approved, _web_policy(mode="allowlist", allow=["ls"]),
-            transport="web", approved_outbox=True,
+            approved,
+            _web_policy(mode="allowlist", allow=["ls"]),
+            transport="web",
+            approved_outbox=True,
         )
 
 

@@ -75,8 +75,17 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     assert "--dry-run" in request.argv and "-y" not in request.argv
     source = server.snapshots.only
     source.entries[request.entry_id] = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin,
-        "web", request.repo_root, request.prefix, state="done", status=0, finished=True,
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="done",
+        status=0,
+        finished=True,
         output=_plan(proposal="pr/review.json", notes=["review → example/repo#42: Review sync"]),
     )
     server.push(initial)
@@ -91,8 +100,17 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_have_count(0)
     assert not source.answers
     source.entries[apply.entry_id] = ActionEntry(
-        apply.entry_id, apply.argv, apply.cwd, apply.target, apply.origin, "web", apply.repo_root,
-        apply.prefix, finished=True, state="done", status=0,
+        apply.entry_id,
+        apply.argv,
+        apply.cwd,
+        apply.target,
+        apply.origin,
+        "web",
+        apply.repo_root,
+        apply.prefix,
+        finished=True,
+        state="done",
+        status=0,
         output="Published https://github.com/example/repo/pull/42",
     )
     server.push(initial)
