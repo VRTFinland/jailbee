@@ -12,6 +12,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
+from jailbee.state_service.action_notifications import action_key
 from jailbee.state_service.protocol import (
     ActionEntry,
     ActionQuestion,
@@ -885,7 +886,17 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(output).to_have_text("first\nsecond\n")
     log.get_by_role("button", name="Continue in background", exact=True).click()
     queue = open_notifications(page)
-    # Hold the server's handling of the dismissal: the row must vanish before any reply.
+    # X files finished work in the archive: the entry stays, its notice is acknowledged.
+    queue.get_by_role("button", name="Dismiss stop one", exact=True).click()
+    expect(queue.get_by_role("region", name="Recent", exact=True)).to_have_count(0)
+    wait_until(lambda: action_key(2) in source.user_notifications)
+    assert source.user_notifications[action_key(2)].resolved is True
+    assert 2 in source.entries
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
+    archive = queue.get_by_role("region", name="Archive", exact=True)
+    expect(archive.get_by_text("stop one", exact=True)).to_be_visible()
+    # From the archive X removes the work. Hold the server's handling of that
+    # dismissal: the row must vanish before any reply.
     release = threading.Event()
     handle = source.dismiss_batch
 
@@ -902,7 +913,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
-        queue.get_by_role("button", name="Dismiss stop one", exact=True).click()
+        archive.get_by_role("button", name="Dismiss stop one", exact=True).click()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         assert 2 in source.entries
     finally:
@@ -911,19 +922,28 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_have_count(0)
     page.wait_for_timeout(20_000)
     expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
-    source.entries[entry.entry_id] = replace(
-        entry, output="first\nsecond\n", finished=True, state="done"
+    # A newly finished entry. (Not the legacy 63-bit entry: its notice stays keyed
+    # by the real id, which the browser's alias cannot match to the row.)
+    source.entries[3] = replace(
+        entry, entry_id=3, argv=["start", "alpha-one"], finished=True, state="done", output=""
     )
     server.push(snapshot("alpha-one"))
     expect(queue.get_by_role("button", name="Dismiss all (1)", exact=True)).to_be_enabled()
     queue.get_by_role("button", name="Dismiss all (1)", exact=True).click()
-    wait_until(lambda: not source.entries)
-    expect(queue.get_by_text("No notifications.", exact=True)).to_be_visible()
+    wait_until(lambda: action_key(3) in source.user_notifications)
+    # Dismiss all archived it too; Clear archive removes it.
+    page.keyboard.press("Escape")
+    queue = open_notifications(page)
+    queue.get_by_role("button", name="Archive (1)", exact=True).click()
+    queue.get_by_role("button", name="Clear archive", exact=True).click()
+    wait_until(lambda: set(source.entries) == {entry.entry_id})
+    expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
+    expect(queue.get_by_role("region", name="Running", exact=True)).to_contain_text("restart one")
     page.keyboard.press("Escape")
     expect(queue).to_have_count(0)
 
 
-def test_dismiss_all_removes_finished_rows_at_once_and_archives_question_and_failure(
+def test_dismiss_all_archives_every_row_and_clear_archive_removes_finished_work(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
@@ -953,7 +973,26 @@ def test_dismiss_all_removes_finished_rows_at_once_and_archives_question_and_fai
     server.push(snapshot("alpha-one"))
     queue = open_notifications(page)
     expect(queue.get_by_text("stop one", exact=True)).to_be_visible()
-    # Hold the server's handling: the rows must go before any reply.
+    dismiss_all = queue.get_by_role("button", name="Dismiss all (4)", exact=True)
+    dismiss_all.focus()
+    dismiss_all.press("Enter")
+    expect(queue.locator(".notification-heading")).to_be_focused()
+    # Everything is put away, nothing deleted: the question is archived, still
+    # pending; finished and failed work is acknowledged.
+    wait_until(
+        lambda: (
+            all(action_key(i) in source.user_notifications for i in (1, 2, 4))
+            and source.user_notifications[question_key].archived
+        )
+    )
+    assert set(source.entries) == {1, 2, 3, 4}
+    assert all(source.user_notifications[action_key(i)].resolved for i in (1, 2, 4))
+    queue.get_by_role("button", name="Archive (4)", exact=True).click()
+    archive = queue.get_by_role("region", name="Archive", exact=True)
+    for title in ("Restore one?", "restart one", "stop one", "start one"):
+        expect(archive.get_by_text(title, exact=True)).to_be_visible()
+    # Clear archive removes the finished work at once, before any reply; the
+    # question stays.
     release = threading.Event()
     handle = source.dismiss_batch
 
@@ -970,23 +1009,15 @@ def test_dismiss_all_removes_finished_rows_at_once_and_archives_question_and_fai
 
     source.__dict__["dismiss_batch"] = held_dismiss
     try:
-        dismiss_all = queue.get_by_role("button", name="Dismiss all (4)", exact=True)
-        dismiss_all.focus()
-        dismiss_all.press("Enter")
-        expect(queue.locator(".notification-heading")).to_be_focused()
+        queue.get_by_role("button", name="Clear archive", exact=True).click()
         expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
         expect(queue.get_by_text("start one", exact=True)).to_have_count(0)
         assert {1, 2} <= set(source.entries)
         expect(queue.get_by_role("status").filter(has_text="Clearing…")).to_be_visible()
     finally:
         release.set()
-    wait_until(lambda: set(source.entries) == {3, 4})
-    # The question is put aside, still pending; the failure is acknowledged. Both are archived.
-    queue.get_by_role("button", name="Archive (2)", exact=True).click()
-    archive = queue.get_by_role("region", name="Archive", exact=True)
+    wait_until(lambda: set(source.entries) == {3})
     expect(archive.get_by_text("Restore one?", exact=True)).to_be_visible()
-    expect(archive.get_by_text("restart one", exact=True)).to_be_visible()
-    expect(queue.get_by_text("stop one", exact=True)).to_have_count(0)
     assert source.user_notifications[question_key].archived is True
     assert source.user_notifications[question_key].resolved is False
     assert 3 in source.questions
