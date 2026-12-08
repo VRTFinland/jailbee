@@ -7,14 +7,10 @@ import ColumnChooser from './ColumnChooser.vue'
 import {useDashboard} from '../dashboard'
 import OutboxDialog from './OutboxDialog.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
+import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
+
 const dashboard = useDashboard()
 const shortcut = ref<{name: string; kind: 'outbox' | 'orchestration'}>()
-const outboxOpen = ref(false)
-function openShortcut(name: string, kind: 'outbox' | 'orchestration') {
-    shortcut.value = {name, kind}
-    outboxOpen.value = kind === 'outbox'
-}
-import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
 
 const props = defineProps<{
     sortField: string | null; sortDesc: boolean; sortable: ReadonlySet<string>
@@ -23,6 +19,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; sort: [name: string]}>()
 const viewport = ref<HTMLElement>()
+const heading = ref<HTMLTableSectionElement>()
+const headingHeight = ref<number>()
 defineExpose({viewport})
 const width = ref(Infinity)
 const shown = computed(() => fitListColumns(props.columns, width.value))
@@ -30,16 +28,22 @@ const indices = computed(() => shown.value.map(column => props.columns.indexOf(c
 let observer: ResizeObserver | undefined
 onMounted(() => {
     if (!viewport.value || typeof ResizeObserver === 'undefined') return
-    observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width > 0) width.value = entry.contentRect.width })
+    observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            if (entry.target === heading.value) headingHeight.value = entry.borderBoxSize?.[0]?.blockSize ?? heading.value?.offsetHeight
+            else if (entry.contentRect.width > 0) width.value = entry.contentRect.width
+        }
+    })
     observer.observe(viewport.value)
+    if (heading.value) observer.observe(heading.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-    <div ref="viewport" class="table-scroll">
+    <div ref="viewport" class="table-scroll" :style="{'--table-heading-height': headingHeight === undefined ? undefined : `${headingHeight}px`}">
         <table aria-label="Containers">
-            <thead>
+            <thead ref="heading">
                 <tr>
                     <th v-for="column in shown" :key="column.name" scope="col" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
                         <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
@@ -53,16 +57,16 @@ onBeforeUnmount(() => observer?.disconnect())
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
-                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="openShortcut(row.name, $event)" />
+                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" />
             </tbody>
         </table>
     </div>
-    <OutboxDialog v-if="shortcut?.kind === 'outbox'" :name="shortcut.name" :open="outboxOpen" @update:open="outboxOpen = $event; if (!$event) shortcut = undefined" />
+    <OutboxDialog v-if="shortcut?.kind === 'outbox'" :name="shortcut.name" open @update:open="!$event && (shortcut = undefined)" />
     <OrchestrationDialog v-if="shortcut?.kind === 'orchestration'" :name="shortcut.name" open @update:open="!$event && (shortcut = undefined)" />
 </template>
 
 <style scoped>
-.table-scroll { isolation: isolate; overflow: auto; scroll-padding-top: var(--md-space-32); flex: 1 1 auto; min-height: 0; }
+.table-scroll { isolation: isolate; overflow: auto; overscroll-behavior: contain; scroll-padding-top: var(--table-heading-height, var(--md-space-32)); flex: 1 1 auto; min-height: 0; }
 table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }

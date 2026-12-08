@@ -887,6 +887,20 @@ describe("RepoList", () => {
         expect(actions.props('pointer')).toBeUndefined()
     })
 
+    it('allows a keyboard context menu after a touch tap on the same row', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const cell = wrapper.get('tr[data-container="alpha-1"] td').element
+        cell.dispatchEvent(new PointerEvent('pointerdown', {pointerType: 'touch', bubbles: true}))
+        cell.dispatchEvent(new PointerEvent('pointerup', {pointerType: 'touch', bubbles: true}))
+        cell.dispatchEvent(new PointerEvent('contextmenu', {bubbles: true, cancelable: true, button: -1}))
+        await flushPromises()
+        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeTruthy()
+    })
+
     it('reaches the summary card by keyboard without a duplicate action trigger', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
         dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]

@@ -55,10 +55,13 @@ export function useContainerRowGestures(
     }
     function contextMenu(event: MouseEvent) {
         if (props.compact) return
-        if (props.selecting || suppressClick || (pointerType === 'touch' && (pointerMenu || pressTimer))) { event.preventDefault(); return }
+        // Keyboard context-menu events have no pointer button, even after a touch tap.
+        const type = 'pointerType' in event ? event.pointerType : pointerType
+        const touch = event.button !== -1 && type === 'touch'
+        if (props.selecting || suppressClick || (touch && (pointerMenu || pressTimer))) { event.preventDefault(); return }
         if (!dashboard?.state.actionMenus[props.row.name]?.length) return
         event.preventDefault()
-        if (pointerMenu && event.button === 2 && pointerType !== 'touch') {
+        if (pointerMenu && event.button === 2 && !touch) {
             actionPoint.value = {x: event.clientX, y: event.clientY}
         } else actionPoint.value = undefined
         actionOpen.value = true
