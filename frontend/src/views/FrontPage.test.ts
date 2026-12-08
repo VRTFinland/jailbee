@@ -205,6 +205,38 @@ describe("FrontPage", () => {
         wrapper.unmount()
     })
 
+    it.each([true, false])('opens the git section at the appropriate surface (docked: %s)', async docked => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: docked && query === '(width >= 1200px)', addEventListener() {}, removeEventListener() {}}))
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper, push, router, send, message} = setup()
+        const view = viewWith('alpha-1', 2)
+        view.columns.push({name: 'wt', header: 'WT'})
+        view.repos[0].containers[0].cells.push('+12 -3')
+        push(view)
+        const original = Element.prototype.scrollIntoView
+        const scroll = vi.fn()
+        Element.prototype.scrollIntoView = scroll
+        try {
+            await nextTick()
+            const link = wrapper.get('tr[data-container="alpha-1"] a[href$="section=git"]')
+            await link.trigger('click')
+            await flushPromises()
+            if (!docked) {
+                expect(router.currentRoute.value.fullPath).toBe('/containers/alpha-1?section=git')
+                return
+            }
+            expect(router.currentRoute.value.path).toBe('/')
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-1')
+            expect(wrapper.get('aside[aria-label="Container details"]').text()).toContain('Loading details')
+            const request = send.mock.calls.map(call => call[0]).find(call => call.type === 'container_details')
+            const card = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}}
+            message({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
+                details: {name: 'alpha-1', card, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+            await flushPromises()
+            expect(scroll.mock.instances[0]).toBe(wrapper.get('aside [data-section="git"]').element)
+        } finally { wrapper.unmount(); Element.prototype.scrollIntoView = original; vi.unstubAllGlobals() }
+    })
+
     it('shows details for the clicked row without navigating', async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, send, router} = setup()

@@ -13,7 +13,7 @@ const props = defineProps<{
     columns: ColumnHead[]; repos: RepoRow[]; folded: ReadonlySet<string>
     context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]; cursor?: string | null; docked?: boolean
 }>()
-const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]; showDetails: [name: string]; sort: [name: string]}>()
+const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; sort: [name: string]}>()
 const viewport = ref<HTMLElement>()
 const width = ref(Infinity)
 const shown = computed(() => fitListColumns(props.columns, width.value))
@@ -44,7 +44,7 @@ onBeforeUnmount(() => observer?.disconnect())
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
-                    :docked="docked" @show-details="emit('showDetails', row.name)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
+                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
             </tbody>
         </table>
     </div>

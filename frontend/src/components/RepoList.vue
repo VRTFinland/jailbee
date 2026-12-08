@@ -12,7 +12,7 @@ import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
 import {handleDashboardKey} from '../dashboardKeyboard'
 const dashboard = useDashboard()
-const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string]}>()
+const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]}>()
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <ContainerList v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
-        :selecting="selecting" :selected="selected" :cursor="cursor" :docked="docked" @show-details="emit('showDetails', $event)" @select="selectRow" @cursor="emit('cursor', $event)" @open="emit('open', $event)">
+        :selecting="selecting" :selected="selected" :cursor="cursor" :docked="docked" @show-details="(name, section) => emit('showDetails', name, section)" @select="selectRow" @cursor="emit('cursor', $event)" @open="emit('open', $event)">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>

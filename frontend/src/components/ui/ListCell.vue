@@ -3,6 +3,7 @@ import {computed, ref} from 'vue'
 import {useDashboard} from '../../dashboard'
 import OutboxDialog from '../OutboxDialog.vue'
 import OrchestrationDialog from '../OrchestrationDialog.vue'
+import {RouterLink} from 'vue-router'
 import type {ContainerRow} from '../../protocol'
 import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
@@ -16,7 +17,26 @@ import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, compactAge, containerStatus, sortSessions} from './status'
 
-const props = defineProps<{column: string; text: string; row: ContainerRow}>()
+const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean}>()
+const emit = defineEmits<{section: [section: string, event: MouseEvent]}>()
+const sectionColumns: Record<string, string> = {
+    sync: 'git', wt: 'git', conflict: 'git', ahead_count: 'git', behind_count: 'git', host_ahead: 'git', host_behind: 'git',
+    network: 'exceptions', loose_until: 'exceptions', mounts: 'mounts', inbox: 'attention',
+}
+const section = computed(() => props.sectionLinks ? sectionColumns[props.column] : undefined)
+const sectionRoute = computed(() => ({name: 'container', params: {name: props.row.name}, query: {section: section.value}}))
+const hasText = computed(() => !['', '-', '—'].includes(props.text.trim()))
+const linkedException = computed(() => {
+    const exceptions = card.value?.exceptions
+    if (!exceptions) return false
+    if (props.column === 'mounts') return exceptions.mounts.some(mount => mount.attached)
+    if (props.column === 'loose_until') return exceptions.loose
+    return props.column === 'network' && (exceptions.loose || exceptions.egress.length > 0)
+})
+const hasSection = computed(() => section.value && (linkedException.value || (
+    props.column === 'inbox' ? !!card.value?.inbox_unread || hasText.value :
+    props.column === 'conflict' ? mergeIssue.value : hasText.value
+)))
 const dashboard = useDashboard()
 const outboxOpen = ref(false)
 const orchestrationOpen = ref(false)
@@ -45,7 +65,17 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 </script>
 
 <template>
-    <MetricPopover v-if="card && metric" :metric="metric" :history="card.history ?? []" :percent="card.cpu.percent" :limit-cores="card.cpu.limit_cores" :used-bytes="card.memory.used_bytes" :limit-bytes="card.memory.limit_bytes">
+    <RouterLink v-if="hasSection && !linkedException" v-slot="{href, navigate}" custom :to="sectionRoute">
+        <a class="section-cell ui-focus-ring" :href="href" @click="emit('section', section!, $event); navigate($event)">
+            <ListCell :column="column" :text="text" :row="row" />
+        </a>
+    </RouterLink>
+    <span v-else-if="linkedException && section && card?.exceptions" class="section-cell">
+        <ExceptionLinks :exceptions="card.exceptions" :name="row.name"
+            :kind="column === 'network' ? 'network' : column === 'mounts' ? 'mounts' : 'loose'"
+            :section="section" @navigate="emit('section', section!, $event)" />
+    </span>
+    <MetricPopover v-else-if="card && metric" :metric="metric" :history="card.history ?? []" :percent="card.cpu.percent" :limit-cores="card.cpu.limit_cores" :used-bytes="card.memory.used_bytes" :limit-bytes="card.memory.limit_bytes">
         <span class="resource" :data-load="load">
             <span v-if="fill !== null" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span>{{ text }}
         </span>
@@ -86,6 +116,9 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
 .shortcut { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .badge { padding: 0 var(--md-space-4); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
+.section-cell { display: inline-flex; align-items: center; gap: var(--md-space-4); }
+a.section-cell { color: inherit; text-decoration: none; }
+a.section-cell:hover { text-decoration: underline; }
 .process { display: block; overflow: hidden; max-width: calc(var(--md-target-row) * 3); text-overflow: ellipsis; }
 .conflict, .removed { color: var(--md-indicator-negative); }
 .added { color: var(--md-indicator-positive); }

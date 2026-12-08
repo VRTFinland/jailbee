@@ -36,16 +36,26 @@ const cursor = ref<string | null>(null)
 const docked = useMediaQuery('(width >= 1200px)')
 const overlayOpen = ref(false)
 const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)
+const sectionRequest = ref<{name: string; section: string} | null>(null)
 function selectCursor(name: string) {
+    sectionRequest.value = null
     cursor.value = name
 }
-function showDetails(name: string) {
+function showDetails(name: string, section?: string) {
     selectCursor(name)
+    if (section) sectionRequest.value = {name, section}
     updateSettings({detailsPaneOpen: true})
 }
 watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)
 const detailsError = ref('')
+const pane = ref<HTMLElement>()
+watch([sectionRequest, details, pane], ([request, loaded, surface]) => {
+    if (!request || loaded?.name !== request.name || !surface) return
+    const target = Array.from(surface.querySelectorAll<HTMLElement>('[data-section]'))
+        .find(element => element.dataset.section === request.section)
+    target?.scrollIntoView?.({block: 'nearest'})
+}, {flush: 'post'})
 const cursorRepo = computed(() => view.value?.repos.find(repo => repo.containers.some(row => row.name === cursor.value)))
 const cursorRow = computed(() => cursorRepo.value?.containers.find(row => row.name === cursor.value))
 function openDetails() {
@@ -132,7 +142,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                     <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
-                    <aside v-if="docked && paneOpen" id="list-details" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
+                    <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
                         <div class="resize ui-focus-ring" role="separator" tabindex="0" aria-orientation="vertical"
                             aria-label="Resize container details" aria-controls="list-details" :aria-valuemin="minPaneWidth"
                             :aria-valuemax="maxPaneWidth" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
