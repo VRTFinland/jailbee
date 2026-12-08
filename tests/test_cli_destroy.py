@@ -655,8 +655,13 @@ def test_destroy_refuses_when_creation_finishes_during_confirmation(tmp_path, mo
     incus.exists.return_value = False
     with Session(get_engine()) as session:
         background.start_job(
-            session, container_name=name, container_prefix="myrepo", branch="a",
-            pid=os.getpid(), log_path="/l", now=datetime.now(UTC),
+            session,
+            container_name=name,
+            container_prefix="myrepo",
+            branch="a",
+            pid=os.getpid(),
+            log_path="/l",
+            now=datetime.now(UTC),
         )
 
     def confirm(*args, **kwargs):
@@ -673,7 +678,9 @@ def test_destroy_refuses_when_creation_finishes_during_confirmation(tmp_path, mo
     destroy.assert_not_called()
 
 
-def test_destroy_waits_outside_creation_lock_and_keeps_job_on_timeout(tmp_path, monkeypatch, mocker):
+def test_destroy_waits_outside_creation_lock_and_keeps_job_on_timeout(
+    tmp_path, monkeypatch, mocker
+):
     import os
     from contextlib import contextmanager
 
@@ -685,8 +692,15 @@ def test_destroy_waits_outside_creation_lock_and_keeps_job_on_timeout(tmp_path, 
     name = "myrepo-feat-a"
     incus.exists.return_value = False
     with Session(get_engine()) as session:
-        background.start_job(session, container_name=name, container_prefix="myrepo", branch="a",
-                             pid=os.getpid(), log_path="/l", now=datetime.now(UTC))
+        background.start_job(
+            session,
+            container_name=name,
+            container_prefix="myrepo",
+            branch="a",
+            pid=os.getpid(),
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
     locked = False
 
     @contextmanager
@@ -705,7 +719,7 @@ def test_destroy_waits_outside_creation_lock_and_keeps_job_on_timeout(tmp_path, 
 
     mocker.patch("jailbee.container_locks.creation_locked", side_effect=lock)
     mocker.patch("jailbee.background.stop_create_worker", side_effect=stop)
-    with pytest.raises(ValueError, match="still stopping.*retry"):
+    with pytest.raises(ValueError, match=r"still stopping.*retry"):
         prepare_destroy_target(cfg, incus, name)
     with Session(get_engine()) as session:
         assert background.get_job(session, name) is not None
@@ -720,8 +734,15 @@ def test_listed_destroy_cleans_dead_creation_without_instance(tmp_path, monkeypa
     name = "myrepo-feat-a"
     incus.exists.return_value = False
     with Session(get_engine()) as session:
-        background.start_job(session, container_name=name, container_prefix="myrepo", branch="a",
-                             pid=2**31, log_path="/l", now=datetime.now(UTC))
+        background.start_job(
+            session,
+            container_name=name,
+            container_prefix="myrepo",
+            branch="a",
+            pid=2**31,
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
     assert prepare_destroy_target(cfg, incus, name, listed=True) == (None, None)
     with Session(get_engine()) as session:
         assert background.get_job(session, name) is None

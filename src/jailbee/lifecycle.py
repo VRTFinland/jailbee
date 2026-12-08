@@ -3538,9 +3538,8 @@ def prepare_destroy_target(
     stopped = background.stop_create_worker(job) if stop_job and job is not None else False
     with creation_locked(cfg.container_prefix):
         current = inspect_destroy_target(cfg, incus, name, listed=listed)
-        if (
-            _job_identity(current.job) not in (_job_identity(job), None)
-            or (not stop_job and current.instance != target.instance)
+        if _job_identity(current.job) not in (_job_identity(job), None) or (
+            not stop_job and current.instance != target.instance
         ):
             raise ValueError("Destroy target changed; confirm the new target first")
         resolved = current.instance

@@ -592,8 +592,15 @@ def test_launch_background_rejects_duplicate_live_creation(mocker, tmp_path, mon
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     cfg, _, _ = _env(tmp_path, mocker)
     with Session(get_engine()) as session:
-        background.start_job(session, container_name="p-x", container_prefix=cfg.container_prefix,
-                             branch="x", pid=os.getpid(), log_path="/l", now=datetime.now(UTC))
+        background.start_job(
+            session,
+            container_name="p-x",
+            container_prefix=cfg.container_prefix,
+            branch="x",
+            pid=os.getpid(),
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
     popen = mocker.patch("jailbee.create_flow.subprocess.Popen")
     with pytest.raises(CreateError, match="creation is already running"):
         launch_background(cfg, _opts(), container_name="p-x", config_path=None)
