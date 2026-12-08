@@ -90,12 +90,12 @@ describe('ListCell', () => {
         wrapper.unmount()
     })
 
-    it('shows nonzero sync counts and describes the target and its diff', () => {
+    it('shows sync counts including zero in the card look', () => {
         const wrapper = cell('sync', 'host ↑3 ↓0 +9 -2')
-        expect(wrapper.get('[title]').attributes('title')).toBe('Git vs host main: ahead 3, behind 0, diff +9 -2')
+        expect(wrapper.get('[aria-label]').attributes('aria-label')).toBe('Git vs host main: ahead 3, behind 0, diff +9 -2')
         expect(wrapper.text()).toContain('↑3')
-        expect(wrapper.text()).not.toContain('↓0')
-        expect(wrapper.get('[data-additions]').text()).toBe('+9')
+        expect(wrapper.text()).toContain('↓0')
+        expect(wrapper.text()).toContain('+9 -2')
         wrapper.unmount()
     })
 
@@ -111,8 +111,26 @@ describe('ListCell', () => {
     it('shows the active share with a breakdown by orchestration state', () => {
         const wrapper = cell('children', '4')
         expect(wrapper.get('[title]').attributes('title')).toBe('2 active · 2 working · 2 done')
-        expect(wrapper.text()).toBe('2/4')
+        expect(wrapper.text()).toBe('⎈ 2/4')
         wrapper.unmount()
+    })
+
+    it('shows unknown sync counts and the fallback mark', () => {
+        const wrapper = cell('sync', '', {...row, card: {...row.card!, git: {ahead: null, behind: 0, target: 'host', fallback: true}}})
+        expect(wrapper.text()).toContain('?↑?')
+        expect(wrapper.text()).toContain('↓0')
+        expect(wrapper.get('[data-fallback]').attributes('data-sync')).toBe('host')
+        wrapper.unmount()
+    })
+
+    it('shows the PR state and unread inbox badge', () => {
+        const pr = cell('pr', '#42')
+        expect(pr.get('a').attributes('data-pr-state')).toBe('open')
+        const inbox = cell('inbox', '3', {...row, card: {...row.card!, inbox_unread: 3}})
+        expect(inbox.get('[aria-label="3 unread inbox messages"]').text()).toBe('3')
+        expect(inbox.find('svg').exists()).toBe(true)
+        pr.unmount()
+        inbox.unmount()
     })
 
     it('preserves fallback text without interpreting it as HTML', () => {
