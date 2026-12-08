@@ -12008,6 +12008,34 @@ def test_sample_ls_columns_takes_the_agent_reading_for_agent_compact(mocker, mak
     agents.assert_called_once()
 
 
+def test_sample_ls_context_column_reads_live_activity(mocker, make_cfg, tmp_path):
+    from jailbee.accounts.models import AgentActivity, AgentSession
+    from jailbee.lifecycle import ls_field_specs, sample_ls_columns
+    from jailbee.procstat import ProcSample
+
+    cfg = make_cfg(tmp_path / "myrepo")
+    rows = _ls_rows()
+    sampler = mocker.Mock()
+    sampler.processes.side_effect = {"myrepo-a": {1010: ProcSample("claude", 0, 500)}}.__getitem__
+    sampler.nspid.side_effect = {1010: 10}.get
+    session = AgentSession("claude", 10, 500, "busy", None, _AGENT_NOW, None)
+    mocker.patch("jailbee.lifecycle.annotate_activity")
+    mocker.patch("jailbee.agent_status.read_sessions", return_value={"myrepo-a": [session]})
+    lookup = mocker.Mock(return_value=AgentActivity(None, None, context_tokens=80_000,
+                                                    context_window=100_000))
+    reader = mocker.patch("jailbee.agent_activity.ActivityReader.lookup_for", return_value=lookup)
+    sleep = mocker.Mock()
+
+    sample_ls_columns(cfg, rows, ["name", "context"], sampler=sampler, sleep=sleep)
+
+    context = next(field for field in ls_field_specs(now=_AGENT_NOW) if field.name == "context")
+    assert context.cell(rows[0]) == "80%"
+    assert rows[1].agent_status == ()
+    reader.assert_called_once()
+    lookup.assert_called_once_with("myrepo-a", session, 1010)
+    sleep.assert_not_called()
+
+
 def test_sample_ls_columns_matches_only_this_repos_rows(mocker, make_cfg, tmp_path):
     """Under `--all`, another repo's rows are never matched against this
     repo's sessions (see `sample_ls_columns`). They stay `—`."""

@@ -247,6 +247,56 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
     assert anchor_box["y"] == pytest.approx(button_box["y"] + button_box["height"], abs=6)
 
 
+def test_list_keyboard_scroll_keeps_cursor_below_header(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 500})
+    server.push(
+        snapshot_of(repo_group("work", *(container(f"work-{i:02}", "work") for i in range(30))))
+    )
+    rows = page.locator("tr[data-container]")
+    expect(rows).to_have_count(30)
+    for _ in range(25):
+        page.keyboard.press("j")
+    viewport = page.locator(".table-scroll")
+    assert viewport.evaluate("el => el.scrollTop") > 0
+    for _ in range(10):
+        page.keyboard.press("k")
+    cursor = page.locator("tr.cursor")
+    expect(cursor).to_have_count(1)
+    header = page.get_by_role("columnheader", name="NAME", exact=True).bounding_box()
+    row = cursor.bounding_box()
+    assert header is not None and row is not None
+    assert row["y"] >= header["y"] + header["height"] - 1
+    assert page.evaluate("document.scrollingElement.scrollTop") == 0
+
+
+@pytest.mark.parametrize("selecting", [False, True], ids=["normal", "selection"])
+def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selecting: bool) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 500})
+    server.push(
+        snapshot_of(repo_group("work", *(container(f"work-{i:02}", "work") for i in range(30))))
+    )
+    rows = page.locator("tr[data-container]")
+    expect(rows).to_have_count(30)
+    if selecting:
+        page.keyboard.press("j")
+        page.keyboard.press("Space")
+        expect(page.locator(".floating-selection")).to_be_visible()
+    viewport = page.locator(".table-scroll")
+    viewport.hover()
+    page.mouse.wheel(0, 2000)
+    page.wait_for_function("(el) => el.scrollTop > 0", arg=viewport.element_handle())
+    viewport.evaluate("el => { el.scrollTop = el.scrollHeight }")
+    page.mouse.wheel(0, 2000)
+    page.wait_for_timeout(150)
+    assert page.evaluate("document.scrollingElement.scrollTop") == 0
+    header = page.get_by_role("columnheader", name="NAME", exact=True).bounding_box()
+    title = page.locator(".title-bar").bounding_box()
+    assert header is not None and title is not None
+    assert header["y"] >= title["y"] + title["height"] - 1
+
+
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})

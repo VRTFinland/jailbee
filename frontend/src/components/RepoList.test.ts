@@ -110,7 +110,12 @@ describe("RepoList", () => {
     })
 
     it('opens outbox and orchestration from populated cells and keeps empty outbox as cursor movement', async () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'test', view_timeout_seconds: 70})
         const rows = view.repos[0].containers.map((row, i) => ({...row, orchestrator: i === 0, child_count: i === 0 ? 2 : 0, cells: [row.short_name, i === 0 ? '3' : '', i === 0 ? '2' : '']}))
         const snapshot = {...view, columns: [view.columns[0], {name: 'outbox', header: 'OUTBOX'}, {name: 'children', header: 'CHILDREN'}], repos: [{prefix: 'alpha', containers: rows}]}
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
@@ -119,13 +124,17 @@ describe("RepoList", () => {
         await wrapper.get('tr[data-container="alpha-1"] td:nth-child(2) button').trigger('click')
         await flushPromises()
         expect(getByRole(document.body, 'dialog', {name: 'Outbox'})).toBeTruthy()
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'get_action_view', view: 'outbox', name: 'alpha-1', intent: 'refresh'}))
         expect(wrapper.emitted('cursor')).toHaveLength(1)
         wrapper.unmount()
         const second = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        await second.get('tr[data-container="alpha-1"] td:nth-child(3) button').trigger('click')
+        getByRole(second.element, 'button', {name: /Orchestration for 1.*0 active.*2 total/}).click()
+        await second.vm.$nextTick()
         await flushPromises()
         expect(getByRole(document.body, 'dialog', {name: /Orchestration for/})).toBeTruthy()
         expect(second.emitted('cursor')).toBeUndefined()
+        second.unmount()
+        dashboard.stop()
     })
 
     it.each(['agent', 'agent_compact'])('links each %s session without moving the cursor', async column => {
@@ -240,6 +249,56 @@ describe("RepoList", () => {
         expect(cells[10].get('[data-level="short"]').text()).toBe('A')
         await cells[12].trigger('click')
         expect(wrapper.emitted('cursor')).toEqual([['alpha-1']])
+    })
+
+    it('leaves detached mounts and unrecognized network modes visible but inert', async () => {
+        const row = {...view.repos[0].containers[0], cells: ['1', 'A', 'isolated', ''], card: {
+            sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+            memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+            exceptions: {loose: false, loose_seconds_left: null, egress: [],
+                mounts: [{kind: 'aws', letter: 'A', configured: true, attached: false, seconds_left: null, level: 'off' as const}]},
+        }}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
+            columns: ['name', 'mounts', 'network', 'loose_until'].map(name => ({name, header: name})),
+            repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
+        expect(cells[1].get('[data-level="off"]').text()).toBe('A')
+        expect(cells[1].find('a').exists()).toBe(false)
+        expect(cells[2].text()).toBe('isolated')
+        expect(cells[2].find('a').exists()).toBe(false)
+        expect(cells[3].find('a').exists()).toBe(false)
+        await cells[1].trigger('click')
+        expect(wrapper.emitted('cursor')).toEqual([['alpha-1']])
+    })
+
+    it('selects on a touch long-press on a section link without navigating or opening the menu', async () => {
+        vi.useFakeTimers()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
+        const router = createAppRouter(createMemoryHistory())
+        await router.push('/')
+        const before = router.currentRoute.value.fullPath
+        const row = {...view.repos[0].containers[0], cells: ['1', '+12 -3']}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view,
+            columns: [view.columns[0], {name: 'wt', header: 'WT'}], repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        try {
+            const link = wrapper.get('tr[data-container="alpha-1"] a[href$="section=git"]')
+            await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
+            const context = new MouseEvent('contextmenu', {bubbles: true, cancelable: true})
+            link.element.dispatchEvent(context)
+            expect(context.defaultPrevented).toBe(true)
+            expect(queryByRole(document.body, 'menu')).toBeNull()
+            await vi.advanceTimersByTimeAsync(560)
+            await link.trigger('pointerup', {pointerType: 'touch', button: 0})
+            await link.trigger('click')
+            await flushPromises()
+            expect(wrapper.get('tr[data-container="alpha-1"]').classes()).toContain('selected')
+            expect(router.currentRoute.value.fullPath).toBe(before)
+            expect(queryByRole(document.body, 'menu')).toBeNull()
+        } finally { wrapper.unmount(); vi.useRealTimers() }
     })
 
     it("keeps shared actions on unchanged pushes and refetches selected state changes", async () => {

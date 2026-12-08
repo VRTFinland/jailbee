@@ -134,7 +134,7 @@ watch(open, value => {
             else if (ticks % 15 === 0) intent('refresh', null, undefined, true)
         }, 2000)
     }
-})
+}, {immediate: true})
 onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
 </script>
 <template>

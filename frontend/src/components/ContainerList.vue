@@ -5,7 +5,15 @@ import {fitListColumns} from './listColumns'
 import ContainerListRow from './ContainerListRow.vue'
 import ColumnChooser from './ColumnChooser.vue'
 import {useDashboard} from '../dashboard'
+import OutboxDialog from './OutboxDialog.vue'
+import OrchestrationDialog from './OrchestrationDialog.vue'
 const dashboard = useDashboard()
+const shortcut = ref<{name: string; kind: 'outbox' | 'orchestration'}>()
+const outboxOpen = ref(false)
+function openShortcut(name: string, kind: 'outbox' | 'orchestration') {
+    shortcut.value = {name, kind}
+    outboxOpen.value = kind === 'outbox'
+}
 import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
 
 const props = defineProps<{
@@ -45,14 +53,16 @@ onBeforeUnmount(() => observer?.disconnect())
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
-                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
+                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="openShortcut(row.name, $event)" />
             </tbody>
         </table>
     </div>
+    <OutboxDialog v-if="shortcut?.kind === 'outbox'" :name="shortcut.name" :open="outboxOpen" @update:open="outboxOpen = $event; if (!$event) shortcut = undefined" />
+    <OrchestrationDialog v-if="shortcut?.kind === 'orchestration'" :name="shortcut.name" open @update:open="!$event && (shortcut = undefined)" />
 </template>
 
 <style scoped>
-.table-scroll { isolation: isolate; overflow: auto; max-height: calc(100dvh - var(--title-bar-height) - var(--app-banner-height, 0) - var(--md-space-32)); }
+.table-scroll { isolation: isolate; overflow: auto; scroll-padding-top: var(--md-space-32); flex: 1 1 auto; min-height: 0; }
 table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }

@@ -234,6 +234,19 @@ describe("FrontPage", () => {
                 details: {name: 'alpha-1', card, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
             await flushPromises()
             expect(scroll.mock.instances[0]).toBe(wrapper.get('aside [data-section="git"]').element)
+            const changed = viewWith('alpha-1', 3)
+            changed.columns = view.columns
+            changed.repos[0].containers[0].cells.push('+12 -3')
+            changed.repos[0].containers[0].agent = 'busy'
+            push(changed)
+            await flushPromises()
+            const refresh = send.mock.calls.map(call => call[0]).filter(call => call.type === 'container_details').at(-1)
+            expect(refresh.request_id).not.toBe(request.request_id)
+            message({type: 'container_details', v: PROTOCOL_VERSION, request_id: refresh.request_id,
+                details: {name: 'alpha-1', card, history: [], uptime_seconds: 91, base_image: 'Updated image', mode: 'clone'}})
+            await flushPromises()
+            expect(wrapper.get('aside').text()).toContain('Updated image')
+            expect(scroll).toHaveBeenCalledTimes(1)
         } finally { wrapper.unmount(); Element.prototype.scrollIntoView = original; vi.unstubAllGlobals() }
     })
 
@@ -280,6 +293,22 @@ describe("FrontPage", () => {
         wrapper.unmount()
         vi.unstubAllGlobals()
     })
+    it('opens and closes the phone drawer from the floating control', async () => {
+        vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper} = setup()
+        const toggle = 'button[aria-label="Expand details"]'
+        try {
+            expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+            await wrapper.get(toggle).trigger('click')
+            expect(wrapper.get('[role="dialog"]').text()).toContain('Container details')
+            expect(wrapper.find(toggle).exists()).toBe(false)
+            await wrapper.get('button[aria-label="Close details"]').trigger('click')
+            expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+            expect(wrapper.find(toggle).exists()).toBe(true)
+        } finally { wrapper.unmount(); vi.unstubAllGlobals() }
+    })
+
     it('does not open a medium-width modal while navigating rows', async () => {
         vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
         updateSettings({containerLayout: 'list', detailsPaneOpen: true})

@@ -38,7 +38,10 @@ export function useContainerRowGestures(
         suppressClick = false
         if (!props.selectionEnabled || event.button !== 0) return
         const target = event.target as HTMLElement
-        if (target.closest('button, input, a, [data-metric-trigger], [data-status-gesture]') && !target.closest('[data-row-link], .list-row-link')) return
+        const touchCell = pointerMenu && event.pointerType === 'touch' && target.closest('td:not(.actions-cell)')
+            && !target.closest('input, [data-metric-trigger]')
+        if (!touchCell && target.closest('button, input, a, [data-metric-trigger], [data-status-gesture]')
+            && !target.closest('[data-row-link], .list-row-link')) return
         cancelPress()
         pressStart = {x: event.clientX, y: event.clientY}
         pressTimer = setTimeout(() => {
@@ -52,7 +55,7 @@ export function useContainerRowGestures(
     }
     function contextMenu(event: MouseEvent) {
         if (props.compact) return
-        if (props.selecting || suppressClick || (pressTimer && pointerType === 'touch')) { event.preventDefault(); return }
+        if (props.selecting || suppressClick || (pointerType === 'touch' && (pointerMenu || pressTimer))) { event.preventDefault(); return }
         if (!dashboard?.state.actionMenus[props.row.name]?.length) return
         event.preventDefault()
         if (pointerMenu && event.button === 2 && pointerType !== 'touch') {

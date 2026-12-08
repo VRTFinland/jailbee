@@ -64,7 +64,9 @@ watch([sectionRequest, details, pane], ([request, loaded, surface]) => {
     if (!request || loaded?.name !== request.name || !surface) return
     const target = Array.from(surface.querySelectorAll<HTMLElement>('[data-section]'))
         .find(element => element.dataset.section === request.section)
-    target?.scrollIntoView?.({block: 'nearest'})
+    if (!target) return
+    target.scrollIntoView?.({block: 'nearest'})
+    sectionRequest.value = null
 }, {flush: 'post'})
 const cursorRepo = computed(() => view.value?.repos.find(repo => repo.containers.some(row => row.name === cursor.value)))
 const cursorRow = computed(() => cursorRepo.value?.containers.find(row => row.name === cursor.value))
@@ -140,7 +142,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                 @click="updateSettings({containerLayout: alternateLayout})" />
             <ContainerFilter />
         </TitleBar>
-        <div class="page">
+        <div class="page" :class="{'list-layout': layout === 'list'}">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
             <p v-if="!connected" class="notice">Connecting…</p>
@@ -174,6 +176,10 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 <style scoped>
 .workspace { display: flex; align-items: flex-start; gap: var(--md-space-16); }
 .list-area { flex: 1; min-width: 0; }
+.list-layout { height: calc(100dvh / var(--interface-scale, 1) - var(--title-bar-height) - var(--app-banner-height, 0) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
+.list-layout .workspace { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+.list-layout .list-area { display: flex; flex-direction: column; min-height: 0; }
+.list-layout .details-pane { position: relative; top: auto; min-height: 0; }
 .details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }

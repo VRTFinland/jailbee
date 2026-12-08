@@ -7,6 +7,7 @@ import ContainerActions from './ContainerActions.vue'
 import BusyPill from './ui/BusyPill.vue'
 import ListCell from './ui/ListCell.vue'
 import Icon from './ui/Icon.vue'
+import StatusMenu from './StatusMenu.vue'
 
 const props = defineProps<{
     row: ContainerRow; prefix: string; columns: ColumnHead[]; cellIndices: number[]; context: boolean
@@ -15,7 +16,7 @@ const props = defineProps<{
 const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
-const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []; showDetails: [section?: string]}>()
+const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []; showDetails: [section?: string]; shortcut: [kind: 'outbox' | 'orchestration']}>()
 function dockedClick(event: MouseEvent, section?: string) {
     if (props.docked && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault()
@@ -46,7 +47,11 @@ function rowClick(event: MouseEvent) {
                 <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
                 <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
-            <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" :prefix="prefix" section-links @section="(section, event) => dockedClick(event, section)" />
+            <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" :prefix="prefix" section-links :shortcuts="!!dashboard" @section="(section, event) => dockedClick(event, section)" @shortcut="emit('shortcut', $event)">
+                <template v-if="dashboard && !dashboard.state.actionsDisabled" #state="{status}">
+                    <StatusMenu :name="row.name" :status="status" :icon-only="status.status === 'running'" />
+                </template>
+            </ListCell>
         </td>
         <td class="actions-cell">
             <div class="row-actions"><ContainerActions v-model:open="actionOpen" :name="row.name" :pointer="actionPoint" :summary="{row, prefix}" /></div>

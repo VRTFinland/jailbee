@@ -2,7 +2,7 @@
 import type {CardExceptions} from '../../protocol'
 import Icon from './Icon.vue'
 import {compactLeft, looseLabel, mountLabel} from './exceptions'
-const props = defineProps<{exceptions: CardExceptions; name: string; kind?: 'loose' | 'mounts' | 'egress' | 'network'; section?: string}>()
+const props = defineProps<{exceptions: CardExceptions; name: string; kind?: 'loose' | 'mounts' | 'egress' | 'network'; section?: string; fallback?: string}>()
 const emit = defineEmits<{navigate: [event: MouseEvent]}>()
 function sectionRoute(section: string) { return {name: 'container', params: {name: props.name}, query: {section: props.section ?? section}} }
 </script>
@@ -10,6 +10,10 @@ function sectionRoute(section: string) { return {name: 'container', params: {nam
             <router-link v-if="(!kind || kind === 'loose' || kind === 'network') && exceptions.loose" :to="sectionRoute('attention')" custom v-slot="{href, navigate}"><a :href="href" class="exception loose ui-focus-ring" @click.stop="emit('navigate', $event); navigate($event)" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</a></router-link>
             <router-link v-if="(!kind || kind === 'mounts') && exceptions.mounts.some(m => m.attached)" :to="sectionRoute('mounts')" custom v-slot="{href, navigate}"><a :href="href" class="exception mounts ui-focus-ring" @click.stop="emit('navigate', $event); navigate($event)" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></a></router-link>
             <router-link v-if="(!kind || kind === 'egress' || kind === 'network') && exceptions.egress.length" :to="sectionRoute('exceptions')" custom v-slot="{href, navigate}"><a :href="href" class="exception egress ui-focus-ring" @click.stop="emit('navigate', $event); navigate($event)" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</a></router-link>
+    <span v-if="kind === 'mounts' && exceptions.mounts.length && !exceptions.mounts.some(m => m.attached)" class="exception mounts">
+        <Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span>
+    </span>
+    <template v-else-if="kind === 'mounts' && !exceptions.mounts.length || kind === 'network' && !exceptions.loose && !exceptions.egress.length || kind === 'loose' && !exceptions.loose">{{ fallback }}</template>
 </template>
 <style scoped>
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
