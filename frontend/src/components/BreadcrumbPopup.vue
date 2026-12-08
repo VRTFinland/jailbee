@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {computed, provide, ref, watch} from "vue"
+import {computed, inject, provide, ref, watch} from "vue"
 import {apiFetch} from "../api"
-import {useAgentSessionStart} from "../composables/useAgentSessionStart"
+import {SESSION_MENU_IO, useAgentSessionStart} from "../composables/useAgentSessionStart"
 import type {ContainerSessionList} from "../protocol"
 import {useRoute} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
@@ -31,8 +31,6 @@ const props = withDefaults(defineProps<{
     items?: ActionMenuEntry[]; sections?: MenuSection[]
     /** The logo's Repositories list; by default only on the front page, where no repository crumb exists. */
     listRepositories?: boolean
-    /** Inert session options for the gallery, which has no real container. */
-    sampleSessionOptions?: ContainerSessionList['new_session']
 }>(), {items: () => [], sections: () => [], listRepositories: undefined})
 const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
@@ -41,6 +39,7 @@ const actions = useContextActions()
 const dashboard = useDashboard()
 const newSession = ref<ContainerSessionList['new_session']>(null)
 const newSessionError = ref(false)
+const menuIO = inject(SESSION_MENU_IO, null)
 const {start: startSession, starting} = useAgentSessionStart(() => props.row?.name ?? '')
 watch(() => [open.value, props.level, props.row?.name] as const, async ([isOpen, level, name], _, onCleanup) => {
     let current = true
@@ -48,16 +47,15 @@ watch(() => [open.value, props.level, props.row?.name] as const, async ([isOpen,
     newSession.value = null
     newSessionError.value = false
     if (!isOpen || level !== 'session' || !name) return
-    if (props.sampleSessionOptions !== undefined) { newSession.value = props.sampleSessionOptions; return }
     try {
-        const list = await apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
-        if (current) newSession.value = list.new_session
+        const options = menuIO ? await menuIO.options(name) : (await apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)).new_session
+        if (current) newSession.value = options ?? null
     } catch {
         if (current) newSessionError.value = true
     }
 })
 function openSession(agent: string | null = null) {
-    if (props.sampleSessionOptions !== undefined) return
+    if (menuIO) { menuIO.start(agent); return }
     open.value = false
     void startSession({agent})
 }
