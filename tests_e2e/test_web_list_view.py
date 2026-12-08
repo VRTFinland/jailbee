@@ -43,7 +43,7 @@ def test_list_viewport_geometry(
     assert geometry["scrollWidth"] <= geometry["width"]
     assert geometry["scrollHeight"] <= geometry["height"]
     assert geometry["right"] == pytest.approx(geometry["width"], abs=1)
-    assert geometry["bottom"] <= geometry["height"] + 1
+    assert geometry["bottom"] == pytest.approx(geometry["height"], abs=1)
 
 
 def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in: Page) -> None:
@@ -64,8 +64,8 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
             docHeight: document.documentElement.scrollHeight};
     }""")
     assert geometry["tableRight"] <= geometry["paneLeft"]
-    assert geometry["tableBottom"] <= geometry["height"] + 1
-    assert geometry["paneBottom"] <= geometry["height"] + 1
+    assert geometry["tableBottom"] == pytest.approx(geometry["height"], abs=1)
+    assert geometry["paneBottom"] == pytest.approx(geometry["height"], abs=1)
     assert geometry["docHeight"] <= geometry["height"]
 
 

@@ -142,7 +142,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                 @click="updateSettings({containerLayout: alternateLayout})" />
             <ContainerFilter />
         </TitleBar>
-        <div class="page" :class="{'list-layout': layout === 'list'}">
+        <div :class="layout === 'list' ? 'list-layout' : 'page'">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
             <p v-if="!connected" class="notice">Connecting…</p>
@@ -178,13 +178,10 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .details-pane { margin-inline-start: var(--md-space-16); }
 .list-area { flex: 1; min-width: 0; }
 .front-list { height: calc(100dvh / var(--interface-scale, 1) - var(--app-banner-height, 0px) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
-.list-layout { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; flex-direction: column; }
-.page.list-layout { padding-inline: 0; padding-bottom: 0; }
-:global(:root[data-profile="eink"] .page.list-layout) { padding-inline: 0; padding-bottom: 0; }
+.list-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-top: var(--md-space-16); }
 .list-layout .workspace { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .list-layout .list-area { display: flex; flex-direction: column; min-height: 0; }
-.list-layout .details-pane { position: relative; top: auto; min-height: 0; max-height: 100%; }
-.details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
+.details-pane { position: relative; flex: none; min-height: 0; max-width: 40%; overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
 .floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(max(var(--md-space-16), var(--safe-area-bottom)) + var(--selection-height) + var(--md-space-16)); z-index: var(--md-layer-sticky); }
