@@ -11,6 +11,7 @@ import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
+import ContainerActions from "./ContainerActions.vue"
 import {DASHBOARD, Dashboard, type SocketLike} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
@@ -808,5 +809,40 @@ describe("RepoList", () => {
         expect(rows[0].get('[data-status="booting"]').attributes('aria-label')).toBe("booting")
         expect(rows[1].get('[data-status="stopped"]').attributes('aria-label')).toBe("stopped")
     })
+
+    it('uses the pointer for right-click and the button after reopening', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
+        dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('tr[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
+        await flushPromises()
+        const actions = wrapper.findAllComponents(ContainerActions).find(c => c.props('name') === 'alpha-1')!
+        expect(actions.props('pointer')).toEqual({x: 120, y: 160})
+        await userEvent.setup().keyboard('{Escape}')
+        await flushPromises()
+        expect(actions.props('pointer')).toBeUndefined()
+        await wrapper.get('tr[data-container="alpha-1"] button[aria-label="Actions for alpha-1"]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeTruthy()
+        expect(actions.props('pointer')).toBeUndefined()
+    })
+
+    it('reaches the summary card by keyboard without a duplicate action trigger', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
+        dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('tr[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
+        await flushPromises()
+        const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
+        const card = menu.querySelector('.compact[data-container="alpha-1"]')!
+        expect(queryByRole(card as HTMLElement, 'button', {name: 'Actions for alpha-1'})).toBeNull()
+        const action = getByRole(menu, 'menuitem', {name: 'Start'})
+        action.focus()
+        await userEvent.setup().keyboard('{ArrowDown}')
+        expect(document.activeElement).toBe(card.querySelector('a.list-row-link'))
+    })
+
 
 })
