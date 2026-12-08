@@ -3,7 +3,6 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 
 import type {ContainerCardData, ContainerRow} from "../../protocol"
 import {busyContainer, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
-import Menu, {type MenuItem} from "./Menu.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
@@ -12,10 +11,10 @@ import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import MetricPopover from "./MetricPopover.vue"
 import StatusMenu from "../StatusMenu.vue"
-import SessionPill from "./SessionPill.vue"
+import SessionPillStrip from "./SessionPillStrip.vue"
 import StatusChip from "./StatusChip.vue"
 import BusyPill from "./BusyPill.vue"
-import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
+import {fitPills, narrowCard} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
 import {hasExceptions} from "./exceptions"
 import SyncBadge from './SyncBadge.vue'
@@ -38,7 +37,6 @@ const SLOTS = [
 ] as const
 type SlotName = typeof SLOTS[number]["name"]
 
-type CardSession = ContainerCardData["sessions"][number]
 
 const props = defineProps<{row: ContainerRow; context?: boolean
     /** The repository prefix, which session links need. */
@@ -82,16 +80,6 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
 const containerRoute = computed(() => ({name: 'container', params: {name: props.row.name}}))
 /** The baseline deviations, only when there is one (#200). */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
-function sessionRoute(session: CardSession) {
-    return props.prefix && session.session_id ? {name: "session", params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
-}
-const foldedItems = computed<MenuItem[]>(() => sessions.value.flatMap((session, index) => shownPills.value !== null && index >= shownPills.value
-    ? [{value: String(index), label: sessionLabel(session), ...(sessionRoute(session) ? {} : {disabled: true})}] : []))
-function openSession(value: string) {
-    const target = sessions.value[Number(value)]
-    const location = target && sessionRoute(target)
-    if (location) void router.push(location)
-}
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
@@ -117,8 +105,6 @@ function updateScrollEdges() {
     const el = pillsEl.value
     if (el) scrollEdges.value = {left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1}
 }
-const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
-const moreTooltip = computed(() => sessionsTooltip(sessions.value))
 function fitSessions() {
     if (props.compact) { shownPills.value = null; return }
     const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
@@ -161,7 +147,7 @@ function bytes(value: number | null): string {
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" @click.stop="emit('navigate')" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="!compact && sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><span class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
         <p v-if="compact && row.child || runner" class="runner"><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">

@@ -576,6 +576,8 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                             <SessionPill state="mystery" :age="null" />
                             <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
                             <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
+                            <SessionPill state="waiting" :age="125" agent="claude" dense />
+                            <SessionPill state="busy" :age="360" agent="codex" dense />
                             <SessionPillPlaceholder />
                         </div>
                     </div>

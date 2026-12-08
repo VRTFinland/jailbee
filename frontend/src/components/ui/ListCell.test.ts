@@ -40,9 +40,9 @@ describe('ListCell', () => {
         wrapper.unmount()
     })
 
-    it('marks a waiting agent with its time in state, not the age of its last activity', () => {
+    it('shows session state and activity age in the dense pill tooltip', () => {
         const wrapper = cell('agent_compact', '◆30s')
-        expect(wrapper.get('[data-status="waiting"]').text()).toMatch(/waiting.*12m/)
+        expect(wrapper.get('[data-state="waiting"]').attributes('title')).toBe('claude: waiting for you, 30s')
         wrapper.unmount()
     })
 
