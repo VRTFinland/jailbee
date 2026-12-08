@@ -207,9 +207,12 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
     expect(menu).to_be_visible()
     anchor_box = menu.bounding_box()
     assert button_box is not None and anchor_box is not None
+    # The menu can shift inward at the viewport edge but must stay by the trigger.
+    button_right = button_box["x"] + button_box["width"]
     assert anchor_box["x"] + anchor_box["width"] == pytest.approx(
-        button_box["x"] + button_box["width"], abs=8
+        button_right, abs=button_box["width"]
     )
+    assert anchor_box["y"] == pytest.approx(button_box["y"] + button_box["height"], abs=6)
 
 
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:

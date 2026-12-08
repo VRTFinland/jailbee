@@ -12,17 +12,19 @@ import "./overlays.css"
 import type {MenuEntry, MenuSubmenu} from "./menuTree"
 
 export type {MenuItem, MenuEntry} from "./menuTree"
-const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}}>()
+const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean}>()
 defineEmits<{select: [value: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
 const reference = computed(() => {
     const point = props.pointer
-    if (!point) return undefined
-    // A virtual point has no element scale, but the popup is inside the zoomed root.
+    const trigger = props.viewportAnchor ? anchor.value?.querySelector('button') : null
+    if (!point && !trigger) return undefined
+    // The popup is inside the zoomed root, but DOM rectangles are in viewport pixels.
     return {getBoundingClientRect: () => {
+        const rect = point ? new DOMRect(point.x, point.y, 0, 0) : trigger!.getBoundingClientRect()
         const zoom = rootZoom()
-        return new DOMRect(point.x / zoom, point.y / zoom, 0, 0)
+        return new DOMRect(rect.x / zoom, rect.y / zoom, rect.width / zoom, rect.height / zoom)
     }}
 })
 const scope = useOverlayScope(anchor, open)
