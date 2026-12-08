@@ -193,27 +193,27 @@ class FakeSnapshotSource:
     dismissed_notices: list[str] = field(default_factory=list)
 
     def dismiss_notification(self, key: str) -> bool:
-        """The service's dismiss model, as far as the web needs it: a pending
-        question or wait is archived, anything else resolved; a failed entry's
-        action key acknowledges it."""
+        """The service's dismiss model, as far as the web needs it: finished
+        work is acknowledged (resolved; one without a notice of its own gets an
+        acknowledged one), every other notice archived."""
         from jailbee.state_service.action_notifications import action_entry_id, action_notification
 
         entry = self.user_notifications.get(key)
         entry_id = action_entry_id(key)
         action = self.entries.get(entry_id) if entry_id is not None else None
-        if entry is None and action is None:
+        finished = action is not None and action.finished
+        if entry is None and not finished:
             return False
         self.dismissed_notices.append(key)
-        if entry is not None:
-            pending = entry.type in ("questions", "waiting")
-            self.user_notifications[key] = replace(
-                entry, archived=pending, resolved=entry.resolved or not pending
-            )
-        elif action is not None and action.finished and action.state in ("failed", "interrupted"):
-            # A failure without a notice of its own gets an acknowledged one.
+        if entry is None:
+            assert action is not None
             self.user_notifications[key] = replace(action_notification(action), resolved=True)
-        else:
+        elif entry.resolved or entry.archived:
             return False
+        elif finished:
+            self.user_notifications[key] = replace(entry, resolved=True)
+        else:
+            self.user_notifications[key] = replace(entry, archived=True)
         self.on_update()
         return True
 

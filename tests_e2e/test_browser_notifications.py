@@ -16,7 +16,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-def test_quick_menu_dismiss_all_archives_questions_and_clears_the_rest(
+def test_quick_menu_dismiss_all_archives_every_row(
     make_server: Callable[..., E2EServer], page: Page, width: int
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
@@ -67,15 +67,15 @@ def test_quick_menu_dismiss_all_archives_questions_and_clears_the_rest(
     expect(menu.locator(".notification-heading")).to_be_focused()
     expect(page).to_have_title("JailBee")
     expect(menu.locator(".notification-row")).to_have_count(0)
-    # The question is put aside, never answered: still pending, in the archive.
-    archive = menu.get_by_role("button", name="Archive (1)", exact=True)
+    # Everything is put aside, nothing answered or resolved away: all in the archive.
+    archive = menu.get_by_role("button", name="Archive (4)", exact=True)
     archive.click()
-    expect(menu.get_by_role("region", name="Archive").locator(".notification-row")).to_contain_text(
-        "Review deployment?"
-    )
-    assert source.user_notifications[base.key].resolved is False
-    assert source.user_notifications[base.key].archived is True
-    assert all(source.user_notifications[notice.key].resolved for notice in notices[1:])
+    archived = menu.get_by_role("region", name="Archive").locator(".notification-row")
+    expect(archived).to_have_count(4)
+    for notice in notices:
+        expect(menu.get_by_role("region", name="Archive")).to_contain_text(notice.title)
+        held = source.user_notifications[notice.key]
+        assert (held.archived, held.resolved) == (True, False)
 
 
 @pytest.mark.parametrize("width", [390, 1280])
