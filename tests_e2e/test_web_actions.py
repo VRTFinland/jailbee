@@ -208,20 +208,29 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     expect(queue.get_by_text("Cancelled · one", exact=True)).to_be_visible()
 
 
+@pytest.mark.parametrize("layout", ["cards", "list"])
 def test_repository_egress_opens_rules_without_background_command(
-    make_server: Callable[..., E2EServer], page: Page
+    make_server: Callable[..., E2EServer], page: Page, layout: str
 ) -> None:
+    page.set_viewport_size({"width": 1280, "height": 844})
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
+    if layout == "cards":
+        show_container_cards(page)
+        surface = page.get_by_role("main")
+    else:
+        surface = page.get_by_role("table", name="Containers")
     # The login page returns before the dashboard's socket opens the source.
     wait_until(lambda: bool(server.snapshots.made))
     server.snapshots.only.view_rows["egress"] = [
         {"entry": "repo.example", "source": "repo", "redundant": False},
     ]
-    page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
+    surface.get_by_role("button", name="Actions for repository alpha", exact=True).click()
     page.get_by_role("menuitem", name="Network", exact=True).click()
-    page.get_by_role("menuitem", name="Egress…", exact=True).click()
+    page.get_by_role("menu", name="Network", exact=True).get_by_role(
+        "menuitem", name="Egress…", exact=True
+    ).click()
     panel = page.get_by_role("dialog", name="Egress for repository alpha", exact=True)
     expect(panel).to_be_visible()
     expect(panel).to_contain_text("repo.example")

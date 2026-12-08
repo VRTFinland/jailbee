@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable
 from datetime import timedelta
@@ -226,6 +227,31 @@ def test_logo_repository_submenu_opens_container(
     popup.locator('[data-container="work-main"] a[href="#/containers/work-main"]').click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(popup).not_to_be_visible()
+
+
+def test_a_recent_visit_reorders_the_logo_menu_without_resorting_the_list(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.goto(f"{server.url}/#/")
+    table = page.get_by_role("table", name="Containers")
+    repos = table.get_by_role("rowheader").get_by_role("link")
+    trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    )
+    popup = page.get_by_role("dialog", name="JailBee", exact=True)
+    repo_switchers = popup.get_by_role("button", name=re.compile(r"^(work|other)$"))
+    for first, second in [("work", "other"), ("other", "work")]:
+        repos.get_by_text(first, exact=True).click()
+        expect(page).to_have_url(f"{server.url}/#/repos/{first}")
+        trigger.click()
+        popup.get_by_role("link", name="Dashboard", exact=True).click()
+        expect(table).to_be_visible()
+        trigger.click()
+        expect(repo_switchers).to_have_text([first, second])
+        page.keyboard.press("Escape")
+        expect(repos).to_have_text(["work", "other"])
 
 
 def test_logo_dashboard_link_navigates_home_and_marks_current(
