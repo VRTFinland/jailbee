@@ -11,19 +11,24 @@ import {useSubmenus} from "./ui/useSubmenus"
 import ContainerCard from "./ui/ContainerCard.vue"
 import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
+import SessionPillPlaceholder from "./ui/SessionPillPlaceholder.vue"
 import SessionTitle from "./ui/SessionTitle.vue"
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
 import {presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
+import {menuContainers, menuSiblings} from "../menuOrder"
+import {settings} from "../settings"
 
 const props = withDefaults(defineProps<{
     label: string; level: 'global' | 'repository' | 'container' | 'session'
     repos: RepoRow[]; repo?: RepoRow; row?: ContainerRow
     session?: {agent: string; id: string; title?: string} | null
     items?: ActionMenuEntry[]; sections?: MenuSection[]
-}>(), {items: () => [], sections: () => []})
+    /** The logo's Repositories list; by default only on the front page, where no repository crumb exists. */
+    listRepositories?: boolean
+}>(), {items: () => [], sections: () => [], listRepositories: undefined})
 const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
@@ -33,10 +38,6 @@ type PathEntry = MenuSubmenu & {repoPrefix?: string}
 const navigation = useSubmenus<PathEntry>(open)
 const {path, rows, enter, back} = navigation
 function repository(entry?: PathEntry) { return props.repos.find(repo => repo.prefix === entry?.repoPrefix) }
-function repoContainers(repo: RepoRow) {
-    const age = (container: ContainerRow) => Math.min(...(container.card?.sessions ?? []).flatMap(session => session.activity_age_seconds == null ? [] : [session.activity_age_seconds]))
-    return [...repo.containers].sort((a, b) => age(a) - age(b))
-}
 function newContainer(repo: RepoRow) {
     return flatMenuItems(dashboard?.state.repositoryMenus[repo.prefix] ?? []).find(item => item.label === 'New container…')
 }
@@ -51,16 +52,13 @@ function selectNewContainer(repo: RepoRow, id: string) {
     actions.select(item)
 }
 provide('compact-context-actions', actions)
-const siblings = computed(() => (props.repo?.containers ?? []).filter(container => container.name !== props.row?.name))
+const siblings = computed(() => props.repo ? menuSiblings(dashboard?.state.view, props.repo, props.row?.name, settings.menuOrder) : [])
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
-const visibleRepos = computed(() => props.level === 'repository' ? props.repos.filter(r => r.prefix !== props.repo?.prefix) : props.repos)
-const rootRows = computed(() => menuRows(entries.value))
-function childCards(entry?: PathEntry) { return (entry?.childContainers ?? []).flatMap(name => {
-    const repo = props.repos.find(repo => repo.containers.some(container => container.name === name))
-    const child = repo?.containers.find(container => container.name === name)
-    return child && repo ? [{row: child, prefix: repo.prefix}] : []
-}) }
+const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
+// The repository menu keeps its action tree, section headings included, behind one submenu row.
+const rootRows = computed(() => props.level !== 'repository' ? menuRows(entries.value)
+    : entries.value.length ? menuRows([{kind: 'submenu', label: 'Actions', items: entries.value}]) : [])
 watch(() => route?.fullPath, () => { open.value = false })
 watch(() => repository(path.value.at(-1)?.value), repo => {
     if (!repo && path.value.at(-1)?.value.repoPrefix) void back()
@@ -70,6 +68,10 @@ function navigate(event: KeyboardEvent) {
     if (navigation.onKey(event)) return
     const hotkey = rows(event, '[data-hotkey]:not(:disabled):not([aria-disabled="true"])').find(row => row.dataset.hotkey === event.key)
     if (hotkey) { event.preventDefault(); event.stopPropagation(); hotkey.click(); return }
+    // Actions behind the card's ⋮ menu or the Actions submenu keep their hotkeys at the root.
+    const hidden = !path.value.length && (props.level === 'container' || props.level === 'repository')
+        ? flatMenuItems(props.items).find(item => item.hotkey === event.key && !item.disabled) : undefined
+    if (hidden) { event.preventDefault(); event.stopPropagation(); select(hidden.id); return }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
     const links = rows(event, 'a[href], button:not(:disabled)')
     if (!links.length) return
@@ -103,13 +105,10 @@ function select(id: string) {
                     <template v-for="selectedRepo in [repository(entry)]" :key="entry.repoPrefix">
                         <template v-if="selectedRepo">
                             <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
-                            <ContainerCard v-for="container in repoContainers(selectedRepo)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
+                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact @navigate="close" />
                             <MenuRowList :rows="newContainerRows(selectedRepo)" @select="id => selectNewContainer(selectedRepo!, id)" />
                         </template>
                     </template>
-                </template>
-                <template v-else-if="entry?.childContainers">
-                    <ContainerCard v-for="child in childCards(entry)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
                 </template>
                 <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                 <template v-else>
@@ -117,10 +116,10 @@ function select(id: string) {
                     <MenuRow v-if="level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                     <MenuRow v-if="level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
                     <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" compact @navigate="close" />
-                    <MenuRowList :rows="rootRows" :leading-divider="level !== 'session'" :expanded="path[0]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
-                    <template v-if="level === 'global' || level === 'repository'">
-                        <MenuRow v-if="level === 'global' || visibleRepos.length" heading section-start>Repositories</MenuRow>
-                        <MenuRow v-for="sibling in visibleRepos" :key="sibling.prefix"
+                    <MenuRowList v-if="level !== 'container'" :rows="rootRows" :leading-divider="level === 'global'" :expanded="path[0]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
+                    <template v-if="listsRepos">
+                        <MenuRow heading section-start>Repositories</MenuRow>
+                        <MenuRow v-for="sibling in repos" :key="sibling.prefix"
                             :data-submenu="sibling.prefix" action icon="folder"
                             :current="repo?.prefix === sibling.prefix" :aria-expanded="path[0]?.value.repoPrefix === sibling.prefix" @click="enterRepo(sibling, $event)"><span class="ui-menu-label">{{ sibling.prefix }}</span><span class="ui-menu-key" /><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span></MenuRow>
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
@@ -130,7 +129,7 @@ function select(id: string) {
                         <ContainerCard v-for="sibling in siblings" :key="sibling.name"
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
-                    <template v-else>
+                    <template v-else-if="level === 'session'">
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
                             :current="session?.agent === s.agent && session?.id === s.session_id" @click="close">
@@ -138,7 +137,7 @@ function select(id: string) {
                             <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
-                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /></MenuRow>
+                            :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /><SessionPillPlaceholder /></MenuRow>
                         <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
                     </template>
                 </template>

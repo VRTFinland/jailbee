@@ -229,6 +229,18 @@ def test_dismiss_finished_keeps_the_running_entries(mocker, tmp_path):
     assert entry.state == "running"
 
 
+@pytest.mark.parametrize(("archived", "offered"), [(False, True), (True, False)])
+def test_only_an_unarchived_message_offers_dismiss_finished(mocker, tmp_path, archived, offered):
+    """An archived message is already put away: no attention left to dismiss."""
+    from types import SimpleNamespace
+
+    session, _ = _one_repo(mocker, tmp_path)
+    notice = SimpleNamespace(resolved=False, archived=archived, type="agent")
+    session.client = SimpleNamespace(notifications=lambda: {"message": notice})
+    labels = [e.label for e in session.queue_picker().entries]
+    assert ("Dismiss finished" in labels) is offered
+
+
 def test_a_running_entry_cannot_be_dismissed(mocker, tmp_path):
     _children(mocker)
     session, _ = _one_repo(mocker, tmp_path, defer=True)

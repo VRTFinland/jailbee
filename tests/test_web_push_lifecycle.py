@@ -89,6 +89,40 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
         assert len(sent) == 2
 
 
+def test_archiving_closes_a_pushed_question_and_it_is_never_pushed_again(tmp_path: Path) -> None:
+    """#239: an archived question stays pending but is no longer attention."""
+    sent: list[dict[str, Any]] = []
+    app = create_app(
+        WebDeps(
+            snapshot_source=FakeSourceFactory(),
+            engine=get_engine(),
+            clock=FakeClock(),
+            pin=PinHolder(generate=pin_sequence()),
+            push_key_path=tmp_path / "key",
+            push_send=lambda sub, payload, keys: sent.append(payload),
+        )
+    )
+    ctx = app.state.web
+    headers = {"Authorization": f"Bearer {ctx.sessions.create('phone')}"}
+    notice = UserNotification(
+        "questions:s", "questions", "alpha-one", "s", "Asks", "Deploy?", START
+    )
+    with TestClient(app) as client:
+        client.put("/api/push/subscription", headers=headers, json=subscription())
+        client.put(
+            "/api/session/notifications",
+            headers=headers,
+            json={"browser_enabled": True, "enabled_types": ["questions"]},
+        )
+        client.portal.call(ctx.push_delivery.deliver, notice)
+        archived = replace(notice, archived=True)
+        client.portal.call(ctx.push_delivery.deliver, archived)
+        assert [payload["kind"] for payload in sent] == ["notification", "close"]
+        # Its session refines the question while it stays archived: no new push.
+        client.portal.call(ctx.push_delivery.deliver, replace(archived, body="Deploy now?"))
+        assert [payload["kind"] for payload in sent] == ["notification", "close"]
+
+
 @pytest.mark.parametrize("status", [404, 410])
 def test_gone_provider_deletes_subscription_without_retry(tmp_path: Path, status: int) -> None:
     from jailbee.web.push_transport import PushDeliveryError
@@ -428,6 +462,33 @@ def test_notification_replay_prunes_mutes_for_missing_episodes(tmp_path: Path) -
         wait_until(lambda: bool(factory.made))
         wait_until(lambda: not store.muted(NOTICE.key, NOTICE.created_at.isoformat()))
         assert sent == []
+
+
+def test_a_notice_archived_while_disconnected_is_closed_on_reconnect(tmp_path: Path) -> None:
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    other = replace(NOTICE, key="waiting:t", session="t")
+    with TestClient(app) as client:
+        _enroll(client, app.state.web.sessions.create("phone"), subscription()["endpoint"])
+        source = factory.only
+        source.user_notifications.update({NOTICE.key: NOTICE, other.key: other})
+        source.on_update()
+        wait_until(lambda: len(sent) == 2)
+        # Away from the service: one notice is archived (still pending), the
+        # other resolved. The replay after reconnecting carries both.
+        source.notification_generation = 2
+        source.user_notifications[NOTICE.key] = replace(NOTICE, archived=True)
+        source.user_notifications[other.key] = replace(other, resolved=True)
+        source.on_update()
+        # The archived notice comes first, so once the resolved one is closed
+        # the archived one was handled too.
+        wait_until(lambda: any(p["tag"] == other.key for p in sent[2:]))
+    assert [(p["kind"], p["tag"]) for p in sent[2:]] == [
+        ("close", NOTICE.key),
+        ("close", other.key),
+    ]
 
 
 @pytest.mark.parametrize("ending", ["terminal", "web", "abort", "stop", "eof", "swipe"])

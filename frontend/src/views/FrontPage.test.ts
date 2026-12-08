@@ -825,7 +825,7 @@ describe("browser container actions", () => {
         await nextTick()
         expect(trigger().attributes("aria-label")).toBe("Quick settings, 1 finished")
         expect(trigger().find(".menu-button-dot").exists()).toBe(false)
-        // No transient toast: the run is reported only on the menu button and in the sheet.
+        // No transient toast: the run is reported only on the menu button and in its notifications.
         expect(wrapper.text()).not.toContain("completed")
         message({type: "action_rejected", v: PROTOCOL_VERSION, request_id: request.request_id, reason: "Container is busy"})
         await nextTick()

@@ -14,6 +14,8 @@ import samples from "../test-data/protocol-samples.json"
 import type {SocketHandlers} from "../socket"
 import {MENU_SECTIONS} from "../test-fixtures"
 import ContainerView from "./ContainerView.vue"
+import userEvent from "@testing-library/user-event"
+import {getByRole} from "@testing-library/dom"
 
 const sessions = {container: "alpha-1", repo: "alpha", sessions: []}
 
@@ -39,16 +41,12 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
     await router.push("/")
     await router.push("/containers/alpha-1")
     await router.isReady()
-    const wrapper = mount(ContainerView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    const wrapper = mount(ContainerView, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     await flushPromises()
     return {wrapper, send}
 }
 
 const buttons = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("button")]
-const press = async (root: ParentNode, label: string) => {
-    buttons(root).find(button => menuLabel(button) === label)!.click()
-    await flushPromises()
-}
 
 beforeEach(() => { document.body.innerHTML = "" })
 
@@ -61,7 +59,7 @@ describe("the container page's single title bar menu", () => {
         wrapper.unmount()
     })
 
-    it("starts with inline container items whose grouped actions run when selected", async () => {
+    it("runs grouped container actions from the breadcrumb card's menu, not from popup rows", async () => {
         const {wrapper, send} = await mountWithMenu({"alpha-1": [
             {id: "sessions", label: "Sessions", section: "", danger: false, view: "sessions"},
             {label: "Git", icon: "git", items: [{id: "pull-id", label: "Send commits", section: "", danger: false}]},
@@ -76,9 +74,13 @@ describe("the container page's single title bar menu", () => {
         await wrapper.get("header h1 button.crumb-trigger").trigger("click")
         await flushPromises()
         const popup = wrapper.get<HTMLElement>('[role="dialog"]').element
-        expect(popup.querySelector('[data-container="alpha-1"]')).not.toBeNull()
-        await press(popup, "Git")
-        await press(popup, "Send commits")
+        const card = popup.querySelector<HTMLElement>('[data-container="alpha-1"]')!
+        expect(card).not.toBeNull()
+        expect(buttons(popup).map(menuLabel)).not.toContain("Git")
+        const user = userEvent.setup()
+        await user.click(getByRole(card, "button", {name: "Actions for 1"}))
+        await user.click(getByRole(document.body, "menuitem", {name: "Git"}))
+        await user.click(getByRole(document.body, "menuitem", {name: "Send commits"}))
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))
         wrapper.unmount()
     })

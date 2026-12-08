@@ -5,8 +5,9 @@ import {getByRole, getAllByRole} from '@testing-library/dom'
 import userEvent from '@testing-library/user-event'
 import BreadcrumbPopup from './BreadcrumbPopup.vue'
 import samples from '../test-data/protocol-samples.json'
-import type {ActionMenuEntry, FrontPageView} from '../protocol'
+import type {ActionMenuEntry, FrontPageView, MenuSection} from '../protocol'
 import {Dashboard, DASHBOARD} from '../dashboard'
+import {updateSettings} from '../settings'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
 const wrappers: ReturnType<typeof mount>[] = []
@@ -16,7 +17,7 @@ const repo = view.repos[0]!
 const row = repo.containers[0]!
 const own: ActionMenuEntry[] = [{id: 'own', label: 'Own action', section: '', danger: false}]
 
-async function popup(level: 'global' | 'repository' | 'container' | 'session') {
+async function popup(level: 'global' | 'repository' | 'container' | 'session', at = '/') {
     const router = createRouter({history: createMemoryHistory(), routes: [
         {path: '/', name: 'front', component: {template: '<div />'}},
         {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
@@ -24,7 +25,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session') {
         {path: '/files/:name/:path(.*)*', name: 'container-files', component: {template: '<div />'}},
         {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
     ]})
-    await router.push('/')
+    await router.push(at)
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const run = vi.spyOn(dashboard, 'runMenuItem')
     const sibling = repo.containers[1]!
@@ -53,20 +54,6 @@ describe('breadcrumb sibling switcher', () => {
         expect(child.isConnected).toBe(false)
         expect(document.activeElement).toBe(trigger)
     })
-    it('opens the server child submenu as compact cards and navigates to a child', async () => {
-        const {wrapper, dialog, user, router} = await popup('container')
-        const child = {...repo.containers[1]!, name: 'child-one', short_name: 'child-one'}
-        await wrapper.setProps({repo: {...repo, containers: [row]}, repos: [{...repo, containers: [row]}, {...repo, prefix: 'other', containers: [child]}], items: [
-            {label: 'Child containers (1)', items: [], child_containers: ['child-one']},
-        ]})
-        await user.click(getByRole(dialog, 'button', {name: 'Child containers (1)'}))
-        const card = dialog.querySelector('[data-container="child-one"]')!
-        expect(card).toBeTruthy()
-        await user.click(card.querySelector('.list-row-link')!)
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/containers/child-one')
-        expect(dialog.isConnected).toBe(false)
-    })
     it.each(['files', 'sessions'] as const)('opens the actual %s view with its chip hotkey', async view => {
         const {wrapper, dialog, router, dashboard, run} = await popup('container')
         dashboard.state.fileRoots = [{name: row.name, path: '/workspace', state: 'Running'}]
@@ -79,12 +66,11 @@ describe('breadcrumb sibling switcher', () => {
         expect(run).not.toHaveBeenCalled()
         expect(dialog.isConnected).toBe(false)
     })
-    it('keeps unavailable own actions reachable by arrow keys with an accessible reason', async () => {
-        const {wrapper, dialog, user, run} = await popup('container')
+    it('keeps unavailable repository actions reachable by arrow keys with an accessible reason', async () => {
+        const {wrapper, dialog, user, run} = await popup('repository')
         await wrapper.setProps({items: [{id: 'blocked', label: 'Refused', hotkey: 'x', disabled: true, reason: 'Not permitted', section: '', danger: false}]})
-        getByRole(dialog, 'link', {name: 'Open container view'}).focus()
+        await user.click(getByRole(dialog, 'button', {name: 'Actions'}))
         const refused = getByRole(dialog, 'button', {name: 'Refused'})
-        for (let i = 0; i < 10 && document.activeElement !== refused; i++) await user.keyboard('{ArrowDown}')
         expect(document.activeElement).toBe(refused)
         expect(document.getElementById(refused.getAttribute('aria-describedby')!)?.textContent).toBe('Not permitted')
         await user.keyboard('{Enter}')
@@ -126,6 +112,18 @@ describe('breadcrumb sibling switcher', () => {
         expect(router.currentRoute.value.path).toBe('/repos/other')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
+    it.each([`/repos/${repo.prefix}`, `/containers/${row.name}`])('logo at %s offers Dashboard and global actions without repositories', async at => {
+        const {dialog} = await popup('global', at)
+        expect(Array.from(dialog.querySelectorAll('a[href], button, [role="heading"]')).map(row => row.textContent?.trim())).toEqual(['Dashboard', 'Own action'])
+        expect(getByRole(dialog, 'link', {name: 'Dashboard'}).hasAttribute('aria-current')).toBe(false)
+        expect(dialog.textContent).not.toContain('No repositories')
+        expect(dialog.textContent).not.toContain('No live sessions')
+    })
+    it('lists repositories in the logo off the front page when asked to', async () => {
+        const {wrapper, dialog} = await popup('global', `/repos/${repo.prefix}`)
+        await wrapper.setProps({listRepositories: true})
+        expect(getAllByRole(dialog, 'button').filter(button => button.hasAttribute('data-submenu')).map(button => button.textContent?.trim())).toEqual([repo.prefix, 'other'])
+    })
     it('lists more than three repositories in the logo without a More row', async () => {
         const {wrapper, dialog} = await popup('global')
         await wrapper.setProps({repos: ['delta', 'alpha', repo.prefix, 'beta', 'gamma'].map(prefix => ({...repo, prefix}))})
@@ -134,23 +132,33 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'button', {name: repo.prefix}).getAttribute('aria-current')).toBe('true')
         expect(dialog.textContent).not.toContain('More')
     })
-    it('omits the repository heading when only the current repository exists', async () => {
+    it('lists the current repository marked current even when it is the only one', async () => {
         const {wrapper, dialog} = await popup('repository')
         await wrapper.setProps({repos: [repo]})
-        expect(dialog.querySelector('[role="heading"]')).toBeNull()
+        expect(getByRole(dialog, 'heading', {name: 'Repositories'}).hasAttribute('data-section-start')).toBe(true)
+        expect(getByRole(dialog, 'button', {name: repo.prefix}).getAttribute('aria-current')).toBe('true')
         expect(dialog.textContent).not.toContain('No repositories')
     })
-    it('lists every other repository in activity order after actions', async () => {
+    it('lists the repository view, the Actions submenu and every repository in the supplied order', async () => {
         const {wrapper, dialog} = await popup('repository')
-        await wrapper.setProps({repos: ['a', 'b', 'c', repo.prefix, 'd'].map(prefix => ({...repo, prefix}))})
-        const links = getAllByRole(dialog, 'link')
-        expect(links[0]!.textContent).toContain('Open repository view')
-        const buttons = getAllByRole(dialog, 'button').filter(button => button.hasAttribute('data-submenu'))
-        expect(buttons.map(button => button.textContent?.trim())).toEqual(['a', 'b', 'c', 'd'])
+        await wrapper.setProps({repos: ['a', 'b', repo.prefix, 'c'].map(prefix => ({...repo, prefix}))})
+        expect(Array.from(dialog.querySelectorAll('a[href], button, [role="heading"]')).map(row => row.textContent?.trim()))
+            .toEqual(['Open repository view', 'Actions', 'Repositories', 'a', 'b', repo.prefix, 'c'])
+        const buttons = getAllByRole(dialog, 'button').filter(button => button.dataset.submenu !== 'Actions' && button.hasAttribute('data-submenu'))
+        expect(buttons.filter(button => button.getAttribute('aria-current') === 'true').map(button => button.textContent?.trim())).toEqual([repo.prefix])
+        expect(dialog.textContent).not.toContain('Own action')
         expect(dialog.textContent).not.toContain('More')
-        const action = getByRole(dialog, 'button', {name: 'Own action'})
-        expect(Array.from(dialog.querySelectorAll('a[href], button, [role="heading"]')).map(row => row.textContent?.trim())).toEqual(['Open repository view', 'Own action', 'Repositories', 'a', 'b', 'c', 'd'])
-        for (const button of buttons) expect(action.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+    it('opens the current repository row as its container cards', async () => {
+        const {dialog, user} = await popup('repository')
+        await user.click(getByRole(dialog, 'button', {name: repo.prefix}))
+        expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container'))).toEqual(repo.containers.map(container => container.name))
+    })
+    it('omits the Actions row when the repository has no actions', async () => {
+        const {wrapper, dialog} = await popup('repository')
+        await wrapper.setProps({items: []})
+        expect(dialog.querySelector('[data-submenu="Actions"]')).toBeNull()
+        expect(getByRole(dialog, 'heading', {name: 'Repositories'})).toBeTruthy()
     })
     it('orders repository cards by most recent session without changing the supplied order', async () => {
         const {wrapper, dialog, user} = await popup('global')
@@ -164,6 +172,25 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(origin)
         expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container'))).toEqual(['recent', 'old', 'unknown', 'unknown-two'])
         expect(containers.map(container => container.name)).toEqual(['old', 'unknown', 'recent', 'unknown-two'])
+    })
+    it('orders the sibling cards by the Menu order setting', async () => {
+        const {wrapper, dialog, dashboard} = await popup('container')
+        const make = (name: string, age: number) => ({...structuredClone(row), name, short_name: name, card: {...row.card!, sessions: [{...row.card!.sessions[0]!, activity_age_seconds: age}]}})
+        await wrapper.setProps({repo: {...repo, containers: [make('c-used', 600), row, make('a-quiet', 900), make('b-busy', 1)]}})
+        dashboard.state.view = {...view, recent_containers: {[repo.prefix]: ['c-used', row.name]}}
+        const siblings = () => Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container')).filter(name => name !== row.name)
+        try {
+            await flushPromises()
+            expect(siblings()).toEqual(['c-used', 'b-busy', 'a-quiet'])
+            updateSettings({menuOrder: 'activity'})
+            await flushPromises()
+            expect(siblings()).toEqual(['b-busy', 'c-used', 'a-quiet'])
+            updateSettings({menuOrder: 'name'})
+            await flushPromises()
+            expect(siblings()).toEqual(['a-quiet', 'b-busy', 'c-used'])
+        } finally {
+            updateSettings({menuOrder: 'recent'})
+        }
     })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')
@@ -226,20 +253,27 @@ describe('breadcrumb sibling switcher', () => {
         expect(run).toHaveBeenCalledWith('other-new')
         expect(dialog.isConnected).toBe(false)
     })
-    it('puts the container view and actions before compact sibling cards', async () => {
-        const {dialog} = await popup('container')
+    it('puts the container view and its card before compact sibling cards, without action rows', async () => {
+        const {dialog, dashboard} = await popup('container')
+        dashboard.state.actionMenus[row.name] = own
+        await flushPromises()
         expect(getByRole(dialog, 'link', {name: 'Open container view'}).getAttribute('href')).toBe(`/containers/${row.name}`)
-        expect(getByRole(dialog, 'heading', {name: 'Other containers'}).classList.contains('ui-menu-row-heading')).toBe(true)
+        const heading = getByRole(dialog, 'heading', {name: 'Other containers'})
+        expect(heading.classList.contains('ui-menu-row-heading')).toBe(true)
+        expect(heading.hasAttribute('data-section-start')).toBe(true)
         const open = getByRole(dialog, 'link', {name: 'Open container view'})
         const current = dialog.querySelector(`[data-container="${row.name}"]`)!
-        const action = getByRole(dialog, 'button', {name: 'Own action'})
-        const heading = getByRole(dialog, 'heading', {name: 'Other containers'})
         const sibling = dialog.querySelector(`[data-container="${repo.containers[1]!.name}"]`)!
-        for (const [first, second] of [[open, current], [current, action], [action, heading], [heading, sibling]]) {
+        for (const [first, second] of [[open, current], [current, heading], [heading, sibling]]) {
             expect(first!.compareDocumentPosition(second!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         }
+        // The card's own ⋮ menu holds the container's actions.
+        expect(dialog.querySelectorAll('.menu-row')).toHaveLength(0)
+        expect(dialog.querySelectorAll('[data-hotkey], [data-submenu]')).toHaveLength(0)
         expect(current.querySelector(`a[href="/containers/${row.name}"]`)).not.toBeNull()
-        for (const sibling of repo.containers.slice(1)) expect(dialog.querySelector(`[data-container="${sibling.name}"]`)).not.toBeNull()
+        expect(getByRole(current as HTMLElement, 'button', {name: `Actions for ${row.name}`})).toBeTruthy()
+        expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container')))
+            .toEqual([row.name, ...repo.containers.slice(1).map(container => container.name)])
     })
     it('omits the Other containers heading when the current container has no siblings', async () => {
         const {wrapper, dialog} = await popup('container')
@@ -272,11 +306,59 @@ describe('breadcrumb sibling switcher', () => {
         expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
         expect(run).not.toHaveBeenCalled()
     })
-    it('renders the supplied own tree and executes its action, closing the popup', async () => {
-        const {dialog, user, run} = await popup('repository')
-        await user.click(getByRole(dialog, 'button', {name: 'Own action'}))
-        expect(run).toHaveBeenCalledWith('own')
+    const sectioned: ActionMenuEntry[] = [
+        {id: 'new', label: 'New container…', hotkey: 'n', section: 'Create', danger: false},
+        {id: 'prune', label: 'Prune stale containers…', hotkey: 'X', section: 'Maintenance', danger: true},
+    ]
+    const sections: MenuSection[] = [{path: 'Create', label: 'Create', icon: '', kind: 'group'}, {path: 'Maintenance', label: 'Maintenance', icon: '', kind: 'group'}]
+    it('holds the repository action tree under its section headings behind Actions and runs an action', async () => {
+        const {wrapper, dialog, user, run} = await popup('repository')
+        await wrapper.setProps({items: sectioned, sections})
+        expect(dialog.textContent).not.toContain('New container…')
+        const actions = getByRole(dialog, 'button', {name: 'Actions'})
+        expect(actions.querySelector('.ui-menu-chevron svg')).not.toBeNull()
+        await user.click(actions)
+        expect(getAllByRole(dialog, 'heading').map(heading => heading.textContent?.trim())).toEqual(expect.arrayContaining(['Create', 'Maintenance']))
+        await user.click(getByRole(dialog, 'button', {name: 'Prune stale containers…'}))
+        expect(run).toHaveBeenCalledWith('prune')
         expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    it('opens Actions as a flyout beside the menu on a desktop and returns with Escape', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        const {wrapper, dialog, user} = await popup('repository')
+        await wrapper.setProps({items: sectioned, sections})
+        const actions = getByRole(dialog, 'button', {name: 'Actions'})
+        actions.focus()
+        await user.keyboard('{ArrowRight}')
+        const flyout = getByRole(dialog, 'group', {name: 'Actions'})
+        expect(getByRole(flyout, 'heading', {name: 'Create'})).toBeTruthy()
+        expect(getByRole(dialog, 'link', {name: 'Open repository view'})).toBeTruthy()
+        expect(document.activeElement).toBe(getByRole(flyout, 'button', {name: 'New container…'}))
+        await user.keyboard('{Escape}')
+        expect(flyout.isConnected).toBe(false)
+        expect(dialog.isConnected).toBe(true)
+        expect(document.activeElement).toBe(actions)
+    })
+    it('replaces the menu with Actions and a back control on a narrow screen', async () => {
+        const {wrapper, dialog, user} = await popup('repository')
+        await wrapper.setProps({items: sectioned, sections})
+        await user.click(getByRole(dialog, 'button', {name: 'Actions'}))
+        expect(dialog.querySelector('[data-submenu-level].ui-submenu-flyout')).toBeNull()
+        expect(dialog.textContent).not.toContain('Open repository view')
+        expect(getByRole(dialog, 'heading', {name: 'Maintenance'})).toBeTruthy()
+        await user.click(getByRole(dialog, 'button', {name: 'Back'}))
+        expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: 'Actions'}))
+        expect(dialog.textContent).not.toContain('New container…')
+    })
+    it.each(['repository', 'container'] as const)('runs a %s action by its hotkey from the menu root', async level => {
+        const {wrapper, dialog, run} = await popup(level)
+        await wrapper.setProps({items: sectioned, sections})
+        const event = new KeyboardEvent('keydown', {key: 'X', bubbles: true, cancelable: true})
+        dialog.dispatchEvent(event)
+        await flushPromises()
+        expect(event.defaultPrevented).toBe(true)
+        expect(run).toHaveBeenCalledWith('prune')
+        expect(dialog.isConnected).toBe(false)
     })
     it('keeps complete tooltips for both live and historical session titles in clamped rows', async () => {
         const {wrapper, dialog} = await popup('session')
@@ -289,6 +371,19 @@ describe('breadcrumb sibling switcher', () => {
         expect(titles.length).toBeGreaterThanOrEqual(2)
         expect(Array.from(titles).filter(el => el.textContent === title)).toHaveLength(2)
         for (const el of titles) expect(el.getAttribute('title')).toBe(el.textContent)
+    })
+    it('gives the current session a "No status" placeholder pill only when it has no live state', async () => {
+        const {wrapper, dialog} = await popup('session')
+        const live = structuredClone(row)
+        live.card!.sessions[0]!.session_id = 'live'
+        await wrapper.setProps({row: live, session: {agent: 'claude', id: 'ended', title: 'Ended session'}})
+        const placeholders = dialog.querySelectorAll('[aria-label="No status"]')
+        expect(placeholders).toHaveLength(1)
+        expect(placeholders[0]!.closest('a')?.textContent).toContain('Ended session')
+        expect(placeholders[0]!.classList.contains('session-pill')).toBe(true)
+        expect(dialog.querySelectorAll('.session-pill:not([aria-label="No status"])').length).toBeGreaterThanOrEqual(1)
+        await wrapper.setProps({session: {agent: 'claude', id: 'live'}})
+        expect(dialog.querySelector('[aria-label="No status"]')).toBeNull()
     })
     it('session lists addressable sibling sessions, marks current and delegates session actions', async () => {
         const {wrapper, dialog, user} = await popup('session')

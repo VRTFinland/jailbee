@@ -99,6 +99,32 @@ def test_forced_dbus_without_display_closes_resolved_notification(monkeypatch, m
     )
 
 
+def test_archived_notification_closes_and_is_not_shown(monkeypatch, mocker):
+    """#239: an archived question stays pending but is no longer attention."""
+    import subprocess
+
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    run = mocker.patch(
+        "jailbee.dashboard.notify_send.subprocess.run",
+        return_value=subprocess.CompletedProcess([], 0, "42\n", ""),
+    )
+    notifier = TerminalNotifier(settings=TerminalNotificationConfig(method="dbus"))
+    notifier.update({"key": notice()})
+    notifier.update({"key": notice(archived=True)})
+    notifier.close()
+    assert any(
+        call.args[0][-2:] == ["org.freedesktop.Notifications.CloseNotification", "42"]
+        for call in run.call_args_list
+    )
+    # Archived by another device before this terminal saw it: never shown.
+    stream = StringIO()
+    osc = TerminalNotifier(settings=TerminalNotificationConfig(method="osc"), stream=stream)
+    osc.update({"other": notice(key="other", archived=True)})
+    osc.close()
+    assert stream.getvalue() == ""
+
+
 def test_missing_desktop_tools_do_not_break_dashboard(monkeypatch, mocker):
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=FileNotFoundError)
     notifier = TerminalNotifier(settings=TerminalNotificationConfig(method="dbus"))

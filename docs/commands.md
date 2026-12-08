@@ -874,7 +874,14 @@ and keeps drawing while it runs; the status line names the running command.
   on it, or `Q`, opens the queue list (a click outside closes it). Choosing an
   entry offers `Show output` (`o`: the full output on a scrollable screen;
   Enter, Esc or `q` closes it) and, once it has finished, `Dismiss` (`d`);
-  `Dismiss finished` (`D`) clears every finished entry. A running entry
+  `d` on a row of the list dismisses that row too, and
+  `Dismiss finished` (`D`) clears every finished entry. Dismissing puts work
+  away without destroying it: a pending question is archived without being
+  answered or cancelled, and finished, cancelled or failed work is
+  acknowledged; all move to the queue's `Archive (N)` list (`a`), where a
+  question stays answerable, and none counts on the badge any more. The archive is shared with every
+  dashboard; a new question from the same command arrives active. Dismissing
+  an archived failure or finished work removes it. A running entry
   cannot be dismissed; one the state service runs offers `Stop` (`s`)
   instead, which kills the command and leaves the entry interrupted, for
   every dashboard, so it can then be dismissed. A detached create counts as

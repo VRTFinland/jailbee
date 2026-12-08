@@ -137,7 +137,11 @@ def test_hide_unavailable_filters_all_menu_kinds(
         expect(quick.get_by_text("Container available", exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
         page.get_by_role("heading", name="main").get_by_role("button", name="main").click()
-        check("Container", enabled, breadcrumb=True)
+        # The container breadcrumb menu holds no action rows; they live behind the card's menu.
+        container_popup = page.get_by_role("dialog", name="main", exact=True)
+        expect(container_popup).to_be_visible()
+        expect(container_popup.get_by_text("Container available", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
         page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
         page.keyboard.press("Control+k")
         quick = page.get_by_role("dialog", name="Quick settings")

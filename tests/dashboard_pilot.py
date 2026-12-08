@@ -333,6 +333,9 @@ class FakeStateClient(FakeNotifications):
     def set_active(self, value):  # type: ignore[no-untyped-def]
         self.events.append(("active", value))
 
+    def visit(self, prefix, container=None):  # type: ignore[no-untyped-def]
+        self.events.append(("visit", prefix, container))
+
     def close(self):  # type: ignore[no-untyped-def]
         self.closed = True
 
@@ -811,6 +814,9 @@ class BareClient(FakeNotifications):
 
     def set_active(self, value):  # type: ignore[no-untyped-def]
         self.events.append(("active", value))
+
+    def visit(self, prefix, container=None):  # type: ignore[no-untyped-def]
+        self.events.append(("visit", prefix, container))
 
 
 class BareTerminal:

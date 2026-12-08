@@ -117,7 +117,10 @@ from jailbee.update_check import UpdateNotice
 # 83 initially added action creation timestamps for archive expiry; review removed
 #    them before release because archive age starts at completion instead.
 # 84 lets push dismissal resolve only the specific notice episode it displayed.
-PROTOCOL = 84
+# 85 adds UserNotification.archived and DismissNotification (#239 dismiss model).
+# 86 (#239) adds Visit and the snapshot's recent-use order: Snapshot.recent_repositories
+#    and .recent_containers.
+PROTOCOL = 86
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -200,6 +203,11 @@ class Snapshot:
     quota: list[AccountQuota] = field(default_factory=list)
     repository_activity_order: list[str] = field(default_factory=list)
     dismissed_jobs: list[str] = field(default_factory=list)
+    # The user's recent use, most recent first: repository prefixes, and per
+    # repository its container names. Host-wide like the activity order:
+    # consumers filter by their caller's repo scope.
+    recent_repositories: list[str] = field(default_factory=list)
+    recent_containers: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -243,6 +251,15 @@ class ActionViewReply:
 
 
 @dataclass(frozen=True)
+class Visit:
+    """The user used a repository, or one of its containers (``container``):
+    a frontend opened its view, or handed off a terminal to it."""
+
+    prefix: str
+    container: str | None = None
+
+
+@dataclass(frozen=True)
 class GatherError:
     """The last gather failed; the previous snapshot is still the latest."""
 
@@ -263,6 +280,10 @@ class UserNotification:
     repo_root: str | None = None
     agent: str | None = None
     source: str | None = None
+    archived: bool = False
+    """Dismissed while still pending (a question, a waiting agent): in the
+    archive, still answerable, no longer attention and never pushed again.
+    Holds for this episode; a new question or wait arrives active."""
 
 
 @dataclass(frozen=True)
@@ -270,6 +291,23 @@ class ResolveNotification:
     key: str
     request_id: str = ""
     created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class DismissNotification:
+    """The user dismissed a notice; the service picks the outcome by its kind.
+
+    A finished action entry's notice is acknowledged (resolved), which files the
+    entry in the archive; every other notice -- a pending question or waiting
+    agent, a message, a one-shot notice -- is archived: kept unresolved and out
+    of attention until the archive expiry or Clear archive resolves it. An
+    action key (``["action", id]``) of finished work without a notice of its
+    own gets an acknowledged one.
+    Answered by a :class:`ResolveNotificationReply` with the same request id.
+    """
+
+    key: str
+    request_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -511,6 +549,7 @@ Message = (
     | GatherError
     | Notifications
     | ResolveNotification
+    | DismissNotification
     | ResolveNotificationReply
     | DraftUpdate
     | DraftRefused
@@ -535,6 +574,7 @@ Message = (
     | DismissBatchReply
     | CancelAction
     | ActionDismissed
+    | Visit
 )
 
 _NAMES: dict[type[Any], str] = {
@@ -565,6 +605,7 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
+    DismissNotification: "dismiss_notification",
     ResolveNotificationReply: "resolve_notification_reply",
     DraftUpdate: "draft_update",
     DraftRefused: "draft_refused",
@@ -573,6 +614,7 @@ _NAMES: dict[type[Any], str] = {
     ContainerDetailsReply: "container_details_reply",
     ActionViewQuery: "action_view_query",
     ActionViewReply: "action_view_reply",
+    Visit: "visit",
 }
 _TYPES: dict[str, type[Any]] = {name: cls for cls, name in _NAMES.items()}
 

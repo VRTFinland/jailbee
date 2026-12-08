@@ -79,6 +79,7 @@ import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ListCell from "../components/ui/ListCell.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
+import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
@@ -432,11 +433,11 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <ul class="notification-rows-sample">
                             <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
                                 <template #leading><NotificationMark kind="question" label="question" /></template>
-                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" stop dismissable /></template>
                             </ListRow>
                             <ListRow title="destroy feat-x" secondary="running · feat-x">
                                 <template #leading><NotificationMark kind="running" label="running" /></template>
-                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" stop :dismissable="false" /></template>
                             </ListRow>
                             <ListRow title="fork review-2" secondary="disk quota">
                                 <template #leading><NotificationMark kind="failed" label="failed" /></template>
@@ -574,6 +575,7 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                             <SessionPill state="mystery" :age="null" />
                             <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
                             <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
+                            <SessionPillPlaceholder />
                         </div>
                     </div>
 
@@ -608,7 +610,7 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <h3 class="group-title">Breadcrumb popups</h3>
                         <MenuRow><SessionTitle title="A long session title keeps its full tooltip while wrapping to two lines instead of making every session menu taller and taller" /></MenuRow>
                         <div class="breadcrumb-samples">
-                            <BreadcrumbPopup label="Logo breadcrumb" level="global" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Logo breadcrumb" level="global" list-repositories :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>

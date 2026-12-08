@@ -143,6 +143,10 @@ def front_page_view(
         repository_activity_order=[
             prefix for prefix in snapshot.repository_activity_order if scope.allows(prefix)
         ],
+        recent_repositories=[p for p in snapshot.recent_repositories if scope.allows(p)],
+        recent_containers={
+            p: list(names) for p, names in snapshot.recent_containers.items() if scope.allows(p)
+        },
         seq=snapshot.seq,
         gathered_at=snapshot.gathered_at,
         columns=[ColumnHead(name=s.name, header=s.header) for s in specs],

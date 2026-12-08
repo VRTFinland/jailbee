@@ -26,8 +26,12 @@ import {
     settings,
     availableThemes,
     THEME_LABELS,
+    TOAST_DURATIONS,
+    TOAST_DURATION_LABELS,
+    type ToastDuration,
     updateSettings,
 } from "../settings"
+import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "../menuOrder"
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
@@ -171,6 +175,10 @@ function number(event: Event): number {
                 <span>Browser notifications</span>
                 <Switch label="Browser notifications" :model-value="dashboard?.state.notificationSettings?.browser_enabled ?? false" :disabled="notificationControlsDisabled" @update:model-value="enableBrowserNotifications" />
             </label>
+            <Select native label="Toast duration" aria-label="Toast duration" class="setting-field" :model-value="String(settings.toastDuration)"
+                :options="TOAST_DURATIONS.map(value => ({value: String(value), label: TOAST_DURATION_LABELS[value]}))"
+                @update:model-value="updateSettings({toastDuration: TOAST_DURATIONS.find(value => String(value) === $event) as ToastDuration})" />
+            <p class="muted">Toast duration is saved on this device.</p>
             <NotificationSettingsTable v-if="dashboard?.state.notificationSettings" :settings="dashboard.state.notificationSettings"
                 :disabled="dashboard.state.notificationSettingsPending" :desktop-disabled="notificationControlsDisabled || !dashboard.state.notificationSettings.browser_enabled"
                 @change="toggleNotificationType" />
@@ -222,6 +230,10 @@ function number(event: Event): number {
                 <Switch label="Hide unavailable menu items" :model-value="settings.hideUnavailableMenuItems"
                     @update:model-value="updateSettings({hideUnavailableMenuItems: $event})" />
             </label>
+            <Select native label="Menu order" aria-label="Menu order" class="setting-field" :model-value="settings.menuOrder"
+                :options="MENU_ORDERS.map(order => ({value: order, label: MENU_ORDER_LABELS[order]}))"
+                @update:model-value="updateSettings({menuOrder: $event as MenuOrder})" />
+            <p class="muted">Orders repositories and containers in the breadcrumb and logo menus.</p>
             <label class="switch-row">
                 <span>Follow new messages on e-ink</span>
                 <Switch label="Follow new messages on e-ink" :model-value="settings.einkFollow"

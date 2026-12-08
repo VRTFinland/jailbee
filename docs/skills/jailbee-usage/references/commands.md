@@ -486,14 +486,19 @@ alias, network, outbox, host-bound commits and mount mode) refresh shared action
 reconnect retries the current selection even with unchanged rows.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
-severe unread state); its summary rows directly answer a question, open a waiting
-session or notice, or show a command/job log. All notifications and rows without a
-primary action open the shared notification sheet with All/Running/Questions/Failed
-filters and per-row Answer, Log or Dismiss. A single
-action is shown directly; multiple actions use the card's right-edge menu.
-Question cards open the answer dialog (`Answer: …` accessible name) and session
-cards open the transcript (`Open: …`). Missing controls reserve no empty slots;
-the remaining controls sit at the card's right edge. Notification rows show
+severe unread state), and the menu itself is the notification list: rows grouped
+under Needs you (questions, waiting agents, unacknowledged failures, a refusal),
+Running and Recent, then a collapsed Archive with Clear archive. Shortcuts, quota
+and the Notifications heading (with Dismiss all) stay pinned; only the list
+scrolls. The global Notifications action opens the menu there. Each row shows
+Stop and × whenever they apply and its one other action (Answer, Open or Show
+log) as an icon, or several in a per-row ⋮ menu: at most three buttons. Clicking
+a row performs its primary action: question rows open the answer dialog
+(`Answer: …` accessible name), session rows the transcript (`Open: …`). × never
+destroys work: it archives a question or waiting agent (still answerable, no
+longer attention, not pushed again), acknowledges a failure into the archive and
+removes finished work with nothing to acknowledge. Missing controls reserve no
+empty slots; the remaining controls sit at the row's right edge. Notification rows show
 relative creation times (actions: start while running, completion when finished),
 a local date after one day and exact local time on hover. Missing timestamps are
 omitted; toasts stay timestamp-free.
@@ -516,14 +521,24 @@ suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
-compact card before actions and the Other containers heading and sibling cards.
+compact card (its ⋮ menu holds the container actions; the popup has no action
+rows), a divider, the Other containers heading and sibling cards.
 Menu category headings share the logo menu's heading style. Repository menus
-list all repositories in activity order, without a recent cap or More row. The
-logo lists Dashboard, repositories (current marked), then global actions; the
-repository breadcrumb lists Open repository view, other repositories (current
-omitted), then repository actions. Each repository opens a submenu:
-Open repository view, all its compact container cards in activity order, then
+list all repositories in the menu order, without a recent cap or More row. The
+logo lists Dashboard and global actions, plus repositories only on the front
+page; the repository breadcrumb lists Open repository view, an Actions submenu
+(the repository actions under their section headings; flyout on desktop, Back
+on narrow/touch), then all repositories with the current one marked. Action
+keys still work from the top of the container and repository popups. Each
+repository opens a submenu:
+Open repository view, all its compact container cards in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
+The menu order (repositories and containers, Other containers included) is most
+recently used first: web views opened and dashboard actions started on a
+container or repository, recorded per host user so every
+device agrees. Settings → Menu order (per browser) offers Recently used
+(default), Agent activity and Name; unused items follow by agent activity, then
+name.
 Other containers are compact cards excluding the current one. Session popups
 put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More
@@ -545,10 +560,10 @@ actions and agent messages default on; successful actions, child reports and
 cache cooling default off. The independent Desktop column controls browser/push
 notifications and requires the Browser notifications master switch. Toast choices
 work without HTTPS or browser notification support; the Notifications list keeps
-every type regardless of either column. Every toast expires after five seconds,
+every type regardless of either column. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5, 10, 20 s or until dismissed; per device),
 pausing while hovered or focused and resuming with its remaining time. Actions
 show their final result, not a running or pending-question toast. Open navigates
-to the target. An open notification sheet or
+to the target. The ⋮ menu open at its notifications or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
 do not replay on connection. Compact cards keep live PR,
@@ -888,9 +903,8 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Three-dot menus share theme, scale and Settings
-controls, the current compact card where applicable, up to five
-important notifications with All notifications, and compact quota last. Questions
-waiting agents and refusals take priority, followed by the newest failures. Container
+controls, compact quota and then every notification, grouped Needs you, Running,
+Recent and Archive. Container
 and session actions remain in their breadcrumb and card/status menus. Compact
 cards use the same container actions as the container view. On a wide display
 with a fine pointer, submenus fly out beside the opening row; on narrow or touch
@@ -3063,14 +3077,14 @@ without windows do not hide known readings for the same grant. Absent windows
 are unknown and expired ones omitted.
 
 Web Quick settings (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
-after notifications, with the current context's account first and highlighted. The menu starts with theme, scale
+directly beneath its shortcuts, without a heading, with the current context's account first and highlighted. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
-the current compact container card outside the dashboard.
+then quota, then the notifications. It has no container card.
 Container and session actions stay in breadcrumb/card and session-status menus,
-not inline in Quick settings. Up to five important notifications precede an All notifications link: questions
-waiting agents and refusals first, then newest failures. **Dismiss all (N)** sweeps all
-eligible archive entries, failures and failed job rows, including unseen rows;
-N gives the total number of rows swept and appears in its accessible name. Failed/interrupted actions retain
+not inline in Quick settings. **Dismiss all (N)** applies the × of every active
+row at once (questions and waiting agents are archived, failures acknowledged,
+finished work archived or removed; running work stays); N appears in its
+accessible name. Failed/interrupted actions retain
 the 100 newest per repository without an age cutoff, and `action_failed` notices
 retain 100 globally; older failures may be evicted without dismissal.
 Each compact quota line shows agent, short label, a 7-day bar and 5-hour percentage.

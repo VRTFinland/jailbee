@@ -110,7 +110,12 @@ from jailbee.state_service.protocol import UserNotification
 # 61 (#235 rework) adds an action-eligibility fingerprint to container rows.
 # 62 (#236) adds short_title to quick-action chips and removes card_containers.
 # 63 (#183) adds web list-view settings (columns, sort) and the view-settings messages.
-PROTOCOL_VERSION = 63
+# 64 (#239) adds the ``visit`` client message and the front page's recent-use order
+#    (``FrontPageView.recent_repositories`` and ``.recent_containers``).
+# 65 (#239) adds the ``dismiss_notification`` client message (the dismiss model:
+#    archive a pending question or wait, acknowledge a failure), answered by
+#    ``resolve_result``.
+PROTOCOL_VERSION = 65
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -205,6 +210,14 @@ class DraftUpdate(_Message):
     writer: str = Field(default="", max_length=128)
     """The tab's own id, the same over its connections and reloads: its write
     stored on a connection that dropped before the ack never makes it stale."""
+
+
+class Visit(_Message):
+    """The user opened a repository, container or session view: recent use."""
+
+    type: Literal["visit"] = "visit"
+    prefix: str = Field(max_length=MAX_KEY_CHARS)
+    container: str | None = Field(default=None, max_length=256)
 
 
 class ContainerDetailsRequest(_Message):
@@ -495,6 +508,14 @@ class ViewSettingsError(_Message):
     request_id: str | None = None
 
 
+class DismissUserNotification(_Message):
+    """The row's X: the state service archives, acknowledges or resolves by kind."""
+
+    type: Literal["dismiss_notification"] = "dismiss_notification"
+    request_id: str = Field(default="", max_length=128)
+    key: str = Field(max_length=2048)
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -540,6 +561,7 @@ ClientMessage = Annotated[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
@@ -548,7 +570,8 @@ ClientMessage = Annotated[
     | CloseAgentSession
     | RestartAgentSession
     | EditOrchestration
-    | DraftUpdate,
+    | DraftUpdate
+    | Visit,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -571,6 +594,7 @@ _CLIENT: TypeAdapter[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
@@ -580,6 +604,7 @@ _CLIENT: TypeAdapter[
     | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
+    | Visit
 ] = TypeAdapter(ClientMessage)
 
 
@@ -603,6 +628,7 @@ def decode_client(
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | DismissUserNotification
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
@@ -612,6 +638,7 @@ def decode_client(
     | RestartAgentSession
     | EditOrchestration
     | DraftUpdate
+    | Visit
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -1143,6 +1170,10 @@ class FrontPageView(BaseModel):
     repos: list[RepoRow]
     repository_activity_order: list[str] = Field(default_factory=list)
     """Scoped repository prefixes, most recent agent activity first; unknowns last."""
+    recent_repositories: list[str] = Field(default_factory=list)
+    """Scoped repository prefixes the user used, most recent first; unused ones absent."""
+    recent_containers: dict[str, list[str]] = Field(default_factory=dict)
+    """Per scoped repository, the container names the user used, most recent first."""
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
     host: HostStatus | None = None
     """None when the state service could not read the host."""

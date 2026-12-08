@@ -4,6 +4,7 @@ import {createMemoryHistory, createRouter} from 'vue-router'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import ActionToasts from './ActionToasts.vue'
 import * as feedback from '../menuFeedback'
+import {updateSettings} from '../settings'
 
 it('shows neutral action information without labelling it unavailable', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -35,7 +36,7 @@ it('shows unavailable feedback even with all toast types disabled', async () => 
     } finally { wrapper.unmount(); feedback.menuFeedback.value = '' }
 })
 
-it.each(['mouse', 'pen'])('expires feedback after five seconds, pausing for %s and focus together', async pointerType => {
+it.each(['mouse', 'pen'])('expires feedback after ten seconds, pausing for %s and focus together', async pointerType => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
@@ -48,12 +49,12 @@ it.each(['mouse', 'pen'])('expires feedback after five seconds, pausing for %s a
         vi.advanceTimersByTime(2000)
         await toast.trigger('pointerenter', {pointerType})
         await toast.trigger('focusin')
-        vi.advanceTimersByTime(10000)
+        vi.advanceTimersByTime(60000)
         await toast.trigger('pointerleave', {pointerType})
-        vi.advanceTimersByTime(10000)
+        vi.advanceTimersByTime(60000)
         expect(wrapper.text()).toContain('Actions are unavailable.')
         await toast.trigger('focusout', {relatedTarget: null})
-        vi.advanceTimersByTime(2999)
+        vi.advanceTimersByTime(7999)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('Actions are unavailable.')
         vi.advanceTimersByTime(1)
@@ -74,7 +75,7 @@ it('expires after a touch pointer and compatibility mouse enter', async () => {
         const toast = wrapper.get('.toast')
         await toast.trigger('pointerenter', {pointerType: 'touch'})
         await toast.trigger('mouseenter')
-        vi.advanceTimersByTime(5000)
+        vi.advanceTimersByTime(10000)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).not.toContain('Touch hint')
     } finally { wrapper.unmount(); feedback.menuFeedback.value = ''; vi.useRealTimers() }
@@ -93,7 +94,7 @@ it.each(['questions', 'waiting', 'action_failed', 'agent', 'child', 'cache_cooli
         dashboard.addNotificationToast(notice, notice.title)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('Notice')
-        vi.advanceTimersByTime(5000)
+        vi.advanceTimersByTime(10000)
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).not.toContain('Notice')
         expect(dashboard.state.notifications).toEqual([notice])
@@ -133,4 +134,39 @@ it('keeps a polite status region mounted before and after attention arrives', as
         await flushPromises()
         expect(region.text()).toBe('')
     } finally { wrapper.unmount() }
+})
+
+it.each([[5, 5000], [20, 20000]] as const)('keeps toasts for the %s s Toast duration setting', async (seconds, ms) => {
+    vi.useFakeTimers()
+    updateSettings({toastDuration: seconds})
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        feedback.showUnavailable('Unavailable hint')
+        await flushPromises()
+        vi.advanceTimersByTime(ms - 1)
+        await flushPromises()
+        expect(wrapper.text()).toContain('Unavailable hint')
+        vi.advanceTimersByTime(1)
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('Unavailable hint')
+    } finally { wrapper.unmount(); feedback.menuFeedback.value = ''; updateSettings({toastDuration: 10}); vi.useRealTimers() }
+})
+
+it('keeps toasts until dismissed with that setting', async () => {
+    vi.useFakeTimers()
+    updateSettings({toastDuration: 'until-dismissed'})
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        feedback.showUnavailable('Unavailable hint')
+        await flushPromises()
+        vi.advanceTimersByTime(24 * 3600 * 1000)
+        await flushPromises()
+        expect(wrapper.text()).toContain('Unavailable hint')
+    } finally { wrapper.unmount(); feedback.menuFeedback.value = ''; updateSettings({toastDuration: 10}); vi.useRealTimers() }
 })

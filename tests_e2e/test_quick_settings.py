@@ -13,9 +13,11 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from jailbee.prompt_channel import Prompt
 from jailbee.quota import AccountQuota
 from jailbee.quota_records import QuotaWindow
-from jailbee.state_service.protocol import ActionEntry
+from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import (
     log_in_with_pin,
@@ -183,15 +185,18 @@ def test_menu_structure_and_keyboard_order(
     menu = page.get_by_role("dialog", name="Quick settings")
     display = menu.get_by_role("group", name="Display shortcuts")
     width = menu.get_by_role("slider", name="Content width")
-    card = menu.locator(".compact-context")
     notifications = menu.get_by_role("group", name="Notifications", exact=True)
     expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
     expect(menu.locator("[data-submenu]")).to_have_count(0)
     expect(display).to_be_visible()
     expect(width).to_have_count(0)
-    expect(card).to_have_count(0 if surface == "dashboard" else 1)
+    # No container card (#239): container actions live in the breadcrumb and card menus.
+    expect(menu.locator("[data-container]")).to_have_count(0)
+    expect(menu.get_by_role("button", name="Actions for main", exact=False)).to_have_count(0)
     expect(notifications).to_be_visible()
-    groups = [display, *([] if surface == "dashboard" else [card]), notifications]
+    running = notifications.get_by_role("region", name="Running", exact=True)
+    expect(running.locator(".notification-row")).to_contain_text("restart")
+    groups = [display, notifications]
     for first, second in pairwise(groups):
         assert first.evaluate(
             "(el, other) => !!(el.compareDocumentPosition(other) & "
@@ -209,15 +214,11 @@ def test_menu_structure_and_keyboard_order(
     settings = display.get_by_role("button", name="Settings", exact=True)
     expect(settings).to_be_focused()
     expect(settings).to_have_attribute("title", "Settings · F2")
-    if surface != "dashboard":
-        page.keyboard.press("ArrowDown")
-        expect(card.locator(".list-row-link")).to_be_focused()
-        page.keyboard.press("ArrowDown")
-        expect(card.get_by_role("button", name="Actions for main")).to_be_focused()
-        page.keyboard.press("ArrowUp")
-        expect(card.locator(".list-row-link")).to_be_focused()
-        page.keyboard.press("ArrowUp")
-        expect(settings).to_be_focused()
+    # Arrow keys continue into the notifications: the running row's log, then its Stop.
+    page.keyboard.press("ArrowDown")
+    expect(running.locator(".list-row-link")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(settings).to_be_focused()
     settings.click()
     expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
 
@@ -395,3 +396,70 @@ def test_escape_on_trigger_closes_open_menu(logged_in: Page) -> None:
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog", name="Quick settings")).to_have_count(0)
     expect(icon).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_long_notification_list_scrolls_under_pinned_controls_with_three_buttons_at_most(
+    make_server: Callable[..., E2EServer], page: Page, width: int
+) -> None:
+    """#239: shortcuts, quota and the heading with Dismiss all stay; only the list scrolls."""
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.set_viewport_size({"width": width, "height": 700})
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
+    source = server.snapshots.only
+
+    def entry(entry_id: int, state: str, output: str = "") -> ActionEntry:
+        return ActionEntry(
+            entry_id,
+            ["restart", f"alpha-one-{entry_id}"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            state=state,  # type: ignore[arg-type]  # callers pass literal states
+            finished=state not in ("running", "awaiting"),
+            output=output,
+        )
+
+    # A question with a log and Stop is the busiest row: Stop, ⋮ (Answer, Show log) and X.
+    source.entries[1] = entry(1, "awaiting", "Checking\n")
+    source.questions[1] = ActionQuestion(1, 1, Prompt(1, "confirm", "Merge alpha-one?"), True)
+    source.entries[2] = entry(2, "running", "Working\n")
+    for entry_id in range(3, 33):
+        source.entries[entry_id] = entry(entry_id, "failed", "boom\n")
+    server.push(snapshot("alpha-one"))
+    open_quick_settings(page)
+    menu = page.get_by_role("dialog", name="Quick settings")
+    notifications = menu.get_by_role("group", name="Notifications", exact=True)
+    rows = notifications.locator(".notification-row")
+    expect(rows).to_have_count(32)
+    dismiss_all = notifications.get_by_role("button", name="Dismiss all (31)", exact=True)
+    shortcuts = menu.get_by_role("group", name="Display shortcuts")
+    scroller = notifications.locator(".notification-scroll")
+    assert scroller.evaluate("el => el.scrollHeight > el.clientHeight + 100")
+    menu_box = menu.bounding_box()
+    assert menu_box is not None and menu_box["y"] + menu_box["height"] <= 700 + 1
+    rows.last.scroll_into_view_if_needed()
+    expect(rows.last).to_be_in_viewport()
+    assert scroller.evaluate("el => el.scrollTop") > 0
+    expect(dismiss_all).to_be_in_viewport()
+    expect(shortcuts).to_be_in_viewport()
+    question = rows.filter(has_text="Merge one?")
+    names = question.locator(".list-row-trailing button").evaluate_all(
+        "buttons => buttons.map(b => b.getAttribute('aria-label'))"
+    )
+    assert names == ["Stop: Merge one?", "Actions for Merge one?", "Dismiss Merge one?"]
+    counts = rows.evaluate_all(
+        "rows => rows.map(r => r.querySelectorAll('.list-row-trailing button').length)"
+    )
+    assert max(counts) <= 3
+    # Every row's controls fit inside the menu, at phone width too.
+    overflow = rows.evaluate_all(
+        "rows => rows.filter(r => r.scrollWidth > r.clientWidth + 1).length"
+    )
+    assert overflow == 0

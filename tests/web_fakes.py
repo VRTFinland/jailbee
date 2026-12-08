@@ -22,6 +22,7 @@ from jailbee.state_service.protocol import (
     DismissBatchReply,
     Snapshot,
 )
+from jailbee.state_service.recent_use import RecentUse
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -120,6 +121,23 @@ class FakeSnapshotSource:
         outcomes = {key: out for (key, writer), out in shared.outcomes.items() if writer == origin}
         return DraftView(dict(shared.store.entries), outcomes, self.draft_connection)
 
+    visits: list[tuple[str, str | None]] = field(default_factory=list)
+    # The state service's own recent-use store: a visit reorders the snapshot.
+    recent_use: RecentUse = field(default_factory=RecentUse)
+
+    def visit(self, prefix: str, container: str | None = None) -> None:
+        self.visits.append((prefix, container))
+        if self._latest is None:
+            return
+        self.recent_use.visit(prefix, container, datetime.now(UTC))
+        self.push(
+            replace(
+                self._latest,
+                recent_repositories=self.recent_use.repositories(),
+                recent_containers=self.recent_use.containers(),
+            )
+        )
+
     def update_draft(self, update: Any) -> int:
         if self.drafts_down:
             from jailbee.state_service import StateServiceUnavailable
@@ -171,6 +189,33 @@ class FakeSnapshotSource:
             self.on_update()
             return True
         return False
+
+    dismissed_notices: list[str] = field(default_factory=list)
+
+    def dismiss_notification(self, key: str) -> bool:
+        """The service's dismiss model, as far as the web needs it: finished
+        work is acknowledged (resolved; one without a notice of its own gets an
+        acknowledged one), every other notice archived."""
+        from jailbee.state_service.action_notifications import action_entry_id, action_notification
+
+        entry = self.user_notifications.get(key)
+        entry_id = action_entry_id(key)
+        action = self.entries.get(entry_id) if entry_id is not None else None
+        finished = action is not None and action.finished
+        if entry is None and not finished:
+            return False
+        self.dismissed_notices.append(key)
+        if entry is None:
+            assert action is not None
+            self.user_notifications[key] = replace(action_notification(action), resolved=True)
+        elif entry.resolved or entry.archived:
+            return False
+        elif finished:
+            self.user_notifications[key] = replace(entry, resolved=True)
+        else:
+            self.user_notifications[key] = replace(entry, archived=True)
+        self.on_update()
+        return True
 
     view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     view_error: str | None = None

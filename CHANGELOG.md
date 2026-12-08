@@ -18,6 +18,24 @@ before editing `## Unreleased`.
   and badge. Swiping a supported system
   notification clears it across devices without answering pending questions
   ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
+- Menus by recent use, notifications in quick settings, dismiss everywhere
+  ([#239](https://github.com/VRTFinland/jailbee/issues/239)): the web
+  breadcrumb and logo menus list repositories and containers most recently used
+  first by default (setting "Menu order": Recently used, Agent activity, Name).
+  Use is recorded per user on the host from web views, dashboard actions and
+  terminal-dashboard hand-offs, so the order follows the user across devices;
+  the repository list no longer comes up empty. The container menu shows the
+  container's card and its siblings instead of an action list; the repository
+  menu groups its actions under an Actions submenu and lists every repository,
+  the current one marked; the logo menu lists repositories only on the front
+  page; a session no longer live gets a "No status" placeholder pill. The
+  quick-settings menu holds every notification, grouped under Needs you,
+  Running and Recent below the display shortcuts and quota, replacing the
+  separate notification panel. Dismissing a notification in either dashboard
+  archives it: a question or waiting agent stays answerable from the archive
+  but no longer counts as attention or is pushed again, and a failure is
+  acknowledged. Toasts stay 10 seconds by default, with a "Toast duration"
+  setting.
 
 - Web dashboard container list ([#183](https://github.com/VRTFinland/jailbee/issues/183)):
   wide screens default to a sortable table with foldable repositories,

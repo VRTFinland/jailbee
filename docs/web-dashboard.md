@@ -525,8 +525,8 @@ terminal dashboard's repository menu. Repository **Network → Egress…** opens
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
-Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and finally a
-**Repositories** list in activity order, marking the current repository. Global
+Keyboard shortcuts), **Actions** (Stop all, Resume) and Help, and, on the front
+page only, a **Repositories** list in the menu order (see below). Global
 config is unavailable on the web: its tooltip directs you to a local terminal. Notifications stays in the three-dot menu, not the logo
 menu. Global actions remain available in the logo menu under the same policy;
 Resume appears only when recovery candidates exist. The front-page filter is in
@@ -562,78 +562,67 @@ Action state lives on the ⋮ menu button: a spinning ring while any action runs
 and a dot for the most severe unread important state: the primary colour for a
 question or waiting agent, red for a failure (including a request the server
 refused). Done, cancelled and message entries never count in the browser title
-or colour the dot. Opening the notification list marks visible rows as read in
-that tab; a waiting question or agent stays unread until answered. Under reduced
-motion or the e-ink display profile the ring is static and dashed, and in e-ink
-the dot is black. The menu also lists every running action and container job,
-with a spinner, after urgent entries and before failures. They do not consume
-the five important-entry slots, and the trigger spins only while at least one
-such row is listed. Answer reopens a pending question; Stop is available on
-work the dashboard can cancel and asks for confirmation. Among the five
-important entries, questions and
-waiting agents and refusals first, then newest failures, followed by **All notifications (N)**.
-Running work stays on the cards and in the full sheet, not in this menu list.
-The delete-sweep icon button in the Notifications heading, named **Dismiss all (N)**
-in its accessible label and tooltip, immediately clears archive entries
-and all dismissable failures and failed job rows, including unseen rows, without
-confirmation; N is the number of rows to be cleared and is included in its accessible
-name. Questions, waiting agents and running work stay. When no important entries exist, only All notifications is
-listed beneath the heading. The count in Dismiss all (N) reflects every row in the
-sweep, including failures and failed job rows that are not among the five shown. In the reader the group follows the compact
-container card. A summary row performs its primary action directly: answer a command
-question, open a waiting session or notice, or show a command's log. Failed job
-rows open their server-offered log. Rows without a primary action and
-**All notifications (N)** open the notification list, a side sheet on a desktop
-and a bottom sheet on a phone, with filter chips
-All, Running, Questions and Failed. Notice rows show their creation time; action
-rows show their start time while running and completion time when finished.
-Times are relative through one day (for example, "2 min ago"), then a local date;
-hovering the timestamp shows the exact local date and time. Times update without
-reopening the list. Older records without a timestamp omit it; toasts have no
-timestamps. Cards fill the panel's inner width. A sole
-action is a direct icon-only button with its name in a tooltip and accessible label; multiple actions use a three-dot menu
-at the card's right edge. **Answer** opens a question, **Show log** opens an
-action's live output with its origin device and Dismiss, and **Open** goes to a
-notice's session or container. Activating a question card opens its answer dialog;
-a session notification opens its transcript reader. Their own controls remain
-separate keyboard and touch targets. Side panels reach the viewport bottom,
-reserving space only for a visible transcript composer or answer panel.
-A running action's menu also has **Stop** (danger-styled), which asks first
-(**Keep running** / **Stop**) and then kills its command; the entry then reads interrupted in every dashboard and can be
-dismissed. Background jobs (create, start/restart, autostart, destroy) are
-rows too, running while their worker lives and failed once it failed or died;
-their menu holds the container menu's job entries, under the same policy:
-the job log, **Cancel…** for a live autostart run and **Clear failed job**
-for a failed or dead one. Clearing a finished job from Notifications only hides
-that job record; it does not clear or stop the underlying job. A new job on the
-same container remains visible.
-Beside the menu a separate **×** dismisses the row. Finished action entries,
-including cancelled actions and terminal-started entries, are view-only records
-and may be dismissed within the dashboard's repository scope. Running work,
-unanswered questions and agents still waiting cannot be dismissed. Dismissing is instant, from a row or from
-the output dialog: the entry disappears at once and comes back with an error
-if the server refuses or the request cannot be sent; a slow confirmation never
-restores it. Browser-local notices are dismissed permanently. Other open dashboards
-clear shared rows when the server confirms. Informational done, cancelled and
-message rows live in a collapsed **Archive (N)** section below the active rows.
-Its **Clear archive** button clears only that section, leaving failures alone.
-**Dismiss all (N)** also includes all dismissable failures and failed job rows, even
-when they are not among the five menu entries.
-Both send one batch: swept rows disappear immediately and **Clearing…** lasts
-until confirmation. Rejected rows return with a reason; stale updates do not
-restore accepted rows. Archive entries automatically expire one hour after they finish and enter the
-archive, with the host-global
+or colour the dot. Opening the menu marks the notifications it shows as read in
+that tab; a waiting question or agent stays unread until answered or dismissed.
+Under reduced motion or the e-ink display profile the ring is static and dashed,
+and in e-ink the dot is black.
+
+The ⋮ menu is the one place for notifications; there is no separate
+notification panel. It starts with the display shortcuts, the compact quota rows
+directly beneath them, then the **Notifications** heading. The shortcuts, quota
+and heading stay in place; only the notification list scrolls. The list groups
+its rows under small subheadings: **Needs you** (questions, waiting agents,
+unacknowledged failures and a refused request), **Running** (running actions and
+container jobs, with a spinner) and **Recent** (finished, cancelled and
+informational rows not yet dismissed). Empty groups are left out. The
+**Archive (N)** disclosure comes last. The global **Notifications** action
+opens the menu at its notifications.
+
+Each row ends in its controls: **Stop** and **×** whenever they apply, and its
+other action as an icon button named in its tooltip (**Answer**, **Open** or
+**Show log**); a row with several such actions gathers them in a per-row ⋮ menu,
+so a row never shows more than three buttons. Clicking the row performs its
+primary action: answer a command question, open a waiting session or notice, or
+show a command's log in the action output dialog. Stop (danger-styled) asks
+first (**Keep running** / **Stop**) and then kills the command; the entry then
+reads interrupted in every dashboard. Background jobs (create, start/restart,
+autostart, destroy) are rows too, running while their worker lives and failed
+once it failed or died; their controls are the container menu's job entries,
+under the same policy: the job log, **Cancel…** as Stop for a live autostart run
+and **Clear failed job** as × for a failed or dead one. Clearing a finished job
+from Notifications only hides that job record; it does not clear or stop the
+underlying job. Notice rows show their creation time; action rows show their
+start time while running and completion time when finished. Times are relative
+through one day (for example, "2 min ago"), then a local date; hovering the
+timestamp shows the exact local date and time. Older records without a timestamp
+omit it; toasts have no timestamps.
+
+Every row except running work has a **×**, and it never destroys work. It puts a
+question or a waiting agent into the archive without answering or cancelling it:
+the question stays answerable from the archive and from the container and
+session views, no longer counts as attention and is not pushed again. It
+acknowledges a failure into the archive, and moves a finished row whose
+completion notice is still open there too. A terminal-started entry the web
+policy may not remove is archived the same way. Finished entries with nothing
+left to acknowledge, and archived finished work, are removed; a removal is
+instant and comes back with an error if the server refuses. The state service
+decides each outcome and shares it with every dashboard and device.
+**Dismiss all (N)**, the delete-sweep icon button in the heading, applies every
+active row's × at once; running work stays. The archive's **Clear archive**
+removes its finished entries and one-shot notices but never an archived question
+or waiting agent. Both show **Clearing…** until the server confirms; rejected
+rows return with a reason. Archive entries automatically expire one hour after
+they finish and enter the archive, with the host-global
 [`dashboard.notifications.archive_expiry`](config.md#dashboardnotifications---archive-expiry-and-terminal-delivery)
 setting controlling the duration (`s`, `m`, `h` and `d` are accepted; `0`, any
 zero duration or `never` disables expiry). Important entries never expire. Failed
 and interrupted actions are retained up to the 100 newest per repository, with
-no age cutoff; `action_failed` notices are retained up to 100 globally. Dismiss all
-sweeps all eligible failures, including unseen rows. The list also holds every unresolved
-[user notification](#user-notifications) that no action row already stands for
-(waiting agents, question sets, agent messages, child reports, and action
-notices whose entry is gone; a waiting session with a waiting question set is
-one row). A waiting agent clears when the agent stops waiting. The
-archive includes agent messages and child reports, not question sets.
+no age cutoff; `action_failed` notices are retained up to 100 globally. The list
+also holds every unresolved [user notification](#user-notifications) that no
+action row already stands for (waiting agents, question sets, agent messages,
+child reports, and action notices whose entry is gone; a waiting session with a
+waiting question set is one row). A waiting agent clears when the agent stops
+waiting.
 Other running container actions show a ring on their menu button and a busy pill
 on the card, cleared on completion, rejection or the first question. With a
 container or transcript open, other containers in the same repository offer
@@ -734,12 +723,12 @@ terminal dashboard retains its Mounts submenu.
 Action feedback and attention notifications share one stack of up to three
 floating toasts. Selected notification types raise a toast once; questions,
 waiting agents, failed actions and explicit agent messages default on. Existing
-notifications on connection do not replay. Every toast expires after five seconds, pausing while hovered or
+notifications on connection do not replay. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5 s, 10 s, 20 s or until dismissed, saved per device), pausing while hovered or
 focused and resuming with its remaining time; the stack limit can displace it
 sooner. Open navigates to the notification's target. Actions show only their
 final result, not a running or pending-question toast. Toast types are configurable;
 successful actions are off by default. No notification toast appears while the
-notification sheet is open or while its target view is already visible. Action
+⋮ menu is open at its notifications or while its target view is already visible. Action
 feedback retains access to its log or pending question through Open or Answer.
 Container labels on cross-repository surfaces use `repo/short` when the short
 name is shared by containers in different visible repositories; routes and
@@ -826,7 +815,9 @@ than adding another; resolution clears it on connected surfaces and sends a
 close message to each device it was pushed to, even if that device now hides
 the type or has the dashboard open. A waiting notification resolves when the
 session stops waiting, and question notifications resolve when answered or
-discarded. Opening or dismissing a one-shot item resolves it across devices.
+discarded. Opening a one-shot item resolves it across devices; dismissing it
+moves it to the archive on every device until the archive expiry or **Clear
+archive**.
 On browsers that report a swipe dismissal (such as Android Chrome), swiping
 a one-shot notification marks it read. For a live question or waiting notice,
 a swipe only closes the system notifications across devices and prevents
@@ -1511,12 +1502,12 @@ Everything else under `remote.web` is the shared
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
 Theme, scale and **Settings** buttons start the menu, followed by
-the current container's compact card (except on the dashboard), up to five
-important notifications (questions, waiting agents and refusals first, then newest failures), **All notifications (n) →** and quota. The Settings button's tooltip
+the compact quota rows without a heading and then the notifications (see
+[Run actions](#run-actions) for the grouped list, its row controls and the archive). The Settings button's tooltip
 is **Settings · F2** and opens the existing Settings overlay. There are no inline
-container commands or ancestor submenus; the card retains its own nested action
-menu. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
-The final compact quota block lists every visible Claude and codex account on
+container commands and no container card: a container's actions live in the
+breadcrumb and its card menus. **Keyboard shortcuts** and **Lock now** remain in the logo's Global menu.
+The compact quota block lists every visible Claude and codex account on
 one line each. The 5h and 7d usage bars share columns and show their figures
 inside the bars. Account labels appear only when that agent has more than one
 login. A window at 90% or above keeps a visible High label. The current
@@ -1732,24 +1723,43 @@ An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
 The compact title bar keeps every breadcrumb level. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
-popup then shows the current container's compact card before that level's actions
-without ancestors and its siblings. Category headings across menus use the same
-style as the logo menu. The repository popup starts with **Open repository view**
-and repository actions, then lists every other repository in activity order under
-**Repositories**. The logo lists Dashboard and global actions, then all repositories
-under **Repositories** (marking the current one). Neither list has a recent-repository
-cap or a More row. A repository row
+popup then shows the current container's compact card, whose three-dot menu holds
+the container's actions (the popup has no action rows of its own), and, under
+**Other containers**, the sibling cards of the same repository with their own
+menus and live links. Category headings across menus use the same style as the
+logo menu. The repository popup starts with **Open repository view** and an
+**Actions** submenu holding the repository actions under their section headings,
+then lists every repository in the menu order under **Repositories**, marking the
+current one. The logo lists Dashboard and global actions; on the front page, where
+no repository crumb exists, it also lists all repositories under **Repositories**.
+Neither list has a recent-repository cap or a More row. Action keys still work at
+the top of the container and repository popups, although the actions sit behind a
+card menu or the Actions submenu. A repository row
 opens a submenu with **Open repository view**, all its containers as
-compact cards in activity order and **New container…**. Back or Escape returns to
-the list; the whole popup scrolls within the viewport. The container popup shows
-**Other containers** from the same repository as compact cards with their own
-menus and live links. A container with children has **Child containers (N)** first
-in its context actions; it opens compact child cards in activity
-order. Selecting a card opens that child's container view. Session popups put
-actions before siblings.
+compact cards in the menu order and **New container…**. Back or Escape returns to
+the list; the whole popup scrolls within the viewport. A container with children has
+**Child containers (N)** first in its card's menu; it opens compact child cards in
+activity order. Selecting a card opens that child's container view. Session popups
+put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
-Escape returns to the repository list first. Activity ordering comes from shared
-dashboard state, not frontend gathering. On a wide screen with a fine pointer,
+Escape returns to the repository list first.
+
+**Menu order.** Repositories and containers in the breadcrumb and logo menus
+(Other containers included) are listed most recently used first by default. Use
+is your own activity: opening a repository, container or session view in the
+web dashboard, starting a dashboard action on a container or repository from
+either dashboard, and attaching, opening a shell or a tmux session on a container
+from the terminal dashboard. Commands run outside a dashboard are not recorded. It is
+recorded on the host for your user, so the order is the same on every device and
+survives a restart of the shared dashboard state. Repositories and containers
+removed for good leave the record. **Settings → Menu order** chooses, per
+browser, **Recently used** (the default), **Agent activity** (the most recent
+agent session activity first) or **Name**; items without recorded use follow in
+agent-activity order, then by name. The setting changes only these menus; list
+views and the terminal dashboard keep their own order. Both orders come from
+shared dashboard state, not frontend gathering.
+
+On a wide screen with a fine pointer,
 submenus open beside the parent row, flipping left if needed. Click, Enter, Right
 or a short hover opens them; Left or Escape backs out one level. On narrow or
 touch screens a submenu replaces the menu and shows a Back control with its

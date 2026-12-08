@@ -47,6 +47,7 @@ from jailbee.state_service.protocol import (
     DismissAction,
     DismissBatch,
     DismissBatchReply,
+    DismissNotification,
     DraftRefused,
     Drafts,
     DraftUpdate,
@@ -62,6 +63,7 @@ from jailbee.state_service.protocol import (
     ServiceActivity,
     Shutdown,
     Snapshot,
+    Visit,
     decode,
     encode,
 )
@@ -80,6 +82,7 @@ if TYPE_CHECKING:
         ResourceSample,
         UserNotification,
     )
+    from jailbee.state_service.recent_use import Use, UseKey
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
@@ -174,6 +177,14 @@ class StateServer:
         from jailbee.state_service.dismissed_jobs import load as load_dismissed_jobs
 
         self._dismissed_jobs = load_dismissed_jobs(engine) if engine else set()
+        from jailbee.state_service.recent_use import RecentUse
+
+        if engine is not None:
+            from jailbee.db.recent_use import load as load_recent_use
+
+            self.recent_use = RecentUse(load_recent_use(engine))
+        else:
+            self.recent_use = RecentUse()
         self._actions: dict[int, ActionEntry] = {}
         self._questions: dict[int, tuple[ActionQuestion, asyncio.Future[Any]]] = {}
         self._question_serial = 0
@@ -183,6 +194,7 @@ class StateServer:
             self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
         self._dismiss_tasks: set[asyncio.Task[None]] = set()
+        self._recent_use_tasks: set[asyncio.Task[None]] = set()
         self._action_cancellations: dict[int, ActionCancellation] = {}
         self._cancelled_actions: set[int] = set()
         self._persist_pending: dict[int, ActionEntry | None] = {}
@@ -236,6 +248,8 @@ class StateServer:
             await server.wait_closed()
             if self._dismiss_tasks:
                 await asyncio.gather(*self._dismiss_tasks)
+            if self._recent_use_tasks:
+                await asyncio.gather(*self._recent_use_tasks)
             # Action callbacks may arrive while the current write is in flight.
             # Drain them before closing persistence; later callbacks belong to a
             # stopped service and must not create orphan tasks.
@@ -289,6 +303,8 @@ class StateServer:
                     changed = self.notifications.observe(result)
                     if removed := self.drafts.observe(result):
                         await self._drafts_changed([], removed)
+                    if pruned := self.recent_use.observe(result):
+                        await self._persist_recent_use([], pruned)
                     reports, cursors = await asyncio.to_thread(
                         observe_reports, result, dict(self._notification_cursors)
                     )
@@ -304,10 +320,12 @@ class StateServer:
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
-                    result = replace(
-                        result,
-                        resource_history=history,
-                        dismissed_jobs=sorted(self._dismissed_jobs),
+                    result = self._with_recent_use(
+                        replace(
+                            result,
+                            resource_history=history,
+                            dismissed_jobs=sorted(self._dismissed_jobs),
+                        )
                     )
                     self._latest = result
                 await self._broadcast(result)
@@ -420,10 +438,10 @@ class StateServer:
             return self._resolve_action_scope(action, client)
         return client.transport == "none" and not client.excluded_prefixes
 
-    def _draft_visible(self, client: _Client, prefix: str) -> bool:
-        """A draft is as visible as its repository: never under an excluded
-        prefix, and for a client scoped to a directory only for a gathered
-        repository inside it."""
+    def _prefix_visible(self, client: _Client, prefix: str) -> bool:
+        """Whether ``client`` may see a repository (its drafts, its recorded
+        use): never under an excluded prefix, and for a client scoped to a
+        directory only for a gathered repository inside it."""
         if prefix in client.excluded_prefixes:
             return False
         if client.cwd_root is None:
@@ -441,7 +459,7 @@ class StateServer:
         from jailbee.state_service.drafts import replay_lines
 
         return replay_lines(
-            [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)]
+            [d for d in self.drafts.entries.values() if self._prefix_visible(client, d.key.prefix)]
         )
 
     def _store_draft(
@@ -451,7 +469,7 @@ class StateServer:
         see, one not gathered (once gathering has begun), invalid, or stale.
         The stored draft (None: refused), the keys evicted for it, and whether
         it was refused as stale."""
-        if not self._draft_visible(client, update.key.prefix) or (
+        if not self._prefix_visible(client, update.key.prefix) or (
             self._latest is not None
             and all(group.prefix != update.key.prefix for group in self._latest.groups)
         ):
@@ -471,10 +489,58 @@ class StateServer:
             except Exception:
                 log.exception("Could not persist message drafts")
         for recipient in list(self._clients):
-            entries = [d for d in changed if self._draft_visible(recipient, d.key.prefix)]
-            gone = [key for key in removed if self._draft_visible(recipient, key.prefix)]
+            entries = [d for d in changed if self._prefix_visible(recipient, d.key.prefix)]
+            gone = [key for key in removed if self._prefix_visible(recipient, key.prefix)]
             if entries or gone:
                 self._send_action(recipient, Drafts(entries, gone))
+
+    def _with_recent_use(self, snapshot: Snapshot) -> Snapshot:
+        return replace(
+            snapshot,
+            recent_repositories=self.recent_use.repositories(),
+            recent_containers=self.recent_use.containers(),
+        )
+
+    def _record_use(self, client: _Client, prefix: str, container: str | None) -> bool:
+        """Record a visit the client may make: to a repository it may see that
+        the latest gather holds, and only to that repository's own container.
+        Before the first gather nothing is known, so nothing is recorded.
+        Whether it was recorded."""
+        if not prefix or not self._prefix_visible(client, prefix) or self._latest is None:
+            return False
+        group = next((g for g in self._latest.groups if g.prefix == prefix), None)
+        if group is None or (
+            container and all(info.name != container for info in group.containers)
+        ):
+            return False
+        order = (self.recent_use.repositories(), self.recent_use.containers())
+        changed = self.recent_use.visit(prefix, container, datetime.now(UTC))
+        if order == (self.recent_use.repositories(), self.recent_use.containers()):
+            # Already on top: nothing any client shows moves, so neither write
+            # nor broadcast -- every web navigation reports a visit. The kept
+            # stored times still give the same order.
+            return True
+        task = asyncio.create_task(self._recent_use_changed(changed))
+        self._recent_use_tasks.add(task)
+        task.add_done_callback(self._recent_use_tasks.discard)
+        return True
+
+    async def _recent_use_changed(self, changed: list[Use]) -> None:
+        """Persist a visit, then send every client the latest snapshot with the new order."""
+        await self._persist_recent_use(changed, [])
+        if self._latest is not None:
+            self._latest = self._with_recent_use(self._latest)
+            await self._broadcast(self._latest)
+
+    async def _persist_recent_use(self, changed: list[Use], removed: list[UseKey]) -> None:
+        if self._engine is None:
+            return
+        from jailbee.db.recent_use import save
+
+        try:
+            await self._write(save, self._engine, changed, removed)
+        except Exception:
+            log.exception("Could not persist recent use")
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
@@ -598,6 +664,16 @@ class StateServer:
                     if message.request_id:
                         self._send_action(
                             client, ResolveNotificationReply(message.request_id, resolved)
+                        )
+                elif isinstance(message, Visit):
+                    self._record_use(client, message.prefix, message.container)
+                elif isinstance(message, DismissNotification):
+                    dismissed = await self._dismiss_notification(client, message.key)
+                    if dismissed:
+                        await self.publish_notifications()
+                    if message.request_id:
+                        self._send_action(
+                            client, ResolveNotificationReply(message.request_id, dismissed)
                         )
                 elif isinstance(message, DraftUpdate):
                     draft, evicted, stale = self._store_draft(client, message)
@@ -928,7 +1004,24 @@ class StateServer:
         self._actions[entry.entry_id] = entry
         self._broadcast_action(entry)
         self._action_changed(entry)
+        self._record_action_use(client, entry)
         self._launch_action(client, request, entry, policy)
+
+    def _record_action_use(self, client: _Client, entry: ActionEntry) -> None:
+        """A dashboard action started on a repository or its container is use
+        of it; an action of no repository (the host) is none."""
+        groups = self._latest.groups if self._latest is not None else []
+        container = next(
+            (
+                info.name
+                for group in groups
+                if group.prefix == entry.prefix
+                for info in group.containers
+                if info.name == entry.target
+            ),
+            None,
+        )
+        self._record_use(client, entry.prefix, container)
 
     def _launch_action(
         self, client: _Client, request: RunAction, entry: ActionEntry, policy: Any
@@ -1042,6 +1135,7 @@ class StateServer:
             self._actions[entry.entry_id] = entry
             self._broadcast_action(entry)
             self._action_changed(entry)
+            self._record_action_use(client, entry)
 
         if batch.mode == "parallel":
             for request, (entry, policy) in zip(requests, prepared, strict=True):
@@ -1355,6 +1449,42 @@ class StateServer:
                 batch.request_id, entry_rejections, notice_rejections, job_rejections
             ),
         )
+
+    async def _dismiss_notification(self, client: _Client, key: str) -> bool:
+        """The dismiss model (#239): put a notice away without destroying work.
+
+        A finished action entry's notice is acknowledged (resolved), which files
+        the entry in the archive; finished work without a notice of its own (a
+        stopped or cancelled command, or one whose notice was bounded away) gets
+        an acknowledged one. Every other notice -- a pending question or waiting
+        agent, a message, a one-shot notice -- is archived: kept, out of
+        attention, still answerable, until the archive expiry or Clear archive
+        resolves it. Nothing is answered, cancelled or deleted.
+        """
+        from jailbee.state_service.action_notifications import (
+            action_entry_id,
+            action_notification,
+        )
+
+        current = self.notifications.entries.get(key)
+        entry_id = action_entry_id(key)
+        entry = self._actions.get(entry_id) if entry_id is not None else None
+        if current is None:
+            if (
+                entry is None
+                or not entry.finished
+                or not await asyncio.to_thread(self._resolve_action_scope, entry, client)
+            ):
+                return False
+            return self.notifications.publish(replace(action_notification(entry), resolved=True))
+        visible = any(
+            held.key == key for held in (await self._scoped_notifications(client)).entries
+        )
+        if not visible:
+            return False
+        if entry is not None and entry.finished:
+            return self.notifications.resolve(key)
+        return self.notifications.archive(key)
 
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)
@@ -1679,6 +1809,13 @@ def run_service(incus: Incus) -> int:
 def _scope_quota(snapshot: Snapshot, excluded: frozenset[str]) -> Snapshot:
     if not excluded:
         return snapshot
+    snapshot = replace(
+        snapshot,
+        recent_repositories=[p for p in snapshot.recent_repositories if p not in excluded],
+        recent_containers={
+            p: names for p, names in snapshot.recent_containers.items() if p not in excluded
+        },
+    )
     quota = []
     for row in snapshot.quota:
         groups = [g for g in snapshot.groups if g.prefix not in excluded and g.prefix in row.repos]

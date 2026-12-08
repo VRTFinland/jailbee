@@ -1,23 +1,24 @@
 <script setup lang="ts">
-// A sole action is immediate; multiple actions share a menu. Dismiss stays separate.
+// At most three buttons: Stop, then a sole action as an icon button (several share a
+// ⋮ menu), then the row's ×. Stop and × show whenever they apply.
 import IconButton from './ui/IconButton.vue'
 import Menu, {type MenuItem} from './ui/Menu.vue'
 
-defineProps<{title: string; items: MenuItem[]; dismissable: boolean}>()
-defineEmits<{select: [value: string]; dismiss: []}>()
+defineProps<{title: string; items: MenuItem[]; dismissable: boolean; stop?: boolean}>()
+defineEmits<{select: [value: string]; dismiss: []; stop: []}>()
 </script>
 
 <template>
     <span class="row-controls">
-        <IconButton v-if="items.some(item => item.value === 'stop')" icon="stopped" :label="`Stop: ${title}`" @click.stop="$emit('select', 'stop')" />
-        <IconButton v-if="items.filter(item => item.value !== 'stop').length === 1" :icon="items.filter(item => item.value !== 'stop')[0]!.icon ?? 'more-horiz'" :disabled="items.filter(item => item.value !== 'stop')[0]!.disabled" :label="`${items.filter(item => item.value !== 'stop')[0]!.label}: ${title}`" @click.stop="$emit('select', items.filter(item => item.value !== 'stop')[0]!.value)" />
-        <Menu v-else-if="items.filter(item => item.value !== 'stop').length > 1" :label="`Actions for ${title}`" :items="items.filter(item => item.value !== 'stop')" @select="value => $emit('select', value)">
+        <IconButton v-if="stop" icon="stopped" :label="`Stop: ${title}`" @click.stop="$emit('stop')" />
+        <IconButton v-if="items.length === 1" :icon="items[0]!.icon ?? 'more-horiz'" :disabled="items[0]!.disabled" :label="`${items[0]!.label}: ${title}`" @click.stop="$emit('select', items[0]!.value)" />
+        <Menu v-else-if="items.length > 1" :label="`Actions for ${title}`" :items="items" @select="value => $emit('select', value)">
             <template #trigger><IconButton icon="more-horiz" :label="`Actions for ${title}`" /></template>
         </Menu>
-        <IconButton v-if="dismissable" icon="close" :label="`Dismiss ${title}`" @click="$emit('dismiss')" />
+        <IconButton v-if="dismissable" icon="close" :label="`Dismiss ${title}`" @click.stop="$emit('dismiss')" />
     </span>
 </template>
 
 <style scoped>
-.row-controls { display: flex; align-items: center; }
+.row-controls { display: flex; align-items: center; flex: none; }
 </style>

@@ -248,8 +248,9 @@ def test_markdown_code_folded_tools_and_subagent_transcript(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
+    # The row also carries its pill's name ("No status" when not live).
     page.get_by_role("dialog", name=SESSION_TITLE, exact=True).get_by_role(
-        "link", name=SESSION_TITLE, exact=True
+        "link", name=SESSION_TITLE
     ).click()
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()
     expect(page.get_by_text("Parent reply while reading the subagent.", exact=True)).to_be_visible()
@@ -497,7 +498,7 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
 
 
-def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
+def test_notifications_menu_stays_on_screen_on_the_dashboard_and_in_the_reader(
     make_server: Callable[..., E2EServer], agent_home: Path, page: Page
 ) -> None:
     server = make_server(
@@ -513,7 +514,7 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="work-main"]')).to_be_visible()
-    # The drawer opens from an activity summary, not a global menu leaf.
+    # The quick-settings menu lists the notifications (#239: no separate drawer).
     server.snapshots.only.entries[77] = ActionEntry(
         77,
         ["restart", "work-main"],
@@ -529,9 +530,11 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
         snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,))))
     )
     sheet = open_notifications(page)
-    box = sheet.bounding_box()
+    menu = page.get_by_role("dialog", name="Quick settings")
+    expect(sheet.locator(".notification-row")).to_contain_text("restart")
+    box = menu.bounding_box()
     assert box is not None
-    assert box["y"] + box["height"] == pytest.approx(800, abs=1)
+    assert box["y"] + box["height"] <= 800 + 1
     page.keyboard.press("Escape")
     expect(sheet).not_to_be_visible()
 
@@ -539,9 +542,8 @@ def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
     open_session(page)
     composer = page.locator(".agent-composer")
     expect(composer).to_be_visible()
-    composer_box = composer.bounding_box()
-    assert composer_box is not None
     sheet = open_notifications(page)
-    box = sheet.bounding_box()
+    expect(sheet.locator(".notification-row")).to_contain_text("restart")
+    box = page.get_by_role("dialog", name="Quick settings").bounding_box()
     assert box is not None
-    assert box["y"] + box["height"] == pytest.approx(composer_box["y"], abs=1)
+    assert box["y"] + box["height"] <= 800 + 1

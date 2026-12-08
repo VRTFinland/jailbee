@@ -15,17 +15,35 @@ def action_key(entry_id: int) -> str:
 
 def action_notification(entry: ActionEntry) -> UserNotification:
     success = entry.state == "done"
+    outcome = (
+        "succeeded"
+        if success
+        else "cancelled"
+        if entry.state == "cancelled" or entry.cancelled
+        else "failed"
+    )
     return UserNotification(
         key=action_key(entry.entry_id),
         type="action_succeeded" if success else "action_failed",
         container=entry.target,
         session=None,
-        title=f"Action {'succeeded' if success else 'failed'}: {' '.join(entry.argv)}",
+        title=f"Action {outcome}: {' '.join(entry.argv)}",
         body=entry.error or entry.refused,
         created_at=entry.finished_at or datetime.now(UTC),
         prefix=entry.prefix,
         repo_root=entry.repo_root or None,
     )
+
+
+def action_entry_id(key: str) -> int | None:
+    """The entry id an action notice key (``action_key``) names, or None."""
+    if not key.startswith('["action",'):
+        return None
+    try:
+        _, entry = json.loads(key)
+        return int(entry)
+    except (TypeError, ValueError):
+        return None
 
 
 def command_question_id(key: str) -> tuple[int, int] | None:

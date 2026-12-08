@@ -42,12 +42,9 @@ it('keeps container commands on the compact card and displays their shared confi
         await wrapper.get('button.quick-trigger').trigger('click')
         const labels = wrapper.findAll('.quick-panel button').map(button => menuLabel(button.element)).filter(label => cardLabels.includes(label))
         expect(labels).toEqual([])
-        await wrapper.get('.compact-context button[aria-label^="Actions for box"]').trigger('click')
-        await flushPromises()
-        ;(getByRole(document.body, 'menuitem', {name: 'Stop'}) as HTMLElement).click()
-        await flushPromises()
-        expect(wrapper.find('.quick-panel').exists()).toBe(false)
-        const request = sent.filter(message => message.type === 'run_menu_item').at(-1)!
+        // Quick settings has no container card (#239): the card's own menu is the way in.
+        expect(wrapper.find('.quick-panel [aria-label^="Actions for box"]').exists()).toBe(false)
+        const request = cardRequest
         expect(request).toMatchObject({type: 'run_menu_item', item_id: 'opaque-stop'})
         if (request.type !== 'run_menu_item') throw new Error('Expected action request')
         handlers.onMessage({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 9})

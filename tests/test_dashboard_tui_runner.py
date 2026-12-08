@@ -808,8 +808,10 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
             from types import SimpleNamespace
 
             return {
-                "finished": SimpleNamespace(resolved=False, type="agent"),
-                "waiting": SimpleNamespace(resolved=False, type="waiting"),
+                "finished": SimpleNamespace(resolved=False, archived=False, type="agent"),
+                "waiting": SimpleNamespace(resolved=False, archived=False, type="waiting"),
+                # Already put away: stays in the archive.
+                "put-away": SimpleNamespace(resolved=False, archived=True, type="agent"),
             }
 
         def dismiss_batch(self, entry_ids, notice_keys, job_targets):

@@ -49,6 +49,7 @@ from jailbee.state_service.protocol import (
     DismissAction,
     DismissBatch,
     DismissBatchReply,
+    DismissNotification,
     Draft,
     DraftKey,
     DraftRefused,
@@ -69,6 +70,7 @@ from jailbee.state_service.protocol import (
     Shutdown,
     Snapshot,
     UserNotification,
+    Visit,
     decode,
     encode,
 )
@@ -251,6 +253,23 @@ class StateClient:
     def resolve_notification(
         self, key: str, timeout: float = 5, *, created_at: datetime | None = None
     ) -> bool:
+        return self._notification_request(
+            lambda request_id: ResolveNotification(key, request_id, created_at), timeout
+        )
+
+    def dismiss_notification(self, key: str, timeout: float = 5) -> bool:
+        """Dismiss a notice as the user's X does: acknowledge (resolve) a
+        finished action's notice, archive any other -- kept unresolved, out of
+        attention. Whether the service did."""
+        return self._notification_request(
+            lambda request_id: DismissNotification(key, request_id), timeout
+        )
+
+    def _notification_request(
+        self,
+        message: Callable[[str], ResolveNotification | DismissNotification],
+        timeout: float,
+    ) -> bool:
         event = threading.Event()
         replies: list[ResolveNotificationReply] = []
         with self._lock:
@@ -260,7 +279,7 @@ class StateClient:
             request_id = f"resolve-{self._details_serial}"
             self._resolutions[request_id] = (event, replies)
         try:
-            self._send(ResolveNotification(key, request_id, created_at))
+            self._send(message(request_id))
             if not event.wait(timeout):
                 raise StateServiceUnavailable("notification resolution timed out")
             if not replies:
@@ -304,6 +323,12 @@ class StateClient:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(update))
             return self._connection_generation
+
+    def visit(self, prefix: str, container: str | None = None) -> None:
+        """Report that the user used repository ``prefix`` (or its
+        ``container``): it moves up the recent-use order every dashboard
+        shows. Best effort: a visit while disconnected is dropped."""
+        self._send(Visit(prefix, container))
 
     def _record_draft_outcome(self, key: DraftKey, origin: str, outcome: DraftOutcome) -> None:
         """Under the lock: ``outcome`` is ``origin``'s newest for ``key``."""

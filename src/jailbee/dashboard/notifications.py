@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
     from jailbee.lifecycle import ContainerInfo
     from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import UserNotification
 
 from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
 
@@ -77,15 +78,23 @@ class QueueEntry:
     pending_question: Prompt | None = None
     status: int | None = None  # the exit status once finished
     output: str = ""
+    archived: bool = False
+    """Dismissed into the archive (#239): a pending question the user put away
+    (still answerable) or acknowledged finished work (done, cancelled or
+    failed). Never attention."""
 
     @property
     def finished(self) -> bool:
         return self.state not in ("running", "awaiting")
 
     @property
+    def failed(self) -> bool:
+        return self.state in ("failed", "interrupted")
+
+    @property
     def needs_attention(self) -> bool:
-        """Failed, or blocked on a question the user has not answered."""
-        return self.state in ("failed", "awaiting", "interrupted")
+        """Failed, or blocked on a question the user has not answered or archived."""
+        return not self.archived and (self.failed or self.state == "awaiting")
 
 
 # The background jobs the queue lists: those that move a container to being
@@ -126,6 +135,34 @@ def job_row(c: ContainerInfo) -> JobRow | None:
 def job_rows(groups: Iterable[RepoGroup]) -> tuple[JobRow, ...]:
     """The lifecycle jobs ``groups`` show, in listing order."""
     return tuple(row for g in groups for c in g.containers if (row := job_row(c)) is not None)
+
+
+@dataclass(frozen=True)
+class ArchivedActions:
+    """Shared action entries the user dismissed into the archive."""
+
+    questions: frozenset[int]  # awaiting entries whose current question is archived
+    acknowledged: frozenset[int]  # finished entries whose action notice is acknowledged
+
+
+def archived_action_ids(notices: Iterable[UserNotification]) -> ArchivedActions:
+    """Which shared entries the state service's notices put in the archive.
+
+    A command question's notice (``["command_question", entry, question]``)
+    is archived while pending; finished work's (``["action", entry]``) is
+    acknowledged once resolved.
+    """
+    from jailbee.state_service.action_notifications import action_entry_id, command_question_id
+
+    questions: set[int] = set()
+    acknowledged: set[int] = set()
+    for notice in notices:
+        if (question := command_question_id(notice.key)) is not None:
+            if notice.archived and not notice.resolved:
+                questions.add(question[0])
+        elif (entry_id := action_entry_id(notice.key)) is not None and notice.resolved:
+            acknowledged.add(entry_id)
+    return ArchivedActions(frozenset(questions), frozenset(acknowledged))
 
 
 @dataclass(frozen=True)
@@ -277,7 +314,7 @@ class NotificationQueue:
         return QueueCounts(
             running=sum(e.state == "running" for e in entries)
             + sum(not j.failed for j in self.jobs),
-            pending=sum(e.state == "awaiting" for e in entries),
-            failed=sum(e.state in ("failed", "interrupted") for e in entries)
+            pending=sum(e.state == "awaiting" and not e.archived for e in entries),
+            failed=sum(e.failed and not e.archived for e in entries)
             + sum(j.failed for j in self.jobs),
         )

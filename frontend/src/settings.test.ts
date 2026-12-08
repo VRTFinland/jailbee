@@ -26,6 +26,25 @@ describe("settings", () => {
         expect(readItem("jailbee.hideUnavailableMenuItems")).toBe("1")
     })
 
+    it("keeps toasts 10 s by default and persists the chosen duration", () => {
+        expect(settings.toastDuration).toBe(10)
+        for (const value of [5, 20, "until-dismissed"] as const) {
+            updateSettings({toastDuration: value})
+            reloadSettings()
+            expect(settings.toastDuration).toBe(value)
+        }
+        expect(readItem("jailbee.toastDuration")).toBe("until-dismissed")
+        updateSettings({toastDuration: 10})
+    })
+
+    it("orders menus by recent use by default and persists another menu order", () => {
+        expect(settings.menuOrder).toBe("recent")
+        updateSettings({menuOrder: "name"})
+        reloadSettings()
+        expect(settings.menuOrder).toBe("name")
+        expect(readItem("jailbee.menuOrder")).toBe("name")
+    })
+
     it("restores the previous theme after e-ink mode and reload", () => {
         updateSettings({theme: "dark"})
         updateSettings({einkMode: true})

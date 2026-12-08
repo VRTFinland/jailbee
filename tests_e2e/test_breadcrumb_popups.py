@@ -130,11 +130,9 @@ def test_container_breadcrumb_hotkey_opens_its_view(
         "button", name="main", exact=True
     ).click()
     popup = page.get_by_role("dialog", name="main", exact=True)
-    expect(
-        popup.get_by_role(
-            "button", name=f"{'Files' if view == 'files' else 'Sessions'} · {hotkey}", exact=True
-        )
-    ).to_be_visible()
+    # The card's menu holds the action; its key still works from the popup.
+    expect(popup.locator('[data-container="work-main"]')).to_be_visible()
+    expect(popup.locator("[data-hotkey]")).to_have_count(0)
     page.keyboard.press(hotkey)
     expect(popup).not_to_be_visible()
     if view == "files":
@@ -161,21 +159,12 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     breadcrumb.get_by_role("button", name="JailBee", exact=True).click()
     logo = page.get_by_role("dialog", name="JailBee", exact=True)
-    # The scoped server activity order differs from repository registration order.
+    # Off the front page the repository crumb lists the repositories, not the logo.
     expect(logo.get_by_role("link")).to_have_text(["Dashboard"])
-    expect(logo.locator("[data-submenu]")).to_have_count(2)
-    expect(logo.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
-    expect(logo.locator(".ui-menu-row-heading")).to_have_text(
-        ["Settings", "Actions", "Repositories"]
-    )
+    expect(logo.locator("[data-submenu]")).to_have_count(0)
+    expect(logo.locator(".ui-menu-row-heading")).to_have_text(["Settings", "Actions"])
     expect(logo.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
-    expect(logo.get_by_role("button", name="work", exact=True)).to_have_attribute(
-        "aria-current", "true"
-    )
     expect(logo.get_by_role("button", name="Settings", exact=True)).to_be_visible()
-    assert logo.locator("a[href], button, [role='heading']").evaluate_all(
-        "els => els.slice(-3).map(el => el.textContent.trim())"
-    ) == ["Repositories", "other", "work"]
     assert_own_context(logo, absent=("Repository", "Global"))
     page.keyboard.press("Escape")
     trigger = breadcrumb.get_by_role("button", name="work", exact=True)
@@ -183,13 +172,18 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     popup = page.get_by_role("dialog", name="work", exact=True)
     expect(popup.get_by_role("link")).to_have_text(["Open repository view"])
     expect(popup.get_by_role("button", name="other", exact=True)).to_be_visible()
-    expect(popup.get_by_role("button", name="work", exact=True)).to_have_count(0)
+    expect(popup.get_by_role("button", name="work", exact=True)).to_have_attribute(
+        "aria-current", "true"
+    )
     expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_focused()
-    expect(popup.get_by_role("button", name="Session history", exact=True)).to_be_visible()
+    # The repository actions sit behind the Actions submenu.
+    expect(popup.get_by_role("button", name="Session history", exact=True)).to_have_count(0)
     expect(popup.get_by_role("heading", name="Repositories", exact=True)).to_be_visible()
-    assert popup.locator("a[href], button, [role='heading']").evaluate_all(
-        "els => els.slice(-2).map(el => el.textContent.trim())"
-    ) == ["Repositories", "other"]
+    # Recently used first: opening work-main's view was a visit to work, ahead of
+    # other's more recent agent activity.
+    expect(popup.locator("a[href], button, [role='heading']")).to_have_text(
+        ["Open repository view", "Actions", "Repositories", "work", "other"]
+    )
     assert_own_context(popup, absent=("Repository", "Global"))
     box = popup.bounding_box()
     assert box is not None and 0 <= box["x"] and box["x"] + box["width"] <= width
@@ -304,7 +298,6 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     ordered = [
         popup.get_by_role("link", name="Open container view", exact=True),
         current,
-        popup.get_by_role("group", name="Quick actions"),
         heading,
         popup.locator('[data-container="work-two"]'),
     ]
@@ -314,22 +307,15 @@ def test_container_popup_lists_sibling_containers_and_navigates(
             " & Node.DOCUMENT_POSITION_FOLLOWING)",
             second.element_handle(),
         )
+    expect(heading).to_have_attribute("data-section-start", "true")
     expect(popup.locator('[data-container="work-stopped"]')).to_be_visible()
-    quick = popup.get_by_role("group", name="Quick actions")
-    chips = quick.locator(".ui-menu-quick-chip")
-    assert chips.count() > 0
-    boxes = [chip.bounding_box() for chip in chips.all()]
-    assert all(box is not None for box in boxes)
-    assert len({round(box["y"]) for box in boxes if box is not None}) == 1
-    for chip in chips.all():
-        assert chip.get_attribute("aria-label")
-        if chip.get_attribute("aria-disabled") == "true":
-            assert chip.get_attribute("title"), "unavailable chips explain the refusal"
-        else:
-            assert chip.get_attribute("title") == chip.get_attribute("aria-label")
-        title = chip.locator(".ui-menu-quick-title")
-        expect(title).to_be_visible()
-        assert 0 < len(title.inner_text()) <= 8
+    # No action rows: the current card's menu holds the container actions.
+    expect(popup.get_by_role("group", name="Quick actions")).to_have_count(0)
+    expect(popup.locator(".menu-row")).to_have_count(0)
+    current.get_by_role("button", name="Actions for main").click()
+    expect(page.get_by_role("menu", name="Actions for main")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(popup).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     sibling = popup.locator('[data-container="work-two"]')
     sibling.get_by_role("button", name="Actions for two").click()
@@ -352,6 +338,35 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     popup = page.get_by_role("dialog", name="two", exact=True)
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
+
+
+def test_visiting_a_container_moves_it_to_the_top_of_its_siblings(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+
+    def expect_siblings(*names: str) -> None:
+        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+            "button", name="two", exact=True
+        ).click()
+        popup = page.get_by_role("dialog", name="two", exact=True)
+        expect(popup.get_by_role("heading", name="Other containers", exact=True)).to_be_visible()
+        # The current card first, then its siblings in the menu order.
+        cards = popup.locator("[data-container]")
+        expect(cards).to_have_count(1 + len(names))
+        for index, name in enumerate(("work-two", *names)):
+            expect(cards.nth(index)).to_have_attribute("data-container", name)
+        page.keyboard.press("Escape")
+        expect(popup).not_to_be_visible()
+
+    page.goto(f"{server.url}/#/containers/work-two")
+    # Nothing else used yet: agent activity first, then name.
+    expect_siblings("work-main", "work-stopped")
+    page.goto(f"{server.url}/#/containers/work-stopped")
+    expect(page.get_by_role("heading", name="stopped", exact=True)).to_be_visible()
+    page.goto(f"{server.url}/#/containers/work-two")
+    expect_siblings("work-stopped", "work-main")
+    assert ("work", "work-stopped") in server.snapshots.only.visits
 
 
 @pytest.mark.parametrize("surface", ["breadcrumb", "status", "more"])
@@ -476,4 +491,37 @@ def test_session_popup_lists_sessions_and_supports_dismissal_and_keyboard_naviga
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{OTHER_ID}")
     expect(page.get_by_role("heading", name="hello there", exact=True)).to_be_visible()
+    expect(popup).not_to_be_visible()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_repository_actions_open_one_level_and_return(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{server.url}/#/repos/work")
+    trigger = page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="work", exact=True
+    )
+    trigger.click()
+    popup = page.get_by_role("dialog", name="work", exact=True)
+    actions = popup.get_by_role("button", name="Actions", exact=True)
+    actions.click()
+    if width == 1280:
+        level = popup.get_by_role("group", name="Actions", exact=True)
+        expect(level).to_be_visible()
+        expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_be_visible()
+        expect(actions).to_have_attribute("aria-expanded", "true")
+    else:
+        level = popup
+        expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
+        expect(popup.get_by_role("link", name="Open repository view", exact=True)).to_have_count(0)
+    expect(level.get_by_role("heading", name="Create", exact=True)).to_be_visible()
+    expect(level.get_by_role("button", name="Session history", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(popup).to_be_visible()
+    expect(popup.get_by_role("button", name="Session history", exact=True)).to_have_count(0)
+    expect(popup.get_by_role("button", name="Actions", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()

@@ -57,15 +57,21 @@ async function mountAt(path: string) {
     return {wrapper, router, dashboard, sockets}
 }
 
-/** Opens the full sheet even when only archive or running rows exist. */
+/** Opens the quick-settings menu, which lists every notification (#239), with its archive open. */
 async function openQueue(wrapper: VueWrapper) {
-    await wrapper.get('button.quick-trigger').trigger('click')
+    if (!wrapper.find(NOTIFICATIONS).exists()) await wrapper.get('button.quick-trigger').trigger('click')
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger('click')
-    await flushPromises()
-    const archive = wrapper.find('button.disclosure')
+    const archive = wrapper.find('button.disclosure[aria-expanded="false"]')
     if (archive.exists()) await archive.trigger('click')
 }
+
+/** Closes the quick-settings menu as Escape does. */
+async function closeQueue(wrapper: VueWrapper) {
+    await wrapper.get('[role="dialog"][aria-label="Quick settings"]').trigger('keydown', {key: 'Escape'})
+    await flushPromises()
+}
+
+const NOTIFICATIONS = '[role="group"][aria-label="Notifications"]'
 
 /** Picks `item` from the notification row `title`'s actions menu. */
 async function chooseRowAction(scope: {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, item: string) {
@@ -83,7 +89,7 @@ async function chooseRowAction(scope: {get(selector: string): {trigger(event: st
     await flushPromises()
 }
 
-/** Opens a queue entry's log (the output dialog) from the notification sheet. */
+/** Opens a queue entry's log (the output dialog) from the notification list. */
 async function openLog(wrapper: VueWrapper, command: string, title = command) {
     await openQueue(wrapper)
     await chooseRowAction(wrapper, title, 'Show log')
@@ -309,21 +315,22 @@ describe("App", () => {
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
-        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
+        // The failed entries are gone, their notices left; a newly finished entry joins them.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished'})
-        // The service answers the one request with the entries gone and their notices resolved.
-        await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
-        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, true), notice(2, true)]})
+        await wrapper.get('[aria-label^="Dismiss all"]').trigger('click')
+        // Dismiss all puts every row away through the service's dismiss model.
+        expect(socket.sent.filter(message => (message as {type: string}).type === 'dismiss_notification').map(message => (message as unknown as {key: string}).key).sort())
+            .toEqual(['["action","1"]', '["action","2"]', '["action","3"]'])
+        // The service archives the notices and acknowledges the finished entry.
+        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [{...notice(1, false), archived: true}, {...notice(2, false), archived: true}, {...notice(3, true), type: 'action_succeeded'}]})
         expect(document.title).toBe("JailBee")
         expect(icon.getAttribute("href")).toBe("/icon-192.png")
         icon.remove()
     })
 
-    it("counts in the tab title exactly the waiting items the notification sheet lists", async () => {
+    it("counts in the tab title exactly the waiting items the notification list lists", async () => {
         setToken("tok")
         settings.displayProfile = 'normal'
         Object.defineProperty(URL, 'createObjectURL', {value: vi.fn(() => 'blob:dot'), configurable: true})
@@ -356,12 +363,12 @@ describe("App", () => {
             {...base, key: '["action","3"]', type: 'action_succeeded', container: 'delta', title: 'Action succeeded: start delta', resolved: true},
         ]})
         await openQueue(wrapper)
-        const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        const sheet = wrapper.get(NOTIFICATIONS)
         const listed = sheet.findAll('.notification-row').filter(row => ['question', 'waiting', 'failed'].includes(row.attributes('data-kind') ?? ''))
         const count = Number(/^\((\d+)\) JailBee$/.exec(document.title)?.[1] ?? 0)
         expect(count).toBe(listed.length)
         expect(count).toBe(3)
-        // Informational rows remain reachable inside the explicitly opened archive.
+        // Informational rows remain reachable: under Recent, or inside the explicitly opened archive.
         for (const title of ['stop beta', 'start delta', 'Action succeeded: start alpha-one', 'alpha-one: session s1 is waiting', 'alpha-one: session s2 has questions', 'Build finished', 'gone-child: done']) {
             expect(sheet.text()).toContain(title)
         }
@@ -565,7 +572,7 @@ describe("App", () => {
         await wrapper.get('button[aria-label="Answer: New name?"]').trigger('click')
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(true)
-        expect(wrapper.find('[aria-label="Notifications"][role="dialog"]').exists()).toBe(false)
+        expect(wrapper.find(NOTIFICATIONS).exists()).toBe(false)
         await wrapper.get('[aria-label="Later question"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'later'})
         await flushPromises()
@@ -633,14 +640,10 @@ describe("App", () => {
         ]})
         await flushPromises()
         const choose = async (label: string) => {
-            if (label === 'Notifications') {
-                await wrapper.get('button.quick-trigger').trigger('click')
-                await wrapper.findAll('button').find(button => button.text().startsWith('All notifications ('))!.trigger('click')
-            } else {
-                await wrapper.get('button[aria-label="JailBee"]').trigger('click')
-                await flushPromises()
-                await wrapper.findAll('button').find(button => menuLabel(button.element) === label)!.trigger('click')
-            }
+            await wrapper.get('button[aria-label="JailBee"]').trigger('click')
+            await flushPromises()
+            await wrapper.findAll('button').find(button => menuLabel(button.element) === label)!.trigger('click')
+            await flushPromises()
             await flushPromises()
         }
         await choose('Resume…')
@@ -648,8 +651,8 @@ describe("App", () => {
         await choose('Stop all…')
         expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
         await choose('Notifications')
-        expect(wrapper.get('[role="dialog"][aria-label="Notifications"]').text()).toContain('No notifications.')
-        await wrapper.get('[aria-label="Close notifications"]').trigger('click')
+        expect(wrapper.get(NOTIFICATIONS).text()).toContain('No notifications.')
+        await closeQueue(wrapper)
         await choose('Accounts')
         const request = socket.sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'accounts')!
         expect(request).toMatchObject({view: 'accounts'})
@@ -682,7 +685,7 @@ describe("App", () => {
         expect(wrapper.find('[role="group"][aria-label="Actions"]').exists()).toBe(false)
     })
 
-    it('lists the shared queue in the notification sheet, follows output in the log and forwards finished dismissals', async () => {
+    it('lists the shared queue in the notification list, follows output in the log and forwards finished dismissals', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
         const {wrapper, sockets} = await mountAt('/')
@@ -696,8 +699,8 @@ describe("App", () => {
         await flushPromises()
         expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toBe('Quick settings, 1 running, 1 failed')
         await openQueue(wrapper)
-        const queue = wrapper.get('[role="dialog"][aria-label="Notifications"]')
-        expect(queue.attributes('data-placement')).toBe('drawer')
+        const queue = wrapper.get(NOTIFICATIONS)
+        expect(queue.element.closest('[role="dialog"]')?.getAttribute('data-placement')).toBe('popover')
         expect(queue.text()).toContain('restart alpha')
         expect(queue.text()).toContain('stop beta')
         await chooseRowAction(queue, 'restart alpha', 'Show log')
@@ -711,18 +714,19 @@ describe("App", () => {
         const failed = await openLog(wrapper, 'stop beta')
         expect(failed.text()).toContain('From Boox')
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
+        // An unread failure is archived from its log like the menu X, not deleted.
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","2"]'})
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
-        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
+        // The dismissed entry is gone at once; a newly finished one is what Dismiss all archives.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Clear archive"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
+        await wrapper.get('[aria-label="Dismiss all (1)"]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","3"]'})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()
-        const emptied = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        const emptied = wrapper.get(NOTIFICATIONS)
         expect(emptied.text()).toContain('No notifications.')
         expect(emptied.text()).not.toContain('restart alpha')
     })
@@ -740,7 +744,7 @@ describe("App", () => {
         expect(wrapper.get('[role="status"][aria-live="polite"].action-announcer').text()).toBe('restart alpha failed: boom')
     })
 
-    it('returns focus to the menu button when the notification sheet closes', async () => {
+    it('returns focus to the menu button when the menu at its notifications closes', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
         const {wrapper, sockets} = await mountAt('/')
@@ -749,9 +753,8 @@ describe("App", () => {
         push({type: 'action_state', v: 16, entries: [{entry_id: 2, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
-        const queue = wrapper.get('[role="dialog"][aria-label="Notifications"]')
-        expect(queue.element.contains(document.activeElement)).toBe(true)
-        await wrapper.get('[aria-label="Close notifications"]').trigger('click')
+        expect(wrapper.get('[role="dialog"][aria-label="Quick settings"]').element.contains(document.activeElement)).toBe(true)
+        await closeQueue(wrapper)
         await new Promise(resolve => setTimeout(resolve, 20))
         await flushPromises()
         expect(document.activeElement).toBe(wrapper.get('button.quick-trigger').element)
@@ -830,7 +833,7 @@ describe("App", () => {
         expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toBe('Quick settings, 1 question waiting')
         await openQueue(wrapper)
         await chooseRowAction(wrapper, 'Merge now?', 'Answer')
-        expect(wrapper.find('[role="dialog"][aria-label="Notifications"]').exists()).toBe(false)
+        expect(wrapper.find(NOTIFICATIONS).exists()).toBe(false)
         await wrapper.get('[aria-label="Command question"] form').trigger('submit')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 1, value: true})
         socket.handlers.onMessage({type: 'question_resolved', v: 16, entry_id: 9, question_id: 1, answered_by: 'terminal'})

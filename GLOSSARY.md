@@ -84,8 +84,13 @@ never silently narrowed. The host user is not bound by it.
 ## Dashboards
 
 **Archive**:
-Informational done, cancelled and message notifications that do not count as
-attention and are subject to expiry.
+Notifications the user has put away by dismissing them; they do not count as
+attention and informational ones are subject to expiry. Dismissed done,
+cancelled and message notifications land here, and so do dismissed important
+notifications: archived questions and waiting agents, and acknowledged
+failures. These stay actionable (an archived question is still answerable) but
+are not pushed again; a new question or wait arrives active. Until dismissed,
+informational notifications are listed as recent, not as attention.
 
 **Important notification**:
 A question, waiting agent, failed action or refusal that needs the user's attention.

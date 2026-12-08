@@ -1025,9 +1025,12 @@ Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
 `auth.enabled: false`, unset commands and orchestration default off instead);
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
 server-built from that policy. The ⋮ menu button shows running actions (ring)
-and unread state (dot); summary rows directly answer a question, open a waiting
-session or notice, or show a command/job log. All notifications and rows without a
-primary action open the shared notification sheet (filters, Answer, Log);
+and unread state (dot), and holds every notification (there is no separate
+panel): grouped under Needs you, Running and Recent, with an Archive at the end.
+A row's click answers a question, opens a waiting session or notice, or shows a
+command/job log; Stop and × sit on the row, other actions in an icon or ⋮ menu.
+× puts a question or waiting agent aside (still answerable) and acknowledges a
+failure into the archive; running work has only Stop;
 command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
@@ -1216,16 +1219,19 @@ default on both surfaces; timeline and tokens default to Panel only. Family card
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
-Its quick menu shows display settings, the compact container card, up to five
-important notifications (questions, waiting agents and refusals first, then newest failures),
-All notifications and quota.
+Its quick menu shows display settings, compact quota without a heading, then all
+notifications (Needs you, Running, Recent and the Archive), whose list scrolls
+under the pinned shortcuts, quota and heading.
 Unavailable actions explain their reason in a tooltip or a touch toast; **Hide
 unavailable menu items** in Settings hides them and empty groups per browser
-(default off). The logo menu starts with **Dashboard**, all Repositories in
-activity order (current marked), then Settings (including Accounts and the
-unavailable terminal-only Global config), Actions and Help. The repository
-breadcrumb lists Open repository view, all other repositories, then repository
-actions. Repository rows open an in-place submenu with Open repository view,
+(default off). The logo menu starts with **Dashboard**, then Settings (including
+Accounts and the unavailable terminal-only Global config), Actions and Help; on
+the front page it also lists all Repositories in the menu order (Settings → Menu
+order: Recently used by default, recorded per host user across devices; Agent
+activity; Name). The repository
+breadcrumb lists Open repository view, an **Actions** submenu with the repository
+actions, then all repositories (current marked). The container breadcrumb shows
+its compact card (actions in its ⋮ menu) and Other containers. Repository rows open an in-place submenu with Open repository view,
 compact container cards and New container…; Back returns to the list. There is
 no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container
@@ -2123,7 +2129,7 @@ no extra confirmation and leaves actions and pending questions running.
 Background actions run in the per-user
 state service: entries and live output are shared across dashboards in the same
 repo scope, including output so far on reconnect. Dismissing a finished entry
-clears it everywhere. A running entry offers **Stop** instead (kills the
+moves it to the shared archive everywhere; dismissing it there clears it. A running entry offers **Stop** instead (kills the
 command; the entry turns interrupted everywhere). Background job rows in
 Notifications offer the job log, **Cancel autostart…** for a live autostart
 run and **Clear job** for a failed or dead one. Entries persist in the state database; entries left live

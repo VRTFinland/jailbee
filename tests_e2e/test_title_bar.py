@@ -127,7 +127,7 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
     for path, label, target in [
         (f"{base}/subagents/{SUBAGENT_ID}", SESSION_TITLE, base),
         (base, "work", "/repos/work"),
-        ("/repos/other", "JailBee", "/repos/work"),
+        ("/repos/other", "other", "/repos/work"),
     ]:
         page.goto(f"{chrome_server.url}/#{path}")
         page.get_by_role("button", name="Quick settings").click()
@@ -141,19 +141,23 @@ def test_legacy_hidden_title_bar_preference_keeps_actions_reachable(
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
                 "link", name="Open repository view", exact=True
             ).click()
-        elif label == "JailBee":
+        elif label == "other":
+            # The repository crumb, not the logo, lists repositories off the front page.
             breadcrumb.get_by_role("button", name=label, exact=True).click()
-            popup = page.get_by_role("dialog", name="JailBee", exact=True)
+            popup = page.get_by_role("dialog", name=label, exact=True)
             popup.get_by_role("button", name="work", exact=True).click()
             popup.get_by_role("link", name="Open repository view", exact=True).click()
         else:
             breadcrumb.get_by_role("button", name=label, exact=True).click()
+            # The row also carries its pill's name ("No status" when not live).
             page.get_by_role("dialog", name=label, exact=True).get_by_role(
-                "link", name=label, exact=True
+                "link", name=label
             ).click()
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()
+        # Let the reloaded app finish its first navigation, or it lands on top of the next goto.
+        expect(page.locator(".title-bar")).to_be_visible()
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])

@@ -1,6 +1,6 @@
 // The web dashboard's notification list: the shared action queue, its pending
 // command questions and the service's unresolved user notifications, as rows
-// with one kind each, and the summary the menu button, the menu's summary rows
+// with one kind each, their groups and row controls, and the summary the menu button
 // and the tab title show. Pure: no Vue, no socket.
 import {commandQuestionTarget, type NotificationSettings} from './browserNotifications'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, FrontPageView, PendingCommandQuestion, UserNotification} from './protocol'
@@ -22,6 +22,9 @@ export interface NotificationRow {
     entry?: ActionEntry
     /** The shared completion notice was acknowledged; the command log is still retained. */
     acknowledged?: boolean
+    /** Dismissed while still pending (a question, a waiting agent): in the archive,
+     *  still answerable, no longer attention. Held by the state service. */
+    archived?: boolean
     question?: PendingCommandQuestion
     notice?: UserNotification
     /** A container's background lifecycle job: the container menu's job entries it offers. */
@@ -38,13 +41,14 @@ export interface NotificationSummary {
     finished: number
     messages: number
     total: number
-    /** Rows not yet seen in the sheet; a waiting question always counts. */
+    /** Rows not yet seen in the menu; a waiting question always counts. */
     unread: number
 }
 
-export type RowAction = 'answer' | 'log' | 'open' | 'stop' | 'dismiss'
+/** What a row offers besides Stop and its X; the first is what clicking the row does. */
+export type RowAction = 'answer' | 'open' | 'log'
 
-/** What the sheet lists: the inputs of {@link notificationRows}. */
+/** What the menu lists: the inputs of {@link notificationRows}. */
 export interface NotificationSources {
     actionsDisabled: boolean
     actionEntries?: ActionEntry[]
@@ -106,13 +110,16 @@ function entryKind(entry: ActionEntry): NotificationKind {
  *  already stands for it. */
 export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null, notices: UserNotification[] = []): NotificationRow[] {
     const acknowledged = new Set(notices.filter(notice => notice.resolved).map(notice => notice.key))
+    // A command question the user archived: its own notice says so, per question (episode).
+    const archivedQuestions = new Set(notices.filter(notice => notice.archived && !notice.resolved).map(commandQuestionTarget).filter(target => target !== null))
+    const archivedQuestion = (question: PendingCommandQuestion) => archivedQuestions.has(`${question.entry_id}:${question.question_id}`) ? {archived: true} : {}
     const rows: NotificationRow[] = entries.map(entry => {
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         const read = entry.finished && acknowledged.has(actionNoticeKey(entry.entry_id))
         const kind = entryKind(entry)
         return pending
-            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending}
+            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending, ...archivedQuestion(pending)}
             : {key: `entry:${entry.entry_id}`, kind, title: command, detail: kind === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry, ...(read ? {acknowledged: true} : {})}
     })
     for (const question of questions) {
@@ -120,7 +127,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const context = question.prompt.context
         const target = context?.container ?? context?.repo ?? ''
         rows.push({key: `question:${question.entry_id}:${question.question_id}`, kind: 'question', title: question.prompt.question,
-            detail: target || 'Question', target, question})
+            detail: target || 'Question', target, question, ...archivedQuestion(question)})
     }
     if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal, target: ''})
     const listed = new Set(entries.map(entry => actionNoticeKey(entry.entry_id)))
@@ -132,7 +139,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         // A session that waits or asks already has its row; its cooling cache adds none.
         if (notice.type === 'cache_cooling' && (waiting.has(sessionOf(notice)) || asking.has(sessionOf(notice)))) continue
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
-            detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
+            detail: notice.body || notice.container || 'JailBee', target: notice.container, notice, ...(notice.archived ? {archived: true} : {})})
     }
     return sortRows(rows)
 }
@@ -143,7 +150,7 @@ function sortRows(rows: NotificationRow[]): NotificationRow[] {
         .map(({row}) => row)
 }
 
-/** The sheet's rows from dashboard state: the one source of the sheet, the
+/** The notification rows from dashboard state: the one source of the menu's list, the
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
     const notices = state.notifications ?? []
@@ -163,23 +170,33 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
 
 /** Important rows require attention; running work and archive entries do not. */
 export function importantNotification(row: NotificationRow): boolean {
+    if (row.archived) return false
     return row.kind === 'question' || row.kind === 'waiting' || (row.kind === 'failed' && !row.acknowledged)
 }
 
-/** Informational rows retained in the archive. */
+/** Rows in the archive: what the user dismissed — questions and waiting agents
+ *  (still answerable), acknowledged failures and acknowledged finished work. */
 export function archiveNotification(row: NotificationRow): boolean {
-    return row.kind === 'done' || row.kind === 'cancelled' || row.kind === 'message'
+    return !!row.archived || !!row.acknowledged
 }
 
-/** Urgent queue rows first, then failures by newest timestamp. */
-export function notificationMenuRows(rows: NotificationRow[]): NotificationRow[] {
-    const important = rows.filter(importantNotification)
-    const urgent = important.filter(row => row.kind !== 'failed' || row.key === 'refusal')
-    const failed = important.filter(row => row.kind === 'failed' && row.key !== 'refusal')
-    const time = (row: NotificationRow) => Date.parse(row.notice?.created_at ?? row.entry?.timestamp ?? '') || 0
-    const selected = [...urgent, ...failed.sort((a, b) => time(b) - time(a))].slice(0, 5)
-    const urgentCount = Math.min(urgent.length, selected.length)
-    return [...selected.slice(0, urgentCount), ...rows.filter(row => row.kind === 'running'), ...selected.slice(urgentCount)]
+export interface NotificationGroups {
+    /** Questions, waiting agents, then unacknowledged failures and the refusal. */
+    needs: NotificationRow[]
+    running: NotificationRow[]
+    /** Finished, cancelled and informational rows not yet dismissed. */
+    recent: NotificationRow[]
+    archive: NotificationRow[]
+}
+
+/** The menu's groups, each in display order; every row is in exactly one. */
+export function notificationGroups(rows: NotificationRow[]): NotificationGroups {
+    const groups: NotificationGroups = {needs: [], running: [], recent: [], archive: []}
+    for (const row of rows) {
+        const group = archiveNotification(row) ? 'archive' : importantNotification(row) ? 'needs' : row.kind === 'running' ? 'running' : 'recent'
+        groups[group].push(row)
+    }
+    return groups
 }
 
 /** The tab count includes important rows whether or not they have been seen. */
@@ -187,9 +204,10 @@ export function attentionCount(rows: NotificationRow[]): number {
     return rows.filter(importantNotification).length
 }
 
-/** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
+/** What a sweep (Clear archive) clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
-    if (!archiveNotification(row) && row.kind !== 'failed') return false
+    // An archived question or waiting agent still waits for an answer: never swept.
+    if (row.kind === 'question' || row.kind === 'waiting' || row.kind === 'running') return false
     if (row.notice) return true
     if (row.job) return row.kind === 'failed'
     return (!!row.entry?.finished && row.entry.dismissable !== false) || row.key === 'refusal'
@@ -223,17 +241,19 @@ export function sweepNotice(remaining: number): string {
     return `${remaining} ${remaining === 1 ? 'notification needs' : 'notifications need'} an answer and stayed.`
 }
 
-/** What the sheet marks as seen: a row in one state (a rerun or a new failure is news again). */
+/** What the open menu marks as seen: a row in one state (a rerun or a new failure is news again). */
 export function seenKey(row: NotificationRow): string {
     return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
 }
 
 /** Counts over all rows; severity and `unread` cover important rows not in `seen`.
- *  Questions and waiting agents always count until resolved. */
+ *  Questions and waiting agents always count until resolved or archived. */
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
     const unread = rows.filter(importantNotification).filter(row => row.kind === 'question' || row.kind === 'waiting' || !seen.has(seenKey(row)))
-    const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
+    // Archived questions and waiting agents no longer wait for you.
+    const active = rows.filter(row => !row.archived)
+    const summary = {running: count('running'), waiting: count('waiting', active), questions: count('question', active), failed: count('failed'), finished: count('done') + count('cancelled'), messages: count('message'), total: rows.length, unread: unread.length}
     const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention' : null
     return {severity, ...summary}
 }
@@ -243,45 +263,87 @@ function stoppable(entry: ActionEntry): boolean {
     return (entry.state === 'running' || entry.state === 'awaiting') && !entry.finished
 }
 
-/** A row's actions in display order: answer its question, open its log or
- *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
-export function rowActions(row: NotificationRow): RowAction[] {
-    if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
-    if (row.question) {
-        const actions: RowAction[] = row.entry?.output ? ['answer', 'log'] : ['answer']
-        if (row.entry && stoppable(row.entry) && row.entry.dismissable !== false) actions.push('stop')
-        return actions
+/** What a row's X does (the #239 dismiss model): `notice` goes to the state service,
+ *  which acknowledges finished work (done, cancelled or failed, with or without a notice
+ *  of its own) into the archive and archives every other notice: a pending question or
+ *  wait (still answerable), a message, a one-shot notice; `entry` removes acknowledged
+ *  work from the archive; `refusal` clears the local refusal; `job` runs the failed job's
+ *  own clear item. */
+export type RowDismissal = {kind: 'notice'; key: string} | {kind: 'entry'; entryId: number} | {kind: 'refusal'} | {kind: 'job'; itemId: string}
+
+/** The row's X, or null: running work (Stop instead), archived notices, and archived
+ *  entries the server marks not dismissable have none. */
+export function rowDismissal(row: NotificationRow): RowDismissal | null {
+    if (row.key === 'refusal') return {kind: 'refusal'}
+    if (row.job) {
+        const clear = row.job.items.find(item => item.job_action === 'clear' && !item.disabled)
+        return row.kind === 'failed' && clear ? {kind: 'job', itemId: clear.id} : null
     }
-    if (row.entry) {
-        // Stop ends a running command; the server finishes the entry as interrupted. A terminal-started
-        // entry the web policy may not dismiss may not be stopped either.
-        if (stoppable(row.entry)) return row.entry.dismissable === false ? ['log'] : ['log', 'stop']
-        if (row.entry.output || !row.entry.finished || row.kind === 'failed') return ['log']
-        return row.entry.dismissable === false ? [] : ['dismiss']
+    if (row.archived) return null
+    if (row.notice) return {kind: 'notice', key: row.notice.key}
+    if (row.question) return {kind: 'notice', key: JSON.stringify(['command_question', String(row.question.entry_id), String(row.question.question_id)])}
+    const entry = row.entry
+    if (!entry?.finished) return null
+    if (row.acknowledged) return entry.dismissable !== false ? {kind: 'entry', entryId: entry.entry_id} : null
+    return {kind: 'notice', key: actionNoticeKey(entry.entry_id)}
+}
+
+export interface RowControls {
+    /** Answer, open or log, in that order; the first is the row's own click. */
+    actions: RowAction[]
+    primary: RowAction | undefined
+    stop: boolean
+    dismiss: RowDismissal | null
+}
+
+/** A row's controls: Stop and X whenever they apply, and its other actions. */
+export function rowControls(row: NotificationRow): RowControls {
+    const dismiss = rowDismissal(row)
+    if (row.job) {
+        const items = row.job.items
+        const actions: RowAction[] = items.some(item => item.job_action === 'log' && !item.disabled) ? ['log'] : []
+        const stop = row.kind === 'running' && items.some(item => item.job_action === 'cancel' && !item.disabled)
+        return {actions, primary: actions[0], stop, dismiss}
     }
-    return row.key === 'refusal' ? ['dismiss'] : []
+    const actions: RowAction[] = []
+    if (row.question) actions.push('answer')
+    if (row.notice) actions.push('open')
+    const entry = row.entry
+    // A terminal-started entry the web policy may not dismiss may not be stopped either.
+    const stop = !!entry && stoppable(entry) && entry.dismissable !== false
+    if (entry && (row.question ? entry.output : entry.output || !entry.finished || row.kind === 'failed')) actions.push('log')
+    return {actions, primary: actions[0], stop, dismiss}
 }
 
-/** The actions behind a row's menu: everything but the dismissal, which is the row's own ×. */
-export function menuActions(row: NotificationRow): Exclude<RowAction, 'dismiss'>[] {
-    return rowActions(row).filter((action): action is Exclude<RowAction, 'dismiss'> => action !== 'dismiss')
+/** The buttons a row shows, left to right: at most Stop, one action (or a ⋮ menu of several) and X. */
+export function controlButtons(controls: RowControls): ('stop' | 'action' | 'menu' | 'dismiss')[] {
+    return [
+        ...(controls.stop ? ['stop' as const] : []),
+        ...(controls.actions.length === 1 ? ['action' as const] : controls.actions.length > 1 ? ['menu' as const] : []),
+        ...(controls.dismiss ? ['dismiss' as const] : []),
+    ]
 }
 
-/** Whether the row has a ×: finished work, a one-shot notice or the refusal. Ongoing
- *  entries, a pending command question and a still-waiting session have none. */
-export function dismissable(row: NotificationRow): boolean {
-    if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
-    if (row.question) return false
-    // The server marks a terminal-started entry the web policy may not dismiss.
-    if (row.entry?.dismissable === false) return false
-    return row.entry ? row.entry.finished : row.key === 'refusal'
+/** What "Dismiss all" does: every active (not archived) row's X at once. */
+export interface DismissAllPlan {
+    noticeKeys: string[]
+    jobTargets: string[]
+    refusal: boolean
+    count: number
 }
 
-export type NotificationFilter = 'all' | 'running' | 'questions' | 'failed'
-const FILTER_KINDS: Record<Exclude<NotificationFilter, 'all'>, NotificationKind> = {running: 'running', questions: 'question', failed: 'failed'}
-
-export function filterRows(rows: NotificationRow[], filter: NotificationFilter): NotificationRow[] {
-    return filter === 'all' ? rows : rows.filter(row => row.kind === FILTER_KINDS[filter])
+export function dismissAllPlan(rows: NotificationRow[]): DismissAllPlan {
+    const plan: DismissAllPlan = {noticeKeys: [], jobTargets: [], refusal: false, count: 0}
+    for (const row of rows) {
+        if (archiveNotification(row)) continue
+        const dismissal = rowDismissal(row)
+        if (!dismissal) continue
+        plan.count += 1
+        if (dismissal.kind === 'notice') plan.noticeKeys.push(dismissal.key)
+        else if (dismissal.kind === 'refusal') plan.refusal = true
+        else if (row.job) plan.jobTargets.push(row.job.container)
+    }
+    return plan
 }
 
 /** The activity part of the summary: "1 waiting · 2 running · 1 failed · 3 finished · 1 message".

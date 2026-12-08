@@ -67,11 +67,10 @@ def test_card_keys_context_chord_and_global_help(
     expect(quick.get_by_role("button", name="Global", exact=True)).to_have_count(0)
     expect(quick.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     page.keyboard.press("2")
-    expect(
-        page.get_by_role("dialog", name="alpha").get_by_role(
-            "button", name="New container…", exact=True
-        )
-    ).to_be_visible()
+    repo_popup = page.get_by_role("dialog", name="alpha")
+    expect(repo_popup.get_by_role("button", name="New container…", exact=True)).to_have_count(0)
+    repo_popup.get_by_role("button", name="Actions", exact=True).click()
+    expect(repo_popup.get_by_role("button", name="New container…", exact=True)).to_be_visible()
 
 
 def test_card_descendant_enter_activates_only_its_focused_control(
@@ -116,18 +115,21 @@ def test_context_chord_opens_container_view_inline_actions(
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
     popup = page.get_by_role("dialog", name="one", exact=True)
-    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
+    # The container menu has no action rows: the actions live behind the card's ⋮ menu.
+    expect(popup.get_by_role("link", name="Open container view", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
-    popup.get_by_role("button", name="Lifecycle", exact=True).click()
-    expect(popup.get_by_role("button", name="Stop", exact=True)).to_be_visible()
+    popup.get_by_role("button", name="Actions for one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for one", exact=True)
+    expect(menu.get_by_role("menuitem", name="Lifecycle", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_focused()
+    expect(menu).to_have_count(0)
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
 
 
-def test_reader_context_chord_opens_session_ancestors_and_compact_card(
+def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -166,21 +168,15 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     quick = page.get_by_role("dialog", name="Quick settings", exact=True)
     expect(quick).to_be_visible()
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
-    card = quick.locator('[data-container="work-1"].compact')
-    expect(card).to_be_visible()
+    # No compact card in the quick menu (#239): the container's actions are in the breadcrumb.
+    expect(quick.locator('[data-container="work-1"]')).to_have_count(0)
     expect(quick.get_by_role("button", name="Session", exact=True)).to_have_count(0)
-    card.get_by_role("button", name="Actions for 1").click()
-    nested = page.get_by_role("menu", name="Actions for 1")
-    expect(nested).to_be_visible()
-    expect(nested.get_by_role("menuitem", name="Repository", exact=True)).to_be_visible()
-    expect(nested.get_by_role("menuitem", name="Global", exact=True)).to_be_visible()
-    expect(page.locator('[role="dialog"][aria-label="Quick settings"]')).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(card.locator("a.list-row-link")).to_have_attribute("href", "#/containers/work-1")
+    notifications = quick.get_by_role("group", name="Notifications", exact=True)
+    expect(notifications).to_be_visible()
     expect(quick.get_by_role("slider", name="Content width")).to_have_count(0)
     assert quick.get_by_role("group", name="Display shortcuts").evaluate(
-        "(el, card) => !!(el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)",
-        card.element_handle(),
+        "(el, other) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        notifications.element_handle(),
     )
     expect(quick).to_be_visible()
     page.keyboard.press("Escape")
@@ -201,9 +197,12 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
-    page.keyboard.press("Control+k")
-    expect(quick).to_be_visible()
-    card = quick.locator('[data-container="work-1"].compact')
+    # The container's compact card now lives in its breadcrumb menu: its PR link and
+    # its ⋮ actions close that menu, as they closed the Quick settings menu before.
+    breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    breadcrumb.get_by_role("button", name="1", exact=True).click()
+    container_popup = page.get_by_role("dialog", name="1", exact=True)
+    card = container_popup.locator('[data-container="work-1"]')
     pr = card.locator("a.pr")
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
@@ -213,16 +212,18 @@ def test_reader_context_chord_opens_session_ancestors_and_compact_card(
     )
     with page.expect_popup() as popup:
         pr.click()
-    expect(quick).not_to_be_visible()
+    expect(container_popup).not_to_be_visible()
     assert page.url == original_url
     popup.value.close()
-    page.keyboard.press("Control+k")
-    expect(quick).to_be_visible()
-    quick.locator('[data-container="work-1"]').get_by_role("button", name="Actions for 1").click()
+    breadcrumb.get_by_role("button", name="1", exact=True).click()
+    expect(container_popup).to_be_visible()
+    container_popup.locator('[data-container="work-1"]').get_by_role(
+        "button", name="Actions for 1"
+    ).click()
     page.get_by_role("menu", name="Actions for 1").get_by_role(
         "menuitem", name="Outbox · o", exact=True
     ).click()
-    expect(quick).not_to_be_visible()
+    expect(container_popup).not_to_be_visible()
     outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
     expect(outbox).to_be_visible()
     page.keyboard.press("Escape")
@@ -278,4 +279,8 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     )
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
-    assert page.get_by_role("dialog", name="one").locator(".ui-menu-key kbd").count() >= 2
+    container_popup = page.get_by_role("dialog", name="one", exact=True)
+    expect(container_popup).to_be_visible()
+    # The container menu holds no action rows of its own, but its card's ⋮ menu does.
+    container_popup.get_by_role("button", name="Actions for one", exact=True).click()
+    assert_aligned('[role="menu"] .ui-menu-key kbd')
