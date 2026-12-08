@@ -121,7 +121,8 @@ from jailbee.update_check import UpdateNotice
 # 86 (#239) adds Visit and the snapshot's recent-use order: Snapshot.recent_repositories
 #    and .recent_containers.
 # 87 adds the Outbox approval marker to RunAction.
-PROTOCOL = 87
+# 88 retains the approval on ActionEntry for cancellation policy checks.
+PROTOCOL = 88
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -447,6 +448,7 @@ class ActionEntry:
     started_at: datetime | None = None
     merge_targets: list[str] = field(default_factory=list)
     request_id: str | None = None
+    approved_outbox: bool = False
 
 
 @dataclass(frozen=True)

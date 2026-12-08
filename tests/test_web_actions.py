@@ -80,6 +80,38 @@ def test_new_container_form_dispatches_background_create(mocker):
         )
 
 
+def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocker):
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.web.routes import new_container_routes
+
+    mocker.patch.object(new_container_routes, "_ADMISSION_TIMEOUT", 0.05)
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client:
+        url = "/api/repos/alpha/new-container"
+        payload = {"branch": "work", "base": "dev"}
+        assert client.post(url, json=payload).status_code == 504
+        (run,) = factory.only.runs
+        assert client.post(url, json={**payload, "base": "main"}).status_code == 409
+        assert client.post(url, json=payload).status_code == 504
+        assert factory.only.runs == [run]
+        factory.only.entries[run.entry_id] = ActionEntry(
+            run.entry_id, run.argv, run.cwd, run.target, run.origin, run.transport,
+            run.repo_root, run.prefix, finished=True, state="done", status=0,
+        )
+        response = client.post(url, json=payload)
+        assert response.status_code == 200
+        assert response.json()["entry_id"] == run.entry_id
+        assert factory.only.runs == [run]
+
+
 def test_new_container_choices_use_the_selected_repos_default_and_host_branches(mocker):
     from jailbee.web.routes import new_container_routes
 

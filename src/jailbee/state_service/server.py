@@ -991,6 +991,7 @@ class StateServer:
             entry,
             owner_id=client.dashboard_id,
             request_id=request.request_id,
+            approved_outbox=client.transport == "web" and request.approved_outbox,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
                 sorted(
@@ -1528,7 +1529,7 @@ class StateServer:
             if not self._resolve_action_scope(entry, client):
                 raise ValueError("action is outside the dashboard scope")
             # An admitted web apply was already revision-pinned and approved.
-            self._check_policy(client, entry.argv, approved_outbox=entry.transport == "web")
+            self._check_policy(client, entry.argv, approved_outbox=entry.approved_outbox)
             if cancellation is None:
                 raise ValueError("the action has not started yet")
         except (ValueError, OSError) as exc:

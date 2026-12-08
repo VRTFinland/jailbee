@@ -22,6 +22,8 @@ from jailbee.web.actions import host_environment
 from jailbee.web.deps import Context, RequireSession
 
 router = APIRouter(prefix="/api/repos/{prefix}/new-container")
+_ADMISSION_TIMEOUT = 5.0
+_MAX_PENDING_CREATIONS = 128
 
 BranchInput = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)
@@ -95,39 +97,65 @@ async def new_container(
         argv = new_container_argv(target, payload.branch, payload.base)[1:]
         await run_in_threadpool(_check_policy, ctx, argv)
         source = ctx.hub.source
-        entry_id = new_entry_id()
-        request = RunAction(
-            entry_id=entry_id,
-            argv=argv,
-            cwd=group.repo_root,
-            target=payload.branch,
-            origin=auth.session.device_name,
-            transport="web",
-            repo_root=group.repo_root,
-            prefix=prefix,
-            excluded_prefixes=sorted(ctx.scope.excluded),
-            environment=host_environment(),
-            owner_id=source.dashboard_id,
+        key = (prefix, payload.branch)
+        entries = source.action_entries()
+        for pending_key, (_, pending_id) in list(ctx.pending_creations.items()):
+            if source.action_rejection(pending_id) is not None:
+                del ctx.pending_creations[pending_key]
+        pending = ctx.pending_creations.get(key)
+        active = next(
+            (entry for entry in entries.values()
+             if not entry.finished and entry.prefix == prefix and entry.target == payload.branch
+             and entry.argv[:3] == ["new", "--background", "--"]),
+            None,
         )
-        try:
-            source.run_action(request)
-        except (RuntimeError, OSError) as exc:
-            raise HTTPException(503, "Could not reach the dashboard runner") from exc
-        # A send is not admission. Report a state-service refusal on this
-        # request, then let the existing action stream carry CLI completion.
-        async with asyncio.timeout(5):
+        if pending is None and active is not None:
+            if active.argv != argv:
+                raise HTTPException(409, "This branch already has a creation in progress")
+            return CreationAction(entry_id=active.entry_id)
+        if pending is not None:
+            base, entry_id = pending
+            if base != payload.base:
+                raise HTTPException(409, "This branch already has a creation awaiting admission")
+        else:
+            if len(ctx.pending_creations) >= _MAX_PENDING_CREATIONS:
+                raise HTTPException(503, "Too many creations are awaiting admission; check the action queue")
+            entry_id = new_entry_id()
+            request = RunAction(
+                entry_id=entry_id,
+                argv=argv,
+                cwd=group.repo_root,
+                target=payload.branch,
+                origin=auth.session.device_name,
+                transport="web",
+                repo_root=group.repo_root,
+                prefix=prefix,
+                excluded_prefixes=sorted(ctx.scope.excluded),
+                environment=host_environment(),
+                owner_id=source.dashboard_id,
+            )
+            try:
+                source.run_action(request)
+            except (RuntimeError, OSError) as exc:
+                raise HTTPException(503, "Could not reach the dashboard runner") from exc
+            ctx.pending_creations[key] = (payload.base, entry_id)
+            await run_in_threadpool(
+                auth_admin.record_event,
+                ctx.deps.engine,
+                "action_run",
+                clock=ctx.deps.clock,
+                device_name=auth.session.device_name,
+                source=" ".join(argv),
+            )
+        # A send is not admission. Keep the ID on timeout so even a retry
+        # after a fast completion receives the original result.
+        async with asyncio.timeout(_ADMISSION_TIMEOUT):
             while entry_id not in source.action_entries():
                 if reason := source.action_rejection(entry_id):
                     raise HTTPException(409, reason)
                 await subscriber.wait()
-        await run_in_threadpool(
-            auth_admin.record_event,
-            ctx.deps.engine,
-            "action_run",
-            clock=ctx.deps.clock,
-            device_name=auth.session.device_name,
-            source=" ".join(argv),
-        )
+        if ctx.pending_creations.get(key) == (payload.base, entry_id):
+            del ctx.pending_creations[key]
         return CreationAction(entry_id=entry_id)
     except TimeoutError as exc:
         raise HTTPException(504, "Creation could not be confirmed; check the action queue") from exc

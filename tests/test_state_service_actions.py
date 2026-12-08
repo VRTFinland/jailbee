@@ -3516,6 +3516,42 @@ def test_preparing_cancel_records_cancelled(runtime_dir, tmp_path):
         client.close()
 
 
+@pytest.mark.parametrize("approved", [False, True])
+def test_web_cancellation_rechecks_only_the_recorded_outbox_approval(
+    runtime_dir, tmp_path, monkeypatch, mocker, approved
+):
+    from jailbee import global_config
+    from jailbee.remote_ssh import repo_scope
+
+    config = global_config.GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
+    checks = mocker.spy(StateServer, "_check_policy")
+    _, children = _stuck_server(tmp_path)
+    client = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
+    client.start()
+    root = str(tmp_path)
+    argv = ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"] if approved else ["ls"]
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(RunAction(
+            81, argv, root, "repo-x", "Phone", "web", root, "repo", owner_id="web",
+            approved_outbox=approved,
+        ))
+        _until(lambda: len(children) == 1 and 81 in client.action_entries())
+        client.cancel_action(81)
+        _until(lambda: client.action_entries()[81].finished)
+        assert client.action_entries()[81].state == "interrupted"
+        assert checks.call_args.kwargs["approved_outbox"] is approved
+        assert client.action_entries()[81].approved_outbox is approved
+    finally:
+        for child in children:
+            child.kill()
+        client.close()
+
+
 def test_stopping_a_finished_action_changes_nothing(runtime_dir, tmp_path):
     connect, children = _stuck_server(tmp_path)
     client = connect("one")
