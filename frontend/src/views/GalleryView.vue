@@ -956,7 +956,7 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
 }
 .sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
 .scrollbar-sample {
-    height: var(--md-chart-height);
+    height: var(--md-scrollbar-sample-height);
     overflow: auto;
     background: var(--md-surface);
 }

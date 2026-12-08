@@ -108,6 +108,12 @@ function contrast(a: string, b: string): number {
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+it.each(THEMES)("keeps %s scrollbar thumbs distinguishable from the track", (theme) => {
+    for (const role of ["thumb", "thumb-hover"]) {
+        expect(contrast(resolve(theme, `--md-scrollbar-${role}`), resolve(theme, "--md-scrollbar-track")), `${theme} ${role}`).toBeGreaterThanOrEqual(3)
+    }
+})
+
 function mix(foreground: string, background: string, percent: number): string {
     const amount = percent / 100
     return '#' + [1, 3, 5].map(start => {
