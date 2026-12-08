@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import base64
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
 
 import pytest
-from playwright.sync_api import CDPSession, Locator, Page, expect
+from playwright.sync_api import Browser, CDPSession, Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
 
@@ -198,10 +198,11 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
     return base64.b64decode(image["data"])
 
 
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
-    # Playwright's headless default hides even explicitly styled scrollbars.
-    return {**browser_type_launch_args, "ignore_default_args": ["--hide-scrollbars"]}
+@pytest.fixture(scope="module")
+def browser(launch_browser: Callable[..., Browser]) -> Iterator[Browser]:
+    # Playwright's shared session browser may already have hidden scrollbars.
+    with launch_browser(ignore_default_args=["--hide-scrollbars"]) as visible_scrollbars:
+        yield visible_scrollbars
 
 
 @pytest.fixture
@@ -209,7 +210,11 @@ def page(page: Page) -> Page:
     # Keep the existing capture geometry except in the actual scrollbar sample.
     page.add_init_script("""(() => {
         const sheet = new CSSStyleSheet();
-        sheet.replaceSync('*:not(.scrollbar-sample) { scrollbar-width: none !important; }');
+        sheet.replaceSync(`
+            *:not([data-capture-scrollbar]) { scrollbar-width: none !important; }
+            *:not([data-capture-scrollbar])::-webkit-scrollbar { display: none !important; }
+            [data-group="scrollbars"]:not(:has([data-capture-scrollbar])) { display: none; }
+        `);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     })();""")
     return page
@@ -314,11 +319,6 @@ def test_gallery_snapshot(
             continue
         reference = references / f"{stem}-{slug}.png"
         expected.add(reference)
-        if title == "Scrollbars":
-            sample = groups.nth(index).get_by_label("Scrollable sample")
-            assert sample.evaluate(
-                "el => el.scrollHeight > el.clientHeight && el.offsetWidth - el.clientWidth === 8"
-            ), "The snapshot must show a visible, thin scrollbar"
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
         if title == "Answer preview open":
@@ -329,13 +329,18 @@ def test_gallery_snapshot(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
         group = groups.nth(index)
-        # Capture the scrollable sample in the viewport so Chrome paints its thumb.
-        image = (
-            group.screenshot(animations="disabled")
-            if title == "Scrollbars"
-            else capture_group(page, group, gallery_cdp)
-        )
         if title == "Scrollbars":
+            # Render only the scrollbar being captured. Other live scrollbar
+            # layers change Chromium's text rasterization in unrelated groups.
+            sample = group.get_by_label("Scrollable sample")
+            sample.evaluate("el => el.setAttribute('data-capture-scrollbar', '')")
+            try:
+                assert sample.evaluate(
+                    "el => el.scrollHeight > el.clientHeight && el.offsetWidth - el.clientWidth === 8"
+                ), "The snapshot must show a visible, thin scrollbar"
+                image = group.screenshot(animations="disabled")
+            finally:
+                sample.evaluate("el => el.removeAttribute('data-capture-scrollbar')")
             from PIL import Image
 
             with Image.open(BytesIO(image)) as captured:
@@ -345,6 +350,8 @@ def test_gallery_snapshot(
                     (captured.width - 4, captured.height // 3, captured.width - 3, captured.height)
                 )
                 assert len(strip.getcolors() or []) >= 2, "The scrollbar must be painted"
+        else:
+            image = capture_group(page, group, gallery_cdp)
         try:
             assert_image_matches(
                 image,
