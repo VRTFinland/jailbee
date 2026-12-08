@@ -167,6 +167,36 @@ def test_cursor_frame_and_selection_mark_cover_long_name(server: E2EServer, logg
     assert mark.evaluate("el => el.getBoundingClientRect().width") >= 16
 
 
+def test_context_menu_uses_pointer_and_then_button_anchor(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 700})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    trigger = row.get_by_role("button", name="Actions for main", exact=True)
+    menu = page.get_by_role("menu", name="Actions for main", exact=True)
+    link = row.get_by_role("link", name="main", exact=True)
+    link.click(button="right")
+    expect(menu).to_be_visible()
+    box = menu.bounding_box()
+    point = link.bounding_box()
+    assert box is not None and point is not None
+    assert box["x"] == pytest.approx(point["x"] + point["width"] / 2, abs=4)
+    assert box["y"] == pytest.approx(point["y"] + point["height"] / 2, abs=4)
+    page.keyboard.press("Escape")
+    trigger.click(button="right")
+    expect(menu).to_be_visible()
+    edge = menu.bounding_box()
+    assert edge is not None and edge["x"] >= 0 and edge["x"] + edge["width"] <= 1001
+    page.keyboard.press("Escape")
+    trigger.click()
+    expect(menu).to_be_visible()
+    button_box, anchor_box = trigger.bounding_box(), menu.bounding_box()
+    assert button_box is not None and anchor_box is not None
+    assert anchor_box["x"] + anchor_box["width"] == pytest.approx(
+        button_box["x"] + button_box["width"], abs=8
+    )
+
+
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})

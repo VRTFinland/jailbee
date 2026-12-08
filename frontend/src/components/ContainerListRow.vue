@@ -9,7 +9,7 @@ import ListCell from './ui/ListCell.vue'
 import Icon from './ui/Icon.vue'
 
 const props = defineProps<{
-    row: ContainerRow; columns: ColumnHead[]; cellIndices: number[]; context: boolean
+    row: ContainerRow; prefix: string; columns: ColumnHead[]; cellIndices: number[]; context: boolean
     selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean; docked?: boolean
 }>()
 const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
@@ -22,7 +22,7 @@ function nameClick(event: MouseEvent, navigate: (event: MouseEvent) => void) {
         emit('showDetails')
     } else navigate(event)
 }
-const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
+const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture), true)
 function rowClick(event: MouseEvent) {
     const target = event.target as Element
     if (target.closest('.actions-cell')) return
@@ -47,7 +47,7 @@ function rowClick(event: MouseEvent) {
             <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" />
         </td>
         <td class="actions-cell">
-            <div class="row-actions"><ContainerActions v-model:open="actionOpen" :name="row.name" /></div>
+            <div class="row-actions"><ContainerActions v-model:open="actionOpen" :name="row.name" :pointer="actionPoint" :summary="{row, prefix}" /></div>
         </td>
     </tr>
 </template>

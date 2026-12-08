@@ -7,9 +7,12 @@ export interface RowSelectionGesture {shiftKey: boolean; ctrlKey: boolean}
 export function useContainerRowGestures(
     props: {row: {name: string}; compact?: boolean; selectionEnabled?: boolean; selecting?: boolean},
     select: (gesture: RowSelectionGesture) => void,
+    pointerMenu = false,
 ) {
     const dashboard = useDashboard()
     const actionOpen = ref(false)
+    const actionPoint = ref<{x: number; y: number}>()
+    watch(actionOpen, value => { if (!value) actionPoint.value = undefined }, {flush: 'sync'})
     let pressTimer: ReturnType<typeof setTimeout> | undefined
     let pressStart: {x: number; y: number} | undefined
     let suppressClick = false
@@ -52,9 +55,12 @@ export function useContainerRowGestures(
         if (props.selecting || suppressClick || (pressTimer && pointerType === 'touch')) { event.preventDefault(); return }
         if (!dashboard?.state.actionMenus[props.row.name]?.length) return
         event.preventDefault()
+        if (pointerMenu && event.button === 2 && pointerType !== 'touch') {
+            actionPoint.value = {x: event.clientX, y: event.clientY}
+        } else actionPoint.value = undefined
         actionOpen.value = true
     }
     watch(() => props.selecting, selecting => { if (selecting) actionOpen.value = false })
     onBeforeUnmount(cancelPress)
-    return {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu}
+    return {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu}
 }

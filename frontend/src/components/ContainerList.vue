@@ -42,7 +42,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
                 <tr class="repo-row"><th scope="rowgroup" :colspan="shown.length + 1"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
-                    :row="row" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
+                    :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
                     :docked="docked" @show-details="emit('showDetails', row.name)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" />
             </tbody>

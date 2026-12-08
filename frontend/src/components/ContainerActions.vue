@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import {computed, inject} from "vue"
 import {busyContainer, mergeContainerLabel, useDashboard} from "../dashboard"
+import type {ContainerRow} from '../protocol'
 import {containerName} from '../containerNames'
 import ActionMenu from "./ui/ActionMenu.vue"
 import {flatMenuItems} from "./ui/menuTree"
 import {containerActions, presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import ContainerCard from './ui/ContainerCard.vue'
-const props = defineProps<{name: string; includeAncestors?: boolean}>()
+const props = defineProps<{name: string; includeAncestors?: boolean; summary?: {row: ContainerRow; prefix: string}; pointer?: {x: number; y: number}}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const mergeLabel = computed(() => dashboard && mergeContainerLabel(dashboard.state, props.name))
@@ -33,7 +34,10 @@ function select(id: string) {
 </script>
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
-        :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
+        :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
+        <template #leading="{close}">
+            <ContainerCard v-if="summary" :row="summary.row" :prefix="summary.prefix" compact @navigate="close" />
+        </template>
         <template #children="{names, close}">
             <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
         </template>

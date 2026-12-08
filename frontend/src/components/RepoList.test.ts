@@ -93,6 +93,26 @@ describe("RepoList", () => {
         expect(name().get('a').element.nextElementSibling).toBe(warning.closest('[title]'))
     })
 
+    it.each(['list', 'cards'] as const)('shows a closable compact card only in the table context menu (%s)', async layout => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
+        dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout, view},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
+        await flushPromises()
+        const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
+        const card = menu.querySelector('.compact[data-container="alpha-1"]')
+        if (layout === 'cards') { expect(card).toBeNull(); return }
+        expect(card).not.toBeNull()
+        expect(card!.compareDocumentPosition(getByRole(menu, 'menuitem', {name: 'Start'})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        ;(card!.querySelector('a.list-row-link') as HTMLAnchorElement).click()
+        await flushPromises()
+        expect(queryByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeNull()
+        await wrapper.get('tr[data-container="alpha-1"] button[aria-label="Actions for alpha-1"]').trigger('keydown', {key: 'Enter'})
+        await flushPromises()
+        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.compact[data-container="alpha-1"]')).toBeTruthy()
+    })
+
     it("keeps shared actions on unchanged pushes and refetches selected state changes", async () => {
         updateSettings({containerFilter: 'all'})
         let handlers!: SocketHandlers
