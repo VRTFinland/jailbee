@@ -122,10 +122,14 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
     expect(runner).to_be_visible()
     page.evaluate("document.documentElement.style.zoom = '1.5'")
-    assert runner.evaluate(
-        "el => parseFloat(getComputedStyle(el, '::before').width) >= "
-        "parseFloat(getComputedStyle(el, '::before').height)"
-    )
+    assert runner.evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        const size = parseFloat(getComputedStyle(el).getPropertyValue('--md-target-min'))
+            * el.currentCSSZoom;
+        const hit = (x, y) => el.contains(document.elementFromPoint(x, y));
+        return hit(box.right - size + 2, box.bottom - 2)
+            && hit(box.right - 2, box.bottom - size + 2);
+    }"""), "The quota target must reach up and left to the minimum hit size"
     assert not any(query[0] == "quota" for query in reader_server.snapshots.only.view_queries)
     runner.hover()
     tooltip = page.locator("[data-quota-tooltip]")

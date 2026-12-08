@@ -221,7 +221,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .context-strip[data-crowded] .runner-label { position: absolute; inset: 0 0 0 auto; width: var(--md-target-min); }
 .context-strip[data-crowded] .runner-text { position: absolute; inset: 0 0 auto auto; visibility: hidden; }
 /* Extend only the runner target; the context figure must not cover the transcript. */
-.runner-label::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
+.runner-label::before { content: ''; position: absolute; inset: auto 0 0 auto; width: max(100%, var(--md-target-min)); height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
 .quota-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); padding-inline: var(--md-space-16); }
 .quota-updating { display: inline-flex; align-items: center; gap: var(--md-space-4); }
