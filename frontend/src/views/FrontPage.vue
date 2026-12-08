@@ -177,7 +177,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .workspace { display: flex; align-items: flex-start; }
 .details-pane { margin-inline-start: var(--md-space-16); }
 .list-area { flex: 1; min-width: 0; }
-.front-list { height: calc(100dvh / var(--interface-scale, 1) - var(--app-banner-height, 0px) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
+.front-list { height: calc(100dvh / var(--interface-scale, 1) - var(--app-banner-height) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
 .list-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-top: var(--md-space-16); }
 .list-layout .workspace { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .list-layout .list-area { display: flex; flex-direction: column; min-height: 0; }
