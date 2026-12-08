@@ -28,6 +28,10 @@ const pager = usePager(
     undefined, undefined, tableViewport,
 )
 const eink = computed(() => settings.displayProfile === "eink")
+const pageNavInset = computed(() => {
+    const right = pager.bounds.value?.right
+    return eink.value && right !== undefined ? Math.max(0, (window.innerWidth - right) / rootZoom()) : 0
+})
 const layout = useContainerLayout()
 const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
 // E-ink: the list is a displayed copy refreshed slowly or on demand.
@@ -156,7 +160,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                         <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </aside>
-                    <IconButton v-if="!paneOpen" class="floating-details" :style="{'--selection-height': `${selectionHeight}px`}" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
+                    <IconButton v-if="!paneOpen" class="floating-details" :class="{'clear-page-nav': eink}" :style="{'--selection-height': `${selectionHeight}px`, '--page-nav-inset': `${pageNavInset}px`}" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
                     <Dialog v-if="!docked" v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </Dialog>
@@ -174,6 +178,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
 .floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(max(var(--md-space-16), var(--safe-area-bottom)) + var(--selection-height) + var(--md-space-16)); z-index: var(--md-layer-sticky); }
+.floating-details.clear-page-nav { right: calc(max(var(--md-space-16), env(safe-area-inset-right)) + var(--page-nav-inset) + var(--md-layout-page-tap-zone)); }
 /* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
     margin: 0 auto;

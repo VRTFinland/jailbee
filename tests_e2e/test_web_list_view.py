@@ -112,6 +112,31 @@ def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Pag
     assert button_box["y"] + button_box["height"] <= toolbar_box["y"]
 
 
+def test_eink_details_button_leaves_page_navigation_clear(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 600})
+    page.evaluate("""() => {
+        localStorage.setItem('jailbee.einkMode', '1');
+        localStorage.setItem('jailbee.containerLayout', 'list');
+    }""")
+    rows = [container(f"work-item-{i:02d}", "work") for i in range(40)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    page.reload()
+    button = page.get_by_role("button", name="Expand details")
+    next_page = page.get_by_role("button", name="Next page", exact=True)
+    expect(button).to_be_visible()
+    expect(next_page).to_be_visible()
+    button_box, next_box = button.bounding_box(), next_page.bounding_box()
+    assert button_box is not None and next_box is not None
+    assert button_box["x"] + button_box["width"] <= next_box["x"]
+    next_page.click()
+    assert page.locator(".table-scroll").evaluate("el => el.scrollTop") > 0
+    button.click()
+    expect(page.get_by_role("dialog", name="Container details")).to_be_visible()
+
+
 def test_very_narrow_list_scroll_keeps_container_name_visible(
     server: E2EServer, logged_in: Page
 ) -> None:
