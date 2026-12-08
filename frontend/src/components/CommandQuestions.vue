@@ -53,7 +53,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
         <ActionLogDialog />
         <ActionAnnouncer />
         <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface :close-label="dashboard.state.preparingAction ? 'Cancel' : 'Later question'"
-            :maximizable="!dashboard.state.preparingAction && !!questionKey" v-model:size="size"
+            maximizable :hide-maximize="!!dashboard.state.preparingAction" v-model:size="size"
             @update:open="open => { if (!open) { if (dashboard?.state.preparingAction) dashboard.cancelPreparing(); else dashboard?.answerQuestion('later') } }">
             <PreparingAction v-if="dashboard.state.preparingAction" :label="dashboard.state.preparingAction.label" :waiting="!!dashboard.state.preparingAction.waiting" @cancel="dashboard.cancelPreparing()" />
             <CommandQuestion v-else-if="dashboard.state.activeQuestion" :key="questionKey ?? undefined"

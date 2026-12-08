@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
     /** A drawer without top padding, for content that brings its own sticky header. */
     flush?: boolean
     maximizable?: boolean
+    /** Keep the resizable layout while the maximize action is temporarily unavailable. */
+    hideMaximize?: boolean
     minimizable?: boolean
     /** A wide dialog of fixed height (a full-height sheet on a phone): the body fills it and the footer stays put. */
     fixed?: boolean
@@ -111,7 +113,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                             <DialogTitle class="ui-dialog-title"><slot name="title">{{ title }}</slot></DialogTitle>
                             <div v-if="!hideHeader" class="ui-dialog-controls">
                                 <IconButton v-if="sizable && placement !== 'dialog' && minimizable" icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
-                                <IconButton v-if="sizable && maximizable" class="ui-dialog-maximize" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
+                                <IconButton v-if="sizable && maximizable && !hideMaximize" class="ui-dialog-maximize" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
                                     :label="effectiveSize === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'"
                                     @click="size = effectiveSize === 'maximized' ? 'normal' : 'maximized'" />
                                 <slot name="controls" />

@@ -29,6 +29,24 @@ it("restores the size on demand and opens each command question at normal size",
     expect(dialog().attributes('data-size')).toBe('normal')
 })
 
+it('keeps the resize-capable surface during preparation without offering a toggle', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionsDisabled = false
+    dashboard.state.preparingAction = {requestId: 'merge', label: 'merge', target: 'box', asks: true, cancelRequested: false}
+    const wrapper = mount(CommandQuestions, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    const dialog = () => wrapper.get('[role="dialog"][aria-label="Command question"]')
+    expect(dialog().text()).toContain('Preparing merge')
+    expect(dialog().attributes('data-maximizable')).toBe('true')
+    expect(dialog().find('button[aria-label="Maximize dialog"]').exists()).toBe(false)
+    dashboard.state.preparingAction = null
+    dashboard.state.activeQuestion = {entry_id: 3, question_id: 1, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}, can_answer: true, reason: null, show_now: true}
+    await flushPromises()
+    expect(dialog().text()).toContain('Continue?')
+    expect(dialog().attributes('data-maximizable')).toBe('true')
+    expect(dialog().find('button[aria-label="Maximize dialog"]').exists()).toBe(true)
+})
+
 describe("Command questions overlay report", () => {
     it.each([[true, 'queue'], [false, 'none']] as const)("reports the notification list open=%s as overlay %s", (open, overlay) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
