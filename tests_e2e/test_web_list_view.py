@@ -147,10 +147,13 @@ def test_list_details_dock_and_leave_rows_usable(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 600})
-    page.evaluate("""scale => {
+    page.evaluate(
+        """scale => {
         localStorage.setItem('jailbee.containerLayout', 'list');
         localStorage.setItem('jailbee.interfaceScale', String(scale));
-    }""", scale)
+    }""",
+        scale,
+    )
     server.push(
         snapshot_of(
             repo_group("work", container("work-main", "work"), container("work-next", "work"))
@@ -204,10 +207,13 @@ def test_list_details_open_as_drawer_without_room_for_both_surfaces(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 600})
-    page.evaluate("""scale => {
+    page.evaluate(
+        """scale => {
         localStorage.setItem('jailbee.containerLayout', 'list');
         localStorage.setItem('jailbee.interfaceScale', String(scale));
-    }""", scale)
+    }""",
+        scale,
+    )
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     page.reload()
     row = page.locator('tr[data-container="work-main"]')
