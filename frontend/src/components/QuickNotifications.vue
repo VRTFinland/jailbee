@@ -13,14 +13,10 @@ import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import IconButton from './ui/IconButton.vue'
 import MenuRow from './ui/MenuRow.vue'
-import ListRow from './ui/ListRow.vue'
-import NotificationMark from './ui/NotificationMark.vue'
-import NotificationTime from './ui/NotificationTime.vue'
 import NotificationArchive from './NotificationArchive.vue'
-import NotificationRowControls from './NotificationRowControls.vue'
-import type {MenuItem} from './ui/Menu.vue'
+import NotificationListRow from './NotificationListRow.vue'
 import {dashboardNotificationRows, dismissAllPlan, notificationGroups, rowControls, rowDismissal, seenKey, sweepable, sweepPlan,
-    type NotificationGroups, type NotificationKind, type NotificationRow, type RowAction} from '../actionNotifications'
+    type NotificationGroups, type NotificationRow} from '../actionNotifications'
 import {notificationTarget} from '../browserNotifications'
 
 const dashboard = useDashboard()
@@ -47,15 +43,6 @@ watch([shown, open], () => {
     const fresh = shown.value.map(seenKey).filter(key => !seen.has(key))
     if (fresh.length) dashboard.state.seenNotifications = [...seen, ...fresh]
 }, {immediate: true})
-
-const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', cancelled: 'cancelled', message: 'message'}
-const ACTION_ITEMS: Record<RowAction, Pick<MenuItem, 'label' | 'icon'>> = {
-    answer: {label: 'Answer', icon: 'chat'}, open: {label: 'Open', icon: 'open-in-new'}, log: {label: 'Show log', icon: 'article'},
-}
-const controlsOf = computed(() => new Map(rows.value.map(row => [row.key, rowControls(row)])))
-const items = (row: NotificationRow): MenuItem[] => (controlsOf.value.get(row.key)?.actions ?? []).map(action => ({value: action, ...ACTION_ITEMS[action]}))
-const primary = (row: NotificationRow) => controlsOf.value.get(row.key)?.primary
-const primaryLabel = (row: NotificationRow) => { const action = primary(row); return action ? `${ACTION_ITEMS[action].label}: ${row.title}` : undefined }
 
 /** Leaving for a question, a log or another page closes the menu. */
 function leave() { if (dashboard) dashboard.state.notificationMenuOpen = false }
@@ -131,29 +118,15 @@ function clearArchive() {
             <section v-for="group in shownGroups" :key="group.key" :aria-label="group.label" class="notification-group">
                 <MenuRow heading :heading-semantics="false" class="menu-row notification-subheading">{{ group.label }} ({{ group.rows.length }})</MenuRow>
                 <ul class="notification-rows">
-                    <ListRow v-for="row in group.rows" :key="row.key" class="notification-row menu-row" compact clamp-secondary :title="row.title" :secondary="row.detail" :data-kind="row.kind"
-                        :action="!!primary(row)" :link-label="primaryLabel(row)" @activate="run(row, primary(row)!)">
-                        <template #leading><NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
-                        <template #trailing>
-                            <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" :now="now" />
-                            <NotificationRowControls :title="row.title" :items="items(row)" :stop="controlsOf.get(row.key)?.stop" :dismissable="!!controlsOf.get(row.key)?.dismiss"
-                                @select="value => run(row, value)" @stop="stopping = {key: row.key, title: row.title}" @dismiss="dismiss(row)" />
-                        </template>
-                    </ListRow>
+                    <NotificationListRow v-for="row in group.rows" :key="row.key" class="menu-row" :row="row" :now="now"
+                        @run="action => run(row, action)" @stop="stopping = {key: row.key, title: row.title}" @dismiss="dismiss(row)" />
                 </ul>
             </section>
             <NotificationArchive v-if="archive.length" v-model:open="archiveOpen" class="menu-row" :count="archive.length" :busy="dashboard.state.clearingFinished"
                 :clear-disabled="!archive.some(sweepable)" @clear="clearArchive">
                 <ul class="notification-rows">
-                    <ListRow v-for="row in archive" :key="row.key" class="notification-row" compact clamp-secondary :title="row.title" :secondary="row.detail" :data-kind="row.kind"
-                        :action="!!primary(row)" :link-label="primaryLabel(row)" @activate="run(row, primary(row)!)">
-                        <template #leading><NotificationMark :kind="row.kind === 'message' || row.kind === 'cancelled' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
-                        <template #trailing>
-                            <NotificationTime :at="row.notice?.created_at ?? row.entry?.timestamp" :now="now" />
-                            <NotificationRowControls :title="row.title" :items="items(row)" :stop="controlsOf.get(row.key)?.stop" :dismissable="!!controlsOf.get(row.key)?.dismiss"
-                                @select="value => run(row, value)" @stop="stopping = {key: row.key, title: row.title}" @dismiss="dismiss(row)" />
-                        </template>
-                    </ListRow>
+                    <NotificationListRow v-for="row in archive" :key="row.key" :row="row" :now="now"
+                        @run="action => run(row, action)" @stop="stopping = {key: row.key, title: row.title}" @dismiss="dismiss(row)" />
                 </ul>
             </NotificationArchive>
             <p v-if="!rows.length" class="menu-row notification-empty">No notifications.</p>
