@@ -1846,6 +1846,9 @@ class OutboxController:
         if question is None:
             self._set(self.state)
             return
+        if not any(choice == value for _, choice in question.choices):
+            self._cancel()
+            return
         if question.purpose == "delete" and value == "yes":
             self._run_delete()
         elif question.purpose == "publish" and value in ("publish", "draft"):
