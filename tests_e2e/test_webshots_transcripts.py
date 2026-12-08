@@ -33,7 +33,7 @@ def test_question_answer_and_reply(tmp_path: Path, browser: Browser) -> None:
                     page.get_by_role("banner").get_by_role("button", name="○ idle", exact=True)
                 ).to_be_visible()
             if kind == "goto" and page.url.endswith("/#/"):
-                expect(page.locator('.session-pill[data-state="idle"]')).to_be_visible()
+                expect(page.get_by_role("cell", name="idle", exact=True)).to_be_visible()
 
     result = run(
         load_world(FIXTURE),

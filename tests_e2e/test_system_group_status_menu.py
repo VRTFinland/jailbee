@@ -9,7 +9,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import log_in_with_pin, open_quick_settings
+from tests_e2e.flows import log_in_with_pin, open_quick_settings, show_container_cards
 from tests_e2e.server import E2EServer
 
 POLICY = RemoteWebConfig(
@@ -64,6 +64,7 @@ def test_stopped_status_chip_opens_lifecycle_with_start_and_runs_it(
 ) -> None:
     server = _stopped_server(make_server)
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     page.get_by_role("button", name=re.compile("lifecycle of one")).click()
     menu = page.get_by_role("menu", name="Lifecycle of one")
     items = menu.get_by_role("menuitem")
@@ -81,6 +82,7 @@ def test_running_card_status_opens_lifecycle_with_stop_and_runs_it(
     server = make_server(action_policy=POLICY)
     server.push(snapshot_of(repo_group("alpha", container("alpha-one", state="Running"))))
     log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
     page.get_by_role("button", name=re.compile("running, lifecycle of one")).click()
     menu = page.get_by_role("menu", name="Lifecycle of one")
     expect(menu.get_by_role("menuitem", name="Restart", exact=True)).to_be_visible()

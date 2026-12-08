@@ -118,20 +118,19 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
         "button", name="child", exact=True
     ).click()
     popup = logged_in.get_by_role("dialog", name="child", exact=True)
-    root = popup.locator("[data-submenu-level]").first
-    # The compact card includes ancestor scopes; the breadcrumb already supplies them.
-    own_labels = root.locator(":scope > .menu-row .ui-menu-label").all_text_contents()
-    assert [label.strip() for label in labels if label.strip() not in {"Repository", "Global"}] == [
-        label.strip() for label in own_labels
-    ]
+    popup.locator('[data-container="work-child"]').get_by_role(
+        "button", name="Actions for child", exact=True
+    ).click()
+    expect(menu).to_be_visible()
+    expect(menu.locator(".ui-menu-label")).to_have_text(labels)
     assert (
-        root.locator(".ui-menu-quick-chip").evaluate_all(
+        menu.locator(".ui-menu-quick-chip").evaluate_all(
             "els => els.map(el => el.getAttribute('aria-label'))"
         )
         == quick
     )
-    root.get_by_role("button", name="Lifecycle", exact=True).click()
-    breadcrumb_submenu = logged_in.get_by_role("group", name="Lifecycle", exact=True)
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    breadcrumb_submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
     expect(breadcrumb_submenu).to_be_visible()
     assert breadcrumb_submenu.locator(".ui-menu-label").all_text_contents() == lifecycle
 
@@ -155,18 +154,14 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
             "button", name="parent", exact=True
         ).click()
         popup = logged_in.get_by_role("dialog", name="parent", exact=True)
-        origin = popup.get_by_role("button", name="Child containers (1)", exact=True)
-        origin.click()
+        parent = popup.locator('[data-container="work-parent"]')
     else:
-        logged_in.locator('[data-container="work-parent"]').first.get_by_role(
-            "button", name="Actions for parent"
-        ).click()
-        popup = logged_in.get_by_role("menu")
-        origin = popup.get_by_role("menuitem", name="Child containers (1)", exact=True)
-        origin.click()
-    submenu = logged_in.get_by_role(
-        "group" if surface == "breadcrumb" else "menu", name="Child containers (1)", exact=True
-    )
+        parent = logged_in.locator('[data-container="work-parent"]').first
+    parent.get_by_role("button", name="Actions for parent", exact=True).click()
+    menu = logged_in.get_by_role("menu", name="Actions for parent", exact=True)
+    origin = menu.get_by_role("menuitem", name="Child containers (1)", exact=True)
+    origin.click()
+    submenu = logged_in.get_by_role("menu", name="Child containers (1)", exact=True)
     card = submenu.locator('[data-container="work-child"]')
     link = card.locator(".list-row-link")
     expect(link).to_be_focused()

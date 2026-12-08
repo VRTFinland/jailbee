@@ -13,7 +13,7 @@ from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -43,6 +43,7 @@ def test_hover_and_focus_open_only_that_metric(server: E2EServer, logged_in: Pag
     _push_history(server)
     logged_in.set_viewport_size({"width": 1280, "height": 800})
     logged_in.goto(server.url)
+    show_container_cards(logged_in)
     card = _card(logged_in)
     triggers = card.locator("[data-metric-trigger]")
     expect(triggers).to_have_count(2)
@@ -194,6 +195,7 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     page.add_init_script("localStorage.setItem('jailbee.hideUnavailableMenuItems', '1')")
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
+    show_container_cards(page)
     chip = _card(page).locator("[data-status-gesture]")
     chip.click(button="right")
     expect(page.get_by_role("menu", name="Actions for main", exact=True)).to_be_visible()

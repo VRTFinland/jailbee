@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -29,6 +30,7 @@ def test_repo_view_shows_only_its_cards_in_the_front_page_look(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
+    show_container_cards(page)
     card = page.locator('[data-container="work-main"]')
     expect(card).to_be_visible()
     look = (

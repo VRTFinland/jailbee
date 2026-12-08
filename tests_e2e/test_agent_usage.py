@@ -11,7 +11,7 @@ from playwright.sync_api import Browser, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.web.card_settings import save
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -25,6 +25,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         page = context.new_page()
         page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
         log_in_with_pin(page, server.url, server.pin.current)
+        show_container_cards(page)
         for index, state in enumerate(("busy", "waiting", "idle")):
             summary = AgentSummary("agent", state, None, None, 1, sessions=(SessionMark(state),))
             server.push(
@@ -117,6 +118,7 @@ def test_shell_timeline_matches_card_mark(
         )
         with page.expect_websocket() as socket_info:
             log_in_with_pin(page, server.url, server.pin.current)
+            show_container_cards(page)
         socket = socket_info.value
         previous_seq = 0
         for index in range(2):
