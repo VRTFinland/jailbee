@@ -280,9 +280,11 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     rows = page.locator("tr[data-container]")
     expect(rows).to_have_count(30)
     if selecting:
+        # The snapshot can arrive before selection is enabled by the action menus.
+        expect(rows.first.get_by_role("button", name="Actions for 00")).to_be_attached()
         page.keyboard.press("j")
         page.keyboard.press("Space")
-        expect(page.locator(".floating-selection")).to_be_visible()
+        expect(page.get_by_role("toolbar", name="Selected containers")).to_be_visible()
     viewport = page.locator(".table-scroll")
     viewport.hover()
     page.mouse.wheel(0, 2000)
