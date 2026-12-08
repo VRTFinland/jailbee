@@ -580,6 +580,33 @@ def test_preflight_autofetch_override(mocker, tmp_path, override, expected):
 # ---- launch
 
 
+def test_launch_background_rejects_duplicate_live_creation(mocker, tmp_path, monkeypatch):
+    import os
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+
+    from jailbee import background
+    from jailbee.db import get_engine
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    cfg, _, _ = _env(tmp_path, mocker)
+    with Session(get_engine()) as session:
+        background.start_job(
+            session,
+            container_name="p-x",
+            container_prefix=cfg.container_prefix,
+            branch="x",
+            pid=os.getpid(),
+            log_path="/l",
+            now=datetime.now(UTC),
+        )
+    popen = mocker.patch("jailbee.create_flow.subprocess.Popen")
+    with pytest.raises(CreateError, match="creation is already running"):
+        launch_background(cfg, _opts(), container_name="p-x", config_path=None)
+    popen.assert_not_called()
+
+
 def test_launch_background_spawns_worker_and_tracks(mocker, tmp_path, monkeypatch):
     import json
 
@@ -591,7 +618,7 @@ def test_launch_background_spawns_worker_and_tracks(mocker, tmp_path, monkeypatc
     popen.return_value.pid = 4242
     engine = object()
     mocker.patch("jailbee.background.job_engine", return_value=engine)
-    track = mocker.patch("jailbee.background.track_job")
+    track = mocker.patch("jailbee.background.track_job", return_value=True)
     opts = _opts(name="p-x")
 
     started = launch_background(cfg, opts, container_name="p-x", config_path=None)
@@ -609,12 +636,44 @@ def test_launch_background_spawns_worker_and_tracks(mocker, tmp_path, monkeypatc
     assert track.call_args.args[2] == "record the new job row for p-x"
 
 
+def test_create_worker_cannot_read_go_before_job_is_recorded(mocker, tmp_path, monkeypatch):
+    import os
+    import select
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    cfg, _, _ = _env(tmp_path, mocker)
+    child_fd = None
+
+    def spawn(argv, **kwargs):
+        nonlocal child_fd
+        stdin = kwargs["stdin"]
+        assert stdin >= 0, "worker must inherit a launch gate"
+        child_fd = os.dup(stdin)
+        return mocker.Mock(pid=4242)
+
+    def record(*args):
+        assert child_fd is not None
+        assert not select.select([child_fd], [], [], 0)[0]
+        return True
+
+    mocker.patch("jailbee.create_flow.subprocess.Popen", side_effect=spawn)
+    mocker.patch("jailbee.background.track_job", side_effect=record)
+    try:
+        launch_background(cfg, _opts(), container_name="p-x", config_path=None)
+        assert child_fd is not None
+        assert select.select([child_fd], [], [], 1)[0]
+        assert os.read(child_fd, 1) == b"1"
+    finally:
+        if child_fd is not None:
+            os.close(child_fd)
+
+
 def test_launch_background_passes_a_config_file(mocker, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     cfg, _incus, _gcfg = _env(tmp_path, mocker)
     popen = mocker.patch("jailbee.create_flow.subprocess.Popen")
     popen.return_value.pid = 1
-    mocker.patch("jailbee.background.track_job")
+    mocker.patch("jailbee.background.track_job", return_value=True)
 
     launch_background(cfg, _opts(), container_name="p-x", config_path=tmp_path / "c.yaml")
 

@@ -792,6 +792,77 @@ def test_web_policy_refuses_actions_before_spawn(
         client.close()
 
 
+def test_web_outbox_approval_reaches_the_runner_only_on_the_internal_path(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from jailbee import global_config
+    from jailbee.remote_ssh import repo_scope
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+
+    config = global_config.GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
+    spawned = []
+
+    class Child:
+        stdout = None
+
+        def wait(self):
+            return 0
+
+    def spawn(argv, *, cwd, env, prompt_sock):
+        spawned.append(argv)
+        prompt_sock.close()
+        return Child()
+
+    paths.ensure_runtime_dir()
+    running = Running(FakeGatherer(), paths.socket_path())
+    running.server._action_spawn = spawn  # subprocess boundary, not the policy under test
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        argv = ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"]
+        root = str(tmp_path)
+        client.run_action(
+            RunAction(111, argv, root, "repo-x", "Phone", "web", root, "repo", owner_id="web")
+        )
+        _until(lambda: client.action_rejection(111) is not None)
+        assert "may not set --yes" in client.action_rejection(111)
+        assert not spawned
+
+        client.run_action(
+            RunAction(
+                112,
+                argv,
+                root,
+                "repo-x",
+                "Phone",
+                "web",
+                root,
+                "repo",
+                owner_id="web",
+                approved_outbox=True,
+            )
+        )
+        _until(
+            lambda: (
+                client.action_rejection(112) is not None
+                or (112 in client.action_entries() and client.action_entries()[112].finished)
+            )
+        )
+        assert client.action_rejection(112) is None
+        assert client.action_entries()[112].status == 0
+        assert len(spawned) == 1 and spawned[0][-len(argv) :] == argv
+    finally:
+        client.close()
+
+
 def test_remote_refusal_precedes_spawn_and_local_is_unaffected(runtime_dir, tmp_path, monkeypatch):
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy
@@ -3442,6 +3513,58 @@ def test_preparing_cancel_records_cancelled(runtime_dir, tmp_path):
         _until(lambda: client.action_entries()[80].finished)
         assert client.action_entries()[80].state == "cancelled"
     finally:
+        client.close()
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_web_cancellation_rechecks_only_the_recorded_outbox_approval(
+    runtime_dir, tmp_path, monkeypatch, mocker, approved
+):
+    from jailbee import global_config
+    from jailbee.remote_ssh import repo_scope
+
+    config = global_config.GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kw: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
+    checks = mocker.spy(StateServer, "_check_policy")
+    _, children = _stuck_server(tmp_path)
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    root = str(tmp_path)
+    argv = (
+        ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"]
+        if approved
+        else ["ls"]
+    )
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                81,
+                argv,
+                root,
+                "repo-x",
+                "Phone",
+                "web",
+                root,
+                "repo",
+                owner_id="web",
+                approved_outbox=approved,
+            )
+        )
+        _until(lambda: len(children) == 1 and 81 in client.action_entries())
+        client.cancel_action(81)
+        _until(lambda: client.action_entries()[81].finished)
+        assert client.action_entries()[81].state == "interrupted"
+        assert checks.call_args.kwargs["approved_outbox"] is approved
+        assert client.action_entries()[81].approved_outbox is approved
+    finally:
+        for child in children:
+            child.kill()
         client.close()
 
 

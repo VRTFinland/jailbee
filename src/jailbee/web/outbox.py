@@ -58,6 +58,7 @@ class WebOutboxRunner:
                 self.actions.ctx.deps.action_policy.policy,
                 transport="web",
                 excluded_prefixes=self.actions.ctx.scope.excluded,
+                approved_outbox=True,
             )
         except (ValueError, RouteError):
             return False
@@ -107,6 +108,8 @@ class WebOutboxRunner:
         argv: Sequence[str],
         on_done: Callable[[JobResult], None],
         on_progress: Callable[[int, int], None] | None = None,
+        *,
+        approved_outbox: bool = False,
     ) -> None:
         group = self.group()
         reply = self.actions.start_command(
@@ -116,6 +119,7 @@ class WebOutboxRunner:
             root=group.repo_root,
             prefix=group.prefix,
             originating_surface=f"outbox:{self.dialog_id}",
+            approved_outbox=approved_outbox,
         )
         self.pending[reply.entry_id] = on_done
         self.started.append(reply.model_dump())
@@ -255,7 +259,9 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             standalone=False,
             on_change=lambda state: None,
             sent_loader=lambda: runner.sent,
-            run_publish=lambda argv, done: runner.start("publish", "Publishing", argv, done),
+            run_publish=lambda argv, done: runner.start(
+                "publish", "Publishing", argv, done, approved_outbox=True
+            ),
         )
         actions.outboxes[dialog_id] = (runner, controller)
     else:

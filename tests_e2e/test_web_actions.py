@@ -94,6 +94,70 @@ def test_notification_actions_button_meets_card_right_edge(
     assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
 
 
+def test_phone_creates_container_from_repository_menu(
+    make_server: Callable[..., E2EServer], page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.web.routes import new_container_routes
+
+    monkeypatch.setattr(
+        new_container_routes,
+        "_branch_choices",
+        lambda _group: new_container_routes.BranchChoices(
+            default_branch="dev", branches=("dev", "release")
+        ),
+    )
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 360, "height": 720})
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+    page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
+    page.get_by_role("menuitem", name="New container…", exact=True).click()
+    dialog = page.get_by_role("dialog", name="New container", exact=True)
+    branch = dialog.get_by_role("textbox", name="New branch", exact=True)
+    base = dialog.get_by_role("combobox", name="Base branch", exact=True)
+    expect(base).to_have_value("dev")
+    expect(branch).to_be_in_viewport()
+    expect(base).to_be_in_viewport()
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    branch.fill("fresh")
+    base.fill("release")
+    dialog.get_by_role("button", name="Create", exact=True).click()
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.runs))
+    (request,) = source.runs
+    assert request.argv == ["new", "--background", "--", "fresh", "release"]
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="done",
+        finished=True,
+        status=0,
+    )
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container("alpha-one"),
+                container(
+                    "alpha-fresh", state="—", job_kind="create", job_live=True, job_phase="cloning"
+                ),
+            ),
+            seq=2,
+        )
+    )
+    expect(dialog).to_have_count(0)
+    expect(page.locator('[data-container="alpha-fresh"]').get_by_role("status")).to_have_text(
+        "Creating · cloning"
+    )
+
+
 def test_repository_credential_group_completes_command_question(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -450,6 +514,43 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     expect(sheet.get_by_role("button", name="Dismiss merge one", exact=True)).to_have_count(1)
     expect(sheet.get_by_text("timed out")).to_have_count(0)
     assert len(source.runs) == 1
+
+
+def test_creating_container_destroy_confirms_once_before_dispatch(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["destroy"])
+        )
+    )
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one", state="Creating"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+
+    def select_destroy() -> None:
+        page.get_by_role("button", name="Actions for one", exact=True).click()
+        lifecycle = page.get_by_role("menuitem", name="Lifecycle", exact=True)
+        if lifecycle.count():
+            lifecycle.click()
+        page.get_by_role("menuitem", name="Destroy", exact=True).click()
+
+    select_destroy()
+    dialog = page.get_by_role("dialog", name="Destroy one?")
+    expect(dialog).to_be_visible()
+    assert not server.snapshots.only.runs
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    expect(dialog).not_to_be_visible()
+    assert not server.snapshots.only.runs
+
+    select_destroy()
+    dialog.get_by_role("button", name="Destroy", exact=True).click()
+    expect(dialog).not_to_be_visible()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert [r.argv for r in server.snapshots.only.runs] == [
+        ["destroy", "alpha-one", "--force", "--background"]
+    ]
+    expect(page.get_by_role("dialog", name="Command question")).not_to_be_visible()
 
 
 def test_phone_restarts_from_card_and_observes_completion(

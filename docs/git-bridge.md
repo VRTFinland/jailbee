@@ -1491,8 +1491,9 @@ preview in the list's place, and Esc, Enter or `v` goes back to the list.
   own checks and questions (AI consent, branch name, …). The standalone manager
   hands over its terminal; the dashboard runs the same CLI through its shared
   action runner, with questions as modals and streamed output in its notification
-  queue. A single dashboard publication asks under the CLI's authoritative plan;
-  marked proposals keep their grouped preview and confirmation. Successful queue
+  queue. Both dashboards show the CLI's publication plans together in one approval,
+  even for a single proposal. Each apply is pinned to the approved revision; a
+  changed proposal is refused and shown separately in the results. Successful queue
   entries retain the GitHub URLs; failures retain the reason. PR-number and branch
   text input use prompt-channel modals; no description editor is launched.
   Marked together with

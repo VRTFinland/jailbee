@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -501,8 +502,12 @@ def launch_background(
     """
     from datetime import datetime as _dt
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from jailbee import background as bg
+    from jailbee.container_locks import creation_locked
     from jailbee.db import state_dir
+    from jailbee.lifecycle import lookup_background_job
 
     log_dir = state_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -511,51 +516,65 @@ def launch_background(
 
     job = bg.op_to_job(opts, container_name=container_name, log_path=str(log_path))
     job_file = log_dir / f"{container_name}-{stamp}.job.json"
-    job_file.write_text(json.dumps(job))
-
-    # `--config` only when there is a file: a scratch directory has none,
-    # and the worker re-synthesizes the same config from the `cwd` below.
-    # Same shape as `jailbee.dashboard.model.RepoTarget.flags()`.
-    worker_argv = [
-        sys.executable,
-        "-m",
-        "jailbee",
-        "_new-worker",
-        "--job",
-        str(job_file),
-        *(["--config", str(config_path)] if config_path is not None else []),
-    ]
-    # Deliberately not closed here: the handle is inherited by the
-    # detached child as its stdout/stderr; the parent returns immediately
-    # and the fd is released on exit.
-    log_fh = open(log_path, "w")
-    proc = subprocess.Popen(
-        worker_argv,
-        stdin=subprocess.DEVNULL,
-        stdout=log_fh,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-        cwd=str(cfg.repo_root),
-    )
-
-    # Guarded like the worker's own writes, and for the same reason with
-    # one twist: the worker is already running by now, so a failed insert
-    # must cost the user only `jailbee ls`'s JOB column — never the
-    # container that is being built behind it.
-    bg.track_job(
-        bg.job_engine(),
-        lambda s: bg.start_job(
-            s,
-            container_name=container_name,
-            container_prefix=cfg.container_prefix,
-            branch=None if opts.mount else opts.container_branch,
-            pid=proc.pid,
-            log_path=str(log_path),
-            now=_dt.now().astimezone(),
-            spawned_by=opts.spawned_by,
-        ),
-        f"record the new job row for {container_name}",
-    )
+    with creation_locked(cfg.container_prefix):
+        try:
+            existing = lookup_background_job(cfg, container_name)
+        except (SQLAlchemyError, OSError) as exc:
+            raise CreateError(
+                "Cannot start background creation without a job record; try --no-background"
+            ) from exc
+        if (
+            existing is not None
+            and existing.container_name == container_name
+            and existing.op_kind == bg.JOB_CREATE
+            and existing.observed_live
+        ):
+            raise CreateError(f"A creation is already running for {container_name}", exit_code=1)
+        job_file.write_text(json.dumps(job))
+        read_fd, write_fd = os.pipe()
+        try:
+            worker_argv = [
+                sys.executable,
+                "-m",
+                "jailbee",
+                "_new-worker",
+                "--job",
+                str(job_file),
+                "--launch-gate",
+                *(["--config", str(config_path)] if config_path else []),
+            ]
+            with log_path.open("w") as log:
+                proc = subprocess.Popen(
+                    worker_argv,
+                    stdin=read_fd,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    cwd=str(cfg.repo_root),
+                )
+            recorded = bg.track_job(
+                bg.job_engine(),
+                lambda s: bg.start_job(
+                    s,
+                    container_name=container_name,
+                    container_prefix=cfg.container_prefix,
+                    branch=None if opts.mount else opts.container_branch,
+                    pid=proc.pid,
+                    log_path=str(log_path),
+                    now=_dt.now().astimezone(),
+                    spawned_by=opts.spawned_by,
+                ),
+                f"record the new job row for {container_name}",
+            )
+            if not recorded:
+                raise CreateError(
+                    "Cannot start background creation without a job record; try --no-background",
+                    exit_code=1,
+                )
+            os.write(write_fd, b"1")
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
     return CreateStarted(container_name=container_name, pid=proc.pid, log_path=log_path)
 
 

@@ -93,6 +93,7 @@ export interface DashboardState {
     notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     bulkActionsPending: boolean
+    destroyConfirmation: {targets: string[]; itemId?: string} | null
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuEntry[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
@@ -199,6 +200,7 @@ function emptyState(): DashboardState {
         notificationSettingsPending: false,
         bulkActions: [],
         bulkActionsPending: false,
+        destroyConfirmation: null,
         actionsDisabled: true,
         actionMenus: {},
         repositoryMenus: {},
@@ -729,6 +731,15 @@ export class Dashboard {
     }
 
     runMenuItem(item_id: string): void {
+        const item = Object.values(this.state.actionMenus).flatMap(flatMenuItems).find(item => item.id === item_id)
+        if (item?.icon === 'destroy' && item.target) {
+            this.state.destroyConfirmation = {targets: [item.target], itemId: item_id}
+            return
+        }
+        this.sendMenuItem(item_id)
+    }
+
+    private sendMenuItem(item_id: string): void {
         const request_id = `action-${crypto.randomUUID()}`
         this.actionRequests.add(request_id)
         const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
@@ -844,9 +855,25 @@ export class Dashboard {
     }
 
     runBulkAction(verb: string, targets: string[]): void {
+        if (verb === 'destroy') {
+            this.state.destroyConfirmation = {targets: [...targets]}
+            return
+        }
+        this.sendBulkAction(verb, targets)
+    }
+
+    private sendBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         this.sendUserRequest({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
+    }
+
+    finishDestroyConfirmation(confirmed: boolean): void {
+        const pending = this.state.destroyConfirmation
+        this.state.destroyConfirmation = null
+        if (!confirmed || !pending) return
+        if (pending.itemId) this.sendMenuItem(pending.itemId)
+        else this.sendBulkAction('destroy', pending.targets)
     }
 
     backgroundAction(): void {

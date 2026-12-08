@@ -20,6 +20,7 @@ from jailbee.web.routes import (
     container_routes,
     file_routes,
     lock_routes,
+    new_container_routes,
     push_routes,
     repo_routes,
     ws_routes,
@@ -110,6 +111,7 @@ def create_app(deps: WebDeps) -> FastAPI:
     app.include_router(push_routes.router)
     app.include_router(ws_routes.router)
     app.include_router(repo_routes.router)
+    app.include_router(new_container_routes.router)
     app.include_router(container_routes.router)
     app.include_router(file_routes.router)
     if deps.static_dir is not None:

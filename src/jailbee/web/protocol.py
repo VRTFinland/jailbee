@@ -115,7 +115,8 @@ from jailbee.state_service.protocol import UserNotification
 # 65 (#239) adds the ``dismiss_notification`` client message (the dismiss model:
 #    archive a pending question or wait, acknowledge a failure), answered by
 #    ``resolve_result``.
-PROTOCOL_VERSION = 65
+# 66 makes browser Destroy confirmation precede the forced command.
+PROTOCOL_VERSION = 66
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

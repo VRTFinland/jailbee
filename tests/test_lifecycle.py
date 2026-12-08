@@ -2114,6 +2114,46 @@ def test_new_container_memory_override_is_explicit(tmp_path, mocker, memory, for
     incus.copy.assert_not_called()
 
 
+def test_new_container_finishes_in_flight_incus_init_before_terminating(tmp_path, mocker):
+    import signal
+
+    cfg = _cfg_for_new(tmp_path)
+    incus = MagicMock()
+    incus.exists.return_value = False
+    mocker.patch("jailbee.lifecycle.branch_exists_locally", return_value=True)
+    instance = tmp_path / "instance"
+
+    def init(*args, **kwargs):
+        # The request is accepted but not yet visible to `incus list`.
+        signal.raise_signal(signal.SIGTERM)
+        instance.touch()
+
+    def terminate(*args):
+        raise SystemExit(143)
+
+    incus.init.side_effect = init
+    previous = signal.signal(signal.SIGTERM, terminate)
+    try:
+        opts = NewContainerOptions(
+            container_branch="feat/x",
+            name=None,
+            network="strict",
+            memory="8GiB",
+            cpu=4,
+            from_base="gisgro-base",
+            clone=True,
+            autostart=False,
+        )
+        with pytest.raises(SystemExit) as exc:
+            new_container(cfg, incus, opts)
+        assert exc.value.code == 143
+        assert instance.exists(), "termination overtook the daemon's in-flight init"
+        incus.profile_assign.assert_not_called()
+        assert signal.getsignal(signal.SIGTERM) is terminate
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def test_new_container_calls_init_assign_set_start(tmp_path, mocker):
     cfg = _cfg_for_new(tmp_path)
     incus = MagicMock()
@@ -4078,7 +4118,8 @@ def test_resolve_clone_ref_without_a_remote_does_not_advise_fetching(tmp_path, m
     message = str(excinfo.value)
     assert "no remote named 'origin'" in message
     assert "git fetch" not in message
-    assert "--base" in message
+    assert "jailbee new feat/foo <base-branch>" in message
+    assert "--base" not in message
 
 
 def test_resolve_clone_ref_keeps_the_fetch_advice_when_the_remote_exists(tmp_path, mocker):

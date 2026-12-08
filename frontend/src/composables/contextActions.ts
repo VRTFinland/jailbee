@@ -22,6 +22,11 @@ export function presentContextActions(entries: readonly ActionMenuEntry[]): Acti
     })
 }
 
+// Repository menus already carry this label and scope on every surface.
+export function isNewContainerAction(item: ActionMenuItem): boolean {
+    return item.context === 'repository' && item.label === 'New container…'
+}
+
 /** Dispatch browser views identically from a card, repository or page menu. */
 export function useContextActions() {
     const dashboard = useDashboard(), router = useRouter()
@@ -31,6 +36,7 @@ export function useContextActions() {
     const settings = inject<(origin: HTMLElement | null) => void>('open-settings', () => {})
     const shortcuts = inject<(origin: HTMLElement | null) => void>('open-shortcuts', () => {})
     const egress = ref(''), orchestration = ref(''), outbox = ref(''), outboxOpen = ref(false), mounts = ref(''), mountsOpen = ref(false), accounts = ref(false), help = ref(false)
+    const newContainer = ref('')
     function select(item: ActionMenuItem, container = '') {
         if (item.disabled) { if (dashboard) dashboard.reportActionNotice(item.reason || 'This action is unavailable.'); return }
         const target = item.target || container
@@ -45,6 +51,7 @@ export function useContextActions() {
             restartTarget.value = target
             void restart(currentContainer && typeof sessionId === 'string' ? {sessionId} : {menuId: item.id})
         }
+        else if (isNewContainerAction(item)) newContainer.value = target.replace(/^repo:/, '')
         else if (item.view === 'egress') egress.value = target
         else if (item.view === 'orchestration') orchestration.value = target
         // The Outbox dialog takes a container name or a bare repository prefix.
@@ -64,5 +71,5 @@ export function useContextActions() {
         help.value = false
         shortcuts(document.activeElement as HTMLElement | null)
     }
-    return {select, egress, orchestration, outbox, outboxOpen, mounts, mountsOpen, accounts, help, helpShortcuts}
+    return {select, newContainer, egress, orchestration, outbox, outboxOpen, mounts, mountsOpen, accounts, help, helpShortcuts}
 }

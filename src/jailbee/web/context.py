@@ -124,6 +124,8 @@ class WebContext:
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     view_settings_revision: int = 0
     view_state: ViewState | None = None
+    # Pending state-service admissions keyed by (repo, branch), on the event loop.
+    pending_creations: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
         default_factory=dict

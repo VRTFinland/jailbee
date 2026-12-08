@@ -19,6 +19,7 @@ from jailbee.dashboard.bulk import (
     TRACKED_VERBS,
     BulkAction,
     bulk_actions,
+    bulk_argv,
     foreground_runs,
 )
 from jailbee.dashboard.commands import (
@@ -290,7 +291,7 @@ class BrowserActions:
                 from jailbee.dashboard.bulk import ASKS_ITSELF
 
                 item["asks_itself"] = (
-                    bare_verb(verb) in ASKS_ITSELF
+                    bare_verb(verb) in ASKS_ITSELF - {"destroy"}
                     or bare_verb(verb)
                     in {"fork", "agent-restart", "snapshot:restore", "snapshot:delete"}
                     or verb == "view:restart-session"
@@ -1002,6 +1003,8 @@ class BrowserActions:
                 raise ValueError("This menu item opens a scoped browser view")
             if verb not in {v for _, v in leaves}:
                 raise ValueError("Unknown or stale menu item")
+            if kind == "repository" and verb == "new":
+                raise ValueError("Use the New container form")
             snapshot = self.ctx.hub.latest()
             if kind == "global":
                 argv = global_action_argv(verb)
@@ -1034,9 +1037,15 @@ class BrowserActions:
                     commands = dact.container_prompt_commands(
                         container, group, self.ctx.deps.action_policy.policy, transport="web"
                     )
-                    argv = (
-                        commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
-                    )
+                    if verb == "destroy":
+                        # The browser has already confirmed the destructive action.
+                        argv = bulk_argv(verb, name)
+                    else:
+                        argv = (
+                            commands[verb][1]
+                            if verb in commands
+                            else dashboard_action_argv(verb, name)
+                        )
             return self.start_command(
                 message.request_id, argv, target=name, root=root, prefix=prefix
             )
@@ -1052,6 +1061,7 @@ class BrowserActions:
         root: str,
         prefix: str,
         originating_surface: str | None = None,
+        approved_outbox: bool = False,
     ) -> ActionStarted:
         """Check ``argv`` against the web policy, then run it on the action runner.
 
@@ -1065,6 +1075,7 @@ class BrowserActions:
             self.ctx.deps.action_policy.policy,
             transport="web",
             excluded_prefixes=self.ctx.scope.excluded,
+            approved_outbox=approved_outbox,
         )
         entry_id = new_entry_id()
         request = RunAction(
@@ -1080,6 +1091,7 @@ class BrowserActions:
             environment=host_environment(),
             owner_id=self.ctx.hub.source.dashboard_id,
             request_id=request_id,
+            approved_outbox=approved_outbox,
         )
         self._start(
             request_id,
@@ -1159,9 +1171,14 @@ class BrowserActions:
                     )
                     if group.repo_root is None:
                         raise ValueError("Repository unavailable")
-                    argv = dashboard_action_argv(plan.verb, name)
-                    if plan.verb in TRACKED_VERBS:
-                        argv.append("--background")
+                    argv = (
+                        bulk_argv(plan.verb, name)
+                        if plan.verb == "destroy"
+                        else (
+                            dashboard_action_argv(plan.verb, name)
+                            + (["--background"] if plan.verb in TRACKED_VERBS else [])
+                        )
+                    )
                     resolved.append((argv, group.repo_root, group.prefix, name))
             requests = []
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)

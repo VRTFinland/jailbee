@@ -415,6 +415,7 @@ def run_action(
     audit: AuditSink | None = None,
     on_disconnect: Callable[[], None] | None = None,
     cancellation: ActionCancellation | None = None,
+    approved_outbox: bool = False,
 ) -> RunResult:
     """Run ``jailbee <argv>`` and return how it ended; blocks until it exits.
 
@@ -456,7 +457,13 @@ def run_action(
         from jailbee.remote_ssh.repo_scope import scope_for_session
 
         excluded = scope_for_session(environment).excluded if environment is not None else None
-        check_dashboard_command(argv, policy, transport=transport, excluded_prefixes=excluded)
+        check_dashboard_command(
+            argv,
+            policy,
+            transport=transport,
+            excluded_prefixes=excluded,
+            approved_outbox=approved_outbox,
+        )
     except (RouteError, ValueError) as exc:  # ValueError: unreadable repo scope snapshot
         record("refused")
         return RunResult(refused=str(exc))

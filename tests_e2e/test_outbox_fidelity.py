@@ -203,7 +203,8 @@ def test_outbox_keyboard_triage_and_counted_publication(
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert "pr/second.json" in request.argv
-    assert request.argv[-2:] == ["--revision", "rev-second"]
+    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert "--dry-run" in request.argv
 
 
 def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
@@ -240,7 +241,8 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
     request = server.snapshots.only.runs[-1]
     assert "pr/second.json" in request.argv
     assert "pr/first.json" not in request.argv
-    assert request.argv[-2:] == ["--revision", "rev-second"]
+    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert "--dry-run" in request.argv
     assert "--force" not in request.argv
 
 
@@ -295,8 +297,12 @@ def test_phone_child_preview_names_publication_scope(
         "apply",
         "alpha-one",
         "pr/second.json",
+        "--dry-run",
+        "--foreign",
         "--revision",
         "rev-second",
+        "-o",
+        "json",
     ]
 
 

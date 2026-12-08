@@ -2551,7 +2551,7 @@ def new_cmd(
             help=(
                 "Bind-mount the host repo RW into the container instead of "
                 "cloning. The positional argument is the container name "
-                "(not a branch). Incompatible with --base, --no-clone, and "
+                "(not a branch). Incompatible with the BASE positional, --no-clone, and "
                 "names containing '/'."
             ),
         ),
@@ -2953,7 +2953,7 @@ def new_cmd(
             error("--pr derives the branch from the PR; do not also pass a positional NAME.")
             raise typer.Exit(2)
         if base is not None:
-            error("--pr derives the branch from the PR; --base is not applicable.")
+            error("--pr derives the branch from the PR; the BASE positional is not applicable.")
             raise typer.Exit(2)
         if current:
             error("--pr derives the branch from the PR; --current is not applicable.")
@@ -3026,7 +3026,7 @@ def new_cmd(
     if mount:
         if base is not None:
             error(
-                "--base is for clone mode (creating a branch off an existing one); "
+                "The BASE positional is for clone mode (creating a branch off an existing one); "
                 "not applicable with --mount."
             )
             raise typer.Exit(2)
@@ -3256,12 +3256,16 @@ def new_cmd(
         except create_flow.CreateError as e:
             error(str(e))
             raise typer.Exit(e.exit_code) from e
-        started = create_flow.launch_background(
-            cfg,
-            opts,
-            container_name=container_name,
-            config_path=_resolve_config_path_or_none(config),
-        )
+        try:
+            started = create_flow.launch_background(
+                cfg,
+                opts,
+                container_name=container_name,
+                config_path=_resolve_config_path_or_none(config),
+            )
+        except create_flow.CreateError as e:
+            error(str(e))
+            raise typer.Exit(e.exit_code) from e
 
         success(
             f"🌱 '{short_name(cfg, container_name)}' is being created in the background "
@@ -3570,6 +3574,9 @@ def _finalize_new(
 def _new_worker(
     job: Annotated[Path, typer.Option("--job", help="Path to the JSON job file.")],
     config: ConfigOption = None,
+    launch_gate: Annotated[
+        bool, typer.Option("--launch-gate", hidden=True, help="Wait for parent registration.")
+    ] = False,
 ) -> None:
     """Internal: run a `jailbee new` operation detached, tracking phase in SQLite.
 
@@ -3581,6 +3588,9 @@ def _new_worker(
     from jailbee import background
     from jailbee.incus import Incus
     from jailbee.lifecycle import new_container
+
+    if launch_gate and sys.stdin.buffer.read(1) != b"1":
+        raise typer.Exit(1)  # Parent exited without registering this worker.
 
     cfg = _load_or_exit(config)
     incus = Incus()
@@ -5712,23 +5722,37 @@ def restart(
     _clear_superseded_boot_job(cfg, name)
 
 
-def _destroy_batch(cfg: "Config", incus: "IncusType", names: list[str]) -> None:
+def _destroy_batch(
+    cfg: "Config",
+    incus: "IncusType",
+    names: list[str],
+    *,
+    spawn: "Callable[[str], None] | None" = None,
+) -> None:
     """Destroy each container in turn; print a per-row line and a summary.
 
     Continues past per-container failures so a single broken container
     doesn't strand the rest. Exits with code 1 if at least one destroy
     failed.
     """
-    from jailbee.lifecycle import destroy_container, short_name
+    from jailbee.lifecycle import destroy_container, prepare_destroy_target, short_name
 
     successes: list[str] = []
     failures: list[tuple[str, str]] = []
     for n in names:
         short = short_name(cfg, n)
         try:
-            destroy_container(cfg, incus, n, force=True)
+            resolved, message = prepare_destroy_target(cfg, incus, n, listed=True)
+            if resolved is None:
+                if message is None:
+                    raise ValueError("Nothing to destroy")
+                success(message)
+            elif spawn is not None:
+                spawn(resolved)
+            else:
+                destroy_container(cfg, incus, resolved, force=True)
+                success(f"Destroyed: {short}")
             successes.append(short)
-            success(f"Destroyed: {short}")
         except ValueError as e:
             failures.append((short, str(e)))
             error(f"{short}: {e}")
@@ -5802,27 +5826,6 @@ def _spawn_destroy_worker(cfg: "Config", config_path: Path | None, full_name: st
         f"🗑️  '{short_name(cfg, full_name)}' is being destroyed in the background "
         f"(pid {proc.pid}). Track with: jailbee ls — log: {log_path}"
     )
-
-
-def _prune_orphan_job(cfg: "Config", name: str) -> str | None:
-    """Delete a background job row for ``name`` (raw or repo-prefixed) when no
-    container exists for it — e.g. a background ``jailbee new`` that failed before
-    ``incus init`` ever created the container. Returns the pruned full name,
-    or ``None`` if there was no matching row.
-    """
-    from sqlmodel import Session
-
-    from jailbee import background as bg
-    from jailbee.db import get_engine
-
-    candidates = [name, f"{cfg.container_prefix}-{name}"]
-    with Session(get_engine()) as session:
-        ops = bg.list_jobs(session, cfg.container_prefix)
-        for cand in candidates:
-            if cand in ops:
-                bg.delete_job(session, cand)
-                return cand
-    return None
 
 
 def _warn_before_destroy(
@@ -5916,9 +5919,11 @@ def destroy(
     """
     from jailbee.incus import Incus
     from jailbee.lifecycle import (
+        destroy_candidates,
         destroy_container,
+        inspect_destroy_target,
         list_containers,
-        resolve_container_name,
+        prepare_destroy_target,
         short_name,
         snapshot_targets_for,
         stamp_issue_outbox,
@@ -5953,22 +5958,16 @@ def destroy(
     incus = Incus()
 
     if name is not None:
-        try:
-            resolved = resolve_container_name(cfg, incus, name)
-        except ValueError as e:
-            # No live container. It may be an orphaned background job row from
-            # a background `jailbee new` that failed before the container was
-            # created — clear it so `jailbee ls` stops showing the dead job.
-            pruned = _prune_orphan_job(cfg, name)
-            if pruned is not None:
-                success(
-                    f"Cleared background job record for '{short_name(cfg, pruned)}' "
-                    f"(no container existed)."
-                )
-                return
-            error(str(e))
-            raise typer.Exit(1) from e
-        if not force:
+        target = inspect_destroy_target(cfg, incus, name)
+        resolved = target.instance
+        if not force and resolved is None and target.creating:
+            assert target.job is not None
+            short = short_name(cfg, target.job.container_name)
+            if not confirm_destroy_risk(
+                [short], [], question=f"Stop creation and destroy '{short}'?"
+            ):
+                raise typer.Abort()
+        if not force and resolved is not None:
             # Probe before asking, so the risk summary and the confirmation
             # are one prompt. The single-name path never fetched git status;
             # probe just this one container (one `incus exec`, same timeout
@@ -6006,6 +6005,22 @@ def destroy(
                 stamp_pr_outbox(info_)
                 if not _warn_before_destroy(cfg, [info_], question=question):
                     raise typer.Abort()
+        try:
+            resolved, message = prepare_destroy_target(
+                cfg,
+                incus,
+                name,
+                approved=None if force else target,
+            )
+        except ValueError as exc:
+            error(str(exc))
+            raise typer.Exit(1) from exc
+        if resolved is None:
+            if message is not None:
+                success(message)
+                return
+            error(f"Nothing to destroy: {target.missing or f'no such container: {name!r}'}")
+            raise typer.Exit(1) from target.missing
         if run_in_background:
             _spawn_destroy_worker(cfg, config_path, resolved)
             return
@@ -6022,8 +6037,14 @@ def destroy(
     # `incus exec` per running container — would be pure waste. The
     # interactive picker always needs it regardless of `--force`: its
     # checkbox rows render the git columns.
+    def spawn_destroy(name: str) -> None:
+        _spawn_destroy_worker(cfg, config_path, name)
+
+    spawn = spawn_destroy if run_in_background else None
     bulk = all_ or stopped
-    containers = list_containers(cfg, incus, with_git_status=not (bulk and force))
+    containers = destroy_candidates(
+        cfg, incus, stopped=stopped, with_git_status=not (bulk and force)
+    )
     if stopped:
         containers = [c for c in containers if c.state == "Stopped"]
         if not containers:
@@ -6041,11 +6062,7 @@ def destroy(
                 cfg, containers, question=f"Destroy {len(targets)} container(s) ({shorts})?"
             ):
                 raise typer.Abort()
-        if run_in_background:
-            for n in targets:
-                _spawn_destroy_worker(cfg, config_path, n)
-            return
-        _destroy_batch(cfg, incus, targets)
+        _destroy_batch(cfg, incus, targets, spawn=spawn)
         return
 
     # Destroy is destructive: a lone candidate is still asked about, never taken.
@@ -6060,11 +6077,7 @@ def destroy(
     # docs/commands.md) is that it skips the risk summary too.
     if not force and not _warn_before_destroy(cfg, [c for c in containers if c.name in chosen_set]):
         raise typer.Abort()
-    if run_in_background:
-        for n in chosen:
-            _spawn_destroy_worker(cfg, config_path, n)
-        return
-    _destroy_batch(cfg, incus, chosen)
+    _destroy_batch(cfg, incus, chosen, spawn=spawn)
 
 
 git_app = typer.Typer(

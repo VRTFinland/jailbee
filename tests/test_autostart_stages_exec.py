@@ -167,9 +167,10 @@ def test_failing_chain_does_not_launch_more_steps_but_lets_siblings_finish(
 
 
 def test_step_timeout_interrupts_only_that_step(tmp_path, make_cfg, mocker, incus):
-    """Host-side deadlines exist only in the polling driver, so the stage
-    under test carries two chains: `a1` is past its deadline the moment it
-    launches, `b1` finishes normally and must not be interrupted."""
+    """In parallel, a1 passes its deadline while b1 completes normally."""
+
+    tick = [100.0]
+    mocker.patch("jailbee.autostart.time.monotonic", side_effect=lambda: tick[0])
 
     def fake_launch(incus_, container, *, name, timeout, **kw):
         return StepHandle(
@@ -177,14 +178,18 @@ def test_step_timeout_interrupts_only_that_step(tmp_path, make_cfg, mocker, incu
             window=name,
             sentinel=f"/tmp/{name}",
             background=False,
-            deadline=0.0 if name == "a1" else 1e9,
+            deadline=tick[0] + timeout,
         )
+
+    def poll(incus_, container, handles):
+        tick[0] += 601.5
+        return {"b1": 0}
 
     interrupt = mocker.patch("jailbee.tmux.interrupt_step")
     mocker.patch("jailbee.lifecycle.current_network_mode", return_value="strict")
     mocker.patch("jailbee.tmux.ensure_session")
     mocker.patch("jailbee.tmux.launch_step", side_effect=fake_launch)
-    mocker.patch("jailbee.tmux.poll_steps", side_effect=_scripted_poll([{"b1": 0}]))
+    mocker.patch("jailbee.tmux.poll_steps", side_effect=poll)
 
     cfg = make_cfg(tmp_path)
     stage = _stage(
@@ -197,7 +202,10 @@ def test_step_timeout_interrupts_only_that_step(tmp_path, make_cfg, mocker, incu
     with pytest.raises(autostart.AutostartStepError) as e:
         autostart.run_stage(cfg, incus, "c1", stage, "/home/dev/repo")
 
-    assert "timed out" in str(e.value)
+    message = str(e.value)
+    assert "timed out after 601.5s (limit: 600s)" in message
+    assert "autostart.step_timeout" in message
+    assert "step's `timeout`" in message
     assert interrupt.call_count == 1
     assert interrupt.call_args.args[2].name == "a1"
 

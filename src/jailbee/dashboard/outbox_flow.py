@@ -135,6 +135,12 @@ def _lines(*texts: str) -> tuple[str, ...]:
     )
 
 
+def _publication_result(result: JobResult) -> tuple[str, ...]:
+    return _lines(result.stdout, result.stderr) or (
+        "published" if result.returncode == 0 else f"publication exited {result.returncode}",
+    )
+
+
 def _keys_of(containers: Iterable[dob.ContainerListing]) -> set[dob.RowKey]:
     keys: set[dob.RowKey] = set()
     for container in containers:
@@ -1203,11 +1209,7 @@ class OutboxController:
             self._status(reason)
             return
         name, revision = container.name, proposal.revision
-        if self.run_publish is not None and (
-            self.state.abilities.publish or self.state.abilities.publish_hand_off
-        ):
-            self._interactive_publish(dob.outbox_apply_argv(name, proposal.id, revision, yes=False))
-        elif self.state.abilities.publish:
+        if self.state.abilities.publish:
             self._start(
                 "planning…",
                 f"outbox-plan:{name}:{proposal.id}",
@@ -1217,8 +1219,12 @@ class OutboxController:
             )
         elif self.state.abilities.publish_hand_off:
             # Over SSH `-y` is refused: the interactive apply asks under its own plan.
-            rc = self.runner.hand_off(dob.outbox_apply_argv(name, proposal.id, revision, yes=False))
-            self._after_mutation(() if rc is not None else ("outbox apply did not run",))
+            argv = dob.outbox_apply_argv(name, proposal.id, revision, yes=False)
+            if self.run_publish is not None:
+                self._interactive_publish(argv)
+            else:
+                rc = self.runner.hand_off(argv)
+                self._after_mutation(() if rc is not None else ("outbox apply did not run",))
         else:
             self._status("publishing is not available here")
 
@@ -1234,14 +1240,7 @@ class OutboxController:
             if done is not None:
                 done(result)
             else:
-                self._after_mutation(
-                    _lines(result.stdout, result.stderr)
-                    or (
-                        "published"
-                        if result.returncode == 0
-                        else f"publication exited {result.returncode}",
-                    )
-                )
+                self._after_mutation(_publication_result(result))
 
         try:
             self.run_publish(argv, finished)
@@ -1296,7 +1295,7 @@ class OutboxController:
             if self._publish_token is token:
                 self._publish_token = None
             self.state = replace(self.state, busy=None)
-            self._after_mutation(_lines(result.stdout, result.stderr) or ("published",))
+            self._after_mutation(_publication_result(result))
 
         self._start(
             current_busy,
@@ -1661,7 +1660,7 @@ class OutboxController:
 
             def done(result: JobResult) -> None:
                 self.state = replace(self.state, busy=None)
-                summary = _lines(result.stdout, result.stderr) or ("published",)
+                summary = _publication_result(result)
                 results.extend(f"{_safe(pid)}: {line}" for line in summary)
                 advance()
 
@@ -1834,6 +1833,9 @@ class OutboxController:
         question = self.state.question
         if question is None:
             self._set(self.state)
+            return
+        if not any(choice == value for _, choice in question.choices):
+            self._cancel()
             return
         if question.purpose == "delete" and value == "yes":
             self._run_delete()

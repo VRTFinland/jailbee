@@ -16,6 +16,8 @@ with the default, and nothing fails. Whenever `NewContainerOptions` or
 from __future__ import annotations
 
 import os
+import select as io_select
+import signal
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -464,6 +466,46 @@ def process_start_ticks(pid: int, *, proc_root: Path = _PROC_ROOT) -> int | None
     return None if stat is None else stat[1]
 
 
+def stop_create_worker(row: BackgroundJob, *, timeout: float = 30) -> bool:
+    """Stop and wait for the identified create worker, or return False if gone.
+
+    Open the pidfd *before* checking start ticks. It pins the signal and the
+    wait to the same process, even if the numeric pid is recycled after the
+    check. A timeout is a refusal, not a reason to interrupt an Incus copy.
+    """
+    pid = row.pid
+    if pid <= 0:
+        return False
+    if row.pid_start is None or not hasattr(os, "pidfd_open"):
+        if not worker_alive(pid, pid_start=row.pid_start):
+            return False
+        raise ValueError(f"cannot verify the create worker (pid {pid}); retry after it exits")
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            poll = io_select.poll()
+            poll.register(fd, io_select.POLLIN)
+            if poll.poll(0):
+                return False
+            start = process_start_ticks(pid)
+            if start is None and not poll.poll(0):
+                raise ValueError(f"cannot verify the create worker (pid {pid})")
+            if start != row.pid_start:
+                return False
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            if not poll.poll(round(timeout * 1000)):
+                raise ValueError(
+                    f"create worker {pid} is still stopping; retry destroy after it exits"
+                )
+            return True
+        finally:
+            os.close(fd)
+    except (ProcessLookupError, OverflowError):
+        return False
+    except OSError as exc:
+        raise ValueError(f"could not stop create worker {pid}: {exc}") from exc
+
+
 def worker_alive(
     pid: int,
     *,
@@ -775,10 +817,9 @@ def dict_to_autostart_job(raw: dict[str, Any]) -> AutostartJob:
 def job_engine() -> Engine | None:
     """The state-DB engine used for background-job tracking, or None.
 
-    Same contract as the advice helpers above, one step earlier: a job row is
-    bookkeeping for `jailbee ls` / `jailbee job`, not part of the container, so
-    an unwritable state dir or a database that refuses to open must cost the
-    user the tracking — not the create/destroy the worker exists to run.
+    Most job writes are best-effort bookkeeping. Background creation is the
+    exception: its parent must register the initial job before releasing the
+    worker's launch gate, and must refuse to launch if registration fails.
     """
     from jailbee.db import get_engine
     from jailbee.tui import warn_plain
@@ -788,7 +829,7 @@ def job_engine() -> Engine | None:
     except Exception as e:  # bookkeeping only; never abort the operation
         # `warn_plain`: a DBAPI error body carries `[SQL: ...]` /
         # `[parameters: ...]`, which Rich markup would silently eat.
-        warn_plain(f"Job tracking unavailable ({e}) — the operation itself continues")
+        warn_plain(f"Job tracking unavailable ({e})")
         return None
 
 
@@ -796,13 +837,13 @@ def track_job(
     engine: Engine | None,
     work: Callable[[Session], None],
     what: str,
-) -> None:
+) -> bool:
     """Run one job-row write, warning instead of raising when the DB says no.
 
-    Every phase update, failure record and cleanup of a detached worker goes
-    through here, because the write is bookkeeping and the operation around it
-    is not: a locked database, a read-only state dir or a vanished table must
-    not abort a container create halfway.
+    The return value is mandatory for initial background-create registration:
+    the parent must not release the worker unless it is True. Subsequent phase
+    updates, failure records and cleanup are best-effort bookkeeping: a locked
+    database or vanished table must not abort a container create halfway.
 
     Not hypothetical. A *concurrently running older* jailbee is enough: older
     `db._ensure_schema` versions dropped and recreated every table they knew
@@ -816,7 +857,7 @@ def track_job(
     doing it is the *old* build, which no fix here can reach.
     """
     if engine is None:
-        return
+        return False
 
     from sqlmodel import Session
 
@@ -827,3 +868,5 @@ def track_job(
             work(session)
     except Exception as e:  # bookkeeping only; never abort the operation
         warn_plain(f"Job tracking: could not {what} ({e})")  # see `job_engine`
+        return False
+    return True

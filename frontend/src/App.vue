@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Holds the dashboard socket open on every signed-in page (so a deep link or
 // reload of any view is live), and closed on public pages such as login.
-import {nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch} from "vue"
 import {ANNOUNCEMENT} from './announcement'
 import SettingsPanel from "./components/SettingsPanel.vue"
 import CommandQuestions from "./components/CommandQuestions.vue"
@@ -54,6 +54,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const destroyTargets = computed(() => (dashboard?.state.destroyConfirmation?.targets ?? [])
+    .map(name => containerName(dashboard?.state.view, name)))
+watch(() => route.path, () => dashboard?.finishDestroyConfirmation(false))
 // Wait for the authoritative snapshot before consuming a push target.
 watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynced] as const, ([target, synced]) => {
     if (typeof target !== 'string' || !synced || !dashboard || route.meta.public) return
@@ -347,6 +350,16 @@ onBeforeUnmount(() => {
     <ActionToasts v-if="route.meta.public !== true" />
     <ReaderShortcuts v-model:open="shortcutsOpen" />
     <CommandQuestions v-if="route.meta.public !== true" />
+    <Dialog v-if="route.meta.public !== true" :open="destroyTargets.length > 0"
+        :title="destroyTargets.length === 1 ? `Destroy ${destroyTargets[0]}?` : `Destroy ${destroyTargets.length} containers?`"
+        description="This deletes the selected containers and their uncommitted work, and stops any creation still in progress."
+        close-label="Cancel destroy" @update:open="open => { if (!open) dashboard?.finishDestroyConfirmation(false) }">
+        <p v-if="destroyTargets.length > 1">{{ destroyTargets.join(', ') }}</p>
+        <template #actions>
+            <Button variant="text" @click="dashboard?.finishDestroyConfirmation(false)">Cancel</Button>
+            <Button variant="danger" @click="dashboard?.finishDestroyConfirmation(true)">Destroy</Button>
+        </template>
+    </Dialog>
     <Dialog :open="settingsOpen" title="Settings" placement="drawer" close-label="Close settings" preserve-scroll
         aria-label="Settings" @update:open="value => { if (!value) dismissSettings() }"
         @close-auto-focus="settingsFocus">

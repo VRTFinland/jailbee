@@ -528,7 +528,13 @@ Repository headings offer repository actions grouped as creating (New container,
 New from PR), configuring (a **Network** submenu with Egress, then Agent and
 Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
-terminal dashboard's repository menu. Repository **Network → Egress…** opens a
+terminal dashboard's repository menu. **New container…** opens a form for the
+new branch and its base. The base starts at the repository's default branch;
+choose a local or fetched branch from the suggestions, or type another name.
+**Create** starts background creation with the configured autostart defaults.
+Progress appears in the repository's container list. If creation cannot start,
+the form keeps both fields and shows the reason so you can correct it.
+Repository **Network → Egress…** opens a
 read-only rules panel for that repository rather than starting a background
 listing. The logo menu starts with **Dashboard**, highlighted on the front page,
 then **Settings** (Settings, Accounts, Global config, Lock now when configured,
@@ -544,7 +550,9 @@ Destroy, as the card's own menu offers them. A plainly running card shows an
 icon-only running chip for the same menu, only when it has lifecycle actions. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
-Commands ask their own questions: destroy confirms, rename asks for a name,
+Destroy asks once in the browser, then stops any running creation and runs the
+same forced background removal as bulk Destroy. Other commands ask their own
+questions: rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for
