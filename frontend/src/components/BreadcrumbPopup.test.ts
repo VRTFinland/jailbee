@@ -48,6 +48,13 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with claude-jb'})).toBeTruthy()
     })
+    it('explains unavailable startup options without hiding the session menu', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {status: 503})))
+        const {dialog} = await popup('session')
+        await flushPromises()
+        expect(getByRole(dialog, 'status').textContent).toBe('Could not load new session options.')
+        expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
+    })
     it('starts another agent and navigates to its new session', async () => {
         let reads = 0
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: ++reads >= 3 ? [{agent: 'claude', session_id: 'new-id', live: true}] : [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))

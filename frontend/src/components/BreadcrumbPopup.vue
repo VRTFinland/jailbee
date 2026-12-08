@@ -31,6 +31,8 @@ const props = withDefaults(defineProps<{
     items?: ActionMenuEntry[]; sections?: MenuSection[]
     /** The logo's Repositories list; by default only on the front page, where no repository crumb exists. */
     listRepositories?: boolean
+    /** Inert session options for the gallery, which has no real container. */
+    sampleSessionOptions?: ContainerSessionList['new_session']
 }>(), {items: () => [], sections: () => [], listRepositories: undefined})
 const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
@@ -46,6 +48,7 @@ watch(() => [open.value, props.level, props.row?.name] as const, async ([isOpen,
     newSession.value = null
     newSessionError.value = false
     if (!isOpen || level !== 'session' || !name) return
+    if (props.sampleSessionOptions !== undefined) { newSession.value = props.sampleSessionOptions; return }
     try {
         const list = await apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
         if (current) newSession.value = list.new_session
@@ -54,6 +57,7 @@ watch(() => [open.value, props.level, props.row?.name] as const, async ([isOpen,
     }
 })
 function openSession(agent: string | null = null) {
+    if (props.sampleSessionOptions !== undefined) return
     open.value = false
     void startSession({agent})
 }
