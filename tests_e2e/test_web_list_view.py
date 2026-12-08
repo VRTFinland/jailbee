@@ -105,7 +105,10 @@ def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Pag
     button = page.get_by_role("button", name="Expand details")
     expect(toolbar).to_be_visible()
     expect(button).to_be_visible()
-    assert button.bounding_box()["y"] + button.bounding_box()["height"] <= toolbar.bounding_box()["y"]
+    button_box = button.bounding_box()
+    toolbar_box = toolbar.bounding_box()
+    assert button_box is not None and toolbar_box is not None
+    assert button_box["y"] + button_box["height"] <= toolbar_box["y"]
 
 
 def test_very_narrow_list_scroll_keeps_container_name_visible(
