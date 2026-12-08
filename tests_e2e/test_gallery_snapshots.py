@@ -336,7 +336,8 @@ def test_gallery_snapshot(
             sample.evaluate("el => el.setAttribute('data-capture-scrollbar', '')")
             try:
                 assert sample.evaluate(
-                    "el => el.scrollHeight > el.clientHeight && el.offsetWidth - el.clientWidth === 8"
+                    "el => el.scrollHeight > el.clientHeight "
+                    "&& el.offsetWidth - el.clientWidth === 8"
                 ), "The snapshot must show a visible, thin scrollbar"
                 image = group.screenshot(animations="disabled")
             finally:
