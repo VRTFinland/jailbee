@@ -148,14 +148,16 @@ def test_list_details_dock_and_leave_rows_usable(
     page.reload()
     table = page.get_by_role("table", name="Containers")
     pane = page.get_by_role("complementary", name="Container details")
-    expect(pane).to_be_visible(timeout=3000)
+    expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
+    expect(pane).to_be_visible()
     expect(page.get_by_role("dialog", name="Container details")).to_have_count(0)
     viewport = page.locator(".table-scroll").bounding_box()
     details = pane.bounding_box()
     assert viewport is not None and details is not None
     assert viewport["x"] + viewport["width"] <= details["x"] + 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+    height, viewport_height = page.evaluate("[document.documentElement.scrollHeight, innerHeight]")
+    assert height == viewport_height
 
     table.get_by_role("link", name="main", exact=True).click()
     expect(pane.get_by_role("link", name="main", exact=True)).to_be_visible()
