@@ -1547,7 +1547,7 @@ class DashboardSession:
             self.terminal.show_output(
                 found.command,
                 text,
-                failed=found.state in ("failed", "interrupted"),
+                failed=found.failed,
                 live=not found.finished,
             )
             return self.queue_entry_picker(entry_id)

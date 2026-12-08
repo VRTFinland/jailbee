@@ -82,3 +82,20 @@ def test_the_front_page_carries_the_scoped_recent_use_order(ws):
     view = until(ws, "front_page")["view"]
     assert view["recent_repositories"] == ["alpha"]
     assert view["recent_containers"] == {"alpha": ["alpha-two"]}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"prefix": "a" * 10_000},
+        {"prefix": "alpha", "container": "c" * 10_000},
+    ],
+)
+def test_an_oversized_visit_is_refused_before_the_state_service(ws, factory, fields):
+    from starlette.websockets import WebSocketDisconnect
+
+    send(ws, "visit", **fields)
+    with pytest.raises(WebSocketDisconnect) as closed:
+        settled(ws)
+    assert (closed.value.code, closed.value.reason) == (4400, "Bad message")
+    assert factory.only.visits == []

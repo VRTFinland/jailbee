@@ -215,8 +215,8 @@ class Visit(_Message):
     """The user opened a repository, container or session view: recent use."""
 
     type: Literal["visit"] = "visit"
-    prefix: str
-    container: str | None = None
+    prefix: str = Field(max_length=MAX_KEY_CHARS)
+    container: str | None = Field(default=None, max_length=256)
 
 
 class ContainerDetailsRequest(_Message):

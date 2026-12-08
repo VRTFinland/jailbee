@@ -438,10 +438,10 @@ class StateServer:
             return self._resolve_action_scope(action, client)
         return client.transport == "none" and not client.excluded_prefixes
 
-    def _draft_visible(self, client: _Client, prefix: str) -> bool:
-        """A draft is as visible as its repository: never under an excluded
-        prefix, and for a client scoped to a directory only for a gathered
-        repository inside it."""
+    def _prefix_visible(self, client: _Client, prefix: str) -> bool:
+        """Whether ``client`` may see a repository (its drafts, its recorded
+        use): never under an excluded prefix, and for a client scoped to a
+        directory only for a gathered repository inside it."""
         if prefix in client.excluded_prefixes:
             return False
         if client.cwd_root is None:
@@ -459,7 +459,7 @@ class StateServer:
         from jailbee.state_service.drafts import replay_lines
 
         return replay_lines(
-            [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)]
+            [d for d in self.drafts.entries.values() if self._prefix_visible(client, d.key.prefix)]
         )
 
     def _store_draft(
@@ -469,7 +469,7 @@ class StateServer:
         see, one not gathered (once gathering has begun), invalid, or stale.
         The stored draft (None: refused), the keys evicted for it, and whether
         it was refused as stale."""
-        if not self._draft_visible(client, update.key.prefix) or (
+        if not self._prefix_visible(client, update.key.prefix) or (
             self._latest is not None
             and all(group.prefix != update.key.prefix for group in self._latest.groups)
         ):
@@ -489,8 +489,8 @@ class StateServer:
             except Exception:
                 log.exception("Could not persist message drafts")
         for recipient in list(self._clients):
-            entries = [d for d in changed if self._draft_visible(recipient, d.key.prefix)]
-            gone = [key for key in removed if self._draft_visible(recipient, key.prefix)]
+            entries = [d for d in changed if self._prefix_visible(recipient, d.key.prefix)]
+            gone = [key for key in removed if self._prefix_visible(recipient, key.prefix)]
             if entries or gone:
                 self._send_action(recipient, Drafts(entries, gone))
 
@@ -505,7 +505,7 @@ class StateServer:
         """Record a visit the client may make: to a repository it may see that
         is gathered (once gathering has begun), and only to that repository's
         own container. Whether it was recorded."""
-        if not prefix or not self._draft_visible(client, prefix):
+        if not prefix or not self._prefix_visible(client, prefix):
             return False
         if self._latest is not None:
             group = next((g for g in self._latest.groups if g.prefix == prefix), None)

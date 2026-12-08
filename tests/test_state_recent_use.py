@@ -143,11 +143,23 @@ def test_a_visit_outside_the_client_s_scope_or_to_an_unknown_target_is_ignored(r
         scoped.wait_first_snapshot(3)
         full.wait_first_snapshot(3)
         scoped.visit("beta", "beta-one")
+        scoped.visit("alpha", "alpha-two")  # marks the refused visit as handled
         full.visit("alpha", "beta-one")  # not alpha's container
         full.visit("gamma")  # not gathered
         full.visit("alpha", "alpha-one")
-        wait_until(lambda: latest(full).recent_repositories == ["alpha"], "the valid visit")
-        assert latest(full).recent_containers == {"alpha": ["alpha-one"]}
+        # A connection's visits are handled in order: once both valid ones show,
+        # the ignored ones before them were handled too.
+        wait_until(
+            lambda: (
+                sorted(latest(full).recent_containers.get("alpha", []))
+                == ["alpha-one", "alpha-two"]
+            ),
+            "the valid visits",
+        )
+        assert latest(full).recent_repositories == ["alpha"]
+        assert {
+            prefix: sorted(names) for prefix, names in latest(full).recent_containers.items()
+        } == {"alpha": ["alpha-one", "alpha-two"]}
     finally:
         scoped.close()
         full.close()
@@ -208,3 +220,23 @@ def test_a_dashboard_action_on_a_container_or_repository_is_use(recent_socket, t
         assert latest(client).recent_containers == {"beta": ["beta-one"]}
     finally:
         client.close()
+
+
+def test_loading_skips_invalid_and_naive_timestamps(tmp_path):
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session
+
+    from jailbee.db import get_engine
+    from jailbee.db.models import RecentUseRow
+    from jailbee.db.recent_use import load
+
+    engine = get_engine()
+    good = datetime(2026, 12, 7, 12, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add(RecentUseRow(prefix="alpha", container="", used_at=good.isoformat()))
+        session.add(RecentUseRow(prefix="beta", container="", used_at="not a time"))
+        session.add(RecentUseRow(prefix="gamma", container="", used_at="2026-12-07T12:00:00"))
+        session.commit()
+    uses = load(engine)
+    assert [(use.prefix, use.container, use.used_at) for use in uses] == [("alpha", "", good)]
