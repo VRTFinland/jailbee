@@ -129,9 +129,9 @@ def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
 def test_list_cells_use_diff_inks_and_accessible_load_bars(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    cells = page.get_by_role(
-        "region", name="JailBee palette, Light theme, normal profile"
-    ).locator('[data-group="list-cells"]')
+    cells = page.get_by_role("region", name="JailBee palette, Light theme, normal profile").locator(
+        '[data-group="list-cells"]'
+    )
     for selector, ink in (
         ("[data-additions]", "rgb(23, 101, 50)"),
         ("[data-deletions]", "rgb(173, 36, 36)"),
