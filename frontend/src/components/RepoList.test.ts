@@ -74,6 +74,60 @@ describe("RepoList", () => {
         },
     )
 
+    it('opens the server lifecycle actions from a state cell without moving the cursor', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus['alpha-2'] = [{label: 'Lifecycle', icon: 'lifecycle', items: [{id: 'start', label: 'Start', icon: 'start', section: '', danger: false}]}]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('tr[data-container="alpha-2"] [data-status-menu]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menuitem', {name: 'Start'})).toBeTruthy()
+        expect(wrapper.emitted('cursor')).toBeUndefined()
+    })
+
+    it('offers only the running container lifecycle leaves and suppresses row double-click', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        const leaf = (label: string, icon: string) => ({id: icon, label, icon, section: '', danger: false})
+        dashboard.state.actionMenus['alpha-1'] = [{label: 'Lifecycle', icon: 'lifecycle', items: [leaf('Restart', 'restart'), leaf('Stop', 'stop'), leaf('Destroy', 'destroy')]}, leaf('Outbox', 'outbox')]
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const trigger = wrapper.get('tr[data-container="alpha-1"] [data-status-menu]')
+        await trigger.trigger('click')
+        await trigger.trigger('dblclick')
+        await flushPromises()
+        expect([...document.body.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())).toEqual(['Restart', 'Stop', 'Destroy'])
+        expect(wrapper.emitted('open')).toBeUndefined()
+    })
+
+    it('keeps state plain when commands are disabled even with cached lifecycle actions', () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = true
+        dashboard.state.actionMenus['alpha-2'] = [{id: 'start', label: 'Start', icon: 'start', section: '', danger: false}]
+        const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const state = wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)')
+        expect(state.find('button').exists()).toBe(false)
+        expect(state.text()).toContain('stopped')
+    })
+
+    it('opens outbox and orchestration from populated cells and keeps empty outbox as cursor movement', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const rows = view.repos[0].containers.map((row, i) => ({...row, orchestrator: i === 0, child_count: i === 0 ? 2 : 0, cells: [row.short_name, i === 0 ? '3' : '', i === 0 ? '2' : '']}))
+        const snapshot = {...view, columns: [view.columns[0], {name: 'outbox', header: 'OUTBOX'}, {name: 'children', header: 'CHILDREN'}], repos: [{prefix: 'alpha', containers: rows}]}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)').trigger('click')
+        expect(wrapper.emitted('cursor')?.[0]).toEqual(['alpha-2'])
+        await wrapper.get('tr[data-container="alpha-1"] td:nth-child(2) button').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: 'Outbox'})).toBeTruthy()
+        expect(wrapper.emitted('cursor')).toHaveLength(1)
+        wrapper.unmount()
+        const second = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await second.get('tr[data-container="alpha-1"] td:nth-child(3) button').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: /Orchestration for/})).toBeTruthy()
+        expect(second.emitted('cursor')).toBeUndefined()
+    })
+
     it('shows every card warning beside the table name only when warnings exist', async () => {
         const info = view.repos[0].containers[0]
         const base = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},

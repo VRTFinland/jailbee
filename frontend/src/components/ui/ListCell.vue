@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed, ref} from 'vue'
+import {useDashboard} from '../../dashboard'
+import OutboxDialog from '../OutboxDialog.vue'
+import OrchestrationDialog from '../OrchestrationDialog.vue'
 import type {ContainerRow} from '../../protocol'
 import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
+import StatusMenu from '../StatusMenu.vue'
 import Icon from './Icon.vue'
 import SyncBadge from './SyncBadge.vue'
 import PrBadge from './PrBadge.vue'
@@ -13,6 +17,9 @@ import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, compactAge, containerStatus, sortSessions} from './status'
 
 const props = defineProps<{column: string; text: string; row: ContainerRow}>()
+const dashboard = useDashboard()
+const outboxOpen = ref(false)
+const orchestrationOpen = ref(false)
 const card = computed(() => props.row.card)
 const context = computed(() => props.column === 'context' ? card.value?.context : null)
 const contextFill = computed(() => context.value ? contextPercent(context.value) : null)
@@ -49,17 +56,17 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     </span>
     <StatusChip v-else-if="(column === 'agent' || column === 'agent_compact') && agent" v-bind="agent"
         :label="`${session?.state ?? row.agent}${age == null ? '' : ` ${compactAge(age)}`}`" />
-    <StatusChip v-else-if="column === 'state'" v-bind="state" :icon-only="state.status === 'running'" />
+    <template v-else-if="column === 'state'"><StatusMenu v-if="dashboard && !dashboard.state.actionsDisabled" :name="row.name" :status="state" :icon-only="state.status === 'running'" /><StatusChip v-else v-bind="state" :icon-only="state.status === 'running'" /></template>
     <span v-else-if="column === 'doing'" class="process" :title="text">{{ text }}</span>
     <template v-else-if="column === 'conflict'">
         <span v-if="mergeIssue" class="badge conflict" data-merge-warning><Icon name="warning" size="small" />{{ text }}</span>
     </template>
     <PrBadge v-else-if="column === 'pr' && card?.pr" :pr="card.pr" />
-    <span v-else-if="column === 'outbox' && outbox" class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span>
+    <template v-else-if="column === 'outbox' && outbox"><button v-if="dashboard" type="button" class="badge shortcut ui-focus-ring" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`" @click.stop="outboxOpen = true"><Icon name="mail" size="small" />{{ outbox }}</button><span v-else class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span><OutboxDialog v-if="dashboard" v-model:open="outboxOpen" :name="row.name" /></template>
     <SyncBadge v-else-if="column === 'sync' && card" :git="card.git" />
     <span v-else-if="column === 'wt' && diff" class="diff"><span class="added" data-additions>{{ diff[1] }}</span> <span class="removed" data-deletions>{{ diff[2] }}</span></span>
     <span v-else-if="column === 'wt' && text.trim() === 'clean'" class="muted" title="Clean worktree" aria-label="Clean worktree">✓</span>
-    <ChildCountPill v-else-if="column === 'children' && row.child_count" :row="row" />
+    <template v-else-if="column === 'children' && row.child_count"><button v-if="dashboard && row.orchestrator" type="button" class="shortcut ui-focus-ring" :aria-label="`Orchestration for ${row.short_name}`" @click.stop="orchestrationOpen = true"><ChildCountPill :row="row" /></button><ChildCountPill v-else :row="row" /><OrchestrationDialog v-if="dashboard && orchestrationOpen" v-model:open="orchestrationOpen" :name="row.name" /></template>
     <InboxBadge v-else-if="column === 'inbox' && card?.inbox_unread" :count="card.inbox_unread" />
     <ExceptionLinks v-else-if="column === 'network' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="egress" />
     <ExceptionLinks v-else-if="column === 'loose_until' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="loose" />
@@ -77,6 +84,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.shortcut { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .badge { padding: 0 var(--md-space-4); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .process { display: block; overflow: hidden; max-width: calc(var(--md-target-row) * 3); text-overflow: ellipsis; }
 .conflict, .removed { color: var(--md-indicator-negative); }
