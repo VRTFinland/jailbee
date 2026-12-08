@@ -782,7 +782,9 @@ than adding another; resolution clears it on connected surfaces and sends a
 close message to each device it was pushed to, even if that device now hides
 the type or has the dashboard open. A waiting notification resolves when the
 session stops waiting, and question notifications resolve when answered or
-discarded. Opening or dismissing a one-shot item resolves it across devices.
+discarded. Opening a one-shot item resolves it across devices; dismissing it
+moves it to the archive on every device until the archive expiry or **Clear
+archive**.
 On browsers that report a swipe dismissal (such as Android Chrome), swiping
 a one-shot notification marks it read. For a live question or waiting notice,
 a swipe only closes the system notifications across devices and prevents

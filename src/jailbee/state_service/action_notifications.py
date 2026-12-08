@@ -15,12 +15,19 @@ def action_key(entry_id: int) -> str:
 
 def action_notification(entry: ActionEntry) -> UserNotification:
     success = entry.state == "done"
+    outcome = (
+        "succeeded"
+        if success
+        else "cancelled"
+        if entry.state == "cancelled" or entry.cancelled
+        else "failed"
+    )
     return UserNotification(
         key=action_key(entry.entry_id),
         type="action_succeeded" if success else "action_failed",
         container=entry.target,
         session=None,
-        title=f"Action {'succeeded' if success else 'failed'}: {' '.join(entry.argv)}",
+        title=f"Action {outcome}: {' '.join(entry.argv)}",
         body=entry.error or entry.refused,
         created_at=entry.finished_at or datetime.now(UTC),
         prefix=entry.prefix,

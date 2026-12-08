@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
+
 from jailbee.dashboard import model as dmodel
 from jailbee.dashboard.notifications import QueueCounts
 from jailbee.dashboard.overlays import Picker, PickerEntry
@@ -186,6 +188,27 @@ def test_dismissing_a_failure_acknowledges_it_into_the_archive(mocker, tmp_path)
     assert 9 in client.entries  # acknowledged, not deleted
     assert session.view().queue == QueueCounts(running=0, failed=0)
     assert session.queue.attention_items() == frozenset()
+    assert _values(_open_archive(session)) == ["9"]
+
+
+@pytest.mark.parametrize(
+    ("state", "fields"),
+    [("done", {"status": 0}), ("cancelled", {"cancelled": True})],
+)
+def test_dismissing_finished_or_cancelled_work_archives_it(mocker, tmp_path, state, fields):
+    """As in the web dashboard: `d` acknowledges finished work into the archive
+    through the state service instead of deleting the shared entry."""
+    entry = _entry(9, state, finished=True, **fields)
+    session, client, _ = _session(mocker, tmp_path, [entry])
+    _open_queue(session)
+
+    _dismiss_row(session, 9)
+
+    assert ("dismiss_notification", action_key(9)) in client.events
+    assert ("dismiss_action", 9) not in client.events
+    assert 9 in client.entries
+    picker = session.overlay
+    assert isinstance(picker, Picker) and "9" not in _values(picker)
     assert _values(_open_archive(session)) == ["9"]
 
 

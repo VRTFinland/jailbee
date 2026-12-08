@@ -105,10 +105,10 @@ async function keepFocus() {
 }
 function dismissAll() {
     if (!dashboard || dashboard.state.clearingFinished) return
-    const {noticeKeys, entryIds, jobTargets, refusal} = plan.value
+    const {noticeKeys, jobTargets, refusal} = plan.value
     for (const key of noticeKeys) dashboard.dismissNotification(key)
     if (refusal) dashboard.state.actionNotice = null
-    if (entryIds.length || jobTargets.length) dashboard.clearFinished(entryIds, [], jobTargets)
+    if (jobTargets.length) dashboard.clearFinished([], [], jobTargets)
     void keepFocus()
 }
 function clearArchive() {

@@ -218,11 +218,25 @@ describe("Notifications in the quick-settings menu", () => {
         expect(sent.some(message => message.type === 'answer_question')).toBe(false)
     })
 
-    it("acknowledges a failure through the dismiss model and removes finished work without a notice", async () => {
-        const {panel, sent, titles, dashboard} = await sheet()
+    it("archives failures, finished and cancelled work through the dismiss model, and removes acknowledged work from the archive", async () => {
+        const cancelled: ActionEntry = {entry_id: 4, argv: ['net', 'loose'], target: 'alpha-one', origin: 'Terminal', state: 'cancelled', finished: true, dismissable: false}
+        const {panel, sent, titles, dashboard} = await sheet(dashboard => {
+            dashboard.state.actionEntries = [done, failed, running, cancelled]
+        }, false)
         await panel().get('[aria-label="Dismiss fork review-2"]').trigger('click')
         expect(sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","2"]'})
         await panel().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","3"]'})
+        // A terminal-started cancelled entry the web may not remove still has an X: it archives.
+        await panel().get('[aria-label="Dismiss net loose"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","4"]'})
+        expect(sent.some(message => message.type === 'dismiss_actions')).toBe(false)
+        // The service acknowledges: the rows move to the archive, where X removes the work.
+        dashboard.state.notifications = [notice({key: '["action","3"]', type: 'action_succeeded', resolved: true})]
+        await flushPromises()
+        await panel().get('button.disclosure').trigger('click')
+        const archive = () => panel().get('[aria-label="Archive"]')
+        await archive().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
         const request = sent.at(-1) as {type: string; entry_id: number; request_id: string}
         expect(request).toMatchObject({type: 'dismiss_actions', entry_id: 3})
         await flushPromises()
@@ -357,13 +371,14 @@ describe("Notifications in the quick-settings menu", () => {
         await flushPromises()
         expect(document.activeElement).toBe(panel().get('.notification-heading').element)
         expect(dashboard.state.actionNotice).toBeNull()
-        expect(sent.filter(message => message.type === 'dismiss_notification').map(message => message.key)).toEqual(['["command_question","9","1"]', '["action","2"]'])
-        expect(sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3], notice_keys: [], job_targets: []})
+        // Finished work is archived like the rest, not deleted.
+        expect(sent.filter(message => message.type === 'dismiss_notification').map(message => message.key)).toEqual(['["command_question","9","1"]', '["action","2"]', '["action","3"]'])
+        expect(sent.some(message => message.type === 'clear_finished' || message.type === 'dismiss_actions')).toBe(false)
         expect(sent.some(message => message.type === 'stop_action')).toBe(false)
     })
 
     it("hides Dismiss all when nothing active can be dismissed and disables it while clearing", async () => {
-        const {panel, dashboard} = await sheet(dashboard => { dashboard.state.actionEntries = [running, {...done, dismissable: false}]; dashboard.state.commandQuestions = [] })
+        const {panel, dashboard} = await sheet(dashboard => { dashboard.state.actionEntries = [running]; dashboard.state.commandQuestions = [] })
         expect(panel().find('button[aria-label^="Dismiss all"]').exists()).toBe(false)
         dashboard.state.actionEntries = [done]
         dashboard.state.clearingFinished = true

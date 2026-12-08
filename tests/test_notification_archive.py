@@ -120,11 +120,12 @@ def test_a_resolved_or_unknown_notice_cannot_be_archived():
     [
         # Pending questions and waiting agents: archived, not answered.
         ("questions", "session-1", True, False),
-        # A failure is acknowledged; one-shot notices resolve as before.
-        ("action_failed", None, False, True),
-        ("action_succeeded", None, False, True),
-        ("agent", "session-1", False, True),
-        ("child", None, False, True),
+        # Messages and one-shot notices are archived too: kept in the archive,
+        # not resolved away. An action notice without its entry is one of them.
+        ("action_failed", None, True, False),
+        ("action_succeeded", None, True, False),
+        ("agent", "session-1", True, False),
+        ("child", None, True, False),
     ],
 )
 def test_dismissing_a_notice_has_its_kinds_outcome_for_every_client(
@@ -223,22 +224,90 @@ def test_dismissing_an_unnoticed_failure_acknowledges_it_and_keeps_the_entry(ser
         two.close()
 
 
-def test_a_running_or_successful_action_without_a_notice_is_not_acknowledged(service):
+def test_a_running_action_without_a_notice_is_not_acknowledged(service):
     from jailbee.state_service.action_notifications import action_key
 
     running = Running(FakeGatherer(), service)
     running.server._actions[5] = ActionEntry(
         5, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="running"
     )
+    client = _client("one")
+    try:
+        _until(lambda: 5 in client.action_entries())
+        assert client.dismiss_notification(action_key(5)) is False
+        assert action_key(5) not in client.notifications()
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    ("state", "cancelled", "title"),
+    [
+        ("done", False, "Action succeeded: merge"),
+        ("cancelled", True, "Action cancelled: merge"),
+        # A cancelled command whose run reported an error.
+        ("failed", True, "Action cancelled: merge"),
+    ],
+)
+def test_dismissing_finished_work_without_a_notice_archives_it_and_keeps_the_entry(
+    service, state, cancelled, title
+):
+    """Done and cancelled work is acknowledged into the archive, not deleted:
+    the entry stays (the archive's row) and a resolved notice says so."""
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    # A cancelled command finishes without a notice of its own; a done one may
+    # have lost its notice to the notice bounds.
     running.server._actions[6] = ActionEntry(
-        6, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="done", finished=True
+        6,
+        ["merge"],
+        "/",
+        "alpha",
+        "dashboard",
+        "none",
+        "",
+        "",
+        state=state,
+        finished=True,
+        cancelled=cancelled,
+    )
+    one, two = _client("one"), _client("two")
+    try:
+        _until(lambda: 6 in two.action_entries())
+        assert one.dismiss_notification(action_key(6)) is True
+        _until(lambda: action_key(6) in two.notifications())
+        notice = two.notifications()[action_key(6)]
+        assert (notice.resolved, notice.title) == (True, title)
+        assert 6 in two.action_entries()
+        # Already acknowledged: a second dismissal has nothing left to do.
+        assert one.dismiss_notification(action_key(6)) is False
+    finally:
+        one.close()
+        two.close()
+
+
+def test_dismissing_a_finished_entry_s_own_notice_acknowledges_it(service):
+    """A done entry with its completion notice: X resolves (acknowledges) the
+    notice, which files the entry in the archive; nothing is deleted."""
+    from dataclasses import replace
+
+    from jailbee.state_service.action_notifications import action_key
+
+    running = Running(FakeGatherer(), service)
+    running.server._actions[7] = ActionEntry(
+        7, ["merge"], "/", "alpha", "dashboard", "none", "", "", state="done", finished=True
+    )
+    running.server.notifications.entries[action_key(7)] = replace(
+        _notice(action_key(7), "action_succeeded"), container="alpha"
     )
     client = _client("one")
     try:
-        _until(lambda: {5, 6} <= set(client.action_entries()))
-        assert client.dismiss_notification(action_key(5)) is False
-        assert client.dismiss_notification(action_key(6)) is False
-        assert action_key(5) not in client.notifications()
+        _until(lambda: 7 in client.action_entries())
+        assert client.dismiss_notification(action_key(7)) is True
+        _until(lambda: client.notifications()[action_key(7)].resolved)
+        assert client.notifications()[action_key(7)].archived is False
+        assert 7 in client.action_entries()
     finally:
         client.close()
 

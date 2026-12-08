@@ -80,7 +80,8 @@ class QueueEntry:
     output: str = ""
     archived: bool = False
     """Dismissed into the archive (#239): a pending question the user put away
-    (still answerable) or an acknowledged failure. Never attention."""
+    (still answerable) or acknowledged finished work (done, cancelled or
+    failed). Never attention."""
 
     @property
     def finished(self) -> bool:
@@ -93,7 +94,7 @@ class QueueEntry:
     @property
     def needs_attention(self) -> bool:
         """Failed, or blocked on a question the user has not answered or archived."""
-        return not self.archived and self.state in ("failed", "awaiting", "interrupted")
+        return not self.archived and (self.failed or self.state == "awaiting")
 
 
 # The background jobs the queue lists: those that move a container to being
@@ -141,27 +142,27 @@ class ArchivedActions:
     """Shared action entries the user dismissed into the archive."""
 
     questions: frozenset[int]  # awaiting entries whose current question is archived
-    failures: frozenset[int]  # failed entries whose failure is acknowledged
+    acknowledged: frozenset[int]  # finished entries whose action notice is acknowledged
 
 
 def archived_action_ids(notices: Iterable[UserNotification]) -> ArchivedActions:
     """Which shared entries the state service's notices put in the archive.
 
     A command question's notice (``["command_question", entry, question]``)
-    is archived while pending; a failure's (``["action", entry]``) is
+    is archived while pending; finished work's (``["action", entry]``) is
     acknowledged once resolved.
     """
     from jailbee.state_service.action_notifications import action_entry_id, command_question_id
 
     questions: set[int] = set()
-    failures: set[int] = set()
+    acknowledged: set[int] = set()
     for notice in notices:
         if (question := command_question_id(notice.key)) is not None:
             if notice.archived and not notice.resolved:
                 questions.add(question[0])
         elif (entry_id := action_entry_id(notice.key)) is not None and notice.resolved:
-            failures.add(entry_id)
-    return ArchivedActions(frozenset(questions), frozenset(failures))
+            acknowledged.add(entry_id)
+    return ArchivedActions(frozenset(questions), frozenset(acknowledged))
 
 
 @dataclass(frozen=True)

@@ -792,8 +792,8 @@ class DashboardSession:
                     in (
                         archived.questions
                         if item.state == "awaiting"
-                        else archived.failures
-                        if item.state in ("failed", "interrupted")
+                        else archived.acknowledged
+                        if item.finished
                         else ()
                     ),
                 )
@@ -1270,7 +1270,7 @@ class DashboardSession:
 
     def queue_archive_picker(self, *, start_index: int = 0) -> Picker:
         """The queue's archive: archived questions (still answerable) and
-        acknowledged failures, none of them attention."""
+        acknowledged finished work, none of them attention."""
         entries = self._queue_rows(entry for entry in self.queue if entry.archived)
         if not entries:
             return self.queue_picker()
@@ -1310,10 +1310,10 @@ class DashboardSession:
     def _dismiss_entry(self, entry_id: int) -> None:
         """The dismiss model (#239): put an entry away without destroying work.
 
-        A pending question is archived (still answerable), an unacknowledged
-        failure acknowledged into the archive; finished work, cancelled
-        entries and archived failures are removed as before. A running
-        command has no dismissal (Stop ends it).
+        A pending question is archived (still answerable); shared finished
+        work (done, cancelled or failed) is acknowledged into the archive.
+        Archived work, and a local entry the state service does not hold, is
+        removed. A running command has no dismissal (Stop ends it).
         """
         from jailbee.state_service.action_notifications import action_key
 
@@ -1325,7 +1325,7 @@ class DashboardSession:
         key = ""
         if entry.state == "awaiting" and not entry.archived:
             key = self._question_key(entry_id)
-        elif entry.failed and not entry.archived and shared:
+        elif entry.finished and not entry.archived and shared:
             key = action_key(entry_id)
         if key and dismiss_notice is not None:
 

@@ -1447,34 +1447,38 @@ class StateServer:
     async def _dismiss_notification(self, client: _Client, key: str) -> bool:
         """The dismiss model (#239): put a notice away without destroying work.
 
-        A pending question or waiting agent is archived: it stays pending and
-        answerable but is no longer attention. A failure is acknowledged
-        (resolved), which archives its action entry; a failed entry without a
-        notice (a stopped command) gets an acknowledged one. Anything else
-        resolves as before. Nothing is answered, cancelled or deleted.
+        A finished action entry's notice is acknowledged (resolved), which files
+        the entry in the archive; finished work without a notice of its own (a
+        stopped or cancelled command, or one whose notice was bounded away) gets
+        an acknowledged one. Every other notice -- a pending question or waiting
+        agent, a message, a one-shot notice -- is archived: kept, out of
+        attention, still answerable, until the archive expiry or Clear archive
+        resolves it. Nothing is answered, cancelled or deleted.
         """
-        from jailbee.state_service.action_notifications import action_key, action_notification
-
-        visible = any(
-            entry.key == key for entry in (await self._scoped_notifications(client)).entries
+        from jailbee.state_service.action_notifications import (
+            action_entry_id,
+            action_notification,
         )
+
         current = self.notifications.entries.get(key)
+        entry_id = action_entry_id(key)
+        entry = self._actions.get(entry_id) if entry_id is not None else None
         if current is None:
-            entry = next((a for a in self._actions.values() if action_key(a.entry_id) == key), None)
             if (
                 entry is None
                 or not entry.finished
-                or entry.state not in ("failed", "interrupted")
-                or entry.cancelled
                 or not await asyncio.to_thread(self._resolve_action_scope, entry, client)
             ):
                 return False
             return self.notifications.publish(replace(action_notification(entry), resolved=True))
+        visible = any(
+            held.key == key for held in (await self._scoped_notifications(client)).entries
+        )
         if not visible:
             return False
-        if current.type in ("questions", "waiting"):
-            return self.notifications.archive(key)
-        return self.notifications.resolve(key)
+        if entry is not None and entry.finished:
+            return self.notifications.resolve(key)
+        return self.notifications.archive(key)
 
     def _dismiss_action(self, client: _Client, entry_id: int) -> None:
         entry = self._actions.get(entry_id)

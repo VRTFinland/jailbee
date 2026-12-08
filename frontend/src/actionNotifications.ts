@@ -22,9 +22,6 @@ export interface NotificationRow {
     entry?: ActionEntry
     /** The shared completion notice was acknowledged; the command log is still retained. */
     acknowledged?: boolean
-    /** The key of the finished entry's own completion notice while it is unresolved:
-     *  dismissing through it acknowledges the entry into the archive. */
-    ownNotice?: string
     /** Dismissed while still pending (a question, a waiting agent): in the archive,
      *  still answerable, no longer attention. Held by the state service. */
     archived?: boolean
@@ -113,7 +110,6 @@ function entryKind(entry: ActionEntry): NotificationKind {
  *  already stands for it. */
 export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null, notices: UserNotification[] = []): NotificationRow[] {
     const acknowledged = new Set(notices.filter(notice => notice.resolved).map(notice => notice.key))
-    const open = new Set(notices.filter(notice => !notice.resolved).map(notice => notice.key))
     // A command question the user archived: its own notice says so, per question (episode).
     const archivedQuestions = new Set(notices.filter(notice => notice.archived && !notice.resolved).map(commandQuestionTarget).filter(target => target !== null))
     const archivedQuestion = (question: PendingCommandQuestion) => archivedQuestions.has(`${question.entry_id}:${question.question_id}`) ? {archived: true} : {}
@@ -121,11 +117,10 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         const read = entry.finished && acknowledged.has(actionNoticeKey(entry.entry_id))
-        const own = entry.finished && open.has(actionNoticeKey(entry.entry_id)) ? {ownNotice: actionNoticeKey(entry.entry_id)} : {}
         const kind = entryKind(entry)
         return pending
             ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `Waiting for answer · ${entry.target} · ${command}`, target: entry.target, entry, question: pending, ...archivedQuestion(pending)}
-            : {key: `entry:${entry.entry_id}`, kind, title: command, detail: kind === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry, ...own, ...(read ? {acknowledged: true} : {})}
+            : {key: `entry:${entry.entry_id}`, kind, title: command, detail: kind === 'cancelled' ? `Cancelled · ${entry.target}` : entry.error || entry.refused || `${entry.state === 'awaiting' ? 'Waiting for answer' : entry.state} · ${entry.target}`, target: entry.target, entry, ...(read ? {acknowledged: true} : {})}
     })
     for (const question of questions) {
         if (entries.some(entry => entry.entry_id === question.entry_id)) continue
@@ -269,13 +264,15 @@ function stoppable(entry: ActionEntry): boolean {
 }
 
 /** What a row's X does (the #239 dismiss model): `notice` goes to the state service,
- *  which archives a pending question or wait, acknowledges a failure into the archive
- *  and resolves the rest; `entry` removes finished work that has nothing to acknowledge;
- *  `refusal` clears the local refusal; `job` runs the failed job's own clear item. */
+ *  which acknowledges finished work (done, cancelled or failed, with or without a notice
+ *  of its own) into the archive and archives every other notice: a pending question or
+ *  wait (still answerable), a message, a one-shot notice; `entry` removes acknowledged
+ *  work from the archive; `refusal` clears the local refusal; `job` runs the failed job's
+ *  own clear item. */
 export type RowDismissal = {kind: 'notice'; key: string} | {kind: 'entry'; entryId: number} | {kind: 'refusal'} | {kind: 'job'; itemId: string}
 
-/** The row's X, or null: running work (Stop instead), rows already put aside, and finished
- *  entries the server marks not dismissable with nothing left to acknowledge have none. */
+/** The row's X, or null: running work (Stop instead), archived notices, and archived
+ *  entries the server marks not dismissable have none. */
 export function rowDismissal(row: NotificationRow): RowDismissal | null {
     if (row.key === 'refusal') return {kind: 'refusal'}
     if (row.job) {
@@ -287,10 +284,8 @@ export function rowDismissal(row: NotificationRow): RowDismissal | null {
     if (row.question) return {kind: 'notice', key: JSON.stringify(['command_question', String(row.question.entry_id), String(row.question.question_id)])}
     const entry = row.entry
     if (!entry?.finished) return null
-    const removable = entry.dismissable !== false ? {kind: 'entry' as const, entryId: entry.entry_id} : null
-    if (row.acknowledged) return removable
-    if (row.kind === 'failed') return {kind: 'notice', key: actionNoticeKey(entry.entry_id)}
-    return row.ownNotice ? {kind: 'notice', key: row.ownNotice} : removable
+    if (row.acknowledged) return entry.dismissable !== false ? {kind: 'entry', entryId: entry.entry_id} : null
+    return {kind: 'notice', key: actionNoticeKey(entry.entry_id)}
 }
 
 export interface RowControls {
@@ -332,21 +327,19 @@ export function controlButtons(controls: RowControls): ('stop' | 'action' | 'men
 /** What "Dismiss all" does: every active (not archived) row's X at once. */
 export interface DismissAllPlan {
     noticeKeys: string[]
-    entryIds: number[]
     jobTargets: string[]
     refusal: boolean
     count: number
 }
 
 export function dismissAllPlan(rows: NotificationRow[]): DismissAllPlan {
-    const plan: DismissAllPlan = {noticeKeys: [], entryIds: [], jobTargets: [], refusal: false, count: 0}
+    const plan: DismissAllPlan = {noticeKeys: [], jobTargets: [], refusal: false, count: 0}
     for (const row of rows) {
         if (archiveNotification(row)) continue
         const dismissal = rowDismissal(row)
         if (!dismissal) continue
         plan.count += 1
         if (dismissal.kind === 'notice') plan.noticeKeys.push(dismissal.key)
-        else if (dismissal.kind === 'entry') plan.entryIds.push(dismissal.entryId)
         else if (dismissal.kind === 'refusal') plan.refusal = true
         else if (row.job) plan.jobTargets.push(row.job.container)
     }

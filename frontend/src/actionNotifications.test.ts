@@ -334,13 +334,18 @@ describe('row controls and dismissal (#239)', () => {
         expect(rowDismissal(first([entry({state: 'failed', dismissable: false})], [], null, acknowledged))).toBeNull()
     })
 
-    it('moves finished work with an open notice to the archive, and removes it otherwise', () => {
+    it('archives finished and cancelled work through its notice, and removes it from the archive', () => {
         expect(rowDismissal(first([entry({})], [], null, [notice({key: actionKey(1), type: 'action_succeeded'})]))).toEqual({kind: 'notice', key: actionKey(1)})
         expect(rowDismissal(first([entry({dismissable: false})], [], null, [notice({key: actionKey(1), type: 'action_succeeded'})]))).toEqual({kind: 'notice', key: actionKey(1)})
-        expect(rowDismissal(first([entry({})]))).toEqual({kind: 'entry', entryId: 1})
-        expect(rowDismissal(first([entry({state: 'cancelled'})]))).toEqual({kind: 'entry', entryId: 1})
-        expect(rowDismissal(first([entry({dismissable: false})]))).toBeNull()
-        expect(rowDismissal(first([entry({})], [], null, [notice({key: actionKey(1), type: 'action_succeeded', resolved: true})]))).toEqual({kind: 'entry', entryId: 1})
+        // Without a notice of its own (a cancelled command never gets one) the service acknowledges it.
+        expect(rowDismissal(first([entry({})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        expect(rowDismissal(first([entry({state: 'cancelled'})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        // A terminal-started entry the web may not remove is archived all the same.
+        expect(rowDismissal(first([entry({state: 'cancelled', dismissable: false})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        expect(rowDismissal(first([entry({dismissable: false})]))).toEqual({kind: 'notice', key: actionKey(1)})
+        const acknowledged = [notice({key: actionKey(1), type: 'action_succeeded', resolved: true})]
+        expect(rowDismissal(first([entry({})], [], null, acknowledged))).toEqual({kind: 'entry', entryId: 1})
+        expect(rowDismissal(first([entry({state: 'cancelled', dismissable: false})], [], null, acknowledged))).toBeNull()
     })
 
     it('dismisses the refusal locally and a failed job by its own clear item', () => {
@@ -364,15 +369,15 @@ describe('row controls and dismissal (#239)', () => {
         expect(layout(first([entry({})]))).toEqual(['dismiss'])
         expect(layout(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toEqual(['action', 'dismiss'])
         expect(layout(first([], [], 'Busy'))).toEqual(['dismiss'])
-        expect(layout(first([entry({dismissable: false})]))).toEqual([])
+        expect(layout(first([entry({dismissable: false})]))).toEqual(['dismiss'])
     })
 
     it('dismisses every active row with an X at once, leaving running work and the archive alone', () => {
         const rows = notificationRows([entry({entry_id: 1}), entry({entry_id: 2, state: 'failed'}), entry({entry_id: 3, state: 'running', finished: false}),
             entry({entry_id: 4, state: 'awaiting', finished: false}), entry({entry_id: 6, state: 'failed'})], [{...q, entry_id: 4}], 'Busy',
             [notice({key: 'msg'}), notice({key: actionKey(6), type: 'action_failed', resolved: true})])
-        expect(dismissAllPlan(rows)).toEqual({noticeKeys: ['["command_question","4","1"]', actionKey(2), 'msg'], entryIds: [1], jobTargets: [], refusal: true, count: 5})
-        expect(dismissAllPlan([])).toEqual({noticeKeys: [], entryIds: [], jobTargets: [], refusal: false, count: 0})
+        expect(dismissAllPlan(rows)).toEqual({noticeKeys: ['["command_question","4","1"]', actionKey(2), actionKey(1), 'msg'], jobTargets: [], refusal: true, count: 5})
+        expect(dismissAllPlan([])).toEqual({noticeKeys: [], jobTargets: [], refusal: false, count: 0})
     })
 
     it('plans a sweep: finished entries, one-shot notices and the refusal go; questions and waiting rows stay and are counted', () => {
