@@ -129,7 +129,12 @@ def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn
 def fullest_context(summaries: Iterable[AgentSummary]) -> SessionMark | None:
     """The live session holding the most tokens, matching the compact card."""
     return max(
-        (mark for summary in summaries for mark in summary.sessions if mark.context_tokens is not None),
+        (
+            mark
+            for summary in summaries
+            for mark in summary.sessions
+            if mark.context_tokens is not None
+        ),
         key=lambda mark: mark.context_tokens or 0,
         default=None,
     )

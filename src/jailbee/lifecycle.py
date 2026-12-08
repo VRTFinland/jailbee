@@ -5073,7 +5073,9 @@ def ls_field_specs(
             name="context",
             header="CONTEXT",
             cell=_context_cell,
-            json=lambda c: _context_cell(c) if agent_status.fullest_context(c.agent_status) else None,
+            json=lambda c: (
+                _context_cell(c) if agent_status.fullest_context(c.agent_status) else None
+            ),
             default_table=False,
             default_dashboard=False,
             default_json=False,
