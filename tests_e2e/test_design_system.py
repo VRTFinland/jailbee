@@ -126,6 +126,36 @@ def test_eink_progress_uses_solid_ink(logged_in: Page) -> None:
     expect(panel.locator(".context-fill").first).to_have_css("background-color", "rgb(0, 0, 0)")
 
 
+def test_list_cells_use_diff_inks_and_accessible_load_bars(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    cells = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile"
+    ).locator('[data-group="list-cells"]')
+    for selector, ink in (
+        ("[data-additions]", "rgb(23, 101, 50)"),
+        ("[data-deletions]", "rgb(173, 36, 36)"),
+        ("[data-merge-warning]", "rgb(173, 36, 36)"),
+    ):
+        marks = cells.locator(selector)
+        assert marks.count() > 0, selector
+        for mark in marks.all():
+            expect(mark).to_have_css("color", ink)
+
+    eink_cells = page.get_by_role(
+        "region", name="JailBee palette, Dark theme, e-ink profile"
+    ).locator('[data-group="list-cells"]')
+    bar = eink_cells.locator("[data-resource-bar]").first
+    expect(bar).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(bar).to_have_css("outline-style", "solid")
+    expect(bar.locator("span")).to_have_css("background-color", "rgb(0, 0, 0)")
+
+    page.emulate_media(forced_colors="active")
+    bar = cells.locator("[data-resource-bar]").first
+    expect(bar).to_have_css("outline-style", "solid")
+    expect(bar.locator("span")).to_have_css("forced-color-adjust", "none")
+
+
 def test_compact_quota_shares_bar_columns_and_context_matches_host_height(logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})

@@ -14,6 +14,8 @@ const agent = computed(() => agentStatus(session.value?.state ?? props.row.agent
 const age = computed(() => session.value?.state_age_seconds ?? session.value?.activity_age_seconds)
 const state = computed(() => containerStatus(props.row))
 const metric = computed(() => props.column === 'cpu' ? 'cpu' : ['mem_pct', 'mem', 'mem_used'].includes(props.column) ? 'memory' : null)
+const load = computed(() => metric.value === 'cpu' ? card.value?.cpu.load_level : card.value?.memory.load_level)
+const level = computed(() => load.value === 'hi' ? 'crit' : load.value === 'mid' ? 'warn' : 'ok')
 const fill = computed(() => {
     if (!card.value || !metric.value) return null
     const {cpu, memory} = card.value
@@ -41,8 +43,8 @@ const childSummary = computed(() => [
 
 <template>
     <MetricPopover v-if="card && metric" :metric="metric" :history="card.history ?? []" :percent="card.cpu.percent" :limit-cores="card.cpu.limit_cores" :used-bytes="card.memory.used_bytes" :limit-bytes="card.memory.limit_bytes">
-        <span class="resource" :data-load="metric === 'cpu' ? card.cpu.load_level : card.memory.load_level">
-            <span v-if="fill !== null" class="bar" data-resource-bar aria-hidden="true"><span :style="{width: fill}" /></span>{{ text }}
+        <span class="resource" :data-load="load">
+            <span v-if="fill !== null" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span>{{ text }}
         </span>
     </MetricPopover>
     <StatusChip v-else-if="(column === 'agent' || column === 'agent_compact') && agent" v-bind="agent"
@@ -74,20 +76,17 @@ const childSummary = computed(() => [
     <template v-else>{{ text }}</template>
 </template>
 
+<style src="./load-track.css"></style>
 <style scoped>
 .resource, .badge, .sync { display: inline-flex; align-items: center; gap: var(--md-space-4); }
-.bar { display: inline-block; width: var(--md-space-32); height: var(--md-space-4); background: var(--md-surface-container-highest); }
+.bar { width: var(--md-space-32); height: var(--md-space-4); }
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
-.bar, .bar span { border-radius: var(--md-shape-extra-small); }
-.bar span { display: block; height: 100%; background: var(--md-indicator-load-ok); }
-.resource[data-load="mid"] .bar span { background: var(--md-indicator-load-mid); }
-.resource[data-load="hi"] .bar span { background: var(--md-indicator-load-hi); }
 .badge { padding: 0 var(--md-space-4); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .process { display: block; overflow: hidden; max-width: calc(var(--md-target-row) * 3); text-overflow: ellipsis; }
-.conflict, .removed { color: var(--md-indicator-load-hi); }
-.added { color: var(--md-indicator-load-ok); }
+.conflict, .removed { color: var(--md-indicator-negative); }
+.added { color: var(--md-indicator-positive); }
 .ahead { color: var(--md-indicator-git-ahead); }
 .behind { color: var(--md-indicator-git-behind); }
 .pr { color: var(--md-indicator-pr); text-decoration: none; }
