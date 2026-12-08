@@ -136,7 +136,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </script>
 
 <template>
-    <div>
+    <div :class="{'front-list': layout === 'list'}">
         <TitleBar @readable-top="readableTop = $event" title="JailBee" context="containers">
             <IconButton :icon="alternateLayout === 'cards' ? 'cards' : 'all'" :label="`Show ${alternateLayout}`"
                 @click="updateSettings({containerLayout: alternateLayout})" />
@@ -174,12 +174,16 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </template>
 
 <style scoped>
-.workspace { display: flex; align-items: flex-start; gap: var(--md-space-16); }
+.workspace { display: flex; align-items: flex-start; }
+.details-pane { margin-inline-start: var(--md-space-16); }
 .list-area { flex: 1; min-width: 0; }
-.list-layout { height: calc(100dvh / var(--interface-scale, 1) - var(--title-bar-height) - var(--app-banner-height, 0) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
+.front-list { height: calc(100dvh / var(--interface-scale, 1) - var(--app-banner-height, 0px) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
+.list-layout { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+.page.list-layout { padding-inline: 0; padding-bottom: 0; }
+:global(:root[data-profile="eink"] .page.list-layout) { padding-inline: 0; padding-bottom: 0; }
 .list-layout .workspace { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .list-layout .list-area { display: flex; flex-direction: column; min-height: 0; }
-.list-layout .details-pane { position: relative; top: auto; min-height: 0; }
+.list-layout .details-pane { position: relative; top: auto; min-height: 0; max-height: 100%; }
 .details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }

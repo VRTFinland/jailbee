@@ -68,6 +68,9 @@ onBeforeUnmount(() => observer?.disconnect())
 <style scoped>
 .table-scroll { isolation: isolate; overflow: auto; overscroll-behavior: contain; scroll-padding-top: var(--table-heading-height, var(--md-space-32)); flex: 1 1 auto; min-height: 0; }
 table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
+.table-scroll { padding-inline: var(--md-space-16); }
+@media (width >= 600px) { .table-scroll { padding-inline: var(--md-space-28); } }
+[data-profile="eink"] .table-scroll { padding-inline: var(--eink-page-inset); }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
 thead th { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
