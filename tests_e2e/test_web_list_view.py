@@ -10,19 +10,28 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
-@pytest.mark.parametrize("width,scale,eink", [(390, 100, False), (900, 125, False), (1280, 100, True)])
-def test_list_viewport_geometry(server: E2EServer, logged_in: Page, width: int, scale: int, eink: bool) -> None:
+@pytest.mark.parametrize(
+    "width,scale,eink", [(390, 100, False), (900, 125, False), (1280, 100, True)]
+)
+def test_list_viewport_geometry(
+    server: E2EServer, logged_in: Page, width: int, scale: int, eink: bool
+) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 600})
-    page.evaluate("""([scale, eink]) => {
+    page.evaluate(
+        """([scale, eink]) => {
         localStorage.setItem('jailbee.containerLayout', 'list');
         localStorage.setItem('jailbee.detailsPaneOpen', '0');
         localStorage.setItem('jailbee.interfaceScale', String(scale));
         if (eink) localStorage.setItem('jailbee.einkMode', '1');
-    }""", [scale, eink])
-    server.push(snapshot_of(repo_group("work", *[container(f"work-item-{i}", "work") for i in range(40)])))
+    }""",
+        [scale, eink],
+    )
+    server.push(
+        snapshot_of(repo_group("work", *[container(f"work-item-{i}", "work") for i in range(40)]))
+    )
     page.reload()
-    viewport = page.locator('.table-scroll')
+    viewport = page.locator(".table-scroll")
     expect(viewport).to_be_visible()
     geometry = page.evaluate("""() => ({
         width: innerWidth, height: innerHeight,
@@ -31,10 +40,10 @@ def test_list_viewport_geometry(server: E2EServer, logged_in: Page, width: int, 
         right: document.querySelector('.table-scroll').getBoundingClientRect().right,
         bottom: document.querySelector('.table-scroll').getBoundingClientRect().bottom,
     })""")
-    assert geometry['scrollWidth'] <= geometry['width']
-    assert geometry['scrollHeight'] <= geometry['height']
-    assert geometry['right'] == pytest.approx(geometry['width'], abs=1)
-    assert geometry['bottom'] <= geometry['height'] + 1
+    assert geometry["scrollWidth"] <= geometry["width"]
+    assert geometry["scrollHeight"] <= geometry["height"]
+    assert geometry["right"] == pytest.approx(geometry["width"], abs=1)
+    assert geometry["bottom"] <= geometry["height"] + 1
 
 
 def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in: Page) -> None:
@@ -51,12 +60,13 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
         const table = document.querySelector('.table-scroll').getBoundingClientRect();
         const pane = document.querySelector('.details-pane').getBoundingClientRect();
         return {tableRight: table.right, tableBottom: table.bottom, paneLeft: pane.left,
-            paneBottom: pane.bottom, height: innerHeight, docHeight: document.documentElement.scrollHeight};
+            paneBottom: pane.bottom, height: innerHeight,
+            docHeight: document.documentElement.scrollHeight};
     }""")
-    assert geometry['tableRight'] <= geometry['paneLeft']
-    assert geometry['tableBottom'] <= geometry['height'] + 1
-    assert geometry['paneBottom'] <= geometry['height'] + 1
-    assert geometry['docHeight'] <= geometry['height']
+    assert geometry["tableRight"] <= geometry["paneLeft"]
+    assert geometry["tableBottom"] <= geometry["height"] + 1
+    assert geometry["paneBottom"] <= geometry["height"] + 1
+    assert geometry["docHeight"] <= geometry["height"]
 
 
 def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
