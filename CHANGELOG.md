@@ -1081,6 +1081,11 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Dashboard actions: choose the base branch when creating a container in the
+  browser; destroy a container even while it is being created; see the elapsed
+  time, limit and settings when an autostart step times out; and review Outbox
+  publication plans together before applying the approved proposals
+  ([#242](https://github.com/VRTFinland/jailbee/issues/242)).
 - The built-in Codex profile routes Astra and Sol to GPT-6.2. Egress add and
   remove take multiple entries in one validated batch, with the container
   before or after them. The web dashboard aligns the 5h and 7d quota bars,
