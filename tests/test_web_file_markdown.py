@@ -3,6 +3,8 @@
 import re
 from xml.etree import ElementTree as ET
 
+import pytest
+
 from jailbee.web.file_links import LinkBase
 from jailbee.web.markdown_render import render_markdown
 from tests.test_web_files import files_client as _files_client
@@ -46,6 +48,17 @@ def test_two_space_nested_lists_render_nested_without_changing_code_or_four_spac
     assert "- literal list\n  - literal nested list" in "".join(code.itertext())
 
     assert "<li>Existing four-space form<ul>\n<li>remains a nested item</li>" in html
+
+
+@pytest.mark.parametrize("first", [1, 10])
+def test_three_space_list_under_ordered_item(first: int) -> None:
+    source = f"{first}. Review the changes\n   - Check the renderer\n{first + 1}. Publish"
+    root = ET.fromstring("<div>" + render_markdown(source) + "</div>")
+    assert [element.tag for element in root] == ["ol"]
+    items = root.findall("ol/li")
+    assert len(items) == 2
+    assert items[0].findtext("ul/li") == "Check the renderer"
+    assert "".join(items[1].itertext()).strip() == "Publish"
 
 
 def test_nested_list_preserves_indented_code_and_continuation():

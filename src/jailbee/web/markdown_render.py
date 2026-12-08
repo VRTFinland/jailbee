@@ -277,10 +277,11 @@ _FENCED_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
 def _normalize_nested_lists(text: str) -> str:
-    """Expand agent-style two-space list nesting without touching fenced code."""
+    """Align compact list nesting to Python-Markdown's four-space steps."""
     result: list[str] = []
     fence: str | None = None
-    indents: list[int] = []
+    # Each active marker records its indent and the column where its content starts.
+    markers: list[tuple[int, int]] = []
     expand = False
     for line in text.split("\n"):
         opening = _FENCED_RE.match(line)
@@ -292,32 +293,33 @@ def _normalize_nested_lists(text: str) -> str:
         if opening:
             fence = opening.group(1)
             result.append(line)
-            indents.clear()
+            markers.clear()
             expand = False
             continue
         if not line.strip():
             result.append(line)
             continue
         indent = len(line) - len(line.lstrip(" "))
-        if _LIST_RE.match(line) and (not indents or indent < indents[-1] + 4):
-            while indents and indents[-1] >= indent:
-                indents.pop()
-            if not indents:
+        marker = _LIST_RE.match(line)
+        if marker and (not markers or indent < markers[-1][0] + 4):
+            while markers and markers[-1][0] >= indent:
+                markers.pop()
+            if not markers:
                 expand = False
-            elif indents == [0]:
-                expand = indent == 2
-            indents.append(indent)
+            elif len(markers) == 1 and markers[0][0] == 0:
+                expand = 2 <= indent <= markers[0][1] and indent < 4
+            markers.append((indent, marker.end()))
             if expand:
-                line = " " * (4 * (len(indents) - 1)) + line[indent:]
+                line = " " * (4 * (len(markers) - 1)) + line[indent:]
         else:
-            while indents and indent <= indents[-1]:
-                indents.pop()
-            if expand and indents:
-                depth = len(indents) - 1
-                extra = 4 * depth - indents[-1]
-                # A continuation is at least one indentation step past its marker.
-                if depth and indent >= indents[-1] + 2:
-                    line = " " * (extra + 2) + line
+            while markers and indent <= markers[-1][0]:
+                markers.pop()
+            if expand and len(markers) > 1:
+                _, content_column = markers[-1]
+                if indent >= content_column:
+                    # Preserve the line's offset from the owning item's content.
+                    extra = 4 * len(markers) - content_column
+                    line = " " * (indent + extra) + line[indent:]
         result.append(line)
     return "\n".join(result)
 
