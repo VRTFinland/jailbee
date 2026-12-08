@@ -190,6 +190,21 @@ describe("FrontPage", () => {
         } finally { wrapper.unmount(); input.remove() }
     })
 
+    it('opens docked details from the name link without navigating', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper, router} = setup()
+        const link = wrapper.get('tr[data-container="alpha-1"] a[data-row-link]')
+        expect(link.attributes('href')).toBe('/containers/alpha-1')
+        await link.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-1')
+        expect(wrapper.get('[aria-label="Container details"] .list-row-link').attributes('href')).toBe('/containers/alpha-1')
+        expect(wrapper.get('[aria-label="Container details"]').text()).toContain('Open container')
+        expect(wrapper.find('button[aria-label="Expand details"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
     it('shows details for the clicked row without navigating', async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, send, router} = setup()
@@ -221,6 +236,17 @@ describe("FrontPage", () => {
         await nextTick()
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'cpu', 'state'], sort_field: null, sort_desc: false}))
         wrapper.unmount()
+    })
+    it('navigates on a name click when details are not docked', async () => {
+        vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper, router} = setup()
+        await wrapper.get('a[data-row-link]').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-1')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        wrapper.unmount()
+        vi.unstubAllGlobals()
     })
     it('does not open a medium-width modal while navigating rows', async () => {
         vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
@@ -422,7 +448,8 @@ describe("FrontPage", () => {
         expect(link.text()).toBe('task-a')
         await link.trigger('click')
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/containers/alpha-task-a')
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
         wrapper.unmount()
     })
 

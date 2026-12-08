@@ -9,11 +9,17 @@ import ListCell from './ui/ListCell.vue'
 
 const props = defineProps<{
     row: ContainerRow; columns: ColumnHead[]; cellIndices: number[]; context: boolean
-    selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean
+    selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean; docked?: boolean
 }>()
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
-const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []}>()
+const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []; showDetails: []}>()
+function nameClick(event: MouseEvent, navigate: (event: MouseEvent) => void) {
+    if (props.docked && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault()
+        emit('showDetails')
+    } else navigate(event)
+}
 const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
 function rowClick(event: MouseEvent) {
     const target = event.target as Element
@@ -32,7 +38,7 @@ function rowClick(event: MouseEvent) {
             <div v-if="column.name === 'name'" class="name-cell" :style="{'--depth': row.depth}">
                 <span v-if="selecting" class="selection-mark" role="img" :aria-label="selected ? 'Selected' : 'Not selected'">{{ selected ? '✓' : '' }}</span>
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
-                <router-link class="ui-focus-ring" data-row-link :title="row.name" :to="{name: 'container', params: {name: row.name}}">{{ row.cells[cellIndices[index]] }}</router-link>
+                <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="nameClick($event, navigate)">{{ row.cells[cellIndices[index]] }}</a></router-link>
                 <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
             <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" />
