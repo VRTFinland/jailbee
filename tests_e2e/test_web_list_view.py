@@ -86,12 +86,26 @@ def test_medium_list_shows_dismissible_details_overlay(server: E2EServer, logged
     drawer = page.get_by_role("dialog", name="Container details")
     expect(drawer).not_to_be_visible()
     page.get_by_role("button", name="Expand details", exact=True).click()
-    expect(drawer.get_by_role("heading", name="main", exact=True)).to_be_visible()
+    expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).not_to_be_visible()
     after = table.bounding_box()
     assert after is not None
     assert after["width"] == pytest.approx(before["width"])
+
+
+def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1000, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    row.locator("td").first.click(modifiers=["Control"])
+    toolbar = page.get_by_role("toolbar")
+    button = page.get_by_role("button", name="Expand details")
+    expect(toolbar).to_be_visible()
+    expect(button).to_be_visible()
+    assert button.bounding_box()["y"] + button.bounding_box()["height"] <= toolbar.bounding_box()["y"]
 
 
 def test_very_narrow_list_scroll_keeps_container_name_visible(

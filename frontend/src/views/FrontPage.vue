@@ -39,10 +39,19 @@ const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overla
 function selectCursor(name: string) {
     cursor.value = name
 }
+function showDetails(name: string) {
+    selectCursor(name)
+    updateSettings({detailsPaneOpen: true})
+}
 watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)
 const detailsError = ref('')
-const cursorRow = computed(() => view.value?.repos.flatMap(repo => repo.containers).find(row => row.name === cursor.value))
+const cursorRepo = computed(() => view.value?.repos.find(repo => repo.containers.some(row => row.name === cursor.value)))
+const cursorRow = computed(() => cursorRepo.value?.containers.find(row => row.name === cursor.value))
+function openDetails() {
+    if (docked.value) updateSettings({detailsPaneOpen: true})
+    else overlayOpen.value = true
+}
 watch([cursor, paneOpen, layout], ([name, open, currentLayout], _old, onCleanup) => {
     details.value = null
     detailsError.value = ''
@@ -120,7 +129,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main class="workspace">
                 <div class="list-area">
                     <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :show-filter-notice="false" @cursor="selectCursor" @open="openContainer" />
+                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
                     <aside v-if="docked && paneOpen" id="list-details" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
@@ -129,12 +138,11 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                             :aria-valuemax="maxPaneWidth" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
                             @pointerdown.prevent="resizePane" @keydown="resizePaneKey" />
                         <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
-                        <ListDetails :name="cursor" :row="cursorRow" :details="details" :error="detailsError" @open="openContainer" />
+                        <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </aside>
-                    <IconButton v-else-if="docked" icon="expand-content" label="Expand details" @click="updateSettings({detailsPaneOpen: true})" />
-                    <Dialog v-else v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
-                        <template #trigger><IconButton icon="expand-content" label="Expand details" /></template>
-                        <ListDetails :name="cursor" :row="cursorRow" :details="details" :error="detailsError" @open="openContainer" />
+                    <IconButton v-if="!paneOpen" class="floating-details" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
+                    <Dialog v-if="!docked" v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
+                        <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
                     </Dialog>
                 </template>
             </main>
@@ -149,6 +157,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
+.floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--safe-area-bottom) + var(--md-target-row) + var(--md-space-32)); z-index: var(--md-layer-sticky); }
 /* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
     margin: 0 auto;
