@@ -2551,7 +2551,7 @@ def new_cmd(
             help=(
                 "Bind-mount the host repo RW into the container instead of "
                 "cloning. The positional argument is the container name "
-                "(not a branch). Incompatible with --base, --no-clone, and "
+                "(not a branch). Incompatible with the BASE positional, --no-clone, and "
                 "names containing '/'."
             ),
         ),
@@ -2953,7 +2953,7 @@ def new_cmd(
             error("--pr derives the branch from the PR; do not also pass a positional NAME.")
             raise typer.Exit(2)
         if base is not None:
-            error("--pr derives the branch from the PR; --base is not applicable.")
+            error("--pr derives the branch from the PR; the BASE positional is not applicable.")
             raise typer.Exit(2)
         if current:
             error("--pr derives the branch from the PR; --current is not applicable.")
@@ -3026,7 +3026,7 @@ def new_cmd(
     if mount:
         if base is not None:
             error(
-                "--base is for clone mode (creating a branch off an existing one); "
+                "The BASE positional is for clone mode (creating a branch off an existing one); "
                 "not applicable with --mount."
             )
             raise typer.Exit(2)

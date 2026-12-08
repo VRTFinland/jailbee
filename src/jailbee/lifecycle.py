@@ -1768,7 +1768,7 @@ def resolve_clone_ref(cfg: Config, opts: NewContainerOptions, *, autofetch: bool
                         f"and no remote named '{remote}' to fetch it from.\n"
                         f"Create it: git branch {source_branch}\n"
                         f"Or start from a branch this repo has: "
-                        f"jailbee new {opts.container_branch} --base <branch>"
+                        f"jailbee new {opts.container_branch} <base-branch>"
                     )
             elif is_local:
                 # The remote is there and the branch is checked out here; what
