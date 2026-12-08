@@ -32,7 +32,7 @@ def test_interactions_visible_to_multiple_pages(tmp_path: Path, browser: Browser
             if kind == "set":
                 expect(
                     self.other.locator('[data-container="harbor-studio"]').get_by_role(
-                        "img", name="running", exact=True
+                        "button", name="running, lifecycle of studio", exact=True
                     )
                 ).to_be_visible()
             if kind == "type":
