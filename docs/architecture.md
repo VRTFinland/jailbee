@@ -462,7 +462,8 @@ repository or container. The terminal dashboard's hand-offs (shell, tmux, an
 app) stay local to it, so it reports one visit itself when a hand-off ends
 after starting; a refused or failed-to-start hand-off, a cancelled menu and
 commands run outside a dashboard record nothing. A visit outside the client's repository scope, or to a
-target not gathered, is ignored. Each snapshot carries the order, most recent
+target not gathered (any target before the first gather), is ignored. A visit
+that leaves the order as it was is neither written nor broadcast. Each snapshot carries the order, most recent
 first, as `recent_repositories` and `recent_containers`, filtered like the rest of
 the snapshot for a scoped client. Targets missing from several gathers over a few
 minutes are pruned. The web dashboard's breadcrumb and logo menus use the order.
