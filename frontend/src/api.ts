@@ -47,6 +47,18 @@ export function apiHeaders(options: RequestInit = {}): Headers {
     return headers
 }
 
+export class ApiError extends Error {
+    readonly detail?: string
+
+    constructor(status: number, body: string) {
+        super(`API error ${status}: ${body}`)
+        try {
+            const parsed = JSON.parse(body)
+            if (typeof parsed?.detail === 'string') this.detail = parsed.detail
+        } catch { /* Non-JSON errors have no detail. */ }
+    }
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
     const res = await fetch(path, {...options, headers: apiHeaders(options)})
     if (res.status === 401) {
@@ -58,7 +70,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
         throw new Locked()
     }
     if (!res.ok) {
-        throw new Error(`API error ${res.status}: ${await res.text()}`)
+        throw new ApiError(res.status, await res.text())
     }
     return (await res.json()) as T
 }

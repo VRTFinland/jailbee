@@ -36,6 +36,124 @@ def send(ws, kind, **fields):
     ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
 
 
+def test_new_container_form_dispatches_background_create(mocker):
+    from jailbee.state_service.protocol import ActionEntry
+    from tests.web_fakes import FakeSnapshotSource
+
+    def admit(source, run):
+        source.runs.append(run)
+        source.entries[run.entry_id] = ActionEntry(
+            run.entry_id, run.argv, run.cwd, run.target, run.origin,
+            run.transport, run.repo_root, run.prefix,
+        )
+        source.on_update()
+
+    mocker.patch.object(FakeSnapshotSource, "run_action", admit)
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["new"]}),
+    )
+    with TestClient(create_app(deps)) as client:
+        response = client.post(
+            "/api/repos/alpha/new-container", json={"branch": "work/topic", "base": "dev"}
+        )
+        assert response.status_code == 200
+        (run,) = factory.only.runs
+        assert response.json()["entry_id"] == run.entry_id
+        assert run.argv == ["new", "--background", "--", "work/topic", "dev"]
+        assert (run.cwd, run.prefix, run.target, run.transport) == (
+            "/repos/alpha", "alpha", "work/topic", "web",
+        )
+
+
+def test_new_container_choices_use_the_selected_repos_default_and_host_branches(mocker):
+    from jailbee.web.routes import new_container_routes
+
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    load = mocker.patch.object(new_container_routes, "load_repo_config")
+    load.return_value.default_branch = "develop"
+    branches = mocker.patch.object(
+        new_container_routes, "host_branches", return_value=("local/topic", "release")
+    )
+    with TestClient(create_app(deps)) as client:
+        response = client.get("/api/repos/alpha/new-container")
+        assert response.status_code == 200
+        assert response.json() == {"default_branch": "develop", "branches": ["local/topic", "release"]}
+        assert str(load.call_args.args[0]) == "/repos/alpha"
+        branches.assert_called_once_with("/repos/alpha")
+
+
+@pytest.mark.parametrize(
+    "mode,scope,excluded,auth_enabled,status",
+    [
+        ("full", [], [], True, 401),
+        ("full", ["alpha"], [], False, 404),
+        ("full", [], ["alpha"], False, 404),
+        ("allowlist", [], [], False, 403),
+    ],
+)
+def test_new_container_routes_do_not_read_branches_or_dispatch_without_access(
+    mocker, mode, scope, excluded, auth_enabled, status
+):
+    from jailbee.web.routes import new_container_routes
+    from tests.web_fakes import FakeSnapshotSource
+
+    read = mocker.patch.object(new_container_routes, "host_branches")
+    run = mocker.patch.object(FakeSnapshotSource, "run_action")
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot()),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=auth_enabled,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset(scope)),
+        action_policy=RemoteWebConfig(
+            commands={"mode": mode, "allow": ["stop"]}, excluded_repos=excluded
+        ),
+    )
+    with TestClient(create_app(deps)) as client:
+        url = "/api/repos/alpha/new-container"
+        assert client.get(url).status_code == status
+        assert client.post(url, json={"branch": "work", "base": "dev"}).status_code == status
+    read.assert_not_called()
+    run.assert_not_called()
+
+
+def test_new_container_form_reports_state_service_refusal(mocker):
+    from tests.web_fakes import FakeSnapshotSource
+
+    def reject(source, run):
+        source.rejected[run.entry_id] = "Repository is no longer visible"
+        source.on_update()
+
+    mocker.patch.object(FakeSnapshotSource, "run_action", reject)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot()),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client:
+        response = client.post("/api/repos/alpha/new-container", json={"branch": "work", "base": "dev"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Repository is no longer visible"}
+
+
 def test_child_submenu_is_first_and_orders_children_by_activity():
     from datetime import timedelta
 
@@ -1481,16 +1599,11 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         assert "Egress…" in {i["label"] for i in flat_items(menus["repositories"]["alpha"])}
         new = repository[0]
         assert "argv" not in new
-        # Resolve the working directory again, not from the menu's old snapshot.
-        updated = snapshot_of(
-            replace(initial.groups[0], repo_root="/moved/alpha"), initial.groups[1], seq=2
-        )
-        updated = replace(updated, resumable_repos=["alpha"])
-        factory.only.push(updated)
+        # The menu leaf opens a form instead of running bare `new`.
         send(ws, "run_menu_item", request_id="new", item_id=new["id"])
-        receive(ws, "action_started")
-        assert factory.only.runs[-1].argv == ["new"]
-        assert factory.only.runs[-1].cwd == "/moved/alpha"
+        assert "New container form" in receive(ws, "action_rejected")["reason"]
+        assert factory.only.runs == []
+        factory.only.push(replace(initial, seq=2, resumable_repos=["alpha"]))
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
         resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
@@ -1505,7 +1618,7 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         factory.only.push(initial)
         send(ws, "run_menu_item", request_id="stale-resume", item_id=resume["id"])
         assert "stale" in receive(ws, "action_rejected")["reason"]
-        assert len(factory.only.runs) == 3
+        assert len(factory.only.runs) == 2
 
 
 def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
@@ -1977,9 +2090,9 @@ def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_
             rejected = receive(ws, "action_rejected")
             assert rejected["request_id"] == refused["label"]
             assert rejected["reason"] == refused["reason"]
-        # A permitted leaf still runs.
+        # The permitted New leaf opens a form instead of running bare `new`.
         send(ws, "run_menu_item", request_id="new", item_id=new["id"])
-        receive(ws, "action_started")
+        assert "New container form" in receive(ws, "action_rejected")["reason"]
 
 
 def test_a_policy_refused_leaf_is_not_runnable_and_gets_no_bulk_plan():

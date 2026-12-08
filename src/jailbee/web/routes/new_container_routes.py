@@ -1,0 +1,130 @@
+"""Repository-scoped inputs and dispatch for the web New container form."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, StringConstraints
+from starlette.concurrency import run_in_threadpool
+
+from jailbee.config import ConfigError, load_repo_config
+from jailbee.dashboard.commands import check_dashboard_command
+from jailbee.dashboard.menus import host_branches, new_container_argv
+from jailbee.dashboard.model import RepoGroup, RepoTarget
+from jailbee.dashboard.notifications import new_entry_id
+from jailbee.remote_ssh.router import RouteError
+from jailbee.state_service.protocol import RunAction
+from jailbee.web import auth_admin
+from jailbee.web.actions import host_environment
+from jailbee.web.deps import Context, RequireSession
+
+router = APIRouter(prefix="/api/repos/{prefix}/new-container")
+
+BranchInput = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)]
+
+
+class NewContainerInput(BaseModel):
+    branch: BranchInput
+    base: BranchInput
+
+
+class BranchChoices(BaseModel):
+    default_branch: str
+    branches: tuple[str, ...]
+
+
+class CreationAction(BaseModel):
+    entry_id: int
+
+
+async def _repository(ctx: Context, prefix: str) -> RepoGroup:
+    if not ctx.scope.allows(prefix) or prefix in ctx.deps.action_policy.excluded_repos:
+        raise HTTPException(404, "Unknown repository")
+    snapshot = await ctx.snapshot()
+    group = next((g for g in snapshot.groups if g.prefix == prefix), None) if snapshot else None
+    if group is None or group.repo_root is None:
+        raise HTTPException(404, "Unknown repository")
+    return group
+
+
+def _check_policy(ctx: Context, argv: list[str]) -> None:
+    try:
+        check_dashboard_command(
+            argv, ctx.deps.action_policy.policy, transport="web", excluded_prefixes=ctx.scope.excluded
+        )
+    except RouteError as exc:
+        raise HTTPException(403, str(exc)) from exc
+
+
+def _branch_choices(group: RepoGroup) -> BranchChoices:
+    target = RepoTarget.of(group)
+    assert target is not None
+    cfg = load_repo_config(target.repo_root)
+    return BranchChoices(default_branch=cfg.default_branch, branches=host_branches(group.repo_root))
+
+
+@router.get("")
+async def branch_choices(prefix: str, ctx: Context, _auth: RequireSession) -> BranchChoices:
+    group = await _repository(ctx, prefix)
+    await run_in_threadpool(_check_policy, ctx, ["new"])
+    try:
+        return await run_in_threadpool(_branch_choices, group)
+    except (ConfigError, ValueError, OSError) as exc:
+        raise HTTPException(409, "Could not read the repository's branches") from exc
+
+
+@router.post("")
+async def new_container(
+    prefix: str, payload: NewContainerInput, ctx: Context, auth: RequireSession
+) -> CreationAction:
+    subscriber = ctx.hub.attach()
+    try:
+        group = await _repository(ctx, prefix)
+        assert group.repo_root is not None
+        # Like other remote actions, address the repository by its checked cwd,
+        # not a --config path. The default autostart choice adds no options.
+        target = RepoTarget(Path(group.repo_root), config_path=None)
+        argv = new_container_argv(target, payload.branch, payload.base)[1:]
+        await run_in_threadpool(_check_policy, ctx, argv)
+        source = ctx.hub.source
+        entry_id = new_entry_id()
+        request = RunAction(
+            entry_id=entry_id,
+            argv=argv,
+            cwd=group.repo_root,
+            target=payload.branch,
+            origin=auth.session.device_name,
+            transport="web",
+            repo_root=group.repo_root,
+            prefix=prefix,
+            excluded_prefixes=sorted(ctx.scope.excluded),
+            environment=host_environment(),
+            owner_id=source.dashboard_id,
+        )
+        try:
+            source.run_action(request)
+        except (RuntimeError, OSError) as exc:
+            raise HTTPException(503, "Could not reach the dashboard runner") from exc
+        # A send is not admission. Report a state-service refusal on this
+        # request, then let the existing action stream carry CLI completion.
+        async with asyncio.timeout(5):
+            while entry_id not in source.action_entries():
+                if reason := source.action_rejection(entry_id):
+                    raise HTTPException(409, reason)
+                await subscriber.wait()
+        await run_in_threadpool(
+            auth_admin.record_event,
+            ctx.deps.engine,
+            "action_run",
+            clock=ctx.deps.clock,
+            device_name=auth.session.device_name,
+            source=" ".join(argv),
+        )
+        return CreationAction(entry_id=entry_id)
+    except TimeoutError as exc:
+        raise HTTPException(504, "Creation could not be confirmed; check the action queue") from exc
+    finally:
+        ctx.hub.detach(subscriber)

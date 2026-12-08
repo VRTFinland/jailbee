@@ -533,6 +533,10 @@ keys still work from the top of the container and repository popups. Each
 repository opens a submenu:
 Open repository view, all its compact container cards in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
+**New container…** asks for the new branch and its base in one form. The
+repository's default branch is prefilled; pick a host branch or type another
+name. **Create** starts background creation with the configured autostart
+defaults. A refusal keeps both inputs and shows the reason in the form.
 The menu order (repositories and containers, Other containers included) is most
 recently used first: web views opened and dashboard actions started on a
 container or repository, recorded per host user so every

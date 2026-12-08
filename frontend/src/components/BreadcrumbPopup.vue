@@ -16,7 +16,7 @@ import SessionTitle from "./ui/SessionTitle.vue"
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
-import {presentContextActions, useContextActions} from "../composables/contextActions"
+import {isNewContainerAction, presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
 import {menuContainers, menuSiblings} from "../menuOrder"
 import {settings} from "../settings"
@@ -39,7 +39,7 @@ const navigation = useSubmenus<PathEntry>(open)
 const {path, rows, enter, back} = navigation
 function repository(entry?: PathEntry) { return props.repos.find(repo => repo.prefix === entry?.repoPrefix) }
 function newContainer(repo: RepoRow) {
-    return flatMenuItems(dashboard?.state.repositoryMenus[repo.prefix] ?? []).find(item => item.label === 'New container…')
+    return flatMenuItems(dashboard?.state.repositoryMenus[repo.prefix] ?? []).find(isNewContainerAction)
 }
 function newContainerRows(repo: RepoRow) {
     const item = newContainer(repo)

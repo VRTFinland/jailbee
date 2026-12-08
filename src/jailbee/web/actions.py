@@ -1002,6 +1002,8 @@ class BrowserActions:
                 raise ValueError("This menu item opens a scoped browser view")
             if verb not in {v for _, v in leaves}:
                 raise ValueError("Unknown or stale menu item")
+            if kind == "repository" and verb == "new":
+                raise ValueError("Use the New container form")
             snapshot = self.ctx.hub.latest()
             if kind == "global":
                 argv = global_action_argv(verb)
