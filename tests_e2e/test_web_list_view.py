@@ -201,9 +201,10 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
     edge = menu.bounding_box()
     assert edge is not None and edge["x"] >= 0 and edge["x"] + edge["width"] <= 1001
     page.keyboard.press("Escape")
+    button_box = trigger.bounding_box()
     trigger.click()
     expect(menu).to_be_visible()
-    button_box, anchor_box = trigger.bounding_box(), menu.bounding_box()
+    anchor_box = menu.bounding_box()
     assert button_box is not None and anchor_box is not None
     assert anchor_box["x"] + anchor_box["width"] == pytest.approx(
         button_box["x"] + button_box["width"], abs=8

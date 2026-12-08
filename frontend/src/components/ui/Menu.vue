@@ -2,6 +2,7 @@
 import {computed, ref} from "vue"
 import {DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem} from "reka-ui"
 import {useOverlayScope} from "./overlayScope"
+import {rootZoom} from "../../composables/rootZoom"
 import MenuEntries from "./MenuEntries.vue"
 import SubmenuLevels from "./SubmenuLevels.vue"
 import SubmenuBack from "./SubmenuBack.vue"
@@ -17,7 +18,12 @@ const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
 const reference = computed(() => {
     const point = props.pointer
-    return point ? {getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0)} : undefined
+    if (!point) return undefined
+    // A virtual point has no element scale, but the popup is inside the zoomed root.
+    return {getBoundingClientRect: () => {
+        const zoom = rootZoom()
+        return new DOMRect(point.x / zoom, point.y / zoom, 0, 0)
+    }}
 })
 const scope = useOverlayScope(anchor, open)
 const navigation = useSubmenus<MenuSubmenu>(open, {
