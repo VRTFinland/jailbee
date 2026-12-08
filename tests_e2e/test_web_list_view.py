@@ -187,6 +187,7 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
     trigger = row.get_by_role("button", name="Actions for main", exact=True)
     menu = page.get_by_role("menu", name="Actions for main", exact=True)
     link = row.get_by_role("link", name="main", exact=True)
+    expect(trigger).to_be_attached()
     link.click(button="right")
     expect(menu).to_be_visible()
     box = menu.bounding_box()

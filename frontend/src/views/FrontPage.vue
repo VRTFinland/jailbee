@@ -21,7 +21,12 @@ const props = withDefaults(defineProps<{refreshMs?: number}>(), {refreshMs: 60_0
 
 const dashboard = useDashboard()
 const readableTop = ref(0)
-const pager = usePager(() => readableTop.value)
+const repoList = ref<InstanceType<typeof RepoList>>()
+const tableViewport = () => repoList.value?.tableViewport ?? null
+const pager = usePager(
+    () => tableViewport()?.querySelector('thead')?.getBoundingClientRect().height ?? readableTop.value,
+    undefined, undefined, tableViewport,
+)
 const eink = computed(() => settings.displayProfile === "eink")
 const layout = useContainerLayout()
 const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
@@ -140,7 +145,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
             <main class="workspace">
                 <div class="list-area">
                     <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                    <RepoList v-else :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
+                    <RepoList v-else ref="repoList" :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
                     <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">

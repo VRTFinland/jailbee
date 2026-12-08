@@ -701,7 +701,7 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
 
     page.route_web_socket("**/api/ws", connect)
     log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("link", name="main", exact=True).click()
+    page.get_by_role("link", name="main", exact=True).dblclick()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     page.get_by_role("button", name=re.compile(r"^Details ")).click()
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
@@ -720,7 +720,7 @@ def test_concurrent_details_views_remain_open_without_timeout(
         )
     )
     panel_page = logged_in
-    panel_page.get_by_role("link", name="main", exact=True).click()
+    panel_page.get_by_role("link", name="main", exact=True).dblclick()
     expect(panel_page).to_have_url(f"{server.url}/#/containers/work-main")
     panel = panel_page.locator(".page")
     panel_page.get_by_role("button", name=re.compile(r"^Details ")).click()

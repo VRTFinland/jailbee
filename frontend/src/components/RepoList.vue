@@ -134,6 +134,8 @@ function families(rows: ContainerRow[]) {
     for (const row of rows) append(row)
     return result
 }
+const table = ref<InstanceType<typeof ContainerList>>()
+defineExpose({tableViewport: computed(() => table.value?.viewport ?? null)})
 const selectionBar = ref<HTMLElement>()
 watch(selectionBar, (bar, _old, onCleanup) => {
     const measure = () => emit('selectionHeight', bar?.offsetHeight ?? 0)
@@ -233,7 +235,7 @@ onBeforeUnmount(() => {
 <template>
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
-    <ContainerList v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
+    <ContainerList ref="table" v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
         :selecting="selecting" :selected="selected" :cursor="cursor" :docked="docked" @show-details="(name, section) => emit('showDetails', name, section)" @select="selectRow" @cursor="emit('cursor', $event)" @open="emit('open', $event)">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
