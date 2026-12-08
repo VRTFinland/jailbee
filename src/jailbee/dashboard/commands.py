@@ -53,12 +53,37 @@ def remote_unlocks(policy: RemotePolicy | None, transport: Transport) -> router.
     return router.RemoteUnlocks.of(policy, transport=transport)
 
 
+def _approved_outbox_policy_argv(argv: Sequence[str]) -> Sequence[str]:
+    """Exempt only the exact revision-pinned apply the Outbox controller builds."""
+    from jailbee.dashboard.outbox import outbox_apply_argv
+
+    args = list(argv)
+    if len(args) >= 7 and args[:2] == ["outbox", "apply"]:
+        _, _, name, proposal, _, revision, *_ = args
+        if (
+            revision
+            and all(value and not value.startswith("-") for value in (name, proposal, revision))
+            and args
+            == outbox_apply_argv(
+                name,
+                proposal,
+                revision,
+                yes=True,
+                draft="--draft" in args[7:],
+                foreign="--foreign" in args[7:],
+            )
+        ):
+            return [*args[:6], *args[7:]]
+    return argv
+
+
 def check_dashboard_command(
     argv: Sequence[str],
     policy: RemotePolicy | None,
     *,
     transport: Transport,
     excluded_prefixes: frozenset[str] | None = None,
+    approved_outbox: bool = False,
 ) -> None:
     """Refuse dashboard-launched remote commands outside the transport's policy.
 
@@ -73,7 +98,7 @@ def check_dashboard_command(
 
     excluded = scope_for_session().excluded if excluded_prefixes is None else excluded_prefixes
     router.policy_allows(
-        argv,
+        _approved_outbox_policy_argv(argv) if transport == "web" and approved_outbox else argv,
         policy.commands,
         restrict_host=policy.restrict_host,
         scope=RemoteRepoScope(excluded | frozenset(policy.excluded_repos)),

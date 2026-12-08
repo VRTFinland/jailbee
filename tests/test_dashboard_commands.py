@@ -326,6 +326,30 @@ def test_the_same_command_is_judged_by_the_policy_passed_not_the_transport_name(
     assert permitted(["doctor"], closed_policy, transport="web") is False
 
 
+def test_only_server_approved_pinned_web_outbox_apply_can_skip_cli_confirmation() -> None:
+    policy = _web_policy(mode="full")
+    approved = ["outbox", "apply", "alpha-x", "pr/a.json", "--revision", "r1", "-y", "--draft"]
+    check_dashboard_command(approved, policy, transport="web", approved_outbox=True)
+    with pytest.raises(RouteError, match="may not set --yes"):
+        check_dashboard_command(approved, policy, transport="web")
+    with pytest.raises(RouteError, match="may not set --yes"):
+        check_dashboard_command(approved, RemoteSSHConfig(), transport="ssh", approved_outbox=True)
+    for invalid in (
+        [*approved[:4], "-y"],
+        [*approved, "--force"],
+        [*approved, "--config=/tmp/host"],
+    ):
+        with pytest.raises(RouteError):
+            check_dashboard_command(invalid, policy, transport="web", approved_outbox=True)
+    with pytest.raises(RouteError, match="not allowed"):
+        check_dashboard_command(
+            approved,
+            _web_policy(mode="allowlist", allow=["ls"]),
+            transport="web",
+            approved_outbox=True,
+        )
+
+
 def test_local_transport_ignores_the_policy() -> None:
     assert permitted(["apply"], RemotePolicy(), transport="none") is True
 

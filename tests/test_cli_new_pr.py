@@ -47,6 +47,14 @@ def test_new_pr_rejects_conflicting_flags(tmp_path, mocker, extra, expected_msg)
     assert expected_msg.lower() in result.output.lower()
 
 
+def test_new_mount_rejects_base_with_positional_syntax(tmp_path, mocker):
+    _setup(tmp_path, mocker)
+    result = _run(["new", "feature", "main", "--mount", "--no-autostart"])
+    assert result.exit_code == 2, result.output
+    assert "BASE" in result.output
+    assert "--base" not in result.output
+
+
 def test_no_fetch_without_pr_errors(tmp_path, mocker):
     _setup(tmp_path, mocker)
     result = _run(["new", "feat/x", "--no-fetch", "--no-clone", "--no-autostart"])

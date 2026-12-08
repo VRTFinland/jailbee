@@ -874,7 +874,9 @@ class StateServer:
                 ),
             )
 
-    def _check_policy(self, client: _Client, argv: list[str]) -> Any:
+    def _check_policy(
+        self, client: _Client, argv: list[str], *, approved_outbox: bool = False
+    ) -> Any:
         from jailbee.dashboard.commands import check_dashboard_command
         from jailbee.global_config import default_global_config_path, load_global_config
 
@@ -883,7 +885,11 @@ class StateServer:
             config, _ = load_global_config(default_global_config_path())
             policy = getattr(config.remote, client.transport)
         check_dashboard_command(
-            argv, policy, transport=client.transport, excluded_prefixes=client.excluded_prefixes
+            argv,
+            policy,
+            transport=client.transport,
+            excluded_prefixes=client.excluded_prefixes,
+            approved_outbox=approved_outbox,
         )
         return policy
 
@@ -958,7 +964,9 @@ class StateServer:
             )
             return None
         try:
-            policy = self._check_policy(client, request.argv)
+            policy = self._check_policy(
+                client, request.argv, approved_outbox=request.approved_outbox
+            )
             root, prefix, cwd = request.repo_root, request.prefix, request.cwd
             if client.transport != "none":
                 if self._repo_free_action(request.argv):
@@ -1075,6 +1083,7 @@ class StateServer:
                     address_flags=request.address_flags,
                     cancellation=cancellation,
                     environment=environment,
+                    approved_outbox=request.approved_outbox,
                 )
                 finish = ActionFinish(
                     request.entry_id,
@@ -1518,7 +1527,8 @@ class StateServer:
         try:
             if not self._resolve_action_scope(entry, client):
                 raise ValueError("action is outside the dashboard scope")
-            self._check_policy(client, entry.argv)
+            # An admitted web apply was already revision-pinned and approved.
+            self._check_policy(client, entry.argv, approved_outbox=entry.transport == "web")
             if cancellation is None:
                 raise ValueError("the action has not started yet")
         except (ValueError, OSError) as exc:

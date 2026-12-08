@@ -1203,11 +1203,7 @@ class OutboxController:
             self._status(reason)
             return
         name, revision = container.name, proposal.revision
-        if self.run_publish is not None and (
-            self.state.abilities.publish or self.state.abilities.publish_hand_off
-        ):
-            self._interactive_publish(dob.outbox_apply_argv(name, proposal.id, revision, yes=False))
-        elif self.state.abilities.publish:
+        if self.state.abilities.publish:
             self._start(
                 "planning…",
                 f"outbox-plan:{name}:{proposal.id}",
@@ -1217,8 +1213,12 @@ class OutboxController:
             )
         elif self.state.abilities.publish_hand_off:
             # Over SSH `-y` is refused: the interactive apply asks under its own plan.
-            rc = self.runner.hand_off(dob.outbox_apply_argv(name, proposal.id, revision, yes=False))
-            self._after_mutation(() if rc is not None else ("outbox apply did not run",))
+            argv = dob.outbox_apply_argv(name, proposal.id, revision, yes=False)
+            if self.run_publish is not None:
+                self._interactive_publish(argv)
+            else:
+                rc = self.runner.hand_off(argv)
+                self._after_mutation(() if rc is not None else ("outbox apply did not run",))
         else:
             self._status("publishing is not available here")
 
@@ -1296,7 +1296,14 @@ class OutboxController:
             if self._publish_token is token:
                 self._publish_token = None
             self.state = replace(self.state, busy=None)
-            self._after_mutation(_lines(result.stdout, result.stderr) or ("published",))
+            self._after_mutation(
+                _lines(result.stdout, result.stderr)
+                or (
+                    "published"
+                    if result.returncode == 0
+                    else f"publication exited {result.returncode}",
+                )
+            )
 
         self._start(
             current_busy,
@@ -1661,7 +1668,11 @@ class OutboxController:
 
             def done(result: JobResult) -> None:
                 self.state = replace(self.state, busy=None)
-                summary = _lines(result.stdout, result.stderr) or ("published",)
+                summary = _lines(result.stdout, result.stderr) or (
+                    "published"
+                    if result.returncode == 0
+                    else f"publication exited {result.returncode}",
+                )
                 results.extend(f"{_safe(pid)}: {line}" for line in summary)
                 advance()
 
