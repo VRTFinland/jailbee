@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from jailbee import lifecycle
-from jailbee.agent_status import AgentSummary
+from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.git_status import GitStatus
 from jailbee.lifecycle import ContainerInfo, ls_field_specs
 
@@ -35,6 +35,18 @@ def _key(field: str, c: ContainerInfo):  # type: ignore[no-untyped-def]
 def test_every_field_has_a_sort_key():
     missing = [f.name for f in ls_field_specs(now=NOW) if f.sort is None]
     assert sorted(set(missing) - UNSORTABLE) == []
+
+
+def test_context_sorts_by_known_fill_then_unknown_window():
+    def usage(tokens: int, window: int | None) -> ContainerInfo:
+        mark = SessionMark("busy", context_tokens=tokens, context_window=window)
+        summary = AgentSummary("claude", "busy", None, None, 1, sessions=(mark,))
+        return _c(agent_status=(summary,))
+
+    assert _key("context", usage(120_000, 200_000)) < _key("context", usage(80_000, 100_000))
+    assert _key("context", usage(80_000, 100_000)) > _key("context", usage(300_000, None))
+    assert _key("context", usage(100_000, None)) < _key("context", usage(300_000, None))
+    assert _key("context", _c()) is None
 
 
 def test_text_keys_ignore_case_and_missing_is_none():

@@ -4538,6 +4538,14 @@ def ls_field_specs(
             names.append(f"[dim]+{hidden}[/dim]")
         return ", ".join(names)
 
+    def _context_key(c: ContainerInfo) -> table_format.SortKey | None:
+        mark = agent_status.fullest_context(c.agent_status)
+        if mark is None or mark.context_tokens is None:
+            return None
+        if mark.context_window:
+            return (1, mark.context_tokens / mark.context_window)
+        return (0, mark.context_tokens)
+
     def _context_cell(c: ContainerInfo) -> str:
         mark = agent_status.fullest_context(c.agent_status)
         if mark is None or mark.context_tokens is None:
@@ -5071,6 +5079,8 @@ def ls_field_specs(
         ),
         table_format.FieldSpec(
             name="context",
+            sort=_context_key,
+            sort_desc_first=True,
             header="CONTEXT",
             cell=_context_cell,
             json=lambda c: (
