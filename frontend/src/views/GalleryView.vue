@@ -299,6 +299,13 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
     {agent: 'claude', account: 'No observation', display_label: 'No observation', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: []},
     {agent: 'claude', account: 'Expired', display_label: 'Expired', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-04T11:59:00Z'}]},
 ]
+const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
+    ...COMPACT_QUOTA_SAMPLES[0]!, current: true, windows: [
+        {name: 'five_hour', used_percentage: 92, resets_at: '2099-01-01T00:00:00Z'},
+        {name: 'seven_day', used_percentage: 63, resets_at: '2099-01-01T00:00:00Z'},
+    ],
+}]
+
 </script>
 
 <template>
@@ -638,8 +645,8 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="[COMPACT_QUOTA_SAMPLES[0]!]" />
-                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" agent-state="idle" />
+                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
+                            <ContextBar :context="{context_tokens: 75000, context_window: 1000000, context_level: 'ok'}" cache="cold" :cache-age="750" agent-state="idle" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" agent-state="error:rate limit" />
                         </div>
                         <ContextMeter :context="{context_tokens: 100000, context_window: 200000, context_level: 'ok'}" />

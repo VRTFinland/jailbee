@@ -185,6 +185,39 @@ def _open_gallery(page: Page) -> None:
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
 
 
+def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    strip = panel.locator(".context-strip").filter(has_text="75k / 1M")
+    weekly = strip.locator('[data-window="seven_day"]')
+    short = strip.locator('[data-window="five_hour"]')
+    runner = strip.get_by_role("button", name="Quota for default · opus-5.5")
+    expect(weekly).to_have_text("7d 63 %")
+    expect(short).to_have_text("5h 92 %")
+    expect(runner.locator(".runner-text")).to_be_visible()
+    expect(runner.locator(".runner-profile")).to_be_hidden()
+    expect(strip.locator(".cache-long")).to_be_visible()
+
+    strip.evaluate("el => { el.style.width = '200px' }")
+    expect(runner.locator(".runner-text")).to_be_hidden()
+    expect(strip.locator(".cache-short")).to_be_visible()
+    assert short.evaluate("el => el.getBoundingClientRect().right <= el.closest('.context-strip').getBoundingClientRect().right")
+    expect(short).to_have_text("5h 92 %")
+    runner.focus()
+    expect(page.get_by_role("tooltip")).to_contain_text("Quota for default · opus-5.5")
+    page.keyboard.press("Escape")
+    strip.evaluate("el => el.style.removeProperty('width')")
+    expect(runner.locator(".runner-text")).to_be_visible()
+
+    page.emulate_media(forced_colors="active")
+    expect(short).to_have_css("mix-blend-mode", "normal")
+    assert weekly.evaluate("el => getComputedStyle(el).color") == short.evaluate(
+        "el => getComputedStyle(el).color"
+    )
+
+
 def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

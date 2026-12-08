@@ -48,6 +48,16 @@ def test_two_space_nested_lists_render_nested_without_changing_code_or_four_spac
     assert "<li>Existing four-space form<ul>\n<li>remains a nested item</li>" in html
 
 
+def test_nested_list_preserves_indented_code_and_continuation():
+    source = "- Parent\n  - Child\n\n        - literal code\n\n    Continued child."
+    root = ET.fromstring("<div>" + render_markdown(source) + "</div>")
+    child = root.find("./ul/li/ul/li")
+    assert child is not None
+    code = child.find(".//pre/code")
+    assert code is not None and "- literal code" in "".join(code.itertext())
+    assert any(p.text == "Continued child." for p in child.findall("p"))
+
+
 def test_mermaid_fence_keeps_escaped_source_and_other_fences_unchanged():
     html = render_markdown(
         '```mermaid\ngraph LR\n A["<script>alert(1)</script>"] --> B\n```\n\n```text\nhello\n```'

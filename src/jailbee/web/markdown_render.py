@@ -280,38 +280,45 @@ def _normalize_nested_lists(text: str) -> str:
     """Expand agent-style two-space list nesting without touching fenced code."""
     result: list[str] = []
     fence: str | None = None
-    list_indent: int | None = None
+    indents: list[int] = []
     expand = False
     for line in text.split("\n"):
         opening = _FENCED_RE.match(line)
         if fence is not None:
-            if opening and opening.group(1).startswith(fence):
+            if opening and opening.group(1).startswith(fence) and not line[opening.end() :].strip():
                 fence = None
             result.append(line)
-            list_indent = None
             continue
         if opening:
             fence = opening.group(1)
             result.append(line)
-            list_indent = None
+            indents.clear()
+            expand = False
             continue
-        match = _LIST_RE.match(line)
-        if match:
-            indent = len(line) - len(line.lstrip(" "))
-            if indent == 0:
-                list_indent = None
+        if not line.strip():
+            result.append(line)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if _LIST_RE.match(line) and (not indents or indent < indents[-1] + 4):
+            while indents and indents[-1] >= indent:
+                indents.pop()
+            if not indents:
                 expand = False
-            elif list_indent is None:
-                list_indent = indent
+            elif indents == [0]:
                 expand = indent == 2
+            indents.append(indent)
             if expand:
-                line = " " * (indent * 2) + line[indent:]
-            result.append(line)
+                line = " " * (4 * (len(indents) - 1)) + line[indent:]
         else:
-            result.append(line)
-            if line.strip():
-                list_indent = None
-                expand = False
+            while indents and indent <= indents[-1]:
+                indents.pop()
+            if expand and indents:
+                depth = len(indents) - 1
+                extra = 4 * depth - indents[-1]
+                # A continuation is at least one indentation step past its marker.
+                if depth and indent >= indents[-1] + 2:
+                    line = " " * (extra + 2) + line
+        result.append(line)
     return "\n".join(result)
 
 
