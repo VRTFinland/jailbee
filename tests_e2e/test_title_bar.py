@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, WebSocketRoute, expect
+
+from jailbee.web.protocol import PROTOCOL_VERSION
 
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin, open_settings_overlay
@@ -24,6 +27,46 @@ def chrome_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
     server = make_server(agent_homes={"work": [("claude", home)]}.get)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     return server
+
+
+def test_new_session_from_breadcrumb(page: Page, chrome_server: E2EServer) -> None:
+    started = False
+    new_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+    def sessions(route: Route) -> None:
+        route.fulfill(json={"container": "work-main", "repo": "work", "sessions": [
+            {"session_id": new_id, "agent": "claude", "live": True, "title": "", "last_activity": None, "models": []}
+        ] if started else [], "new_session": {"effective": "claude", "agents": [], "resumable": []}})
+
+    def summary(route: Route) -> None:
+        response = route.fetch()
+        body = response.json()
+        body["container"] = "work-main"
+        route.fulfill(response=response, json=body)
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def outgoing(message: str | bytes) -> None:
+            nonlocal started
+            payload = json.loads(message)
+            if payload.get("type") == "open_agent_session":
+                started = True
+                route.send(json.dumps({"v": PROTOCOL_VERSION, "type": "action_started", "request_id": payload["request_id"], "entry_id": 7}))
+            else:
+                upstream.send(message)
+
+        route.on_message(outgoing)
+        upstream.on_message(route.send)
+
+    page.route("**/api/containers/work-main/sessions", sessions)
+    page.route("**/summary", summary)
+    page.route_web_socket("**/api/ws", connect)
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.goto(f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role("button", name=SESSION_TITLE, exact=True).click()
+    page.get_by_role("dialog", name=SESSION_TITLE).get_by_role("button", name="New session (claude)").click()
+    expect(page).to_have_url(f"{chrome_server.url}/#/repos/work/sessions/claude/{new_id}")
 
 
 def test_subagent_reader_settings_drawer_reaches_viewport_bottom(

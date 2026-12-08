@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import {computed, provide, watch} from "vue"
+import {computed, provide, ref, watch} from "vue"
+import {apiFetch} from "../api"
+import {useAgentSessionStart} from "../composables/useAgentSessionStart"
+import type {ContainerSessionList} from "../protocol"
 import {useRoute} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
@@ -34,6 +37,22 @@ const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
 const actions = useContextActions()
 const dashboard = useDashboard()
+const newSession = ref<ContainerSessionList['new_session']>(null)
+const {start: startSession, starting} = useAgentSessionStart(() => props.row?.name ?? '')
+watch(() => [open.value, props.level, props.row?.name] as const, async ([isOpen, level, name], _, onCleanup) => {
+    let current = true
+    onCleanup(() => { current = false })
+    newSession.value = null
+    if (!isOpen || level !== 'session' || !name) return
+    try {
+        const list = await apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
+        if (current) newSession.value = list.new_session
+    } catch { /* The menu remains usable without session-start options. */ }
+})
+function openSession(agent: string | null = null) {
+    open.value = false
+    void startSession({agent})
+}
 type PathEntry = MenuSubmenu & {repoPrefix?: string}
 const navigation = useSubmenus<PathEntry>(open)
 const {path, rows, enter, back} = navigation
@@ -130,6 +149,10 @@ function select(id: string) {
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
                     <template v-else-if="level === 'session'">
+                        <template v-if="newSession">
+                            <MenuRow action :disabled="starting" @click="openSession()">{{ newSession.effective ? `New session (${newSession.effective})` : 'New session' }}</MenuRow>
+                            <MenuRow v-for="agent in newSession.agents" :key="agent" action :disabled="starting" @click="openSession(agent)">New session with {{ agent }}</MenuRow>
+                        </template>
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
                             :current="session?.agent === s.agent && session?.id === s.session_id" @click="close">
