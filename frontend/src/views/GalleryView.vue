@@ -747,6 +747,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Toast label="Refresh failed" kind="failed" />
                     </div>
                     <div class="group">
+                        <h3 class="group-title">Command question</h3>
+                            <Dialog title="Command question" maximizable close-label="Later question">
+                                <template #trigger><Button>Open command question</Button></template>
+                                <CommandQuestion :prompt="{id: 1, kind: 'confirm', question: 'Continue the merge?', detail: 'The current branch is up to date. The merge will preserve commits on both branches.', options: []}" />
+                            </Dialog>
+                    </div>
+                    <div class="group">
                         <h3 class="group-title">Overlays</h3>
                         <div class="samples">
                             <Dialog title="Destroy dev-plan?" description="The container and its uncommitted work are deleted.">
@@ -755,10 +762,6 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                                     <Button variant="text" @click="close">Cancel</Button>
                                     <Button variant="danger" @click="close">Destroy</Button>
                                 </template>
-                            </Dialog>
-                            <Dialog title="Command question" maximizable close-label="Later question">
-                                <template #trigger><Button>Open command question</Button></template>
-                                <CommandQuestion :prompt="{id: 1, kind: 'confirm', question: 'Continue the merge?', detail: 'The current branch is up to date. The merge will preserve commits on both branches.', options: []}" />
                             </Dialog>
                             <Dialog title="Action output" maximizable fixed>
                                 <template #trigger><Button>Open resizable dialog</Button></template>
