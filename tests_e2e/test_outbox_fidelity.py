@@ -297,8 +297,12 @@ def test_phone_child_preview_names_publication_scope(
         "apply",
         "alpha-one",
         "pr/second.json",
+        "--dry-run",
+        "--foreign",
         "--revision",
         "rev-second",
+        "-o",
+        "json",
     ]
 
 
