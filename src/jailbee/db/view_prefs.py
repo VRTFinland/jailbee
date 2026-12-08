@@ -15,6 +15,8 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from sqlalchemy import func
+from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session
 
 from jailbee.db.models import ViewPrefs
@@ -112,23 +114,20 @@ def save_view_state(engine: Engine, frontend: str, state: ViewState) -> None:
     that did not change anything — a set has no order, and churning the
     column on every write would make the row's history useless.
     """
-    with Session(engine) as session:
-        row = session.get(ViewPrefs, frontend)
-        if row is None:
-            row = ViewPrefs(frontend=frontend)
-            session.add(row)
-        row.columns = None if state.columns is None else json.dumps(list(state.columns))
-        row.folded_repos = json.dumps(sorted(state.folded))
-        row.show_empty_repos = state.show_empty_repos
-        row.hidden_repos = json.dumps(sorted(state.hidden_repos))
-        row.show_details = state.show_details
-        row.details_rows = state.details_rows
-        row.sort_field = state.sort_field
-        row.sort_desc = state.sort_desc
-        row.show_system = state.show_system
-        # Never lowered: both front-ends build the `ViewState` they save from
-        # their own fields, which carry no version, and a fold or a toggle
-        # must not make the next launch re-run a column migration the user
-        # has since undone.
-        row.columns_version = max(row.columns_version, state.columns_version)
-        session.commit()
+    values = {
+        "columns": None if state.columns is None else json.dumps(list(state.columns)),
+        "folded_repos": json.dumps(sorted(state.folded)),
+        "show_empty_repos": state.show_empty_repos,
+        "hidden_repos": json.dumps(sorted(state.hidden_repos)),
+        "show_details": state.show_details,
+        "details_rows": state.details_rows,
+        "sort_field": state.sort_field,
+        "sort_desc": state.sort_desc,
+        "show_system": state.show_system,
+        "columns_version": state.columns_version,
+    }
+    statement = insert(ViewPrefs).values(frontend=frontend, **values)
+    # A routine save without a version must not re-arm a column migration.
+    updates = {**values, "columns_version": func.max(ViewPrefs.columns_version, state.columns_version)}
+    with engine.begin() as connection:
+        connection.execute(statement.on_conflict_do_update(index_elements=["frontend"], set_=updates))

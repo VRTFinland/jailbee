@@ -48,6 +48,37 @@ def test_save_is_upsert_not_duplicate() -> None:
     assert rows[0].columns == '["state"]'
 
 
+def test_concurrent_first_saves_do_not_violate_the_frontend_key(tmp_path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from sqlalchemy import event
+
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
+
+    db_engine = create_engine(f"sqlite:///{tmp_path / 'state.sqlite'}")
+    SQLModel.metadata.create_all(db_engine)
+    both_read = Barrier(2, timeout=5)
+
+    def synchronize_reads(_conn, _cursor, sql, *_args):
+        # If a save looks up the row before inserting it, let both writers
+        # see the same missing row. An atomic upsert doesn't have that read.
+        if sql.startswith("SELECT") and "FROM view_prefs" in sql:
+            both_read.wait()
+
+    event.listen(db_engine, "after_cursor_execute", synchronize_reads)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            writes = [
+                workers.submit(save_view_state, db_engine, "web", ViewState(columns=(name,)))
+                for name in ("name", "state")
+            ]
+            assert [write.exception(timeout=10) for write in writes] == [None, None]
+    finally:
+        event.remove(db_engine, "after_cursor_execute", synchronize_reads)
+    assert load_view_state(db_engine, "web").columns in {("name",), ("state",)}
+
+
 def test_the_two_frontends_do_not_share_state() -> None:
     from jailbee.db.view_prefs import (
         FRONTEND_TUI,
