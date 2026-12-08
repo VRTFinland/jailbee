@@ -128,6 +128,11 @@ def save_view_state(engine: Engine, frontend: str, state: ViewState) -> None:
     }
     statement = insert(ViewPrefs).values(frontend=frontend, **values)
     # A routine save without a version must not re-arm a column migration.
-    updates = {**values, "columns_version": func.max(ViewPrefs.columns_version, state.columns_version)}
+    updates = {
+        **values,
+        "columns_version": func.max(ViewPrefs.columns_version, state.columns_version),
+    }
     with engine.begin() as connection:
-        connection.execute(statement.on_conflict_do_update(index_elements=["frontend"], set_=updates))
+        connection.execute(
+            statement.on_conflict_do_update(index_elements=["frontend"], set_=updates)
+        )

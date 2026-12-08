@@ -30,9 +30,11 @@ def test_interactions_visible_to_multiple_pages(tmp_path: Path, browser: Browser
                 self.other.goto(page.url)
                 expect(self.other.get_by_role("banner")).to_be_visible()
             if kind == "set":
-                expect(self.other.locator('[data-container="harbor-studio"]').get_by_role(
-                    "img", name="running", exact=True
-                )).to_be_visible()
+                expect(
+                    self.other.locator('[data-container="harbor-studio"]').get_by_role(
+                        "img", name="running", exact=True
+                    )
+                ).to_be_visible()
             if kind == "type":
                 expect(page.locator('input[type="search"]')).to_have_value("demo")
 
