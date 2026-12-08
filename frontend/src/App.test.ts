@@ -315,15 +315,16 @@ describe("App", () => {
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
-        // The dismissed entry is gone at once; a newly finished one is what Clear archive sweeps.
+        // The failed entries are gone, their notices left; a newly finished entry joins them.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label^="Dismiss all"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished'})
-        // The service answers the one request with the entries gone and their notices resolved.
-        await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
-        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, true), notice(2, true)]})
+        // Dismiss all puts every row away through the service's dismiss model.
+        expect(socket.sent.filter(message => (message as {type: string}).type === 'dismiss_notification').map(message => (message as unknown as {key: string}).key).sort())
+            .toEqual(['["action","1"]', '["action","2"]', '["action","3"]'])
+        // The service archives the notices and acknowledges the finished entry.
+        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [{...notice(1, false), archived: true}, {...notice(2, false), archived: true}, {...notice(3, true), type: 'action_succeeded'}]})
         expect(document.title).toBe("JailBee")
         expect(icon.getAttribute("href")).toBe("/icon-192.png")
         icon.remove()
@@ -715,12 +716,12 @@ describe("App", () => {
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
-        // The dismissed entry is gone at once; a newly finished one is what Dismiss all removes.
+        // The dismissed entry is gone at once; a newly finished one is what Dismiss all archives.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Dismiss all (1)"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'clear_finished', entry_ids: [3]})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","3"]'})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()
