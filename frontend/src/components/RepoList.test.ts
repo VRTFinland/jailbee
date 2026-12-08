@@ -212,6 +212,36 @@ describe("RepoList", () => {
         expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.compact[data-container="alpha-1"]')).toBeTruthy()
     })
 
+    it('links each populated section cell and leaves plain cells to the cursor', async () => {
+        const info = view.repos[0].containers[0]
+        const columns = ['name', 'sync', 'wt', 'conflict', 'ahead_count', 'behind_count', 'host_ahead',
+            'host_behind', 'network', 'loose_until', 'mounts', 'inbox', 'created']
+        const row = {...info, cells: ['1', '↑0 ↓1', 'clean', 'conflict', '0', '1', '2', '3', '2h', 'later', 'AWS', '2', '1d'], card: {
+            sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+            memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const},
+            git: {ahead: 0, behind: 1, target: 'host' as const}, inbox_unread: 2,
+            exceptions: {loose: true, loose_seconds_left: 7200, egress: ['example.net'],
+                mounts: [{kind: 'aws', letter: 'A', configured: true, attached: true, seconds_left: 120, level: 'short' as const}]},
+        }}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
+            columns: columns.map(name => ({name, header: name})), repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
+        const hrefs = cells.slice(1, -2).map(cell => cell.findAll('a').map(link => link.attributes('href')))
+        expect(hrefs).toEqual([
+            ...Array.from({length: 7}, () => ['/containers/alpha-1?section=git']),
+            ['/containers/alpha-1?section=exceptions', '/containers/alpha-1?section=exceptions'],
+            ['/containers/alpha-1?section=exceptions'], ['/containers/alpha-1?section=mounts'],
+            ['/containers/alpha-1?section=attention'],
+        ])
+        expect(cells[4].get('a').text()).toBe('↑0')
+        expect(cells[8].get('[data-exception="loose"]').text()).toBe('2h')
+        expect(cells[8].get('[data-exception="egress"]').text()).toBe('+1')
+        expect(cells[10].get('[data-level="short"]').text()).toBe('A')
+        await cells[12].trigger('click')
+        expect(wrapper.emitted('cursor')).toEqual([['alpha-1']])
+    })
+
     it("keeps shared actions on unchanged pushes and refetches selected state changes", async () => {
         updateSettings({containerFilter: 'all'})
         let handlers!: SocketHandlers

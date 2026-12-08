@@ -103,7 +103,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     <ExceptionLinks v-else-if="column === 'loose_until' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="loose" />
     <ExceptionLinks v-else-if="column === 'mounts' && card?.exceptions" :exceptions="card.exceptions" :name="row.name" kind="mounts" />
     <template v-else-if="column === 'ahead_count' || column === 'behind_count'">
-        <span v-if="text.trim() !== '0'" :class="column === 'ahead_count' ? 'ahead' : 'behind'">{{ /^\d+$/.test(text.trim()) ? (column === 'ahead_count' ? '↑' : '↓') : '' }}{{ text }}</span>
+        <span v-if="hasText" :class="column === 'ahead_count' ? 'ahead' : 'behind'">{{ /^\d+$/.test(text.trim()) ? (column === 'ahead_count' ? '↑' : '↓') : '' }}{{ text.trim() === '↓•' ? '↓?' : text }}</span>
     </template>
     <template v-else>{{ text }}</template>
 </template>

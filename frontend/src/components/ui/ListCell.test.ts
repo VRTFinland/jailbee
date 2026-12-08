@@ -102,7 +102,7 @@ describe('ListCell', () => {
     it('distinguishes no ahead commits from nonzero behind commits', () => {
         const ahead = cell('ahead_count', '0')
         const behind = cell('behind_count', '2')
-        expect(ahead.text()).toBe('')
+        expect(ahead.text()).toBe('↑0')
         expect(behind.text()).toBe('↓2')
         ahead.unmount()
         behind.unmount()
