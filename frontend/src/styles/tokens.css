@@ -415,6 +415,9 @@
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {
+    --md-scrollbar-thumb: #000000;
+    --md-scrollbar-thumb-hover: #000000;
+    --md-scrollbar-track: #ffffff;
     --md-indicator-surface: #ffffff;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
