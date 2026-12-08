@@ -203,7 +203,10 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     strip.evaluate("el => { el.style.width = '200px' }")
     expect(runner.locator(".runner-text")).to_be_hidden()
     expect(strip.locator(".cache-short")).to_be_visible()
-    assert short.evaluate("el => el.getBoundingClientRect().right <= el.closest('.context-strip').getBoundingClientRect().right")
+    assert short.evaluate(
+        "el => el.getBoundingClientRect().right <= "
+        "el.closest('.context-strip').getBoundingClientRect().right"
+    )
     expect(short).to_have_text("5h 92 %")
     runner.focus()
     expect(page.get_by_role("tooltip")).to_contain_text("Quota for default · opus-5.5")

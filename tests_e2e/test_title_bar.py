@@ -43,12 +43,27 @@ def test_new_session_from_breadcrumb(
 
     def publish(*ids: str) -> None:
         live = AgentSummary(
-            "claude", "idle", None, None, len(ids), session_ids=ids,
+            "claude",
+            "idle",
+            None,
+            None,
+            len(ids),
+            session_ids=ids,
             sessions=tuple(SessionMark("idle", session_id=s) for s in ids),
         )
-        server.push(snapshot_of(repo_group("work", container(
-            "work-main", "work", agent_runner="claude/opus", agent_status=(live,),
-        ))))
+        server.push(
+            snapshot_of(
+                repo_group(
+                    "work",
+                    container(
+                        "work-main",
+                        "work",
+                        agent_runner="claude/opus",
+                        agent_status=(live,),
+                    ),
+                )
+            )
+        )
 
     publish(SESSION_ID)
     log_in_with_pin(page, server.url, server.pin.current)

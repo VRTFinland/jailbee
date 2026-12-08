@@ -29,7 +29,12 @@ def test_activity_led_gives_state_age_without_a_title_bar_button(
     page.reload()
     since = server.deps.clock() - timedelta(seconds=181)
     summary = AgentSummary(
-        "claude", "busy", since, None, 1, session_ids=(SESSION,),
+        "claude",
+        "busy",
+        since,
+        None,
+        1,
+        session_ids=(SESSION,),
         sessions=(SessionMark("busy", since=since, session_id=SESSION),),
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
