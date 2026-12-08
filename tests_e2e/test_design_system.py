@@ -200,7 +200,14 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     expect(runner.locator(".runner-profile")).to_be_hidden()
     expect(strip.locator(".cache-long")).to_be_visible()
 
-    strip.evaluate("el => { el.style.width = '200px' }")
+    strip.evaluate("""el => {
+        const style = getComputedStyle(el);
+        const room = ['.context-facts', '.quota-limits', '.runner-text']
+            .reduce((width, part) => width + el.querySelector(part).offsetWidth, 0);
+        const spacing = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+            + 2 * parseFloat(style.columnGap);
+        el.style.width = `${room + spacing - 8}px`;
+    }""")
     expect(runner.locator(".runner-text")).to_be_hidden()
     expect(strip.locator(".cache-short")).to_be_visible()
     assert short.evaluate(
