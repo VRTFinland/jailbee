@@ -513,7 +513,13 @@ class StateServer:
             container and all(info.name != container for info in group.containers)
         ):
             return False
+        order = (self.recent_use.repositories(), self.recent_use.containers())
         changed = self.recent_use.visit(prefix, container, datetime.now(UTC))
+        if order == (self.recent_use.repositories(), self.recent_use.containers()):
+            # Already on top: nothing any client shows moves, so neither write
+            # nor broadcast -- every web navigation reports a visit. The kept
+            # stored times still give the same order.
+            return True
         task = asyncio.create_task(self._recent_use_changed(changed))
         self._recent_use_tasks.add(task)
         task.add_done_callback(self._recent_use_tasks.discard)

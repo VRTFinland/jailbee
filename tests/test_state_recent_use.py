@@ -78,6 +78,33 @@ def test_a_container_visit_lifts_the_container_and_its_repository(recent_socket)
         client.close()
 
 
+def test_a_visit_that_keeps_the_order_sends_no_snapshot(recent_socket):
+    Running(Gathered(*two_repos()), recent_socket)
+    seen: list[Snapshot] = []
+    client: StateClient
+
+    def collect() -> None:
+        snapshot = client.latest()
+        if snapshot is not None and all(snapshot is not s for s in seen):
+            seen.append(snapshot)
+
+    client = connect(on_update=collect)
+    try:
+        client.wait_first_snapshot(3)
+        client.visit("alpha", "alpha-one")
+        wait_until(lambda: latest(client).recent_repositories == ["alpha"], "the first visit")
+        before = len(seen)
+        for _ in range(3):
+            client.visit("alpha", "alpha-one")  # already on top: the order stays
+            client.visit("alpha")
+        client.visit("beta")
+        wait_until(lambda: latest(client).recent_repositories == ["beta", "alpha"], "the move")
+        # Only beta's visit changed the order, so only it sent a snapshot.
+        assert len(seen) - before == 1
+    finally:
+        client.close()
+
+
 def test_the_order_survives_a_service_restart(recent_socket):
     from jailbee.db import get_engine
 
