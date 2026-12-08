@@ -12021,8 +12021,9 @@ def test_sample_ls_context_column_reads_live_activity(mocker, make_cfg, tmp_path
     session = AgentSession("claude", 10, 500, "busy", None, _AGENT_NOW, None)
     mocker.patch("jailbee.lifecycle.annotate_activity")
     mocker.patch("jailbee.agent_status.read_sessions", return_value={"myrepo-a": [session]})
-    lookup = mocker.Mock(return_value=AgentActivity(None, None, context_tokens=80_000,
-                                                    context_window=100_000))
+    lookup = mocker.Mock(
+        return_value=AgentActivity(None, None, context_tokens=80_000, context_window=100_000)
+    )
     reader = mocker.patch("jailbee.agent_activity.ActivityReader.lookup_for", return_value=lookup)
     sleep = mocker.Mock()
 
