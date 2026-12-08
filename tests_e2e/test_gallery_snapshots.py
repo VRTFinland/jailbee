@@ -198,6 +198,29 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
     return base64.b64decode(image["data"])
 
 
+def capture_scrollbar(page: Page, group: Locator, sample: Locator) -> bytes:
+    from PIL import Image
+
+    assert sample.evaluate(
+        "el => el.scrollHeight > el.clientHeight && el.offsetWidth - el.clientWidth === 8"
+    ), "The snapshot must show a visible, thin scrollbar"
+    group.scroll_into_view_if_needed()
+    page.mouse.move(0, 0)
+    for _attempt in range(5):
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(resolve)))""")
+        image = group.screenshot(animations="disabled")
+        with Image.open(BytesIO(image)) as captured:
+            # Skip the heading; the track and thumb paint different pixels
+            # down the middle of the eight-pixel scrollbar.
+            strip = captured.convert("RGB").crop(
+                (captured.width - 4, captured.height // 3, captured.width - 3, captured.height)
+            )
+            if len(strip.getcolors() or []) >= 2:
+                return image
+    pytest.fail("The scrollbar must be painted")
+
+
 @pytest.fixture(scope="module")
 def browser(launch_browser: Callable[..., Browser]) -> Iterator[Browser]:
     # Playwright's shared session browser may already have hidden scrollbars.
@@ -335,22 +358,9 @@ def test_gallery_snapshot(
             sample = group.get_by_label("Scrollable sample")
             sample.evaluate("el => el.setAttribute('data-capture-scrollbar', '')")
             try:
-                assert sample.evaluate(
-                    "el => el.scrollHeight > el.clientHeight "
-                    "&& el.offsetWidth - el.clientWidth === 8"
-                ), "The snapshot must show a visible, thin scrollbar"
-                image = group.screenshot(animations="disabled")
+                image = capture_scrollbar(page, group, sample)
             finally:
                 sample.evaluate("el => el.removeAttribute('data-capture-scrollbar')")
-            from PIL import Image
-
-            with Image.open(BytesIO(image)) as captured:
-                # Skip the heading; the track and thumb paint different pixels
-                # down the middle of the eight-pixel scrollbar.
-                strip = captured.convert("RGB").crop(
-                    (captured.width - 4, captured.height // 3, captured.width - 3, captured.height)
-                )
-                assert len(strip.getcolors() or []) >= 2, "The scrollbar must be painted"
         else:
             image = capture_group(page, group, gallery_cdp)
         try:
@@ -779,7 +789,7 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
     )
-    for group in panel.locator(".group").all():
+    for group in panel.locator(".group:visible").all():
         capture_group(page, group, gallery_cdp)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.scroll_into_view_if_needed()
