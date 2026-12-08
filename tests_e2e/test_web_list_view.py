@@ -37,6 +37,28 @@ def test_list_viewport_geometry(server: E2EServer, logged_in: Page, width: int, 
     assert geometry['bottom'] <= geometry['height'] + 1
 
 
+def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 600})
+    rows = [container(f"work-item-{i}", "work") for i in range(40)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(pane).to_be_visible()
+    server.snapshots.only._status = "Connection notice"
+    server.push(snapshot_of(repo_group("work", *rows)))
+    expect(page.get_by_text("Connection notice")).to_be_visible()
+    geometry = page.evaluate("""() => {
+        const table = document.querySelector('.table-scroll').getBoundingClientRect();
+        const pane = document.querySelector('.details-pane').getBoundingClientRect();
+        return {tableRight: table.right, tableBottom: table.bottom, paneLeft: pane.left,
+            paneBottom: pane.bottom, height: innerHeight, docHeight: document.documentElement.scrollHeight};
+    }""")
+    assert geometry['tableRight'] <= geometry['paneLeft']
+    assert geometry['tableBottom'] <= geometry['height'] + 1
+    assert geometry['paneBottom'] <= geometry['height'] + 1
+    assert geometry['docHeight'] <= geometry['height']
+
+
 def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
