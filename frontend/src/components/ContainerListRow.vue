@@ -47,14 +47,16 @@ function rowClick(event: MouseEvent) {
 td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); white-space: pre; font-family: var(--md-font-mono); font-size: var(--md-type-body-small-size); }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-raised); background: var(--md-surface); }
 .container-row:hover, .container-row:hover .identity-cell { background: var(--md-surface-container); }
-.container-row.cursor { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.container-row.cursor td { box-shadow: inset 0 var(--md-focus-ring-width) var(--md-primary), inset 0 calc(-1 * var(--md-focus-ring-width)) var(--md-primary); }
+.container-row.cursor td:first-child { box-shadow: inset var(--md-focus-ring-width) 0 var(--md-primary), inset 0 var(--md-focus-ring-width) var(--md-primary), inset 0 calc(-1 * var(--md-focus-ring-width)) var(--md-primary); }
+.container-row.cursor td:last-child { box-shadow: inset calc(-1 * var(--md-focus-ring-width)) 0 var(--md-primary), inset 0 var(--md-focus-ring-width) var(--md-primary), inset 0 calc(-1 * var(--md-focus-ring-width)) var(--md-primary); }
 .container-row.selected, .container-row.selected .identity-cell { background: var(--md-primary-container); }
 .container-row[data-context] td { border-bottom-style: dashed; }
 .name-cell { max-inline-size: calc(var(--md-target-min) * 4); display: flex; align-items: center; gap: var(--md-space-4); padding-inline-start: calc(var(--depth) * var(--md-space-12)); }
 .name-cell a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--md-primary); text-decoration: none; }
 .name-cell a:hover { text-decoration: underline; }
 .tree-mark { color: var(--md-on-surface-variant); }
-.selection-mark { display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }
+.selection-mark { flex: none; display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }
 .selected .selection-mark { background: var(--md-primary); color: var(--md-on-primary); }
 .actions-cell { width: var(--md-target-min); padding-inline: 0; }
 /* Reserve the full target before the server delivers the action menu. */

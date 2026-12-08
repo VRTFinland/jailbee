@@ -125,6 +125,7 @@ def test_table_geometry_stays_visible_while_scrolling(server: E2EServer, logged_
     assert header.bounding_box()["y"] == pytest.approx(initial_top, abs=2)
 
     page.set_viewport_size({"width": 280, "height": 600})
+    page.get_by_role("button", name="Show list", exact=True).click()
     viewport = page.locator(".table-scroll")
     heading = table.locator(".repo-row .table-heading")
     left = heading.bounding_box()["x"]

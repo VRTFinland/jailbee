@@ -40,7 +40,7 @@ onBeforeUnmount(() => observer?.disconnect())
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
-                <tr class="repo-row"><th scope="rowgroup" :colspan="shown.length + 1"><slot name="heading" :repo="repo" /></th></tr>
+                <tr class="repo-row"><th scope="rowgroup" :colspan="shown.length + 1"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
@@ -51,12 +51,14 @@ onBeforeUnmount(() => observer?.disconnect())
 </template>
 
 <style scoped>
-.table-scroll { isolation: isolate; overflow-x: auto; }
+.table-scroll { isolation: isolate; overflow: auto; max-height: calc(100dvh - var(--title-bar-height) - var(--app-banner-height, 0px) - var(--md-space-32)); }
 table { min-width: calc(var(--md-target-min) * 7); width: 100%; border-collapse: separate; border-spacing: 0; }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
-thead th { height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+thead th { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+thead .identity-cell { z-index: var(--md-layer-panel); }
 .sort-mark { margin-inline-start: var(--md-space-4); }
 thead button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
+.repo-heading-sticky { position: sticky; inset-inline-start: 0; width: fit-content; max-width: 100%; }
 </style>
