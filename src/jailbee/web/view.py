@@ -100,8 +100,10 @@ def front_page_view(
     shown = nonempty_columns(groups, now=now, enabled=enabled)
     # The web network cell includes egress overrides even when the terminal's
     # loose-network text is empty. Keep the column in its configured position.
-    if "network" in enabled and "network" not in shown and any(
-        c.egress_extra for group in groups for c in group.containers
+    if (
+        "network" in enabled
+        and "network" not in shown
+        and any(c.egress_extra for group in groups for c in group.containers)
     ):
         visible = {*shown, "network"}
         shown = tuple(name for name in enabled if name in visible)
