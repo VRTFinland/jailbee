@@ -18,10 +18,18 @@ const row: ContainerRow = {
 const cell = (column: string, text: string, info = row) => mount(ListCell, {props: {column, text, row: info}})
 
 describe('ListCell', () => {
-    it.each([['cpu', '142%·2', '71%'], ['mem_pct', '50%', '50%']])('shows %s capacity with its reading', (column, text, fill) => {
+    it.each([['cpu', '142%·2', '71%', 'warn'], ['mem_pct', '50%', '50%', 'ok']])('shows %s capacity and load with its reading', (column, text, fill, level) => {
         const wrapper = cell(column, text)
         expect(wrapper.text()).toContain(text)
+        expect(wrapper.get('[data-resource-bar]').attributes('data-level')).toBe(level)
         expect(wrapper.get('[data-resource-bar] > span').attributes('style')).toContain(`width: ${fill}`)
+        wrapper.unmount()
+    })
+
+    it('marks a CPU reading over capacity as critical and caps the fill', () => {
+        const wrapper = cell('cpu', '250%·2', {...row, card: {...row.card!, cpu: {percent: 250, limit_cores: 2, load_level: 'hi'}}})
+        expect(wrapper.get('[data-resource-bar]').attributes('data-level')).toBe('crit')
+        expect(wrapper.get('[data-resource-bar] > span').attributes('style')).toContain('width: 100%')
         wrapper.unmount()
     })
 
