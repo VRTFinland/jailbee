@@ -19,3 +19,9 @@ export function quotaForContext(rows: QuotaRow[], container: string | null, agen
 export function quotaWarning(rows: QuotaRow[], container: string | null, agent: string | null, repoContainers: string[] = []): boolean {
     return rows.some(row => matches(row, container, agent, repoContainers) && row.windows.some(window => window.used_percentage >= 90 && Date.parse(window.resets_at) > Date.now()))
 }
+
+/** The shared load level and live-window lookup for compact quota figures. */
+export function quotaLevel(percent: number) { return percent >= 90 ? 'crit' : percent >= 70 ? 'warn' : 'ok' }
+export function quotaWindow(row: QuotaRow | undefined, name: string, now: number) {
+    return row?.windows.find(window => window.name === name && Date.parse(window.resets_at) > now)
+}

@@ -142,8 +142,8 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(wrapper.get('.context-fill').attributes('style')).toContain('width: 62%')
         expect(wrapper.find('.cache-icon').exists()).toBe(false)
         expect(bar.text()).toBe('124k / 200k')
-        expect(bar.element.parentElement?.contains(wrapper.get('button[aria-label="Quota for codex · opus"]').element)).toBe(true)
-        expect(bar.element.parentElement?.contains(wrapper.get('.context-fill').element)).toBe(true)
+        expect(bar.element.closest('.ui-load-track')?.contains(wrapper.get('button[aria-label="Quota for codex · opus"]').element)).toBe(true)
+        expect(bar.element.closest('.ui-load-track')?.contains(wrapper.get('.context-fill').element)).toBe(true)
     })
     it('marks a cooling cache with the hourglass and a cold one with the snowflake', () => {
         const cooling = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 250}})
@@ -198,15 +198,23 @@ describe('ContextBar (bottom-panel strip)', () => {
 })
 
 
-it('shows the current weekly quota and only a tighter or high five-hour quota', async () => {
-    const row = {...quota, current: true, windows: [{name: 'seven_day', used_percentage: 63, resets_at: '2099-01-01T00:00:00Z'}, {name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
-    const wrapper = mount(ContextBar, {props: {context, quota: [row]}})
-    expect(wrapper.text()).toContain('7d 63 %')
-    expect(wrapper.text()).not.toContain('5h 42 %')
-    await wrapper.setProps({quota: [{...row, windows: [row.windows[0]!, {...row.windows[1]!, used_percentage: 70}]}]})
-    expect(wrapper.text()).toContain('5h 70 %')
+it.each([[63, 42, false], [42, 63, true], [80, 70, true], [63, 63, false]] as const)('shows weekly quota %i and five-hour quota %i only when relevant', (weekly, fiveHour, visible) => {
+    const row = {...quota, current: true, windows: [{...quota.windows[0]!, name: 'seven_day', used_percentage: weekly}, {...quota.windows[0]!, used_percentage: fiveHour}]}
+    const wrapper = mount(ContextBar, {props: {context, quota: [{...row, current: false}, row]}})
+    expect(wrapper.get('[data-window="seven_day"].ui-load-figure').text()).toBe(`7d ${weekly} %`)
+    expect(wrapper.get('[data-window="seven_day"] b').text()).toBe(String(weekly))
+    const short = wrapper.find('[data-window="five_hour"].ui-load-figure')
+    expect(short.exists()).toBe(visible)
+    if (visible) expect(short.text()).toBe(`5h ${fiveHour} %`)
+    wrapper.unmount()
 })
 
+it('keeps unknown quota separate from an unrelated or expired account', () => {
+    const window = {...quota.windows[0]!, name: 'seven_day', used_percentage: 99}
+    const wrapper = mount(ContextBar, {props: {context, quota: [{...quota, windows: [window]}, {...quota, current: true, windows: [{...window, resets_at: '2000-01-01T00:00:00Z'}]}]}})
+    expect(wrapper.get('[data-window="seven_day"]').text()).toBe('7d —')
+    wrapper.unmount()
+})
 
 it('shows cache minutes only for cooling or cold and uses bold figures', async () => {
     const wrapper = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 750}})

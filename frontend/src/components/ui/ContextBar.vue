@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
 import type {QuotaRow} from '../../protocol'
 import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
@@ -8,6 +8,7 @@ import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
 import {compactNumber, contextPercent} from './context'
 import {exactAge} from './status'
+import {quotaLevel, quotaWindow} from '../../quota'
 import {useClock} from '../../composables/useClock'
 
 const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
@@ -104,28 +105,58 @@ const cacheText = computed(() => !props.cache ? '' : props.cache === 'warm' || !
 const label = computed(() => props.cache && props.cache !== 'warm' && idle.value ? `${contextText.value}. Cache ${props.cache}, idle ${idle.value}` : cacheText.value ? `${contextText.value}. ${cacheText.value}` : contextText.value)
 const now = useClock()
 const currentQuota = computed(() => props.quota?.find(row => 'current' in row && row.current))
-const weekly = computed(() => currentQuota.value?.windows.find(w => w.name === 'seven_day' && Date.parse(w.resets_at) > now.value))
-const fiveHour = computed(() => currentQuota.value?.windows.find(w => w.name === 'five_hour' && Date.parse(w.resets_at) > now.value))
-const showFiveHour = computed(() => fiveHour.value && (fiveHour.value.used_percentage >= 70 || (weekly.value && fiveHour.value.used_percentage > weekly.value.used_percentage)))
-function quotaLevel(value: number) { return value >= 90 ? 'crit' : value >= 70 ? 'warn' : 'ok' }
+const weekly = computed(() => quotaWindow(currentQuota.value, 'seven_day', now.value))
+const fiveHour = computed(() => {
+    const short = quotaWindow(currentQuota.value, 'five_hour', now.value)
+    if (short && (short.used_percentage >= 70 || (weekly.value && short.used_percentage > weekly.value.used_percentage))) return short
+})
+const strip = ref<HTMLElement>()
+const left = ref<HTMLElement>()
+const limits = ref<HTMLElement>()
+const crowded = ref(false)
+const modelWidth = ref<HTMLElement>()
+let fitObserver: ResizeObserver | undefined
+function fitRunner() {
+    if (!strip.value || !left.value || !limits.value) return
+    const style = getComputedStyle(strip.value)
+    const available = strip.value.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const gap = parseFloat(style.columnGap) || 0
+    const runnerWidth = modelWidth.value?.offsetWidth ?? 0
+    const cacheLong = left.value.querySelector<HTMLElement>('.cache-long')
+    const cacheShort = left.value.querySelector<HTMLElement>('.cache-short')
+    const longCacheDelta = cacheShort?.offsetParent && getComputedStyle(cacheShort).position !== 'absolute' ? (cacheLong?.offsetWidth ?? 0) - cacheShort.offsetWidth : 0
+    crowded.value = !!props.model && available < left.value.offsetWidth + longCacheDelta + limits.value.offsetWidth + 2 * gap + runnerWidth
+}
+onMounted(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    fitObserver = new ResizeObserver(fitRunner)
+    for (const element of [strip.value, left.value, limits.value]) if (element) fitObserver.observe(element)
+    fitRunner()
+})
+onBeforeUnmount(() => fitObserver?.disconnect())
+watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div class="context-strip ui-load-track" :data-level="known ? level : undefined" @keydown.esc="open = false">
+    <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="open = false">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
+        <div ref="left" class="context-facts">
         <div v-if="known" class="context-bar ui-load-figure ui-focus-ring" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, percent ?? 0)" :aria-valuetext="label" tabindex="0" :data-level="context?.context_level" :data-cache="cache || undefined" @click="open = !open" @mouseenter="open = true" @mouseleave="open = false" @focus="open = true" @blur="open = false">
             <span class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
-            <span v-if="icon" class="cache-icon" aria-hidden="true">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.floor(cacheAge / 60) }}</b> min</template></span>
         </div>
         <div v-else class="context-bar ui-load-figure" role="img" aria-label="Context usage unknown">—</div>
-        <span class="quota-spacer" />
-        <span class="quota-value ui-load-figure" :data-level="weekly ? quotaLevel(weekly.used_percentage) : undefined">7d <b>{{ weekly?.used_percentage ?? "—" }}</b><template v-if="weekly"> %</template></span>
-        <span v-if="showFiveHour" class="quota-value ui-load-figure" :data-level="quotaLevel(fiveHour!.used_percentage)">5h <b>{{ fiveHour!.used_percentage }}</b> %</span>
+        <span v-if="icon" class="cache-icon ui-load-figure" :data-cache="cache" :aria-hidden="known || undefined" :title="cacheText">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.max(0, Math.floor(cacheAge / 60)) }}</b><span class="cache-long"> min</span><span class="cache-short">m</span></template></span>
+        </div>
+        <div ref="limits" class="quota-limits">
+            <span class="quota-value ui-load-figure" data-window="seven_day" :data-level="weekly ? quotaLevel(weekly.used_percentage) : undefined">7d <b>{{ weekly?.used_percentage ?? "—" }}</b><template v-if="weekly"> %</template></span>
+            <span v-if="fiveHour" class="ui-load-figure quota-separator" aria-hidden="true">·</span>
+            <span v-if="fiveHour" class="quota-value ui-load-figure" data-window="five_hour" :data-level="quotaLevel(fiveHour.used_percentage)">5h <b>{{ fiveHour.used_percentage }}</b> %</span>
+        </div>
         <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
-            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
+            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
         <Teleport to="body">
             <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
-                <div class="quota-tooltip-heading">Quota <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
+                <div class="quota-tooltip-heading">{{ crowded ? `Quota for ${profile ? `${profile} · ` : ''}${model}` : 'Quota' }} <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
                 <CompactQuotaList v-if="quota?.length" :rows="quota" />
                 <p v-if="!quota?.length">No reported quota for this session</p>
                 <p v-if="quotaError" role="status">{{ quotaError }}</p>
@@ -136,9 +167,14 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 </template>
 <style src="./load-track.css"></style>
 <style scoped>
-.context-strip { display: flex; align-items: stretch; margin-block: var(--md-load-chip-inset); }
-.runner-label { flex: 0 1 auto; min-width: var(--md-target-min); max-width: 70%; padding: 0 var(--md-space-8); border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
-.runner-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.context-strip { display: flex; align-items: center; gap: var(--md-space-6); padding-inline: var(--md-space-6); margin-block: var(--md-load-chip-inset); }
+.context-facts, .quota-limits { display: flex; flex: none; align-items: center; gap: var(--md-space-6); white-space: nowrap; }
+.quota-limits { margin-inline-start: auto; }
+.quota-separator { opacity: var(--md-context-opacity); }
+.runner-label { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
+.runner-text { display: block; width: max-content; white-space: nowrap; }
+.context-strip[data-crowded] .runner-label { position: absolute; inset: 0 0 0 auto; width: var(--md-target-min); }
+.context-strip[data-crowded] .runner-text { position: absolute; inset: 0 0 auto auto; visibility: hidden; }
 /* Extend only the runner target; the context figure must not cover the transcript. */
 .runner-label::before { content: ''; position: absolute; inset: auto 0 0; height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
@@ -147,15 +183,26 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-tooltip p { margin: var(--md-space-8) var(--md-space-16); }
 [data-profile="eink"] .quota-tooltip, [data-theme="eink"] .quota-tooltip { box-shadow: none; }
 @media (width < 600px) { .runner-profile { display: none; } }
-.quota-spacer { flex: 1 1 auto; }
-.quota-value { flex: none; white-space: nowrap; padding-inline: var(--md-space-4); }
+@media (width < 600px) {
+    .runner-profile { display: none; }
+    .context-strip[data-crowded] .cache-long { position: absolute; visibility: hidden; white-space: pre; }
+    .context-strip[data-crowded] .cache-short { position: static; visibility: visible; }
+}
 .quota-value[data-level="warn"] { color: var(--md-indicator-load-mid); }
 .quota-value[data-level="crit"] { color: var(--md-indicator-load-hi); }
-[data-profile="eink"] .quota-value, [data-theme="eink"] .quota-value { color: var(--md-indicator-surface); }
-@media (forced-colors: active) { .quota-value { color: CanvasText; } }
-.context-bar { flex: none; min-width: 0; display: flex; align-items: center; gap: var(--md-space-4); padding-inline: var(--md-space-8); cursor: default; }
-.context-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cache-icon { flex: none; }
+.context-bar { cursor: default; }
+.cache-short { position: absolute; visibility: hidden; }
+.cache-icon[data-cache="cooling"] { color: var(--md-cache-cooling); }
+.cache-icon[data-cache="cold"] { color: var(--md-cache-cold); }
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
+    .quota-separator { opacity: 1; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
+    .quota-separator { opacity: 1; }
+}
+@media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache] { color: CanvasText; } }
 .context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-load-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
 .context-tooltip > span { display: block; }
 [data-profile="eink"] .context-tooltip, [data-theme="eink"] .context-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
