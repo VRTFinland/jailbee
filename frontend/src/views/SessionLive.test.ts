@@ -220,11 +220,11 @@ describe("SessionView live follow", () => {
     it("shows the live session state and updates it without transcript entries", async () => {
         const {wrapper, state} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await state("busy")
-        expect(wrapper.get('header [aria-label="● working"]').attributes('title')).toContain('working')
+        expect(wrapper.get('.context-strip [aria-label="working"]').attributes('title')).toContain('working')
         await state("waiting")
-        expect(wrapper.get('header [aria-label="◆ waiting for you"]').attributes('title')).toContain('waiting for you')
+        expect(wrapper.get('.context-strip [aria-label="waiting for you"]').attributes('title')).toContain('waiting for you')
         await state(null)
-        expect(wrapper.find('header [aria-label="◆ waiting for you"]').exists()).toBe(false)
+        expect(wrapper.find('.context-strip [aria-label="waiting for you"]').exists()).toBe(false)
     })
     it("announces paused following and exposes the unseen-message badge", async () => {
         setPageGeometry(5000, 100)

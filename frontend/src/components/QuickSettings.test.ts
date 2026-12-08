@@ -1,12 +1,5 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-let statusOpener: ((origin: HTMLElement | null, header: string) => void) | null = null
-config.global.provide['session-status-menu'] = {register: (opener: typeof statusOpener) => { statusOpener = opener }}
-async function openSessionActions() {
-    expect(statusOpener).not.toBeNull()
-    statusOpener!(null, 'Session status')
-    await flushPromises()
-}
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
@@ -19,6 +12,15 @@ import IconButton from "./ui/IconButton.vue"
 import {CONTEXT_MENU_SECTIONS, globalMenuItems, menuLabel, seedContextMenus} from "../test-data/contextMenus"
 import {sessionLock} from "../sessionLock"
 
+
+async function openSessionActions(wrapper: VueWrapper<InstanceType<typeof QuickSettings>>) {
+    await wrapper.vm.openContext('more-sessions')
+    await flushPromises()
+    const back = wrapper.find('[data-action="back"]')
+    if (back.exists()) await back.trigger('click')
+    else if (wrapper.find('[data-action="sessions"][aria-expanded="true"]').exists()) await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'ArrowLeft'})
+    await flushPromises()
+}
 
 const mounted: {unmount(): void}[] = []
 beforeEach(() => { reloadSettings(); sessionLock.reset() })
@@ -90,14 +92,13 @@ it('reports stale breadcrumb session selections through shared feedback', async 
     expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
-it('reports a disabled session action from the status menu', async () => {
+it('reports an unavailable breadcrumb action through shared feedback', async () => {
     const {wrapper, dashboard, router} = await globalMenu('session', dashboard => {
         dashboard.state.ownSessionMenus.box = [{id: 'jump-denied', label: 'Jump to…', section: '', danger: false, context: 'session', view: 'jump', disabled: true, reason: 'Not permitted'}]
     })
     const toasts = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(toasts)
-    await openSessionActions()
-    await wrapper.get('[data-action="jump"]').trigger('keydown', {key: 'Enter'})
+    await wrapper.vm.openContext('jump-denied')
     expect(toasts.get('[aria-label="Action feedback"]').text()).toContain('Not permitted')
     expect(wrapper.text()).not.toContain('Latest answer')
 })
@@ -219,7 +220,7 @@ describe("The menu is the notification list", () => {
     it('counts as the open list when opened from its trigger, and not in a session submenu', async () => {
         const {wrapper, dashboard} = await globalMenu('session')
         expect(dashboard.notificationListOpen).toBe(true)
-        await openSessionActions()
+        await openSessionActions(wrapper)
         expect(dashboard.notificationListOpen).toBe(false)
         expect(wrapper.find('[data-notifications]').exists()).toBe(false)
     })
@@ -379,7 +380,7 @@ describe("Quick settings", () => {
             const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
             mounted.push(wrapper)
             await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-            await openSessionActions()
+            await openSessionActions(wrapper)
             return {dashboard, wrapper}
         }
 
@@ -459,7 +460,7 @@ describe("Quick settings", () => {
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         expect(wrapper.text()).toContain("Needs answer")
         expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toContain('Needs answer')
         expect(wrapper.text()).toContain("1 waiting")
@@ -484,7 +485,7 @@ describe("Quick settings", () => {
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         await wrapper.get('[data-action="sessions"]').trigger("click")
         const current = wrapper.findAll("button").find(button => button.text().includes("Current task"))!
         expect(current.attributes("aria-current")).toBe("true")
@@ -510,7 +511,7 @@ describe("Quick settings", () => {
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         const row = () => wrapper.findAll("button").find(button => button.text().includes("Needs answer"))
         expect(row()).toBeDefined()
         dashboard.state.view = view([])
@@ -536,7 +537,7 @@ describe("Quick settings", () => {
         const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         await wrapper.get('[data-action="sessions"]').trigger("click")
         await flushPromises()
         const row = wrapper.findAll("button").find(button => button.text().includes("Task"))!.element as HTMLElement
@@ -561,7 +562,7 @@ describe("Quick settings", () => {
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await flushPromises()
         expect(prompts).not.toHaveBeenCalled()
-        await openSessionActions()
+        await openSessionActions(wrapper)
         await wrapper.get('[data-action="jump"]').trigger("click")
         expect(wrapper.text()).toContain("Hello")
     })
@@ -570,7 +571,7 @@ describe("Quick settings", () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
         try {
             const wrapper = await menu('session')
-            await openSessionActions()
+            await openSessionActions(wrapper)
             const jump = wrapper.get('[data-action="jump"]')
             await jump.trigger('click')
             const dialog = wrapper.get<HTMLElement>('[role="dialog"]')
@@ -585,7 +586,7 @@ describe("Quick settings", () => {
 
     it("opens Jump to in place and returns focus to its row", async () => {
         const wrapper = await menu("session")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         const jump = wrapper.get('[data-action="jump"]')
         await jump.trigger("click")
         expect(wrapper.text()).toContain("Latest answer")
@@ -605,7 +606,7 @@ describe("Quick settings", () => {
 
     it("offers the shared jump to end action in the session menu", async () => {
         const wrapper = await menu("session")
-        await openSessionActions()
+        await openSessionActions(wrapper)
         await wrapper.setProps({followCount: 2})
         await flushPromises()
         getByRole(wrapper.element, 'button', {name: 'Jump to end, 2 new messages'}).click()
@@ -642,7 +643,7 @@ describe("Quick settings", () => {
         try {
             settings.displayProfile = "eink"
             const wrapper = await menu("session")
-            await openSessionActions()
+            await openSessionActions(wrapper)
             await flushPromises()
             expect((wrapper.findAll('button').find(button => menuLabel(button.element) === 'Jump to end')!.element as HTMLElement).hidden).toBe(true)
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
@@ -656,15 +657,14 @@ describe("Quick settings", () => {
         try {
             settings.displayProfile = 'eink'
             const {wrapper, dashboard} = await globalMenu('session')
-            await openSessionActions()
+            await openSessionActions(wrapper)
             const actions = dashboard.state.ownSessionMenus.box!
             dashboard.state.ownSessionMenus.box = [actions[4]!, ...actions.slice(0, 4)]
             await flushPromises()
             const more = wrapper.get('[data-action="sessions"]').element as HTMLElement
             const jump = wrapper.get('[data-action="jump"]').element as HTMLElement
-            expect(more.hidden).toBe(true)
-            expect(jump.hidden).toBe(true)
-            await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'PageDown'})
+            const dialog = wrapper.get('[role="dialog"]')
+            for (let i = 0; i < actions.length; i++) await dialog.trigger('keydown', {key: 'PageUp'})
             expect(more.hidden).toBe(false)
             expect(jump.hidden).toBe(true)
         } finally { vi.unstubAllGlobals() }
@@ -687,7 +687,7 @@ describe("Quick settings", () => {
             const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
             mounted.push(wrapper)
             await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-            await openSessionActions()
+            await openSessionActions(wrapper)
             await wrapper.get('[data-action="sessions"]').trigger("click")
             dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", latest_task: "Second", activity_age_seconds: 1} as never)
             await flushPromises()
@@ -705,7 +705,7 @@ describe("Quick settings", () => {
             settings.displayProfile = "eink"
             const wrapper = await menu("session")
             await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageDown"})
-            await openSessionActions()
+            await openSessionActions(wrapper)
             await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'PageDown'})
             await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'PageDown'})
             await wrapper.get('[data-action="jump"]').trigger("click")

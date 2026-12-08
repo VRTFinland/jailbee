@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
     /** A drawer without top padding, for content that brings its own sticky header. */
     flush?: boolean
     maximizable?: boolean
+    /** Keep the resizable layout while the maximize action is temporarily unavailable. */
+    hideMaximize?: boolean
     minimizable?: boolean
     /** A wide dialog of fixed height (a full-height sheet on a phone): the body fills it and the footer stays put. */
     fixed?: boolean
@@ -102,7 +104,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                             <IconButton icon="close" :label="closeLabel" @click="open = false" />
                         </div>
                     </div>
-                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :data-fixed="fixed || undefined" :style="position"
+                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :data-fixed="fixed || undefined" :data-maximizable="maximizable || undefined" :style="position"
                         v-bind="{...$attrs, 'aria-modal': minimized || nonModal ? undefined : 'true', ...(!description && {'aria-describedby': undefined})}"
                         @interact-outside="nonModal && $event.preventDefault()"
                         @after-leave="focusMinimizedBar">
@@ -111,7 +113,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                             <DialogTitle class="ui-dialog-title"><slot name="title">{{ title }}</slot></DialogTitle>
                             <div v-if="!hideHeader" class="ui-dialog-controls">
                                 <IconButton v-if="sizable && placement !== 'dialog' && minimizable" icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
-                                <IconButton v-if="sizable && maximizable" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
+                                <IconButton v-if="sizable && maximizable && !hideMaximize" class="ui-dialog-maximize" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
                                     :label="effectiveSize === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'"
                                     @click="size = effectiveSize === 'maximized' ? 'normal' : 'maximized'" />
                                 <slot name="controls" />
@@ -252,6 +254,14 @@ onBeforeUnmount(() => viewportListeners(place, false))
     max-height: none;
     border-radius: var(--md-shape-none);
 }
+.ui-dialog[data-placement="dialog"][data-maximizable]:not([data-fixed]) { padding-top: 0; }
+.ui-dialog[data-placement="dialog"][data-maximizable]:not([data-fixed]) .ui-dialog-header:not(.ui-dialog-hidden-header) {
+    position: sticky;
+    top: 0;
+    z-index: var(--md-layer-raised);
+    padding: var(--md-space-24) 0 var(--md-space-8);
+    background: var(--md-surface-container-high);
+}
 .ui-dialog-minimized {
     display: flex;
     align-items: center;
@@ -272,6 +282,12 @@ onBeforeUnmount(() => viewportListeners(place, false))
 @keyframes ui-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes ui-sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @media (max-width: 47.999rem) {
+    .ui-dialog[data-placement="dialog"][data-maximizable]:not([data-fixed]) {
+        inset: 0;
+        max-height: none;
+        border-radius: var(--md-shape-none);
+    }
+    .ui-dialog[data-placement="dialog"]:not([data-fixed]) .ui-dialog-maximize { display: none; }
     .ui-dialog[data-placement="drawer"], .ui-dialog[data-placement="sheet"] {
         bottom: var(--safe-area-bottom);
     }
@@ -296,6 +312,12 @@ onBeforeUnmount(() => viewportListeners(place, false))
         height: 100dvh;
         max-height: none;
         border-radius: var(--md-shape-none);
+    }
+    .ui-dialog[data-placement="dialog"][data-size="maximized"]:not([data-fixed]) {
+        inset: var(--md-space-16);
+        width: auto;
+        height: auto;
+        border-radius: var(--md-shape-medium);
     }
     .ui-dialog[data-placement="drawer"] {
         inset: 0 0 max(var(--dock-bottom), var(--safe-area-bottom)) auto;

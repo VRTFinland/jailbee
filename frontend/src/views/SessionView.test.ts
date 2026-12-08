@@ -181,13 +181,14 @@ describe("SessionView", () => {
             ]}} as never]},
         ]}
         await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
-        const trigger = getByRole(document.body, "button", {name: "● working · 3m"})
-        expect(trigger.title).toBe("● working · 3m")
+        const trigger = getByRole(document.body, "img", {name: "working · 3m"})
+        expect(trigger.title).toBe("working · 3m")
+        expect(document.querySelector('header [aria-label*="working"]')).toBeNull()
         dashboard.state.view.repos[1]!.containers[0]!.card!.sessions[2]!.state = "waiting"
         await flushPromises()
         // Front-page and transcript updates can arrive separately: never attach
         // the previous state's age to the newly received state.
-        expect(getByRole(document.body, "button", {name: "● working"}).title).toBe("● working")
+        expect(getByRole(document.body, "img", {name: "working"}).title).toBe("working")
     })
 
     it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
@@ -205,7 +206,7 @@ describe("SessionView", () => {
         expect(bar.attributes('aria-valuenow')).toBe('62')
         expect(bar.attributes('data-cache')).toBe('cooling')
         expect(bar.attributes('data-level')).toBe('ok')
-        expect(wrapper.get('.agent-composer .cache-icon').text()).toBe('⧗')
+        expect(wrapper.get('.agent-composer .cache-icon b').text()).toBe('4')
         await bar.trigger('mouseenter')
         expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
         await bar.trigger('mouseleave')
@@ -748,17 +749,7 @@ describe("SessionView", () => {
         expect(links.map(link => link.text())).toEqual(["alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
     })
-    it("keeps session actions reachable from the status pill after removing them from quick settings", async () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, {...transcript, agent_state: 'busy'})), dashboard)
-        getByRole(document.body, 'button', {name: '● working'}).click()
-        await flushPromises()
-        const menu = getByRole(document.body, 'dialog', {name: 'Quick settings'})
-        expect(getByRole(menu, 'button', {name: 'More sessions'})).toBeTruthy()
-        getByRole(menu, 'button', {name: 'Jump to…'}).click()
-        await flushPromises()
-        expect(getByRole(menu, 'button', {name: 'Latest answer'})).toBeTruthy()
-    })
+
 
     it("opens jump from the reader shortcut, but not while typing", async () => {
         updateSettings({displayProfile: "eink"})

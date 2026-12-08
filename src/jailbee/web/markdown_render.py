@@ -276,6 +276,54 @@ _ORDERED_RE = re.compile(r"^\s*\d+[.)] ")
 _FENCED_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
+def _normalize_nested_lists(text: str) -> str:
+    """Align compact list nesting to Python-Markdown's four-space steps."""
+    result: list[str] = []
+    fence: str | None = None
+    # Each active marker records its indent and the column where its content starts.
+    markers: list[tuple[int, int]] = []
+    expand = False
+    for line in text.split("\n"):
+        opening = _FENCED_RE.match(line)
+        if fence is not None:
+            if opening and opening.group(1).startswith(fence) and not line[opening.end() :].strip():
+                fence = None
+            result.append(line)
+            continue
+        if opening:
+            fence = opening.group(1)
+            result.append(line)
+            markers.clear()
+            expand = False
+            continue
+        if not line.strip():
+            result.append(line)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        marker = _LIST_RE.match(line)
+        if marker and (not markers or indent < markers[-1][0] + 4):
+            while markers and markers[-1][0] >= indent:
+                markers.pop()
+            if not markers:
+                expand = False
+            elif len(markers) == 1 and markers[0][0] == 0:
+                expand = 2 <= indent <= markers[0][1] and indent < 4
+            markers.append((indent, marker.end()))
+            if expand:
+                line = " " * (4 * (len(markers) - 1)) + line[indent:]
+        else:
+            while markers and indent <= markers[-1][0]:
+                markers.pop()
+            if expand and len(markers) > 1:
+                _, content_column = markers[-1]
+                if indent >= content_column:
+                    # Preserve the line's offset from the owning item's content.
+                    extra = 4 * len(markers) - content_column
+                    line = " " * (indent + extra) + line[indent:]
+        result.append(line)
+    return "\n".join(result)
+
+
 def _ensure_blank_lines(text: str) -> str:
     """Insert the blank line Python-Markdown needs before a table, list or fence.
 
@@ -389,4 +437,4 @@ def render_markdown(
         output_format="html",
     )
     md.preprocessors.register(_MermaidFences(md), "jailbee_mermaid", 26)
-    return md.convert(_ensure_blank_lines(text))
+    return md.convert(_ensure_blank_lines(_normalize_nested_lists(text)))

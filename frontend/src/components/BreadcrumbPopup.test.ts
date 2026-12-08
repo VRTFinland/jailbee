@@ -41,6 +41,41 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it('offers the container new-session choices in the session menu', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
+        const {dialog} = await popup('session')
+        await flushPromises()
+        expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
+        expect(getByRole(dialog, 'button', {name: 'New session with claude-jb'})).toBeTruthy()
+    })
+    it('explains unavailable startup options without hiding the session menu', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {status: 503})))
+        const {dialog} = await popup('session')
+        await flushPromises()
+        expect(getByRole(dialog, 'status').textContent).toBe('Could not load new session options.')
+        expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
+    })
+    it('starts another agent and navigates to its new session', async () => {
+        let reads = 0
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: ++reads >= 3 ? [{agent: 'claude', session_id: 'new-id', live: true}] : [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
+        const {dialog, user, dashboard, router} = await popup('session')
+        const start = vi.spyOn(dashboard, 'openAgentSession').mockResolvedValue({entryId: 7})
+        await flushPromises()
+        await user.click(getByRole(dialog, 'button', {name: 'New session with claude-jb'}))
+        await flushPromises()
+        expect(start).toHaveBeenCalledWith(row.name, 'claude-jb', null)
+        await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/repos/${repo.prefix}/sessions/claude/new-id`), {timeout: 3000})
+    })
+    it('reports a refused start without navigating', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: [], new_session: {effective: 'claude', agents: [], resumable: []}}), {status: 200})))
+        const {dialog, user, dashboard, router} = await popup('session')
+        vi.spyOn(dashboard, 'openAgentSession').mockResolvedValue({reason: 'Not allowed'})
+        await flushPromises()
+        await user.click(getByRole(dialog, 'button', {name: 'New session (claude)'}))
+        await flushPromises()
+        expect(dashboard.state.actionNotice).toBe('Not allowed')
+        expect(router.currentRoute.value.path).toBe('/')
+    })
     it('opens a repository beside the logo popup and restores its row with Escape', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
         const {dialog, user} = await popup('global')

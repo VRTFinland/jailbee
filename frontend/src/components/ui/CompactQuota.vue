@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
 import {useClock} from '../../composables/useClock'
+import {quotaLevel, quotaWindow} from '../../quota'
 import type {QuotaRow} from '../../protocol'
 
 const props = defineProps<{row: QuotaRow & {current?: boolean}; action?: boolean; now?: number; showAccount?: boolean}>()
@@ -10,9 +11,8 @@ const descriptionId = useId()
 const windows = computed(() => ['five_hour', 'seven_day'].map(name => ({
     name,
     short: name === 'five_hour' ? '5h' : '7d',
-    value: props.row.windows.find(item => item.name === name && Date.parse(item.resets_at) > now.value),
+    value: quotaWindow(props.row, name, now.value),
 })))
-function level(percent: number) { return percent >= 90 ? 'crit' : percent >= 70 ? 'warn' : 'ok' }
 function clamp(percent: number) { return Math.min(100, Math.max(0, percent)) }
 </script>
 
@@ -21,14 +21,14 @@ function clamp(percent: number) { return Math.min(100, Math.max(0, percent)) }
         <span class="compact-agent">{{ row.agent }}</span>
         <span v-if="showAccount" class="compact-label" :title="row.account">{{ row.display_label ?? row.account }}</span>
         <span v-for="window in windows" :key="window.name" class="ui-load-track compact-window" :data-window="window.name"
-            :data-level="window.value ? level(window.value.used_percentage) : undefined"
+            :data-level="window.value ? quotaLevel(window.value.used_percentage) : undefined"
             :title="window.value ? `Resets ${new Date(window.value.resets_at).toLocaleString()}` : 'No reported window'"
             :role="window.value ? 'meter' : undefined" :aria-label="window.value ? `${row.agent} ${window.short === '5h' ? '5-hour' : '7-day'} quota` : undefined"
             :aria-valuemin="window.value ? 0 : undefined" :aria-valuemax="window.value ? 100 : undefined"
             :aria-valuenow="window.value ? clamp(window.value.used_percentage) : undefined"
-            :aria-valuetext="window.value ? `${window.value.used_percentage}%${level(window.value.used_percentage) === 'crit' ? ' · High' : ''}` : undefined">
+            :aria-valuetext="window.value ? `${window.value.used_percentage}%${quotaLevel(window.value.used_percentage) === 'crit' ? ' · High' : ''}` : undefined">
             <span v-if="window.value" class="ui-load-fill" aria-hidden="true" :style="{width: `${clamp(window.value.used_percentage)}%`}" />
-            <span class="ui-load-figure compact-value">{{ window.short }} {{ window.value ? `${window.value.used_percentage}%${level(window.value.used_percentage) === 'crit' ? ' · High' : ''}` : '—' }}</span>
+            <span class="ui-load-figure compact-value">{{ window.short }} {{ window.value ? `${window.value.used_percentage}%${quotaLevel(window.value.used_percentage) === 'crit' ? ' · High' : ''}` : '—' }}</span>
         </span>
         <span v-if="action" :id="descriptionId" hidden><template v-for="window in windows" :key="window.name"><template v-if="window.value">{{ window.short }} {{ window.value.used_percentage }}% used<template v-if="window.value.used_percentage >= 90">, high usage</template>. Resets {{ new Date(window.value.resets_at).toLocaleString() }}. </template></template><template v-if="!windows.some(window => window.value)">No reported windows. </template>Observed {{ new Date(row.observed_at).toLocaleString() }}.</span>
     </component>

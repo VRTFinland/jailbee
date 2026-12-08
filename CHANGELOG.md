@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web session strip shows account quota, cache idle minutes and agent activity
+  in place of the title-bar status pill. The session breadcrumb can start and
+  open another session, desktop command questions can maximize, and two-space
+  Markdown list nesting renders correctly
+  ([#243](https://github.com/VRTFinland/jailbee/issues/243)).
+
 - Dashboard actions distinguish running from waiting for an answer, and can be
   stopped from their notifications after confirmation. Quick settings lists
   running actions and container jobs without using up the important-notification
@@ -175,7 +181,7 @@ before editing `## Unreleased`.
   The title bar is always visible; the Show title bar preference is removed and
   previously saved hidden values are ignored, keeping every action reachable.
   Container actions live in breadcrumb/card menus, and session actions in
-  session breadcrumb/status menus. Repository Egress opens its
+  session breadcrumb menu. Repository Egress opens its
   rules panel and Credential group uses the command's policy-checked picker,
   requiring the new `remote.ssh.credential_groups` / `remote.web.credential_groups`
   unlock (off by default); `--force` is always refused remotely. Refused actions
@@ -197,7 +203,7 @@ before editing `## Unreleased`.
   ([#233](https://github.com/VRTFinland/jailbee/issues/233)).
   Menu category headings share one style
   ([#227](https://github.com/VRTFinland/jailbee/issues/227)). Session menus share
-  one ordered action list, including Close from the breadcrumb and status pill;
+  one ordered action list, including Close from the breadcrumb;
   session menu titles clamp to two lines with full tooltips. Container-level
   Restart uses the same session restart path, targeting the open session when
   invoked from that container's reader, or the CLI's session picker elsewhere.

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
-import SessionStatusMenu from "../components/SessionStatusMenu.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
@@ -99,13 +98,6 @@ provide("quick-jump", {
     select: (target: string) => selectJump(target),
     register: (opener: ((origin: HTMLElement | null) => void) | null) => { quickJumpOpener = opener },
 })
-let sessionStatusOpener: ((origin: HTMLElement | null, header: string) => void) | null = null
-provide("session-status-menu", {
-    register: (opener: typeof sessionStatusOpener) => { sessionStatusOpener = opener },
-})
-function openSessionStatus(origin: HTMLElement, header: string) {
-    sessionStatusOpener?.(origin, header)
-}
 const shortcutsOpen = ref(false)
 const shortcutsOrigin = ref<HTMLElement | null>(null)
 function openShortcuts(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
@@ -1036,7 +1028,6 @@ watch(
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
         <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
-            <SessionStatusMenu :state="transcript?.agent_state ?? null" :age="agentStateAge" @open="openSessionStatus" />
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
@@ -1158,9 +1149,9 @@ watch(
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
+                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
+                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

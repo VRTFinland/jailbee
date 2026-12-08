@@ -3,7 +3,8 @@
 // checked against. Each panel scopes one theme and one display profile, so the
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
-import {reactive, ref} from "vue"
+import {provide, reactive, ref} from "vue"
+import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
@@ -225,6 +226,10 @@ const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-r
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
 ]}}
+provide(SESSION_MENU_IO, {
+    async options() { return {effective: 'claude', agents: ['claude-jb'], resumable: []} },
+    start() {},
+})
 const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
 const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
 const BREADCRUMB_MENUS = {
@@ -299,6 +304,13 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
     {agent: 'claude', account: 'No observation', display_label: 'No observation', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: []},
     {agent: 'claude', account: 'Expired', display_label: 'Expired', group: null, repos: [], containers: [], observed_at: '2026-12-04T11:57:00Z', windows: [{name: 'five_hour', used_percentage: 95, resets_at: '2026-12-04T11:59:00Z'}]},
 ]
+const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
+    ...COMPACT_QUOTA_SAMPLES[0]!, current: true, windows: [
+        {name: 'five_hour', used_percentage: 92, resets_at: '2099-01-01T00:00:00Z'},
+        {name: 'seven_day', used_percentage: 63, resets_at: '2099-01-01T00:00:00Z'},
+    ],
+}]
+
 </script>
 
 <template>
@@ -637,10 +649,10 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="250" />
-                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
-                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" />
+                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
+                            <ContextBar :context="{context_tokens: 75000, context_window: 1000000, context_level: 'ok'}" cache="cold" :cache-age="750" agent-state="idle" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
+                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" agent-state="error:rate limit" />
                         </div>
                         <ContextMeter :context="{context_tokens: 100000, context_window: 200000, context_level: 'ok'}" />
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
@@ -738,6 +750,13 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <Toast label="Publish" kind="question" />
                         <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
                         <Toast label="Refresh failed" kind="failed" />
+                    </div>
+                    <div class="group">
+                        <h3 class="group-title">Command question</h3>
+                            <Dialog title="Command question" maximizable close-label="Later question">
+                                <template #trigger><Button>Open command question</Button></template>
+                                <CommandQuestion :prompt="{id: 1, kind: 'confirm', question: 'Continue the merge?', detail: 'The current branch is up to date. The merge will preserve commits on both branches.', options: []}" />
+                            </Dialog>
                     </div>
                     <div class="group">
                         <h3 class="group-title">Overlays</h3>

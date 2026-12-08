@@ -397,7 +397,7 @@ def test_visiting_a_container_moves_it_to_the_top_of_its_siblings(
     assert ("work", "work-stopped") in server.snapshots.only.visits
 
 
-@pytest.mark.parametrize("surface", ["breadcrumb", "status", "more"])
+@pytest.mark.parametrize("surface", ["breadcrumb", "more"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     server: E2EServer, logged_in: Page, surface: str, profile: str
@@ -423,16 +423,11 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     page.reload()
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
-    if surface == "breadcrumb":
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-            "button", name=SESSION_TITLE, exact=True
-        ).click()
-    else:
-        page.get_by_role("button", name="● working · 0s", exact=True).click()
-        if surface == "more":
-            page.get_by_role("dialog", name="Quick settings").get_by_role(
-                "button", name="More sessions", exact=True
-            ).click()
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name=SESSION_TITLE, exact=True
+    ).click()
+    if surface == "more":
+        page.get_by_role("dialog").get_by_role("button", name="More sessions", exact=True).click()
     title = (
         page.get_by_role("dialog").locator(".ui-session-title").filter(has_text=LONG_TITLE).first
     )
@@ -448,23 +443,16 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-@pytest.mark.parametrize("surface", ["breadcrumb", "status"])
-def test_close_session_from_each_session_surface(
-    server: E2EServer, logged_in: Page, surface: str
-) -> None:
+def test_close_session_from_the_session_breadcrumb(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
-    if surface == "breadcrumb":
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-            "button", name=SESSION_TITLE, exact=True
-        ).click()
-    else:
-        page.get_by_role("button", name="● working · 2m", exact=True).click()
-    menu = page.get_by_role("dialog")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name=SESSION_TITLE, exact=True
+    ).click()
+    menu = page.get_by_role("dialog", name=SESSION_TITLE, exact=True)
+    expect(menu.get_by_role("button", name="Close session…", exact=True)).to_be_visible()
     labels = ["Restart session", "Close session…", "Jump to…", "Jump to end", "More sessions"]
-    actions = menu.get_by_role("button").filter(has_text="session")
-    expect(actions).to_have_count(3)
     assert (
         menu.get_by_role("button").evaluate_all(
             """(buttons, labels) => buttons.map(el => {

@@ -3,11 +3,72 @@
 import re
 from xml.etree import ElementTree as ET
 
+import pytest
+
 from jailbee.web.file_links import LinkBase
 from jailbee.web.markdown_render import render_markdown
 from tests.test_web_files import files_client as _files_client
 
 files_client = _files_client
+
+
+def test_two_space_nested_lists_render_nested_without_changing_code_or_four_space_lists():
+    source = """\
+- Prepare the release
+  1. Review the changes
+    - Check the renderer
+      1. Verify the HTML
+
+```markdown
+- literal list
+  - literal nested list
+```
+
+- Existing four-space form
+    - remains a nested item
+"""
+
+    html = render_markdown(source)
+    root = ET.fromstring("<div>" + html + "</div>")
+
+    lists = root.findall(".//ul")
+    assert len(lists) == 4
+    top = lists[0]
+    prepare = top.find("li")
+    assert prepare is not None and prepare.find("p").text == "Prepare the release"
+    review = prepare.find("./ol/li")
+    assert review is not None and review.find("p").text == "Review the changes"
+    check = review.find("./ul/li")
+    assert check is not None and check.find("p").text == "Check the renderer"
+    verify = check.find("./ol/li")
+    assert verify is not None and verify.text == "Verify the HTML"
+
+    code = root.find(".//pre/code")
+    assert code is not None
+    assert "- literal list\n  - literal nested list" in "".join(code.itertext())
+
+    assert "<li>Existing four-space form<ul>\n<li>remains a nested item</li>" in html
+
+
+@pytest.mark.parametrize("first", [1, 10])
+def test_three_space_list_under_ordered_item(first: int) -> None:
+    source = f"{first}. Review the changes\n   - Check the renderer\n{first + 1}. Publish"
+    root = ET.fromstring("<div>" + render_markdown(source) + "</div>")
+    assert [element.tag for element in root] == ["ol"]
+    items = root.findall("ol/li")
+    assert len(items) == 2
+    assert items[0].findtext("ul/li") == "Check the renderer"
+    assert "".join(items[1].itertext()).strip() == "Publish"
+
+
+def test_nested_list_preserves_indented_code_and_continuation():
+    source = "- Parent\n  - Child\n\n        - literal code\n\n    Continued child."
+    root = ET.fromstring("<div>" + render_markdown(source) + "</div>")
+    child = root.find("./ul/li/ul/li")
+    assert child is not None
+    code = child.find(".//pre/code")
+    assert code is not None and "- literal code" in "".join(code.itertext())
+    assert any(p.text == "Continued child." for p in child.findall("p"))
 
 
 def test_mermaid_fence_keeps_escaped_source_and_other_fences_unchanged():

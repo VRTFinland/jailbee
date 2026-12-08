@@ -121,6 +121,7 @@ const localAttrs = computed<Record<string, Record<string, string>>>(() => {
 const sessionRows = computed(() => menuRows(sessionEntries.value))
 defineExpose({openContext})
 async function openContext(value: string) {
+    if (rootView.value !== 'session') page.value = 0
     rootView.value = 'session'
     open.value = true
     await nextTick()
@@ -161,17 +162,6 @@ function isCurrent(session: LiveSession) { return !!current.value && session.pre
 function openSession(session: LiveSession) {
     void close(false)
     void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
-}
-const statusMenu = inject<{register: (opener: ((origin: HTMLElement | null, header: string) => void) | null) => void} | null>('session-status-menu', null)
-const statusHeader = ref('')
-function openStatus(origin: HTMLElement | null, header: string) {
-    openingOrigin = origin
-    statusHeader.value = header
-    rootView.value = 'session'
-    navigation.reset()
-    page.value = 0
-    open.value = true
-    void nextTick(paginate)
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
@@ -311,7 +301,7 @@ function returnFocus(event: Event) {
 let cancelQuotaRefresh: (() => void) | undefined
 watch(open, async value => {
     cancelQuotaRefresh?.(); cancelQuotaRefresh = undefined
-    if (!value) { rootView.value = 'main'; statusHeader.value = ''; return }
+    if (!value) { rootView.value = 'main'; return }
     cancelQuotaRefresh = dashboard?.refreshQuota()
     restoreOnClose = true
     page.value = 0
@@ -340,7 +330,6 @@ watch(() => dashboard?.state.notificationMenuOpen, async value => {
     openingOrigin = null
     navigation.reset()
     rootView.value = 'main'
-    statusHeader.value = ''
     open.value = true
     await nextTick()
     await nextTick()
@@ -367,7 +356,6 @@ function onKey(event: KeyboardEvent) {
         event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
     }
     if (navigation.onKey(event)) { event.stopImmediatePropagation(); return }
-    if (event.key === 'Escape' && statusHeader.value) { event.preventDefault(); event.stopImmediatePropagation(); void close(); return }
     const rows = navigation.rows(event, '.menu-row, .display-shortcuts button, [data-notifications] button').filter(row => row.matches('button:not(:disabled), a[href]'))
     const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
     if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
@@ -386,7 +374,6 @@ function onKey(event: KeyboardEvent) {
 }
 onMounted(() => {
     jumpContext?.register(openJumpView)
-    statusMenu?.register(openStatus)
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
@@ -394,7 +381,6 @@ onBeforeUnmount(() => {
     cancelQuotaRefresh?.()
     clearTimeout(quotaTimer)
     jumpContext?.register(null)
-    statusMenu?.register(null)
     window.removeEventListener("keydown", onKey, true)
     window.removeEventListener("resize", paginate)
 })
@@ -407,7 +393,7 @@ onBeforeUnmount(() => {
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
-            <SubmenuLevels :label="statusHeader || (rootView === 'session' ? 'Session' : 'Quick settings')" :navigation="navigation" v-slot="{entry, title, replace, active}">
+            <SubmenuLevels :label="(rootView === 'session' ? 'Session' : 'Quick settings')" :navigation="navigation" v-slot="{entry, title, replace, active}">
             <SubmenuBack v-if="replace" :title="title" class="menu-row" data-action="back" @click="back" />
             <template v-if="!entry && rootView === 'main'">
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
@@ -431,7 +417,6 @@ onBeforeUnmount(() => {
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
             <template v-else-if="!entry">
-                <MenuRow v-if="statusHeader" class="menu-row" heading>{{ statusHeader }}</MenuRow>
                 <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectContext" />
             </template>
             <template v-else>

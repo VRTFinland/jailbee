@@ -142,16 +142,16 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(wrapper.get('.context-fill').attributes('style')).toContain('width: 62%')
         expect(wrapper.find('.cache-icon').exists()).toBe(false)
         expect(bar.text()).toBe('124k / 200k')
-        expect(bar.element.parentElement?.contains(wrapper.get('button[aria-label="Quota for codex · opus"]').element)).toBe(true)
-        expect(bar.element.parentElement?.contains(wrapper.get('.context-fill').element)).toBe(true)
+        expect(bar.element.closest('.ui-load-track')?.contains(wrapper.get('button[aria-label="Quota for codex · opus"]').element)).toBe(true)
+        expect(bar.element.closest('.ui-load-track')?.contains(wrapper.get('.context-fill').element)).toBe(true)
     })
     it('marks a cooling cache with the hourglass and a cold one with the snowflake', () => {
         const cooling = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 250}})
         expect(cooling.get('[role="progressbar"]').attributes('data-cache')).toBe('cooling')
-        expect(cooling.get('.cache-icon').text()).toBe('⧗')
+        expect(cooling.get('.cache-icon').text()).toContain('⧗')
         const cold = mount(ContextBar, {props: {context, cache: 'cold', cacheAge: 3900}})
         expect(cold.get('[role="progressbar"]').attributes('data-cache')).toBe('cold')
-        expect(cold.get('.cache-icon').text()).toBe('❆')
+        expect(cold.get('.cache-icon').text()).toContain('❆')
         expect(cold.get('.cache-icon').attributes('aria-hidden')).toBe('true')
     })
     it('words tokens, percentage, cache state and idle time in the tooltip', async () => {
@@ -195,4 +195,93 @@ describe('ContextBar (bottom-panel strip)', () => {
         await wrapper.setProps({context})
         expect(wrapper.find('button').exists()).toBe(false)
     })
+})
+
+
+it.each([[63, 42, false], [42, 63, true], [80, 70, true], [63, 63, false]] as const)('shows weekly quota %i and five-hour quota %i only when relevant', (weekly, fiveHour, visible) => {
+    const row = {...quota, current: true, windows: [{...quota.windows[0]!, name: 'seven_day', used_percentage: weekly}, {...quota.windows[0]!, used_percentage: fiveHour}]}
+    const wrapper = mount(ContextBar, {props: {context, quota: [{...row, current: false}, row]}})
+    expect(wrapper.get('[data-window="seven_day"].ui-load-figure').text()).toBe(`7d ${weekly} %`)
+    expect(wrapper.get('[data-window="seven_day"] b').text()).toBe(String(weekly))
+    const short = wrapper.find('[data-window="five_hour"].ui-load-figure')
+    expect(short.exists()).toBe(visible)
+    if (visible) expect(short.text()).toBe(`5h ${fiveHour} %`)
+    wrapper.unmount()
+})
+
+it('keeps unknown quota separate from an unrelated or expired account', () => {
+    const window = {...quota.windows[0]!, name: 'seven_day', used_percentage: 99}
+    const wrapper = mount(ContextBar, {props: {context, quota: [{...quota, windows: [window]}, {...quota, current: true, windows: [{...window, resets_at: '2000-01-01T00:00:00Z'}]}]}})
+    expect(wrapper.get('[data-window="seven_day"]').text()).toBe('7d —')
+    wrapper.unmount()
+})
+
+it('shows cache minutes only for cooling or cold and uses bold figures', async () => {
+    const wrapper = mount(ContextBar, {props: {context, cache: 'cooling', cacheAge: 750}})
+    expect(wrapper.get('.cache-icon').text()).toContain('12 min')
+    expect(wrapper.get('.cache-icon b').text()).toBe('12')
+    expect(wrapper.get('.context-value b').text()).toBe('124k')
+    await wrapper.setProps({cache: 'warm'})
+    expect(wrapper.find('.cache-icon').exists()).toBe(false)
+})
+
+it.each([
+    ['busy', 'busy', 'working'], ['waiting', 'waiting', 'waiting for you'],
+    ['idle', 'idle', 'idle'], ['error:rate limit', 'error', 'API error: rate limit'],
+])('shows %s activity with its state and age without a menu', (state, tone, label) => {
+    const wrapper = mount(ContextBar, {props: {context, agentState: state, agentAge: 120}})
+    const led = wrapper.get(`[role="img"][aria-label="${label} · 2m"]`)
+    expect(led.attributes('title')).toBe(`${label} · 2m`)
+    expect(led.attributes('data-activity')).toBe(tone)
+    expect(led.classes()).toContain('ui-load-figure')
+    expect(wrapper.find('[aria-haspopup]').exists()).toBe(false)
+    wrapper.unmount()
+})
+
+
+it.each([true, false])('opens activity details by keyboard and tap (known context: %s)', async known => {
+    const wrapper = mount(ContextBar, {props: {context: known ? context : null, agentState: 'waiting', agentAge: 180}})
+    try {
+        const figure = wrapper.get('.context-bar[tabindex="0"]')
+        const spoken = figure.attributes(known ? 'aria-valuetext' : 'aria-label')
+        expect(spoken).toContain('Agent: waiting for you · 3m')
+        await figure.trigger('focus')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Agent: waiting for you · 3m')
+        await figure.trigger('keydown', {key: 'Escape'})
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        // Touch focus must not make the first tap close the tooltip.
+        await figure.trigger('focus')
+        figure.element.dispatchEvent(new PointerEvent('click', {pointerType: 'touch'}))
+        await nextTick()
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Agent: waiting for you · 3m')
+        figure.element.dispatchEvent(new PointerEvent('click', {pointerType: 'touch'}))
+        await nextTick()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    } finally { wrapper.unmount() }
+})
+
+it.each([['theme', 'eink'], ['profile', 'eink'], ['motion', 'reduce']] as const)('only pulses while motion is allowed (%s)', async (mode, value) => {
+    let update: ((event: {matches: boolean}) => void) | undefined
+    vi.stubGlobal('matchMedia', (media: string) => ({media, matches: false, addEventListener: (_name: string, listener: typeof update) => { if (media.includes('reduced-motion')) update = listener }, removeEventListener() {}}))
+    const host = document.createElement('div')
+    document.body.append(host)
+    const wrapper = mount(ContextBar, {attachTo: host, props: {context, agentState: 'busy'}})
+    const led = () => wrapper.get('[role="img"][aria-label="working"]')
+    try {
+        expect(led().attributes('data-pulse')).toBe('true')
+        if (mode === 'motion') update?.({matches: true})
+        else host.dataset[mode] = value
+        await nextTick()
+        await nextTick()
+        expect(led().attributes('data-pulse')).toBeUndefined()
+    } finally { wrapper.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+it('uses a distinct shape for an error even without color or motion', () => {
+    const wrapper = mount(ContextBar, {props: {context, agentState: 'error:rate limit'}})
+    try {
+        const led = wrapper.get('[role="img"][aria-label="API error: rate limit"]')
+        expect(led.attributes('data-shape')).toBe('square')
+        expect(led.attributes('data-pulse')).toBeUndefined()
+    } finally { wrapper.unmount() }
 })

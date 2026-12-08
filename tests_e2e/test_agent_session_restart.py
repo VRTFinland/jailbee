@@ -1,4 +1,4 @@
-"""Restart through both reader menus, the real socket and the action runner boundary."""
+"""Restart through the reader breadcrumbs, real socket and action runner boundary."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from tests_e2e.sessions import SESSION_ID
 NEW_SESSION = "22222222-2222-4222-8222-222222222222"
 
 
-@pytest.mark.parametrize("surface", ["reader", "session", "container"])
+@pytest.mark.parametrize("surface", ["session", "container"])
 def test_restart_replaces_the_session_and_reader_follows(
     make_server: Callable[..., E2EServer],
     page: Page,
@@ -80,13 +80,7 @@ def test_restart_replaces_the_session_and_reader_follows(
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     expect(page.get_by_role("heading", name="Original session", exact=True)).to_be_visible()
-    if surface == "reader":
-        page.get_by_role("banner").locator('button[aria-haspopup="dialog"]').filter(
-            has=page.locator(".status-chip")
-        ).click()
-        panel = page.get_by_role("dialog", name="Quick settings", exact=True)
-        panel.get_by_role("button", name="Restart session", exact=True).click()
-    elif surface == "container":
+    if surface == "container":
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="main", exact=True
         ).click()

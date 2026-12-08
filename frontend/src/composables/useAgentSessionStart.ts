@@ -1,4 +1,4 @@
-import {onBeforeUnmount, ref} from "vue"
+import {onBeforeUnmount, ref, type InjectionKey} from "vue"
 import {useRouter} from "vue-router"
 import {apiFetch} from "../api"
 import {useDashboard} from "../dashboard"
@@ -9,6 +9,12 @@ import {showInfo} from '../menuFeedback'
 export const SESSION_POLL_MS = 1500
 /** How long a started agent may take to show its session before the wait gives up. */
 export const SESSION_WAIT_MS = 90_000
+
+/** Session menu I/O may be supplied by a parent, e.g. for an interactive preview. */
+export const SESSION_MENU_IO: InjectionKey<{
+    options(name: string): Promise<ContainerSessionList['new_session']>
+    start(agent: string | null): void
+}> = Symbol('session-menu-io')
 
 const key = (s: {agent: string; session_id: string}) => `${s.agent}/${s.session_id}`
 

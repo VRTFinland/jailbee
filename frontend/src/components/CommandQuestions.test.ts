@@ -8,6 +8,45 @@ import QuickNotifications from "./QuickNotifications.vue"
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
 
+it("restores the size on demand and opens each command question at normal size", async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionsDisabled = false
+    const question = {entry_id: 3, question_id: 1, prompt: {id: 1, kind: 'confirm' as const, question: 'Continue?', options: []}, can_answer: true, reason: null, show_now: true}
+    dashboard.state.activeQuestion = question
+    const wrapper = mount(CommandQuestions, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    const dialog = () => wrapper.get('[role="dialog"][aria-label="Command question"]')
+    const maximize = () => dialog().get('button[aria-label="Maximize dialog"]')
+    expect(dialog().attributes('data-size')).toBe('normal')
+    await maximize().trigger('click')
+    expect(dialog().attributes('data-size')).toBe('maximized')
+    await dialog().get('button[aria-label="Restore dialog size"]').trigger('click')
+    expect(dialog().attributes('data-size')).toBe('normal')
+    await maximize().trigger('click')
+    dashboard.state.activeQuestion = {...question, question_id: 2, prompt: {...question.prompt, id: 2, question: 'Try again?'}}
+    await flushPromises()
+    expect(dialog().text()).toContain('Try again?')
+    expect(dialog().attributes('data-size')).toBe('normal')
+})
+
+it('keeps the resize-capable surface during preparation without offering a toggle', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionsDisabled = false
+    dashboard.state.preparingAction = {requestId: 'merge', label: 'merge', target: 'box', asks: true, cancelRequested: false}
+    const wrapper = mount(CommandQuestions, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    const dialog = () => wrapper.get('[role="dialog"][aria-label="Command question"]')
+    expect(dialog().text()).toContain('Preparing merge')
+    expect(dialog().attributes('data-maximizable')).toBe('true')
+    expect(dialog().find('button[aria-label="Maximize dialog"]').exists()).toBe(false)
+    dashboard.state.preparingAction = null
+    dashboard.state.activeQuestion = {entry_id: 3, question_id: 1, prompt: {id: 1, kind: 'confirm', question: 'Continue?', options: []}, can_answer: true, reason: null, show_now: true}
+    await flushPromises()
+    expect(dialog().text()).toContain('Continue?')
+    expect(dialog().attributes('data-maximizable')).toBe('true')
+    expect(dialog().find('button[aria-label="Maximize dialog"]').exists()).toBe(true)
+})
+
 describe("Command questions overlay report", () => {
     it.each([[true, 'queue'], [false, 'none']] as const)("reports the notification list open=%s as overlay %s", (open, overlay) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

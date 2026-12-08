@@ -26,6 +26,61 @@ def chrome_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
     return server
 
 
+def test_new_session_from_breadcrumb(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+    from tests.web_fakes import wait_until
+
+    home = tmp_path / "agent"
+    shutil.copytree(FIXTURES, home)
+    server = make_server(
+        agent_homes={"work": [("claude", home)]}.get,
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
+    )
+    new_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+    def publish(*ids: str) -> None:
+        live = AgentSummary(
+            "claude",
+            "idle",
+            None,
+            None,
+            len(ids),
+            session_ids=ids,
+            sessions=tuple(SessionMark("idle", session_id=s) for s in ids),
+        )
+        server.push(
+            snapshot_of(
+                repo_group(
+                    "work",
+                    container(
+                        "work-main",
+                        "work",
+                        agent_runner="claude/opus",
+                        agent_status=(live,),
+                    ),
+                )
+            )
+        )
+
+    publish(SESSION_ID)
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name=SESSION_TITLE, exact=True
+    ).click()
+    page.get_by_role("dialog", name=SESSION_TITLE).get_by_role(
+        "button", name="New session (claude)", exact=True
+    ).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert server.snapshots.only.runs[-1].argv == ["agent", "open", "work-main"]
+    publish(SESSION_ID, new_id)
+    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{new_id}")
+    expect(page.get_by_text("No messages yet.", exact=True)).to_be_visible()
+
+
 def test_subagent_reader_settings_drawer_reaches_viewport_bottom(
     page: Page, chrome_server: E2EServer
 ) -> None:

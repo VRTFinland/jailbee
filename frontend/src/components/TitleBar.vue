@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
                 <h1 v-else :title="titleTooltip" :aria-label="title" aria-current="page">{{ title }}</h1>
             </template>
         </nav>
-        <slot :icon-only-status="context === 'session'" />
+        <slot />
         <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" @jump-to-end="emit('jump-to-end')" />
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />

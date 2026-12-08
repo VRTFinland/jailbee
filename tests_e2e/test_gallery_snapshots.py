@@ -412,6 +412,28 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             expect(repo_popup).not_to_be_visible()
 
+    if selected is None or "command-question" in selected:
+        panel.get_by_role("button", name="Open command question", exact=True).click()
+        question = page.get_by_role("dialog", name="Command question", exact=True)
+        for size in ("normal", "maximized") if width == 1280 else ("normal",):
+            if size == "maximized":
+                question.get_by_role("button", name="Maximize dialog", exact=True).click()
+            expect(question).to_have_attribute("data-size", size)
+            name = "open-command-question" + ("-maximized" if size == "maximized" else "")
+            reference = references / f"{stem}-{name}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, question),
+                    reference=reference,
+                    output=Path(output_path) / name,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+        page.keyboard.press("Escape")
+        expect(question).not_to_be_visible()
+
     if selected is None or "overlays" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         # Open real portalled primitives rather than imitating them in gallery markup.
