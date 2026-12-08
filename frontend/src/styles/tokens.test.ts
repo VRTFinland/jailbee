@@ -56,6 +56,22 @@ function topLevelRules(css: string): Rule[] {
 
 const RULES = topLevelRules(source)
 
+it("styles scrollbars globally with theme tokens", () => {
+    const base = readFileSync("src/styles/base.css", "utf8")
+    const rules = topLevelRules(base)
+    const rule = (selector: string) => new Map(rules.filter((r) => r.selectors.includes(selector)).flatMap((r) => r.decls))
+    expect(rule("*").get("scrollbar-width")).toBe("thin")
+    expect(rule("*").get("scrollbar-color")).toBe("var(--md-scrollbar-thumb) var(--md-scrollbar-track)")
+    expect(rule("*::-webkit-scrollbar-thumb").get("background")).toBe("var(--md-scrollbar-thumb)")
+    expect(rule("*::-webkit-scrollbar-thumb:hover").get("background")).toBe("var(--md-scrollbar-thumb-hover)")
+    expect(rule("*::-webkit-scrollbar-track").get("background")).toBe("var(--md-scrollbar-track)")
+    for (const theme of THEMES) {
+        for (const role of ["thumb", "thumb-hover", "track"]) expect(resolve(theme, `--md-scrollbar-${role}`)).toMatch(/^#[0-9a-f]{6}$/i)
+    }
+    expect(resolve("eink", "--md-scrollbar-thumb")).toBe("#000000")
+    expect(resolve("eink", "--md-scrollbar-track")).toBe("#ffffff")
+})
+
 function appliesTo(selector: string, theme: Theme): boolean {
     if (selector === ":root" || selector === "[data-theme]") return true
     return selector === `[data-theme="${theme}"]`
