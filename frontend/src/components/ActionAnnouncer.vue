@@ -29,5 +29,5 @@ watch(() => dashboard?.state.actionNotice, notice => {
     <span class="action-announcer" role="status" aria-live="polite">{{ message }}</span>
 </template>
 <style scoped>
-.action-announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.action-announcer { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

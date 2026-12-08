@@ -2,7 +2,7 @@
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFilter from "../components/ContainerFilter.vue"
 import IconButton from "../components/ui/IconButton.vue"
-import {computed, onBeforeUnmount, ref, watch} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRouter} from "vue-router"
 import ListDetails from "../components/ListDetails.vue"
 import Dialog from "../components/ui/Dialog.vue"
@@ -10,7 +10,6 @@ import type {ContainerDetailsView} from "../protocol"
 import RepoList from "../components/RepoList.vue"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
-import {useMediaQuery} from "../composables/usePhoneWidth"
 import {useContainerLayout} from "../composables/useContainerLayout"
 import {rootZoom} from "../composables/rootZoom"
 import {useSlowView} from "../composables/useSlowView"
@@ -29,8 +28,8 @@ const pager = usePager(
 )
 const eink = computed(() => settings.displayProfile === "eink")
 const pageNavInset = computed(() => {
-    const right = pager.bounds.value?.right
-    return eink.value && right !== undefined ? Math.max(0, (window.innerWidth - right) / rootZoom()) : 0
+    const bounds = pager.bounds.value
+    return eink.value && bounds ? Math.max(0, (window.innerWidth - bounds.right) / rootZoom() + bounds.scrollbarWidth) : 0
 })
 const layout = useContainerLayout()
 const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
@@ -42,7 +41,40 @@ const {shown: view, refresh} = useSlowView(
 )
 const router = useRouter()
 const cursor = ref<string | null>(null)
-const docked = useMediaQuery('(width >= 1200px)')
+const minPaneWidth = 280
+const maxPaneWidth = 800
+const viewportWidth = ref(window.innerWidth / rootZoom())
+const workspace = ref<HTMLElement>()
+const dockBudget = ref<HTMLElement>()
+const tableSpace = ref(0)
+const compact = computed(() => viewportWidth.value < 900)
+const paneLimit = computed(() => Math.min(maxPaneWidth, Math.floor(viewportWidth.value - tableSpace.value)))
+const docked = computed(() => viewportWidth.value >= 600 && paneLimit.value >= minPaneWidth)
+function measureWorkspace() {
+    const zoom = rootZoom()
+    viewportWidth.value = (workspace.value?.getBoundingClientRect().width || window.innerWidth) / zoom
+    tableSpace.value = (dockBudget.value?.getBoundingClientRect().width ?? 0) / zoom
+}
+let workspaceObserver: ResizeObserver | undefined
+onMounted(() => {
+    measureWorkspace()
+    window.addEventListener('resize', measureWorkspace)
+    if (typeof ResizeObserver !== 'undefined') {
+        workspaceObserver = new ResizeObserver(measureWorkspace)
+        if (workspace.value) workspaceObserver.observe(workspace.value)
+        if (dockBudget.value) workspaceObserver.observe(dockBudget.value)
+    }
+})
+watch(dockBudget, (current, previous) => {
+    if (previous) workspaceObserver?.unobserve(previous)
+    if (current) workspaceObserver?.observe(current)
+    measureWorkspace()
+}, {flush: 'post'})
+onBeforeUnmount(() => {
+    window.removeEventListener('resize', measureWorkspace)
+    workspaceObserver?.disconnect()
+})
+watch([compact, () => settings.interfaceScale, () => settings.bodyFontSize], measureWorkspace, {flush: 'post'})
 const overlayOpen = ref(false)
 const selectionHeight = ref(0)
 const paneOpen = computed(() => docked.value ? settings.detailsPaneOpen : overlayOpen.value)
@@ -82,11 +114,9 @@ watch([cursor, paneOpen, layout], ([name, open, currentLayout], _old, onCleanup)
     onCleanup(() => cancel?.())
 })
 function openContainer(name: string) { void router.push({name: 'container', params: {name}}) }
-const minPaneWidth = 280
-const maxPaneWidth = 800
 const draftPaneWidth = ref<number | null>(null)
-const paneWidth = computed(() => draftPaneWidth.value ?? settings.detailsPaneWidth)
-const clampPaneWidth = (width: number) => Math.round(Math.max(minPaneWidth, Math.min(maxPaneWidth, width)))
+const clampPaneWidth = (width: number) => Math.round(Math.max(minPaneWidth, Math.min(paneLimit.value, width)))
+const paneWidth = computed(() => clampPaneWidth(draftPaneWidth.value ?? settings.detailsPaneWidth))
 let stopResize: (() => void) | undefined
 onBeforeUnmount(() => stopResize?.())
 watch([docked, paneOpen, layout], () => stopResize?.())
@@ -136,28 +166,29 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </script>
 
 <template>
-    <div>
-        <TitleBar @readable-top="readableTop = $event" title="JailBee" context="containers">
+    <div :class="{'front-list': layout === 'list'}">
+        <TitleBar class="front-title" @readable-top="readableTop = $event" title="JailBee" context="containers">
             <IconButton :icon="alternateLayout === 'cards' ? 'cards' : 'all'" :label="`Show ${alternateLayout}`"
                 @click="updateSettings({containerLayout: alternateLayout})" />
             <ContainerFilter />
         </TitleBar>
-        <div class="page" :class="{'list-layout': layout === 'list'}">
+        <div :class="layout === 'list' ? ['list-layout', {compact, eink, 'pane-docked': docked && paneOpen}] : 'page'">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
             <p v-if="!connected" class="notice">Connecting…</p>
             <p v-else-if="status" class="notice">{{ status }}</p>
 
-            <main class="workspace">
+            <main ref="workspace" class="workspace">
+                <span v-if="layout === 'list'" ref="dockBudget" class="dock-budget" aria-hidden="true" />
                 <div class="list-area">
-                    <p v-if="view === null" class="muted">Waiting for the first update…</p>
+                    <p v-if="view === null" class="muted waiting">Waiting for the first update…</p>
                     <RepoList v-else ref="repoList" :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
                     <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
                         <div class="resize ui-focus-ring" role="separator" tabindex="0" aria-orientation="vertical"
                             aria-label="Resize container details" aria-controls="list-details" :aria-valuemin="minPaneWidth"
-                            :aria-valuemax="maxPaneWidth" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
+                            :aria-valuemax="paneLimit" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
                             @pointerdown.prevent="resizePane" @keydown="resizePaneKey" />
                         <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
@@ -174,13 +205,33 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </template>
 
 <style scoped>
-.workspace { display: flex; align-items: flex-start; gap: var(--md-space-16); }
+.workspace { display: flex; align-items: flex-start; }
 .list-area { flex: 1; min-width: 0; }
-.list-layout { height: calc(100dvh / var(--interface-scale, 1) - var(--title-bar-height) - var(--app-banner-height, 0) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
-.list-layout .workspace { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+.front-list { height: calc(100dvh / var(--interface-scale, 1) - var(--app-banner-height) - var(--safe-area-bottom)); display: flex; flex-direction: column; }
+.front-title { flex: none; }
+.list-layout {
+    --list-gutter: var(--md-space-28);
+    --docked-table-min: var(--md-layout-list-table-min);
+    --pane-gap: var(--md-space-16);
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--md-space-16);
+}
+.list-layout.compact {
+    --list-gutter: var(--md-space-16);
+    --docked-table-min: var(--md-layout-list-table-compact-min);
+}
+.list-layout.eink { --list-gutter: var(--eink-page-inset); }
+.list-layout .workspace { position: relative; flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .list-layout .list-area { display: flex; flex-direction: column; min-height: 0; }
-.list-layout .details-pane { position: relative; top: auto; min-height: 0; }
-.details-pane { position: sticky; top: calc(var(--title-bar-height) + var(--md-space-8)); flex: none; max-width: 40%; max-height: calc(100dvh - var(--title-bar-height) - var(--md-space-16)); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
+.pane-docked { --list-table-min: var(--docked-table-min); }
+/* Measure the table's minimum track, both gutters, scrollbar and pane gap in the current zoom. */
+.dock-budget { position: absolute; width: calc(var(--docked-table-min) + var(--list-gutter) * 2 + var(--md-scrollbar-size) + var(--pane-gap)); max-width: 100%; height: 0; visibility: hidden; contain: strict; }
+.list-layout .notice, .list-layout .waiting, .list-layout .refresh { margin-inline: var(--list-gutter); }
+.list-layout .refresh { align-self: flex-start; }
+.details-pane { position: relative; flex: none; min-height: 0; margin-inline-start: var(--pane-gap); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
 .resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
 .pane-toggle { float: right; }
 .floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(max(var(--md-space-16), var(--safe-area-bottom)) + var(--selection-height) + var(--md-space-16)); z-index: var(--md-layer-sticky); }

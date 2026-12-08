@@ -198,6 +198,23 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
     return base64.b64decode(image["data"])
 
 
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
+    # Playwright's headless default hides even explicitly styled scrollbars.
+    return {**browser_type_launch_args, "ignore_default_args": ["--hide-scrollbars"]}
+
+
+@pytest.fixture
+def page(page: Page) -> Page:
+    # Keep the existing capture geometry except in the actual scrollbar sample.
+    page.add_init_script("""(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync('*:not(.scrollbar-sample) { scrollbar-width: none !important; }');
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    })();""")
+    return page
+
+
 @pytest.fixture
 def browser_context_args(browser_context_args: dict[str, object], width: int) -> dict[str, object]:
     return {
@@ -297,6 +314,11 @@ def test_gallery_snapshot(
             continue
         reference = references / f"{stem}-{slug}.png"
         expected.add(reference)
+        if title == "Scrollbars":
+            sample = groups.nth(index).get_by_label("Scrollable sample")
+            assert sample.evaluate(
+                "el => el.scrollHeight > el.clientHeight && el.offsetWidth - el.clientWidth === 8"
+            ), "The snapshot must show a visible, thin scrollbar"
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
         if title == "Answer preview open":
@@ -306,7 +328,23 @@ def test_gallery_snapshot(
             expect(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
-        image = capture_group(page, groups.nth(index), gallery_cdp)
+        group = groups.nth(index)
+        # Capture the scrollable sample in the viewport so Chrome paints its thumb.
+        image = (
+            group.screenshot(animations="disabled")
+            if title == "Scrollbars"
+            else capture_group(page, group, gallery_cdp)
+        )
+        if title == "Scrollbars":
+            from PIL import Image
+
+            with Image.open(BytesIO(image)) as captured:
+                # Skip the heading; the track and thumb paint different pixels
+                # down the middle of the eight-pixel scrollbar.
+                strip = captured.convert("RGB").crop(
+                    (captured.width - 4, captured.height // 3, captured.width - 3, captured.height)
+                )
+                assert len(strip.getcolors() or []) >= 2, "The scrollbar must be painted"
         try:
             assert_image_matches(
                 image,

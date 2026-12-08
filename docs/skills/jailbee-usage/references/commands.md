@@ -881,15 +881,18 @@ The list uses the dashboard columns and indents children under their orchestrato
 Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
 Switching layouts preserves the filter, selection and folded repositories. Click
-a list row to inspect it in the right-hand details pane; double-click the row or
-follow its name link to open the container. Drag the pane's left edge or
+a list row to move the cursor and update open details; double-click the row to
+open the container. Drag the docked pane's left edge or
 focus its resize handle and press Left or Right to resize it. Home and End set
 the minimum and maximum width. Visibility and width are remembered on this
-device. On narrower windows the pane opens as a dismissible overlay. The table
-hides lower-priority columns first, then scrolls with the container name pinned.
+device. The table hides lower-priority columns first, then scrolls with the
+container name pinned. The list scrolls inside the viewport, not the page; its
+scrollbar reaches the window's edge when no pane is docked.
 
-Click the name to open docked details at 1200 px and wider, or the container
-page at narrower widths; **Expand details** opens the pane or drawer explicitly.
+Click the name to open docked details when the list is at least 600 px wide
+at the current interface scale and both surfaces fit. Otherwise the name link
+opens the container page. **Expand details** opens a dismissible drawer when
+the pane cannot dock.
 State, session, outbox and children cells open their own actions or destinations.
 Git, network, mounts and inbox cells link to the matching section. Right-click
 opens the table menu at the pointer; its compact card has live links. Enable

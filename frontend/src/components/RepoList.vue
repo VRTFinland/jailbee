@@ -274,6 +274,7 @@ onBeforeUnmount(() => {
 .selection-space { min-height: calc(var(--md-target-row) * 4); }
 .floating-selection { position: fixed; bottom: max(var(--md-space-16), env(safe-area-inset-bottom)); left: var(--md-space-16); right: var(--md-space-16); max-width: var(--md-layout-content-max); margin-inline: auto; z-index: var(--md-layer-sticky); max-height: calc(var(--md-target-row) * 4); overflow-y: auto; }
 .filter-notice { margin: var(--md-space-8) 0 0; font-size: var(--md-type-body-medium-size); }
+.muted { margin-inline: var(--list-gutter, 0); }
 .repo { margin: var(--md-space-24) 0; }
 .repo-heading {
     font-size: var(--md-type-title-medium-size);

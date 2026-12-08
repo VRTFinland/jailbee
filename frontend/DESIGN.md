@@ -218,6 +218,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Bottom panel | `--md-panel-bg` | Shared background of the session composer and answer panel, in light, dark and e-ink. |
 | Keycaps | `--md-keycap-shadow` | Bottom shadow of the global `kbd` keycap style; none in e-ink. |
 | Outlines | `--md-outline`, `--md-outline-variant` | Strong and quiet borders, dividers. |
+| Scrollbars | `--md-scrollbar-*` (`size`, `thumb`, `thumb-hover`, `track`) | Global base style; scrollbars appear with overflow. E-ink uses black on white and forced-colours uses system colours. The Scrollbars gallery shows the real browser control. |
 | E-ink hairline | `--md-hairline` | Quiet outline role for card and surface separation, with stronger black hairlines in the e-ink theme. |
 | Scrim | `--md-scrim` | The dimming behind a modal: transparent in the e-ink theme, and overlays in the e-ink profile drop it too. |
 | Primary | `--md-primary`, `--md-on-primary`, `--md-primary-container`, `--md-on-primary-container` | Accent, primary buttons, selection, notices. |

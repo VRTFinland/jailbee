@@ -10,6 +10,73 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
+    return {**browser_type_launch_args, "ignore_default_args": ["--hide-scrollbars"]}
+
+
+@pytest.mark.parametrize(
+    "width,scale,eink", [(390, 100, False), (900, 120, False), (1280, 100, True)]
+)
+def test_list_viewport_geometry(
+    server: E2EServer, logged_in: Page, width: int, scale: int, eink: bool
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 600})
+    page.evaluate(
+        """([scale, eink]) => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.detailsPaneOpen', '0');
+        localStorage.setItem('jailbee.interfaceScale', String(scale));
+        if (eink) localStorage.setItem('jailbee.einkMode', '1');
+    }""",
+        [scale, eink],
+    )
+    server.push(
+        snapshot_of(repo_group("work", *[container(f"work-item-{i}", "work") for i in range(40)]))
+    )
+    page.reload()
+    viewport = page.locator(".table-scroll")
+    expect(viewport).to_be_visible()
+    geometry = page.evaluate("""() => ({
+        width: innerWidth, height: innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        right: document.querySelector('.table-scroll').getBoundingClientRect().right,
+        bottom: document.querySelector('.table-scroll').getBoundingClientRect().bottom,
+    })""")
+    assert geometry["scrollWidth"] <= geometry["width"]
+    assert geometry["scrollHeight"] <= geometry["height"]
+    assert geometry["right"] == pytest.approx(geometry["width"], abs=1)
+    assert geometry["bottom"] == pytest.approx(geometry["height"], abs=1)
+
+
+def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 600})
+    rows = [container(f"work-item-{i}", "work") for i in range(40)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(pane).to_be_visible()
+    server.snapshots.only._status = "Connection notice"
+    server.push(snapshot_of(repo_group("work", *rows)))
+    notice = page.get_by_text("Connection notice", exact=True)
+    expect(notice).to_be_visible()
+    box = notice.bounding_box()
+    assert box is not None and box["x"] >= 16
+    geometry = page.evaluate("""() => {
+        const table = document.querySelector('.table-scroll').getBoundingClientRect();
+        const pane = document.querySelector('.details-pane').getBoundingClientRect();
+        return {tableRight: table.right, tableBottom: table.bottom, paneLeft: pane.left,
+            paneBottom: pane.bottom, height: innerHeight,
+            docHeight: document.documentElement.scrollHeight};
+    }""")
+    assert geometry["tableRight"] <= geometry["paneLeft"]
+    assert geometry["tableBottom"] == pytest.approx(geometry["height"], abs=1)
+    assert geometry["paneBottom"] == pytest.approx(geometry["height"], abs=1)
+    assert geometry["docHeight"] <= geometry["height"]
+
+
 def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
@@ -74,31 +141,98 @@ def test_automatic_layout_follows_resize_until_a_choice_is_saved(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_medium_list_shows_dismissible_details_overlay(server: E2EServer, logged_in: Page) -> None:
+@pytest.mark.parametrize(("width", "scale"), [(600, 100), (900, 120), (1000, 100), (1440, 100)])
+def test_list_details_dock_and_leave_rows_usable(
+    server: E2EServer, logged_in: Page, width: int, scale: int
+) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 1000, "height": 844})
-    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.set_viewport_size({"width": width, "height": 600})
+    page.evaluate(
+        """scale => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.interfaceScale', String(scale));
+    }""",
+        scale,
+    )
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work"), container("work-next", "work"))
+        )
+    )
+    page.reload()
     table = page.get_by_role("table", name="Containers")
-    row = table.locator('tr[data-container="work-main"]')
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(table.get_by_role("link", name="main", exact=True)).to_be_visible()
+    expect(pane).to_be_visible()
+    expect(page.get_by_role("dialog", name="Container details")).to_have_count(0)
+    scroller = page.locator(".table-scroll")
+    viewport = scroller.bounding_box()
+    details = pane.bounding_box()
+    handle = pane.get_by_role("separator", name="Resize container details")
+    assert details is not None
+    assert details["width"] / (scale / 100) == pytest.approx(
+        int(handle.get_attribute("aria-valuenow") or "0"), abs=1
+    )
+    assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
+    assert viewport is not None and details is not None
+    assert viewport["x"] + viewport["width"] <= details["x"] + 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    height, viewport_height = page.evaluate("[document.documentElement.scrollHeight, innerHeight]")
+    assert height == viewport_height
+
+    if scale != 100:
+        handle.press("End")
+        widest = int(handle.get_attribute("aria-valuemax") or "0")
+        expect(handle).to_have_attribute("aria-valuenow", str(widest))
+        assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(
+            widest * scale / 100, abs=1
+        )
+        assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
+        handle.press("ArrowRight")
+        expect(handle).to_have_attribute("aria-valuenow", str(widest - 16))
+        assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(
+            (widest - 16) * scale / 100, abs=1
+        )
+
+    table.get_by_role("link", name="main", exact=True).click()
+    expect(pane.get_by_role("link", name="main", exact=True)).to_be_visible()
+    table.get_by_role("link", name="next", exact=True).click()
+    expect(pane.get_by_role("link", name="next", exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/")
+
+
+@pytest.mark.parametrize(("width", "scale"), [(599, 100), (600, 120)])
+def test_list_details_open_as_drawer_without_room_for_both_surfaces(
+    server: E2EServer, logged_in: Page, width: int, scale: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 600})
+    page.evaluate(
+        """scale => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.interfaceScale', String(scale));
+    }""",
+        scale,
+    )
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
-    before = table.bounding_box()
-    assert before is not None
     row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_have_count(0)
     drawer = page.get_by_role("dialog", name="Container details")
     expect(drawer).not_to_be_visible()
     page.get_by_role("button", name="Expand details", exact=True).click()
     expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(drawer).not_to_be_visible()
-    after = table.bounding_box()
-    assert after is not None
-    assert after["width"] == pytest.approx(before["width"])
 
 
 def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.get_by_role("button", name="Collapse details").click()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
     row.locator("td").first.click(modifiers=["Control"])
@@ -120,6 +254,7 @@ def test_eink_details_button_leaves_page_navigation_clear(
     page.evaluate("""() => {
         localStorage.setItem('jailbee.einkMode', '1');
         localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.interfaceScale', '100');
     }""")
     rows = [container(f"work-item-{i:02d}", "work") for i in range(40)]
     server.push(snapshot_of(repo_group("work", *rows)))
@@ -135,8 +270,14 @@ def test_eink_details_button_leaves_page_navigation_clear(
         arg=[button.element_handle(), next_page.element_handle()],
         timeout=2000,
     )
+    scroller = page.locator(".table-scroll")
+    scrollbar_left = scroller.evaluate("el => el.getBoundingClientRect().left + el.clientWidth")
+    assert scrollbar_left < 390
+    zone = next_page.bounding_box()
+    assert zone is not None
+    assert zone["x"] + zone["width"] <= scrollbar_left + 0.5
     next_page.click()
-    assert page.locator(".table-scroll").evaluate("el => el.scrollTop") > 0
+    assert scroller.evaluate("el => el.scrollTop") > 0
     button.click()
     expect(page.get_by_role("dialog", name="Container details")).to_be_visible()
 
