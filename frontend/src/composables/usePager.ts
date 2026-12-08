@@ -8,13 +8,21 @@ import {settings} from "../settings"
 import {rootZoom} from "./rootZoom"
 import {readableBottom} from "./readableBottom"
 
+interface PagerBounds {
+    left: number
+    right: number
+    top: number
+    bottom: number
+    scrollbarWidth: number
+}
+
 export interface Pager {
     /** Zero-based current page. */
     page: Ref<number>
     pageCount: ComputedRef<number>
     /** Fixed viewport positions matching the backward and forward page steps. */
     guideTops: ComputedRef<number[]>
-    bounds: Ref<{left: number; right: number; top: number; bottom: number} | null>
+    bounds: Ref<PagerBounds | null>
     next(): void
     prev(): void
     /** Jump to the last page that contains transcript content. */
@@ -48,7 +56,7 @@ export function usePager(
     const scrollY = () => container()?.scrollTop ?? window.scrollY
     const scrollHeight = () => container()?.scrollHeight ?? document.documentElement.scrollHeight
     const viewportHeight = () => container()?.clientHeight ?? window.innerHeight
-    const bounds = ref<{left: number; right: number; top: number; bottom: number} | null>(null)
+    const bounds = ref<PagerBounds | null>(null)
     const availableHeight = ref(1)
     function pageHeight(): number {
         return availableHeight.value
@@ -93,9 +101,13 @@ export function usePager(
         // Integer steps survive browser scroll-offset rounding without advancing
         // past the readable area or falling back onto the previous page.
         readableTop.value = topInset()
-        const box = container()?.getBoundingClientRect()
+        const element = container()
+        const box = element?.getBoundingClientRect()
         readableHeight.value = Math.max(1, box ? box.height - topInset() : readableBottom() - readableTop.value)
-        const nextBounds = box ? {left: box.left, right: box.right, top: box.top + topInset(), bottom: box.bottom} : null
+        const nextBounds = box && element ? {
+            left: box.left, right: box.right, top: box.top + topInset(), bottom: box.bottom,
+            scrollbarWidth: element.offsetWidth - element.clientWidth,
+        } : null
         if (JSON.stringify(bounds.value) !== JSON.stringify(nextBounds)) bounds.value = nextBounds
         if (box) readableTop.value = box.top + topInset()
         // Element scrollTop is in unzoomed CSS pixels, but Chrome rounds the

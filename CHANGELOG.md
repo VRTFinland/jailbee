@@ -47,7 +47,8 @@ before editing `## Unreleased`.
   Its context menu opens at the pointer, and the details toggle floats above
   the list controls ([#240](https://github.com/VRTFinland/jailbee/issues/240)).
   The list fills the viewport without scrolling the page; its details pane
-  docks from 600 px and opens as a drawer on phones. The web dashboard uses
+  docks from 600 px of available width after interface scaling when both
+  surfaces fit, and opens as a drawer otherwise. The web dashboard uses
   thin, themed scrollbars ([#244](https://github.com/VRTFinland/jailbee/issues/244)).
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent

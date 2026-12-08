@@ -298,8 +298,9 @@ three-dot button opens the same menu next to the button. Both start with a
 compact container card. Ctrl/Shift and touch long-press still select rows.
 
 A plain row click moves the cursor. Clicking the name opens the docked details
-pane at 600 px and wider, or the container page at narrower widths. The floating
-**Expand details** button opens the pane or drawer explicitly. Double-click a row
+pane when the list has at least 600 px after interface scaling and both surfaces
+fit side by side. Otherwise the name link opens the container page. The floating
+**Expand details** button opens the panel as a drawer when it cannot dock. Double-click a row
 or choose **Open container** in details to open the full page. Collapse the pane
 or drag its left edge to resize it; with the handle focused, use Left, Right,
 Home or End. Its visibility and width are remembered on this device.

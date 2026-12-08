@@ -20,7 +20,7 @@ withDefaults(defineProps<{pager: Pager; file?: boolean}>(), {file: false})
         <button
             type="button"
             class="tap-zone forward"
-            :style="pager.bounds.value ? {left: `${pager.bounds.value.right / rootZoom()}px`, transform: `translateX(-100%)`, top: `${pager.bounds.value.top / rootZoom()}px`, bottom: `auto`, height: `${(pager.bounds.value.bottom - pager.bounds.value.top) / rootZoom()}px`} : undefined"
+            :style="pager.bounds.value ? {left: `${pager.bounds.value.right / rootZoom() - pager.bounds.value.scrollbarWidth}px`, transform: `translateX(-100%)`, top: `${pager.bounds.value.top / rootZoom()}px`, bottom: `auto`, height: `${(pager.bounds.value.bottom - pager.bounds.value.top) / rootZoom()}px`} : undefined"
             :aria-label="file ? 'Next file page' : 'Next page'"
             tabindex="-1"
             @click="pager.next()"

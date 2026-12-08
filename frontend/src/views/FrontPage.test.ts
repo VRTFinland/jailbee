@@ -206,7 +206,7 @@ describe("FrontPage", () => {
     })
 
     it.each([true, false])('opens the git section at the appropriate surface (docked: %s)', async docked => {
-        vi.stubGlobal('matchMedia', (query: string) => ({matches: docked && query === '(width >= 600px)', addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('innerWidth', docked ? 1280 : 390)
         updateSettings({containerLayout: 'list', detailsPaneOpen: false})
         const {wrapper, push, router, send, message} = setup()
         const view = viewWith('alpha-1', 2)
@@ -283,7 +283,7 @@ describe("FrontPage", () => {
         wrapper.unmount()
     })
     it('navigates on a name click when details are not docked', async () => {
-        vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('innerWidth', 390)
         updateSettings({containerLayout: 'list', detailsPaneOpen: false})
         const {wrapper, router} = setup()
         await wrapper.get('a[data-row-link]').trigger('click')
@@ -294,7 +294,7 @@ describe("FrontPage", () => {
         vi.unstubAllGlobals()
     })
     it('opens and closes the phone drawer from the floating control', async () => {
-        vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('innerWidth', 390)
         updateSettings({containerLayout: 'list', detailsPaneOpen: false})
         const {wrapper} = setup()
         const toggle = 'button[aria-label="Expand details"]'
@@ -310,7 +310,7 @@ describe("FrontPage", () => {
     })
 
     it('updates docked details while navigating rows at medium widths', async () => {
-        vi.stubGlobal('matchMedia', (query: string) => ({matches: query === '(width >= 600px)' || query === '(width >= 900px)', addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('innerWidth', 1000)
         updateSettings({containerLayout: 'list', detailsPaneOpen: true})
         const {wrapper, push, message} = setup()
         push(orchestrationView())
@@ -709,7 +709,8 @@ describe("FrontPage", () => {
     })
     beforeEach(() => {
         vi.useFakeTimers()
-        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(width >= 600px)", addEventListener() {}, removeEventListener() {}}))
+        vi.stubGlobal('innerWidth', 1280)
+        vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
     })
     afterEach(() => {

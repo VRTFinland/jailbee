@@ -1209,8 +1209,8 @@ On the front page, **Show cards** / **Show list** next to the filter switches
 layouts and remembers the choice on this device. The default is list from 900 px
 and cards on narrower screens or e-ink. Both layouts keep the same filter,
 selection and folded repositories. In the list, a row click updates open details.
-The details pane docks beside the table at 600 px and wider; on phones,
-**Expand details** opens a drawer. Pane visibility and width are remembered per
+The details pane docks beside the table from 600 px after interface scaling,
+when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.
 For compact cards, direct card navigation to the container view, shared Card/Panel
 settings (Panel controls the inline details), and Claude

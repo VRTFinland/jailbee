@@ -885,9 +885,10 @@ device. The table hides lower-priority columns first, then scrolls with the
 container name pinned. The list scrolls inside the viewport, not the page; its
 scrollbar reaches the window's edge when no pane is docked.
 
-Click the name to open docked details at 600 px and wider, or the container
-page at narrower widths. **Expand details** opens the pane without blocking the
-table at 600 px and wider, and opens a dismissible drawer below 600 px.
+Click the name to open docked details when the list is at least 600 px wide
+at the current interface scale and both surfaces fit. Otherwise the name link
+opens the container page. **Expand details** opens a dismissible drawer when
+the pane cannot dock.
 State, session, outbox and children cells open their own actions or destinations.
 Git, network, mounts and inbox cells link to the matching section. Right-click
 opens the table menu at the pointer; its compact card has live links. Enable
