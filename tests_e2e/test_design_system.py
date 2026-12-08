@@ -169,9 +169,13 @@ def test_compact_quota_shares_bar_columns_and_context_matches_host_height(logged
         assert len(boxes) == 5
         assert boxes[0][1] > 24, boxes
         assert all(box == boxes[0] for box in boxes), boxes
-    assert panel.locator(".context-strip").first.evaluate("el => el.offsetHeight") == panel.locator(
-        ".host-bar"
-    ).first.evaluate("el => el.offsetHeight")
+    host_chip = panel.locator(".host-segment").first
+    context = panel.locator(".context-strip").first
+    assert host_chip.evaluate("el => el.offsetHeight") == 12
+    assert context.evaluate("el => el.offsetHeight") == 12
+    assert quota.locator('[data-window="five_hour"]').first.evaluate("el => el.offsetHeight") == 12
+    assert context.evaluate("el => getComputedStyle(el).marginTop") == "2px"
+    assert quota.locator("button.compact-quota").first.evaluate("el => el.offsetHeight") < 48
 
 
 def _open_gallery(page: Page) -> None:

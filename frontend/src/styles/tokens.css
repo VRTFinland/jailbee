@@ -369,7 +369,8 @@
        monospace figure written on a translucent level fill, the kind's icon
        at the left edge. Fixed px like the row itself. Theme colours come from
        the load roles; e-ink uses a solid black fill. */
-    --host-chip-inset: 2px;
+    --md-load-chip-inset: 2px;
+    --md-load-chip-height: calc(var(--md-load-row-height) - 2 * var(--md-load-chip-inset));
     --host-chip-gap: 3px;
     --host-chip-radius: 2px;
     --host-figure-size: 9.5px;

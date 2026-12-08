@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
 /* One compact row of chips sharing the full width: a translucent level fill
    behind a centred monospace figure, the kind's icon at the left edge. */
 .host-bar-wrap { position: relative; }
-.host-bar { display: flex; gap: var(--host-chip-gap); box-sizing: border-box; margin: 0; padding: var(--host-chip-inset) var(--host-chip-gap); height: var(--host-row-height); list-style: none; }
+.host-bar { display: flex; gap: var(--host-chip-gap); box-sizing: border-box; margin: 0; padding: var(--md-load-chip-inset) var(--host-chip-gap); height: var(--host-row-height); list-style: none; }
 .host-segment { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 var(--md-space-4) 0 var(--host-figure-start); overflow: hidden; white-space: nowrap; border-radius: var(--host-chip-radius); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 var(--host-figure-size) / 1 var(--md-font-mono); cursor: default; }
 .host-segment[data-kind="load"] { flex-grow: 0.7; }
 .host-segment:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); }

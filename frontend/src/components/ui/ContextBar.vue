@@ -126,7 +126,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 </template>
 <style src="./load-track.css"></style>
 <style scoped>
-.context-strip { display: flex; align-items: stretch; }
+.context-strip { display: flex; align-items: stretch; margin-block: var(--md-load-chip-inset); }
 .runner-label { flex: 0 1 auto; min-width: var(--md-target-min); max-width: 70%; padding: 0 var(--md-space-8); border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Extend only the runner target; the context figure must not cover the transcript. */

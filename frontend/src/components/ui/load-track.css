@@ -2,11 +2,11 @@
 .ui-load-track {
     position: relative;
     isolation: isolate;
-    height: var(--md-load-row-height);
+    height: var(--md-load-chip-height);
     border-radius: var(--host-chip-radius);
     background: var(--md-surface-container-highest);
     color: var(--md-on-surface);
-    font: 500 var(--host-figure-size) / var(--md-load-row-height) var(--md-font-mono);
+    font: 500 var(--host-figure-size) / var(--md-load-chip-height) var(--md-font-mono);
 }
 .ui-load-fill {
     position: absolute;
