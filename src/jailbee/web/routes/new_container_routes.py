@@ -99,10 +99,15 @@ async def new_container(
         source = ctx.hub.source
         key = (prefix, payload.branch)
         entries = source.action_entries()
-        for pending_key, (_, pending_id) in list(ctx.pending_creations.items()):
-            if source.action_rejection(pending_id) is not None:
-                del ctx.pending_creations[pending_key]
         pending = ctx.pending_creations.get(key)
+        for pending_key, (_, pending_id) in list(ctx.pending_creations.items()):
+            if pending_id in entries or source.action_rejection(pending_id) is not None:
+                del ctx.pending_creations[pending_key]
+        if pending is not None and key not in ctx.pending_creations:
+            base, entry_id = pending
+            if entry_id in entries and base == payload.base:
+                return CreationAction(entry_id=entry_id)
+            pending = None
         active = next(
             (
                 entry

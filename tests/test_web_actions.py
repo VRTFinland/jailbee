@@ -85,6 +85,7 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
     from jailbee.web.routes import new_container_routes
 
     mocker.patch.object(new_container_routes, "_ADMISSION_TIMEOUT", 0.05)
+    mocker.patch.object(new_container_routes, "_MAX_PENDING_CREATIONS", 1)
     factory = FakeSourceFactory(initial=snapshot())
     deps = WebDeps(
         snapshot_source=factory,
@@ -119,6 +120,15 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
         assert response.status_code == 200
         assert response.json()["entry_id"] == run.entry_id
         assert factory.only.runs == [run]
+
+        other = {"branch": "other", "base": "dev"}
+        assert client.post(url, json=other).status_code == 504
+        late = factory.only.runs[-1]
+        factory.only.entries[late.entry_id] = replace(
+            factory.only.entries[run.entry_id], entry_id=late.entry_id, target="other", argv=late.argv
+        )
+        assert client.post(url, json={"branch": "next", "base": "dev"}).status_code == 504
+        assert [action.target for action in factory.only.runs] == ["work", "other", "next"]
 
 
 def test_new_container_choices_use_the_selected_repos_default_and_host_branches(mocker):
