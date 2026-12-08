@@ -450,21 +450,26 @@ def test_autostart_error_hint_is_a_plain_attach():
 
 
 def test_autostart_step_error_timeout_message(mocker):
-    """Timeout errors render with 'timed out' (not 'exit code N')."""
     _, run_step = _patch_tmux(mocker)
-    run_step.side_effect = TmuxStepError(
-        "step 'slow' timed out after 60s",
-        step_name="slow",
-        reason="timeout",
-    )
-    step = AutostartStep(name="slow", run="sleep 999")
+    tick = [100.0]
+    mocker.patch("jailbee.autostart.time.monotonic", side_effect=lambda: tick[0])
+
+    def time_out(*args, **kwargs):
+        tick[0] += 18.5
+        raise TmuxStepError("step 'slow' timed out", step_name="slow", reason="timeout")
+
+    run_step.side_effect = time_out
+    step = AutostartStep(name="slow", run="sleep 999", timeout=17)
     cfg = _cfg(steps_on_create=[step])
     incus = MagicMock()
 
     with pytest.raises(AutostartStepError) as exc_info:
         run_autostart(cfg, incus, "c1", AutostartTrigger.ON_CREATE, repo_dir="/r")
 
-    assert "timed out" in str(exc_info.value)
+    message = str(exc_info.value)
+    assert "timed out after 18.5s (limit: 17s)" in message
+    assert "autostart.step_timeout" in message
+    assert "step's `timeout`" in message
 
 
 def test_has_graphical_session_true_with_wayland(monkeypatch):
