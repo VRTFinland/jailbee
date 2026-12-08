@@ -4,6 +4,7 @@ import Toast from './ui/Toast.vue'
 import {menuFeedback, menuFeedbackLabel} from '../menuFeedback'
 import {useRouter} from 'vue-router'
 import {notificationTarget} from '../browserNotifications'
+import {settings, toastDurationMs} from '../settings'
 const dashboard = useDashboard()
 const router = useRouter()
 function open(entryId: number) {
@@ -16,8 +17,8 @@ function open(entryId: number) {
 
 <template>
     <div class="toast-stack" role="status" aria-live="polite" aria-label="Action feedback">
-        <Toast v-if="menuFeedback" expire kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
-        <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" expire :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
+        <Toast v-if="menuFeedback" expire :duration="toastDurationMs(settings.toastDuration)" kind="info" :label="menuFeedbackLabel" :detail="menuFeedback" @close="menuFeedback = ''" />
+        <Toast v-for="toast in dashboard?.state.toasts" :key="toast.entryId" expire :duration="toastDurationMs(settings.toastDuration)" :label="toast.label" :kind="toast.kind" :detail="toast.notice?.body ?? undefined" :notification="!!toast.notice"
             @open="open(toast.entryId)" @close="dashboard?.dismissToast(toast.entryId)" />
     </div>
 </template>

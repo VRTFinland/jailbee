@@ -33,6 +33,10 @@ const LEGACY_WIDTHS: Record<string, ContentWidth> = {narrow: 80, medium: 105, wi
 export type ToastDuration = 5 | 10 | 20 | "until-dismissed"
 export const TOAST_DURATIONS: readonly ToastDuration[] = [5, 10, 20, "until-dismissed"]
 export const TOAST_DURATION_LABELS: Record<ToastDuration, string> = {5: "5 s", 10: "10 s", 20: "20 s", "until-dismissed": "Until dismissed"}
+/** A Toast duration setting as the `Toast` primitive's `duration`: milliseconds, Infinity until dismissed. */
+export function toastDurationMs(value: ToastDuration): number {
+    return value === "until-dismissed" ? Infinity : value * 1000
+}
 
 export interface Settings {
     toastDuration: ToastDuration

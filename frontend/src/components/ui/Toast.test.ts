@@ -1,6 +1,5 @@
 import {mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {reloadSettings, updateSettings} from '../../settings'
 import Toast from './Toast.vue'
 
 describe('Toast', () => {
@@ -15,9 +14,9 @@ describe('Toast', () => {
     })
 
     describe('auto-close', () => {
-        beforeEach(() => { vi.useFakeTimers(); reloadSettings() })
-        afterEach(() => { vi.useRealTimers(); updateSettings({toastDuration: 10}) })
-        const toast = () => mount(Toast, {props: {kind: 'info', label: 'L', detail: 'D', expire: true}})
+        beforeEach(() => { vi.useFakeTimers() })
+        afterEach(() => { vi.useRealTimers() })
+        const toast = (duration?: number) => mount(Toast, {props: {kind: 'info', label: 'L', detail: 'D', expire: true, ...(duration === undefined ? {} : {duration})}})
 
         it('closes at 10 s by default and not before', () => {
             const wrapper = toast()
@@ -27,18 +26,16 @@ describe('Toast', () => {
             expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
-        it.each([[5, 5000], [10, 10000], [20, 20000]] as const)('honours the %s s setting', (seconds, ms) => {
-            updateSettings({toastDuration: seconds})
-            const wrapper = toast()
+        it.each([5000, 20000])('closes after its duration of %s ms', ms => {
+            const wrapper = toast(ms)
             vi.advanceTimersByTime(ms - 1)
             expect(wrapper.emitted('close')).toBeUndefined()
             vi.advanceTimersByTime(1)
             expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
-        it('stays open with "Until dismissed"', () => {
-            updateSettings({toastDuration: 'until-dismissed'})
-            const wrapper = toast()
+        it('stays open with an infinite duration', () => {
+            const wrapper = toast(Infinity)
             vi.advanceTimersByTime(24 * 3600 * 1000)
             expect(wrapper.emitted('close')).toBeUndefined()
         })

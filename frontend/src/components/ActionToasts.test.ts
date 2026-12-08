@@ -4,6 +4,7 @@ import {createMemoryHistory, createRouter} from 'vue-router'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import ActionToasts from './ActionToasts.vue'
 import * as feedback from '../menuFeedback'
+import {updateSettings} from '../settings'
 
 it('shows neutral action information without labelling it unavailable', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -133,4 +134,39 @@ it('keeps a polite status region mounted before and after attention arrives', as
         await flushPromises()
         expect(region.text()).toBe('')
     } finally { wrapper.unmount() }
+})
+
+it.each([[5, 5000], [20, 20000]] as const)('keeps toasts for the %s s Toast duration setting', async (seconds, ms) => {
+    vi.useFakeTimers()
+    updateSettings({toastDuration: seconds})
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        feedback.showUnavailable('Unavailable hint')
+        await flushPromises()
+        vi.advanceTimersByTime(ms - 1)
+        await flushPromises()
+        expect(wrapper.text()).toContain('Unavailable hint')
+        vi.advanceTimersByTime(1)
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('Unavailable hint')
+    } finally { wrapper.unmount(); feedback.menuFeedback.value = ''; updateSettings({toastDuration: 10}); vi.useRealTimers() }
+})
+
+it('keeps toasts until dismissed with that setting', async () => {
+    vi.useFakeTimers()
+    updateSettings({toastDuration: 'until-dismissed'})
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const wrapper = mount(ActionToasts, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        feedback.showUnavailable('Unavailable hint')
+        await flushPromises()
+        vi.advanceTimersByTime(24 * 3600 * 1000)
+        await flushPromises()
+        expect(wrapper.text()).toContain('Unavailable hint')
+    } finally { wrapper.unmount(); feedback.menuFeedback.value = ''; updateSettings({toastDuration: 10}); vi.useRealTimers() }
 })
