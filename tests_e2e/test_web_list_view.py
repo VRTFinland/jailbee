@@ -118,19 +118,19 @@ def test_table_geometry_stays_visible_while_scrolling(server: E2EServer, logged_
     table = page.get_by_role("table", name="Containers")
     header = table.get_by_role("columnheader", name="NAME", exact=True)
     expect(header).to_be_visible()
-    initial_top = header.bounding_box()["y"]
+    initial_top = header.evaluate("el => el.getBoundingClientRect().top")
     page.mouse.move(400, 400)
     page.mouse.wheel(0, 900)
-    page.wait_for_timeout(200)
-    assert header.bounding_box()["y"] == pytest.approx(initial_top, abs=2)
+    page.wait_for_function("scrollY > 0")
+    assert header.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(initial_top, abs=2)
 
     page.set_viewport_size({"width": 280, "height": 600})
     page.get_by_role("button", name="Show list", exact=True).click()
     viewport = page.locator(".table-scroll")
     heading = table.locator(".repo-row .table-heading")
-    left = heading.bounding_box()["x"]
+    left = heading.evaluate("el => el.getBoundingClientRect().left")
     assert viewport.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft }") > 0
-    assert heading.bounding_box()["x"] == pytest.approx(left, abs=1)
+    assert heading.evaluate("el => el.getBoundingClientRect().left") == pytest.approx(left, abs=1)
 
 
 def test_cursor_frame_and_selection_mark_cover_long_name(server: E2EServer, logged_in: Page) -> None:
