@@ -1,6 +1,6 @@
 // The order of repositories and containers in the breadcrumb and logo menus,
 // chosen by the "Menu order" setting. Every menu list is ordered here.
-import type {ContainerRow, FrontPageView, RepoRow} from "../protocol"
+import type {ContainerRow, FrontPageView, RepoRow} from "./protocol"
 
 /** Recently used (the user's own use, recorded on the host), agent activity, or name. */
 export type MenuOrder = "recent" | "activity" | "name"

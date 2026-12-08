@@ -8,7 +8,7 @@
 import {reactive, ref, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
-import {MENU_ORDERS, type MenuOrder} from "./components/menuOrder"
+import {MENU_ORDERS, type MenuOrder} from "./menuOrder"
 
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]

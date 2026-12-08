@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest"
-import type {ContainerRow, FrontPageView, RepoRow} from "../protocol"
+import type {ContainerRow, FrontPageView, RepoRow} from "./protocol"
 import {menuContainers, menuRepositories, menuSiblings} from "./menuOrder"
 
 function row(name: string, ...ages: (number | null)[]): ContainerRow {

@@ -31,7 +31,7 @@ import {
     type ToastDuration,
     updateSettings,
 } from "../settings"
-import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "./menuOrder"
+import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "../menuOrder"
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()

@@ -18,7 +18,7 @@ import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
 import {presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
-import {menuContainers, menuSiblings} from "./menuOrder"
+import {menuContainers, menuSiblings} from "../menuOrder"
 import {settings} from "../settings"
 
 const props = withDefaults(defineProps<{

@@ -8,7 +8,7 @@ import {useDashboard} from "../dashboard"
 import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import {containerActions} from "../composables/contextActions"
-import {menuRepositories} from "./menuOrder"
+import {menuRepositories} from "../menuOrder"
 import {settings} from "../settings"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
