@@ -188,10 +188,10 @@ def test_context_menu_uses_pointer_and_then_button_anchor(
     menu = page.get_by_role("menu", name="Actions for main", exact=True)
     link = row.get_by_role("link", name="main", exact=True)
     expect(trigger).to_be_attached()
+    point = link.bounding_box()
     link.click(button="right")
     expect(menu).to_be_visible()
     box = menu.bounding_box()
-    point = link.bounding_box()
     assert box is not None and point is not None
     assert box["x"] == pytest.approx(point["x"] + point["width"] / 2, abs=4)
     assert box["y"] == pytest.approx(point["y"] + point["height"] / 2, abs=4)
