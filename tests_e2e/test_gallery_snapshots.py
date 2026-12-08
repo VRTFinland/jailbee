@@ -417,6 +417,7 @@ def test_gallery_snapshot(
         # Open real portalled primitives rather than imitating them in gallery markup.
         overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
             ("dialog", "Open centred dialog", "dialog"),
+            ("command-question", "Open command question", "dialog"),
             ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
             ("drawer", "Open drawer", "dialog"),
             ("preferences", "Open preferences", "dialog"),
@@ -464,6 +465,19 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
+            if name == "command-question" and width == 1280:
+                overlay.get_by_role("button", name="Maximize dialog", exact=True).click()
+                reference = references / f"{stem}-open-command-question-maximized.png"
+                expected.add(reference)
+                try:
+                    assert_image_matches(
+                        capture_overlay(page, overlay),
+                        reference=reference,
+                        output=Path(output_path) / "open-command-question-maximized",
+                        update=update,
+                    )
+                except AssertionError as error:
+                    failures.append(str(error))
             if name == "menu":
                 # The menu primitive's nested submenu (More, then Snapshots) with a danger row.
                 page.get_by_role("menuitem", name="More", exact=True).click()

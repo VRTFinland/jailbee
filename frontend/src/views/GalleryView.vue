@@ -749,6 +749,10 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                                     <Button variant="danger" @click="close">Destroy</Button>
                                 </template>
                             </Dialog>
+                            <Dialog title="Command question" maximizable close-label="Later question">
+                                <template #trigger><Button>Open command question</Button></template>
+                                <CommandQuestion :prompt="{id: 1, kind: 'confirm', question: 'Continue the merge?', detail: 'The current branch is up to date. The merge will preserve commits on both branches.', options: []}" />
+                            </Dialog>
                             <Dialog title="Action output" maximizable fixed>
                                 <template #trigger><Button>Open resizable dialog</Button></template>
                                 <p>Action output remains readable at either size.</p>
