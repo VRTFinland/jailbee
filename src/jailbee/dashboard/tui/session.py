@@ -322,6 +322,17 @@ def _last_line(text: str) -> str:
 
 
 QUEUE_DISMISS_FINISHED = "\x00dismiss-finished"
+
+
+def _dismissable_notice(notice: Any) -> bool:
+    """A notice "Dismiss finished" puts away: still attention (neither resolved
+    nor archived) and not a question or waiting agent, which wait for an answer."""
+    return not (notice.resolved or notice.archived) and notice.type not in (
+        "waiting",
+        "questions",
+    )
+
+
 QUEUE_JOB_PREFIX = "\x00job:"
 QUEUE_ARCHIVE = "\x00archive"
 # The list's `d` on a row: dismiss that entry (archive, acknowledge or remove).
@@ -1221,9 +1232,7 @@ class DashboardSession:
         if (
             any(entry.finished for entry in self.queue)
             or any(job.failed for job in self.queue.jobs)
-            or any(
-                not n.resolved and n.type not in ("waiting", "questions") for n in notices.values()
-            )
+            or any(_dismissable_notice(n) for n in notices.values())
         ):
             entries.append(PickerEntry("Dismiss finished", QUEUE_DISMISS_FINISHED, "D"))
         detail: tuple[str, ...] = (
@@ -1490,9 +1499,7 @@ class DashboardSession:
                 shared = [entry_id for entry_id in finished if entry_id in entries]
                 notices: dict[str, Any] = getattr(self.client, "notifications", lambda: {})()
                 notice_keys = [
-                    key
-                    for key, notice in notices.items()
-                    if not notice.resolved and notice.type not in ("waiting", "questions")
+                    key for key, notice in notices.items() if _dismissable_notice(notice)
                 ]
                 job_targets = [job.target for job in self.queue.jobs if job.failed]
                 batch = getattr(self.client, "dismiss_batch", None)
