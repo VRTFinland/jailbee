@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.git_status import GitStatus
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
@@ -157,9 +158,15 @@ def test_cursor_frame_and_selection_mark_cover_long_name(
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 600})
     long_name = "work-" + "long-name-" * 10
-    server.push(snapshot_of(repo_group("work", container(long_name, "work"))))
+    info = container(long_name, "work", git_status=GitStatus("clean", "clean", "0", "conflict"))
+    server.push(snapshot_of(repo_group("work", info)))
     row = page.locator("tr[data-container]").first
     expect(row).to_be_visible()
+    name = row.locator("[data-row-link]")
+    warning = row.get_by_role("img", name="Conflict", exact=True).first
+    expect(warning).to_be_visible()
+    assert name.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert warning.evaluate("el => el.getBoundingClientRect().width") > 0
     row.locator("td").first.click(position={"x": 2, "y": 2})
     expect(row).to_have_class(re.compile(r"\bcursor\b"))
     identity = row.locator("td").first
