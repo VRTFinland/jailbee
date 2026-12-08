@@ -518,25 +518,43 @@ def launch_background(
         read_fd, write_fd = os.pipe()
         try:
             worker_argv = [
-                sys.executable, "-m", "jailbee", "_new-worker", "--job", str(job_file),
-                "--launch-gate", *( ["--config", str(config_path)] if config_path else []),
+                sys.executable,
+                "-m",
+                "jailbee",
+                "_new-worker",
+                "--job",
+                str(job_file),
+                "--launch-gate",
+                *(["--config", str(config_path)] if config_path else []),
             ]
             with log_path.open("w") as log:
                 proc = subprocess.Popen(
-                    worker_argv, stdin=read_fd, stdout=log, stderr=subprocess.STDOUT,
-                    start_new_session=True, cwd=str(cfg.repo_root),
+                    worker_argv,
+                    stdin=read_fd,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    cwd=str(cfg.repo_root),
                 )
             recorded = bg.track_job(
                 bg.job_engine(),
                 lambda s: bg.start_job(
-                    s, container_name=container_name, container_prefix=cfg.container_prefix,
-                    branch=None if opts.mount else opts.container_branch, pid=proc.pid,
-                    log_path=str(log_path), now=_dt.now().astimezone(), spawned_by=opts.spawned_by,
+                    s,
+                    container_name=container_name,
+                    container_prefix=cfg.container_prefix,
+                    branch=None if opts.mount else opts.container_branch,
+                    pid=proc.pid,
+                    log_path=str(log_path),
+                    now=_dt.now().astimezone(),
+                    spawned_by=opts.spawned_by,
                 ),
                 f"record the new job row for {container_name}",
             )
             if not recorded:
-                raise CreateError("Cannot start background creation without a job record; try --no-background", exit_code=1)
+                raise CreateError(
+                    "Cannot start background creation without a job record; try --no-background",
+                    exit_code=1,
+                )
             os.write(write_fd, b"1")
         finally:
             os.close(read_fd)

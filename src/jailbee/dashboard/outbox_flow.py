@@ -135,11 +135,11 @@ def _lines(*texts: str) -> tuple[str, ...]:
     )
 
 
-
 def _publication_result(result: JobResult) -> tuple[str, ...]:
     return _lines(result.stdout, result.stderr) or (
         "published" if result.returncode == 0 else f"publication exited {result.returncode}",
     )
+
 
 def _keys_of(containers: Iterable[dob.ContainerListing]) -> set[dob.RowKey]:
     keys: set[dob.RowKey] = set()

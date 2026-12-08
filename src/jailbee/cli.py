@@ -3258,13 +3258,14 @@ def new_cmd(
             raise typer.Exit(e.exit_code) from e
         try:
             started = create_flow.launch_background(
-                cfg, opts, container_name=container_name,
+                cfg,
+                opts,
+                container_name=container_name,
                 config_path=_resolve_config_path_or_none(config),
             )
         except create_flow.CreateError as e:
             error(str(e))
             raise typer.Exit(e.exit_code) from e
-
 
         success(
             f"🌱 '{short_name(cfg, container_name)}' is being created in the background "
@@ -5719,8 +5720,13 @@ def restart(
     _clear_superseded_boot_job(cfg, name)
 
 
-def _destroy_batch(cfg: "Config", incus: "IncusType", names: list[str], *,
-                   spawn: "Callable[[str], None] | None" = None) -> None:
+def _destroy_batch(
+    cfg: "Config",
+    incus: "IncusType",
+    names: list[str],
+    *,
+    spawn: "Callable[[str], None] | None" = None,
+) -> None:
     """Destroy each container in turn; print a per-row line and a summary.
 
     Continues past per-container failures so a single broken container
@@ -5913,8 +5919,8 @@ def destroy(
     from jailbee.lifecycle import (
         destroy_candidates,
         destroy_container,
-        list_containers,
         inspect_destroy_target,
+        list_containers,
         prepare_destroy_target,
         short_name,
         snapshot_targets_for,
@@ -5955,7 +5961,9 @@ def destroy(
         if not force and resolved is None and target.creating:
             assert target.job is not None
             short = short_name(cfg, target.job.container_name)
-            if not confirm_destroy_risk([short], [], question=f"Stop creation and destroy '{short}'?"):
+            if not confirm_destroy_risk(
+                [short], [], question=f"Stop creation and destroy '{short}'?"
+            ):
                 raise typer.Abort()
         if not force and resolved is not None:
             # Probe before asking, so the risk summary and the confirmation
@@ -5997,7 +6005,10 @@ def destroy(
                     raise typer.Abort()
         try:
             resolved, message = prepare_destroy_target(
-                cfg, incus, name, approved=None if force else target,
+                cfg,
+                incus,
+                name,
+                approved=None if force else target,
             )
         except ValueError as exc:
             error(str(exc))
@@ -6029,7 +6040,9 @@ def destroy(
 
     spawn = spawn_destroy if run_in_background else None
     bulk = all_ or stopped
-    containers = destroy_candidates(cfg, incus, stopped=stopped, with_git_status=not (bulk and force))
+    containers = destroy_candidates(
+        cfg, incus, stopped=stopped, with_git_status=not (bulk and force)
+    )
     if stopped:
         containers = [c for c in containers if c.state == "Stopped"]
         if not containers:

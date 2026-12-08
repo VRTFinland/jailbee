@@ -647,7 +647,9 @@ def test_destroy_named_unknown_with_no_op_errors(tmp_path, monkeypatch, mocker):
 
 
 @pytest.mark.skipif(not hasattr(signal, "pidfd_send_signal"), reason="requires Linux pidfds")
-@pytest.mark.parametrize("recycled, selector", [(False, "feat-a"), (True, "feat-a"), (False, "--all")])
+@pytest.mark.parametrize(
+    "recycled, selector", [(False, "feat-a"), (True, "feat-a"), (False, "--all")]
+)
 def test_destroy_waits_for_in_flight_create_but_never_signals_a_recycled_pid(
     tmp_path, mocker, recycled, selector
 ):

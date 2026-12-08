@@ -8824,7 +8824,9 @@ def test_new_worker_reports_its_own_failure_when_the_job_table_is_gone(
     assert "could not mark the job failed" in combined
 
 
-def test_new_background_refuses_to_release_worker_without_a_job_table(make_cfg, tmp_path, monkeypatch, mocker):
+def test_new_background_refuses_to_release_worker_without_a_job_table(
+    make_cfg, tmp_path, monkeypatch, mocker
+):
     """A worker remains gated if its identity could not be recorded."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     repo = tmp_path / "myrepo"
