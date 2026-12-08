@@ -647,9 +647,9 @@ def test_destroy_named_unknown_with_no_op_errors(tmp_path, monkeypatch, mocker):
 
 
 @pytest.mark.skipif(not hasattr(signal, "pidfd_send_signal"), reason="requires Linux pidfds")
-@pytest.mark.parametrize("recycled", [False, True])
+@pytest.mark.parametrize("recycled, selector", [(False, "feat-a"), (True, "feat-a"), (False, "--all")])
 def test_destroy_waits_for_in_flight_create_but_never_signals_a_recycled_pid(
-    tmp_path, mocker, recycled
+    tmp_path, mocker, recycled, selector
 ):
     name = "myrepo-feat-a"
     ready = tmp_path / "ready"
@@ -698,7 +698,7 @@ time.sleep(10)
                     s.commit()
             send = mocker.spy(signal, "pidfd_send_signal")
 
-            result = CliRunner().invoke(app, ["destroy", "feat-a", "--force", "--no-background"])
+            result = CliRunner().invoke(app, ["destroy", selector, "--force", "--no-background"])
 
             if recycled:
                 send.assert_not_called()

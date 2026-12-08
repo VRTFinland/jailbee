@@ -3429,6 +3429,100 @@ def boot_container(
             pass
 
 
+def destroy_candidates(
+    cfg: Config, incus: Incus, *, stopped: bool, with_git_status: bool
+) -> list[ContainerInfo]:
+    """List live instances and active creations, never stale bookkeeping rows."""
+    from jailbee import background
+    from jailbee.container_locks import creation_locked
+    from jailbee.remote_ssh.repo_scope import scope_for_session
+
+    if stopped or not scope_for_session().allows(cfg.container_prefix):
+        return list_containers(cfg, incus, with_git_status=with_git_status)
+    with creation_locked(cfg.container_prefix):
+        containers = list_containers(cfg, incus, with_git_status=with_git_status, with_background=True)
+    return [c for c in containers if c.state != "—" or (c.job_kind == background.JOB_CREATE and c.job_live)]
+
+
+def _job_identity(job: BackgroundJob | None) -> tuple[str, int, int | None, datetime] | None:
+    if job is None:
+        return None
+    return job.container_name, job.pid, job.pid_start, job.started_at
+
+
+@dataclass(frozen=True)
+class DestroyTarget:
+    instance: str | None
+    job: BackgroundJob | None
+    missing: ValueError | None = None
+
+    @property
+    def creating(self) -> bool:
+        from jailbee import background
+
+        return self.job is not None and self.job.op_kind == background.JOB_CREATE and self.job.observed_live is True
+
+
+def inspect_destroy_target(
+    cfg: Config, incus: Incus, name: str, *, listed: bool = False
+) -> DestroyTarget:
+    from jailbee.remote_ssh.repo_scope import scope_for_session
+
+    job = lookup_background_job(cfg, name) if scope_for_session().allows(cfg.container_prefix) else None
+    if listed:
+        return DestroyTarget(name, job if job is not None and job.container_name == name else None)
+    try:
+        resolved = resolve_container_name(cfg, incus, name)
+    except ValueError as exc:
+        return DestroyTarget(None, job, exc)
+    # An exact instance can shadow the short spelling of a different job.
+    return DestroyTarget(resolved, job if job is not None and job.container_name == resolved else None)
+
+
+def prepare_destroy_target(
+    cfg: Config, incus: Incus, name: str, *, approved: DestroyTarget | None = None,
+    listed: bool = False,
+) -> tuple[str | None, str | None]:
+    """Stop a tracked creation, then return the exact instance and an optional result line."""
+    from jailbee import background
+    from jailbee.container_locks import creation_locked
+    from jailbee.remote_ssh.repo_scope import scope_for_session
+
+    if not scope_for_session().allows(cfg.container_prefix):
+        target = inspect_destroy_target(cfg, incus, name, listed=listed)
+        return target.instance, None
+    with creation_locked(cfg.container_prefix):
+        target = inspect_destroy_target(cfg, incus, name, listed=listed)
+        if approved is not None and (
+            target.instance != approved.instance
+            or _job_identity(target.job) != _job_identity(approved.job)
+        ):
+            # A previously absent instance may now be visible, but only if
+            # it is the very creation the user approved stopping.
+            if not (approved.creating and _job_identity(approved.job) == _job_identity(target.job)
+                    and target.job is not None and target.instance == target.job.container_name):
+                raise ValueError("Destroy target changed; confirm the new target first")
+        resolved, job = target.instance, target.job
+        stopped = False
+        if job is not None and job.op_kind == background.JOB_CREATE and (
+            approved is None or approved.instance is not None or approved.creating
+        ):
+            stopped = background.stop_create_worker(job)
+            if stopped or resolved is None:
+                try:
+                    remaining = resolve_container_name(cfg, incus, job.container_name)
+                except ValueError:
+                    remaining = None
+                resolved = remaining if remaining == job.container_name else None
+        if resolved is not None:
+            return resolved, None
+        if job is not None:
+            clear_destroy_job(job)
+        if stopped and job is not None:
+            return None, f"Stopped creation: {short_name(cfg, job.container_name)}"
+        return None, None
+
+
 def clear_destroy_job(job: BackgroundJob) -> bool:
     """Clear a dead job, but not a replacement that started during destroy."""
     from sqlmodel import Session

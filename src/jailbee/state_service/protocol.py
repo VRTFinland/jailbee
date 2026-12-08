@@ -120,6 +120,7 @@ from jailbee.update_check import UpdateNotice
 # 85 adds UserNotification.archived and DismissNotification (#239 dismiss model).
 # 86 (#239) adds Visit and the snapshot's recent-use order: Snapshot.recent_repositories
 #    and .recent_containers.
+# 87 adds the Outbox approval marker to RunAction.
 PROTOCOL = 87
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.

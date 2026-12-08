@@ -8824,8 +8824,8 @@ def test_new_worker_reports_its_own_failure_when_the_job_table_is_gone(
     assert "could not mark the job failed" in combined
 
 
-def test_new_background_survives_a_missing_job_table(make_cfg, tmp_path, monkeypatch, mocker):
-    """The foreground has already spawned the worker: a failed insert warns."""
+def test_new_background_refuses_to_release_worker_without_a_job_table(make_cfg, tmp_path, monkeypatch, mocker):
+    """A worker remains gated if its identity could not be recorded."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     repo = tmp_path / "myrepo"
     (repo / ".git").mkdir(parents=True)
@@ -8864,11 +8864,11 @@ def test_new_background_survives_a_missing_job_table(make_cfg, tmp_path, monkeyp
 
     result = CliRunner().invoke(app, ["new", "feat/foo", "--background"])
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     popen_mock.assert_called_once()
     combined = result.output + (result.stderr or "")
     assert "could not record the new job row" in combined
-    assert "is being created in the background" in combined
+    assert "Cannot start background creation without a job record" in combined
 
 
 _PREFLIGHT_SHA = "0123456789abcdef0123456789abcdef01234567"

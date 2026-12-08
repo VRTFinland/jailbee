@@ -838,7 +838,7 @@ def track_job(
     engine: Engine | None,
     work: Callable[[Session], None],
     what: str,
-) -> None:
+) -> bool:
     """Run one job-row write, warning instead of raising when the DB says no.
 
     Every phase update, failure record and cleanup of a detached worker goes
@@ -858,7 +858,7 @@ def track_job(
     doing it is the *old* build, which no fix here can reach.
     """
     if engine is None:
-        return
+        return False
 
     from sqlmodel import Session
 
@@ -869,3 +869,5 @@ def track_job(
             work(session)
     except Exception as e:  # bookkeeping only; never abort the operation
         warn_plain(f"Job tracking: could not {what} ({e})")  # see `job_engine`
+        return False
+    return True

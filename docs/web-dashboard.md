@@ -550,7 +550,9 @@ Destroy, as the card's own menu offers them. A plainly running card shows an
 icon-only running chip for the same menu, only when it has lifecycle actions. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
-Commands ask their own questions: destroy confirms, rename asks for a name,
+Destroy asks once in the browser, then stops any running creation and runs the
+same forced background removal as bulk Destroy. Other commands ask their own
+questions: rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for

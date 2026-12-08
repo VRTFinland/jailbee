@@ -135,6 +135,12 @@ def _lines(*texts: str) -> tuple[str, ...]:
     )
 
 
+
+def _publication_result(result: JobResult) -> tuple[str, ...]:
+    return _lines(result.stdout, result.stderr) or (
+        "published" if result.returncode == 0 else f"publication exited {result.returncode}",
+    )
+
 def _keys_of(containers: Iterable[dob.ContainerListing]) -> set[dob.RowKey]:
     keys: set[dob.RowKey] = set()
     for container in containers:
@@ -1234,14 +1240,7 @@ class OutboxController:
             if done is not None:
                 done(result)
             else:
-                self._after_mutation(
-                    _lines(result.stdout, result.stderr)
-                    or (
-                        "published"
-                        if result.returncode == 0
-                        else f"publication exited {result.returncode}",
-                    )
-                )
+                self._after_mutation(_publication_result(result))
 
         try:
             self.run_publish(argv, finished)
@@ -1296,14 +1295,7 @@ class OutboxController:
             if self._publish_token is token:
                 self._publish_token = None
             self.state = replace(self.state, busy=None)
-            self._after_mutation(
-                _lines(result.stdout, result.stderr)
-                or (
-                    "published"
-                    if result.returncode == 0
-                    else f"publication exited {result.returncode}",
-                )
-            )
+            self._after_mutation(_publication_result(result))
 
         self._start(
             current_busy,
@@ -1668,11 +1660,7 @@ class OutboxController:
 
             def done(result: JobResult) -> None:
                 self.state = replace(self.state, busy=None)
-                summary = _lines(result.stdout, result.stderr) or (
-                    "published"
-                    if result.returncode == 0
-                    else f"publication exited {result.returncode}",
-                )
+                summary = _publication_result(result)
                 results.extend(f"{_safe(pid)}: {line}" for line in summary)
                 advance()
 
