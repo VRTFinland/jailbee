@@ -638,7 +638,7 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="250" />
+                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" profile="default" model="opus-5.5" :quota="[COMPACT_QUOTA_SAMPLES[0]!]" />
                             <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
                         </div>
@@ -748,6 +748,10 @@ const COMPACT_QUOTA_SAMPLES: (QuotaReading & {current?: boolean})[] = [
                                     <Button variant="text" @click="close">Cancel</Button>
                                     <Button variant="danger" @click="close">Destroy</Button>
                                 </template>
+                            </Dialog>
+                            <Dialog title="Command question" maximizable close-label="Later question">
+                                <template #trigger><Button>Open command question</Button></template>
+                                <CommandQuestion :prompt="{id: 1, kind: 'confirm', question: 'Continue the merge?', detail: 'The current branch is up to date. The merge will preserve commits on both branches.', options: []}" />
                             </Dialog>
                             <Dialog title="Action output" maximizable fixed>
                                 <template #trigger><Button>Open resizable dialog</Button></template>

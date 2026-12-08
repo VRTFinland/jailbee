@@ -282,6 +282,9 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
     server.push(snapshot("alpha-one"))
     question = page.get_by_role("dialog", name="Command question", exact=True)
     expect(question).to_contain_text("Restore alpha-one?")
+    expect(question.get_by_role("button", name="Maximize dialog")).to_have_count(0)
+    box = question.bounding_box()
+    assert box is not None and box["y"] == 0 and box["height"] == 844
     expect(question.get_by_role("button", name="Yes", exact=True)).to_be_visible()
     expect(question.get_by_role("button", name="No", exact=True)).to_be_visible()
     expect(question.get_by_role("button", name="Answer", exact=True)).to_have_count(0)
@@ -321,6 +324,22 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     server.push(snapshot("alpha-one", seq=2))
     expect(dialog).to_contain_text("Merge now?")
     expect(dialog).not_to_contain_text("Preparing")
+    normal = dialog.bounding_box()
+    assert normal is not None
+    maximize = dialog.get_by_role("button", name="Maximize dialog")
+    # The control is in the normal Tab order, not a pointer-only affordance.
+    dialog.get_by_role("button", name="Later question").focus()
+    page.keyboard.press("Shift+Tab")
+    expect(maximize).to_be_focused()
+    page.keyboard.press("Enter")
+    restore = dialog.get_by_role("button", name="Restore dialog size")
+    expect(restore).to_be_focused()
+    expanded = dialog.bounding_box()
+    assert expanded is not None
+    assert expanded["width"] > normal["width"] and expanded["height"] > normal["height"]
+    page.keyboard.press("Enter")
+    expect(maximize).to_be_focused()
+    assert dialog.bounding_box() == normal
 
 
 def test_confirmed_merge_shows_progress_until_done(
