@@ -183,8 +183,23 @@ def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory
         assert first["type"] == "front_page"
         initial_columns, initial_rows = names(first)
         assert initial_columns == [
-            "name", "mode", "state", "job", "network", "mounts", "mem_used", "mem_pct",
-            "cpu", "agent_compact", "wt", "sync", "conflict", "pr", "outbox", "inbox", "group",
+            "name",
+            "mode",
+            "state",
+            "job",
+            "network",
+            "mounts",
+            "mem_used",
+            "mem_pct",
+            "cpu",
+            "agent_compact",
+            "wt",
+            "sync",
+            "conflict",
+            "pr",
+            "outbox",
+            "inbox",
+            "group",
         ]
         assert initial_rows == ["alpha-zulu", "alpha-able"]
         ws.send_json(
@@ -633,16 +648,35 @@ def test_view_display_modes_filter_and_preserve(started):
         defaults = ws.receive_json()
         assert defaults["display_modes"] == {}
         assert {field["name"] for field in defaults["fields"] if field["resource_display"]} == {
-            "cpu", "mem", "mem_used", "mem_pct", "context"
+            "cpu",
+            "mem",
+            "mem_used",
+            "mem_pct",
+            "context",
         }
-        settings = {"type": "set_view_settings", "v": PROTOCOL_VERSION,
-                    "columns": ["name", "cpu", "state"], "sort_field": "cpu", "sort_desc": True}
+        settings = {
+            "type": "set_view_settings",
+            "v": PROTOCOL_VERSION,
+            "columns": ["name", "cpu", "state"],
+            "sort_field": "cpu",
+            "sort_desc": True,
+        }
         ws.send_json(settings)
         original = ws.receive_json()
-        ws.send_json({**settings, "display_modes": {
-            "cpu": "bar", "mem": "number", "mem_used": "both", "mem_pct": ["bar"],
-            "context": 42, "name": "bar", "future": "bar",
-        }})
+        ws.send_json(
+            {
+                **settings,
+                "display_modes": {
+                    "cpu": "bar",
+                    "mem": "number",
+                    "mem_used": "both",
+                    "mem_pct": ["bar"],
+                    "context": 42,
+                    "name": "bar",
+                    "future": "bar",
+                },
+            }
+        )
         changed = ws.receive_json()
         ws.send_json(settings)
         preserved = ws.receive_json()
@@ -650,9 +684,15 @@ def test_view_display_modes_filter_and_preserve(started):
             assert reply["columns"] == ["name", "cpu", "state"]
             assert (reply["sort_field"], reply["sort_desc"]) == ("cpu", True)
         assert original["display_modes"] == {}
-        assert changed["display_modes"] == preserved["display_modes"] == {
-            "cpu": "bar", "mem": "number", "mem_used": "both",
-        }
+        assert (
+            changed["display_modes"]
+            == preserved["display_modes"]
+            == {
+                "cpu": "bar",
+                "mem": "number",
+                "mem_used": "both",
+            }
+        )
 
 
 def test_view_display_modes_survive_fresh_web_deps(tmp_path):
