@@ -229,6 +229,9 @@ def test_remote_output_burst_reuses_scope_until_invalidation(
         os.write(children[0].write_fd, b"private output\n")
         _until(lambda: "private output" in local.action_entries()[1].output)
         _until(lambda: len(queries) > before[1])
+        # The query starts inside the broadcast. Wait for a later reply on
+        # the same socket before asserting that no output was delivered.
+        remote.container_details("missing", timeout=scaled(5))
         assert "private output" not in remote.action_entries()[1].output
         assert len(queries) > before[1]
     finally:
