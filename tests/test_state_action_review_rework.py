@@ -227,6 +227,7 @@ def test_remote_output_burst_reuses_scope_until_invalidation(
             clock[0] = 6.0
         os.write(children[0].write_fd, b"private output\n")
         _until(lambda: "private output" in local.action_entries()[1].output)
+        _until(lambda: len(queries) > before[1])
         assert "private output" not in remote.action_entries()[1].output
         assert len(queries) > before[1]
     finally:
