@@ -226,6 +226,19 @@ def _session_nodes(
                     if container
                     else "Session is not live",
                 ),
+                MenuNode(
+                    "Restart as…",
+                    "view:restart-as" if transport == "web" else dact.AGENT_RESTART_AS,
+                    None,
+                    view="restart-as",
+                    reason=refusal_reason(
+                        [*dact.agent_restart_argv(container), "--choose"],
+                        policy,
+                        transport=transport,
+                    )
+                    if container
+                    else "Session is not live",
+                ),
             )
             if live
             else ()
@@ -244,10 +257,11 @@ def _session_nodes(
     if frontend == "web":
         order = {
             "restart-session": 0,
-            "close-session": 1,
-            "jump": 2,
-            "jump-end": 3,
-            "more-sessions": 4,
+            "restart-as": 1,
+            "close-session": 2,
+            "jump": 3,
+            "jump-end": 4,
+            "more-sessions": 5,
         }
         session = tuple(sorted(session, key=lambda node: order.get(node.view or "", 5)))
     return _scoped(session, "session")
@@ -294,6 +308,7 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
     agent_order = [
         "agent-window",
         "agent-restart",
+        "agent-restart-as",
         "agent-close",
         "container-agent",
         "credential-group",
@@ -301,7 +316,10 @@ def _regroup_container(nodes: tuple[MenuNode, ...]) -> tuple[MenuNode, ...]:
     ]
     agent = take(lambda n: slot(n) in agent_order)
     agent.sort(key=lambda n: agent_order.index(slot(n)))
-    agent = [replace(n, key=None if slot(n) == "container-agent" else n.key) for n in agent]
+    agent = [
+        replace(n, key=None if slot(n) in {"container-agent", "agent-restart-as"} else n.key)
+        for n in agent
+    ]
     git = by_label.get("Git →")
     pr = by_label.get("PR →")
     take(lambda n: n is git or n is pr)
@@ -590,6 +608,7 @@ def context_menu_tree(
             dact.AGENT_WINDOW: dact.agent_window_argv(row.name),
             dact.AGENT_CLOSE: dact.agent_close_argv(row.name),
             dact.AGENT_RESTART: dact.agent_restart_argv(row.name),
+            dact.AGENT_RESTART_AS: [*dact.agent_restart_argv(row.name), "--choose"],
             dact.AUTOSTART_RERUN: dact.autostart_rerun_argv(row.name),
             dact.AUTOSTART_STATUS: dact.autostart_status_argv(row.name),
             dact.AUTOSTART_CANCEL: dact.autostart_cancel_argv(row.name),
@@ -632,6 +651,8 @@ def context_menu_tree(
             if n.verb == dact.ORCHESTRATION
             else replace(n, view="restart-session")
             if terminal_slot(n.verb) == dact.AGENT_RESTART
+            else replace(n, view="restart-as")
+            if terminal_slot(n.verb) == dact.AGENT_RESTART_AS
             else n
             for n in nodes
         )

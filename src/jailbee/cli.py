@@ -12427,7 +12427,13 @@ def agent_restart_cmd(
         # not whichever unrelated session happens to appear next.
         typer.echo(
             json.dumps(
-                {"jailbee_agent_restart": {"container": full, "session_id": result.session_id}}
+                {
+                    "jailbee_agent_restart": {
+                        "container": full,
+                        "session_id": result.session_id,
+                        "agent": agent if as_mode else None,
+                    }
+                }
             )
         )
         return

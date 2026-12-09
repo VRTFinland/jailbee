@@ -293,8 +293,14 @@ class BrowserActions:
                 item["asks_itself"] = (
                     bare_verb(verb) in ASKS_ITSELF - {"destroy"}
                     or bare_verb(verb)
-                    in {"fork", "agent-restart", "snapshot:restore", "snapshot:delete"}
-                    or verb == "view:restart-session"
+                    in {
+                        "fork",
+                        "agent-restart",
+                        "agent-restart-as",
+                        "snapshot:restore",
+                        "snapshot:delete",
+                    }
+                    or verb in {"view:restart-session", "view:restart-as"}
                 )
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)

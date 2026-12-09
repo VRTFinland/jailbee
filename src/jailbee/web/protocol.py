@@ -303,6 +303,7 @@ class RestartAgentSession(_Message):
     """Restart one live session through the shared action runner; CLI confirms."""
 
     type: Literal["restart_agent_session"] = "restart_agent_session"
+    choose: bool = False
     request_id: str = Field(min_length=1, max_length=128)
     container: str = Field(min_length=1, max_length=128)
     session_id: str = Field(min_length=1, max_length=128)
