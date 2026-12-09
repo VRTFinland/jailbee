@@ -706,8 +706,9 @@ def test_start_from_the_menu_runs_detached_and_tracked(mocker, tmp_path):
     session, terminal, _ = _session(mocker, tmp_path, "Stopped")
     session.handle_key("down")
 
-    assert session.open_menu_for_letter("s")
-    session.menu_chosen("start", None, 0)
+    assert not session.open_menu_for_letter("s")  # Start is inside Lifecycle.
+    assert session.open_menu_for_letter("l")
+    session.menu_chosen("start", "Lifecycle →", 0)
 
     assert terminal.handed == []
     assert [c.args[0] for c in child.call_args_list] == [

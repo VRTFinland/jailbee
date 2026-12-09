@@ -12310,11 +12310,20 @@ def agent_restart_cmd(
         str | None, typer.Argument(help="Live session ID; asked for when omitted.")
     ] = None,
     config: ConfigOption = None,
-    agent: Annotated[str | None, typer.Option("--agent")] = None,
-    profile: Annotated[str | None, typer.Option("--profile")] = None,
-    model: Annotated[str | None, typer.Option("--model")] = None,
-    resume: Annotated[bool | None, typer.Option("--resume/--fresh")] = None,
-    choose: Annotated[bool, typer.Option("--choose")] = False,
+    agent: Annotated[
+        str | None, typer.Option("--agent", help="Runner: claude or claude-jb.")
+    ] = None,
+    profile: Annotated[
+        str | None, typer.Option("--profile", help="LiteLLM profile for claude-jb.")
+    ] = None,
+    model: Annotated[str | None, typer.Option("--model", help="Model tier for the runner.")] = None,
+    resume: Annotated[
+        bool | None,
+        typer.Option("--resume/--fresh", help="Resume the conversation or start fresh."),
+    ] = None,
+    choose: Annotated[
+        bool, typer.Option("--choose", help="Ask for runner and conversation choices.")
+    ] = False,
     yes: Annotated[
         bool, typer.Option("--yes", help="Confirm a restart with runner options.")
     ] = False,
