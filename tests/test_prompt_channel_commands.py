@@ -887,7 +887,9 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
         "jailbee.agent_default.catalog", return_value={"claude": ("opus",), "work": ("sonnet",)}
     )
     mocker.patch("jailbee.agent_default.problems", return_value=[])
-    mocker.patch.object(agent_input, "restart_defaults", return_value=("claude-jb", "work", "sonnet"))
+    mocker.patch.object(
+        agent_input, "restart_defaults", return_value=("claude-jb", "work", "sonnet")
+    )
     mocker.patch.object(
         agent_input,
         "restart_session",
