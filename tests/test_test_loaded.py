@@ -5,6 +5,11 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
+from scripts import test_loaded
+from tests.load_env import scaled
+
 
 def test_ci_runs_suite_without_hog(tmp_path):
     marker = tmp_path / "ran"
@@ -45,6 +50,32 @@ def test_ci_propagates_suite_failure():
     assert result.returncode == 17
 
 
+@pytest.mark.parametrize("suite_status", [0, 17])
+def test_load_generator_is_reaped_on_suite_exit(tmp_path, monkeypatch, suite_status):
+    marker = tmp_path / "hog"
+    fake = tmp_path / "stress-ng"
+    fake.write_text(f'#!/bin/sh\nprintf "%s" "$$" > {marker}\nexec sleep 300\n')
+    fake.chmod(0o755)
+    monkeypatch.setenv("CI", "")
+    monkeypatch.setenv("LOADED_CPUS", "1")
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("LOADED_SUITE", f'test -s "{marker}" && exit {suite_status}')
+    monkeypatch.setattr(test_loaded.os, "sched_setaffinity", lambda *_: None)
+    def pressure() -> int:
+        return int(marker.exists() and marker.stat().st_size > 0)
+
+    monkeypatch.setattr(test_loaded, "pressure_total", pressure)
+    # main() installs process-wide handlers; restore them after exercising it.
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    handlers = [signal.getsignal(sig) for sig in signals]
+    try:
+        assert test_loaded.main() == suite_status
+        assert not Path(f"/proc/{int(marker.read_text())}").exists()
+    finally:
+        for sig, previous in zip(signals, handlers, strict=True):
+            signal.signal(sig, previous)
+
+
 def test_interrupt_stops_load_generator(tmp_path):
     marker = tmp_path / "hog"
     fake = tmp_path / "stress-ng"
@@ -64,10 +95,10 @@ def test_interrupt_stops_load_generator(tmp_path):
         stderr=subprocess.PIPE,
     )
     try:
-        deadline = time.monotonic() + 10
-        while not marker.exists() and time.monotonic() < deadline:
+        deadline = time.monotonic() + scaled(10)
+        while not (marker.exists() and marker.stat().st_size) and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert marker.exists(), "load generator did not start"
+        assert marker.exists() and marker.stat().st_size, "load generator did not start"
         pid = int(marker.read_text())
         runner.send_signal(signal.SIGINT)
         assert runner.wait(timeout=10) == 130
