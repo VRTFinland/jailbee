@@ -13,14 +13,14 @@ from pathlib import Path
 from tests.load_env import SCALE, resolve
 
 
-def pressure() -> float | None:
+def pressure_total() -> int | None:
     try:
         line = next(
             line
             for line in Path("/sys/fs/cgroup/cpu.pressure").read_text().splitlines()
             if line.startswith("some ")
         )
-        return float(next(item[6:] for item in line.split() if item.startswith("avg60=")))
+        return int(next(item[6:] for item in line.split() if item.startswith("total=")))
     except (OSError, StopIteration, ValueError):
         return None
 
@@ -59,7 +59,7 @@ def main() -> int:
         print(f"LOADED_CPUS must be between 1 and {len(allowed)}", file=sys.stderr)
         return 2
     os.sched_setaffinity(0, set(allowed[:count]))
-    baseline = pressure()
+    baseline = pressure_total()
     stress = shutil.which("stress-ng")
     commands = (
         [[stress, "--cpu", str(count)]]
@@ -81,8 +81,11 @@ def main() -> int:
         while baseline is not None:
             if any(hog.poll() is not None for hog in hogs):
                 raise RuntimeError("CPU load generator exited during warmup")
-            current = pressure()
-            if baseline is not None and current is not None and current > baseline:
+            # The rolling average can fall when the previous suite was busier.
+            # Use cumulative stall time to detect contention; resolve the scale
+            # from the rolling average only after the load generator is running.
+            current = pressure_total()
+            if current is not None and current > baseline:
                 break
             if time.monotonic() >= deadline:
                 raise RuntimeError("CPU pressure did not increase during warmup")
