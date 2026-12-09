@@ -211,10 +211,10 @@ def test_a_hanging_probe_neither_blocks_annotate_nor_other_containers() -> None:
             started = time.monotonic()
             groups = _groups(_ci("alpha-hang"), _ci("alpha-ok"))
             probe.annotate(groups)
-            assert time.monotonic() - started < scaled(0.5)
+            assert time.monotonic() - started < 0.5
             wait_until(lambda: seen.count("alpha-hang") == 1)
         assert seen.count("alpha-hang") == 1
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + scaled(2)
         while time.monotonic() < deadline:
             groups = _groups(_ci("alpha-hang"), _ci("alpha-ok"))
             probe.annotate(groups)

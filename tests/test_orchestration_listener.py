@@ -652,7 +652,7 @@ def _connect_long(directory: Path) -> socket.socket:
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(2)
+        s.settimeout(scaled(2))
         s.connect(f"/proc/self/fd/{fd}/broker.sock")
         return s
     finally:

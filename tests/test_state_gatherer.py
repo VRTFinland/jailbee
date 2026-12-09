@@ -922,6 +922,7 @@ def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
 
 def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     import threading
+    import time
 
     from jailbee.quota import AccountQuota
     from jailbee.quota_records import QuotaWindow
@@ -968,11 +969,13 @@ def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     release.set()
     assert finished.wait(scaled(1))
     # The next tick observes the worker's published cache.
-    for _ in range(1000):
+    deadline = time.monotonic() + scaled(1)
+    while True:
         result = g.tick(active=True, refresh=True, roots=[])
         if result.quota:
             break
-        threading.Event().wait(scaled(0.001))
+        assert time.monotonic() < deadline, "quota cache was not published"
+        time.sleep(0.001)
     assert result.quota == [row]
     wall[0] += timedelta(seconds=11)
     assert g.tick(active=True, refresh=True, roots=[]).quota[0].windows == ()

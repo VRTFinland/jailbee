@@ -90,7 +90,7 @@ def _client(spawner, **kw):
 
 
 def _until(predicate, timeout=3.0):
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + scaled(timeout)
     while not predicate():
         assert time.monotonic() < deadline
         time.sleep(0.02)

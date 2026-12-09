@@ -58,9 +58,9 @@ class Reader:
             except Exception:  # the test client was torn down
                 return
 
-    def next(self, timeout: float = 5.0) -> Any:
+    def next(self, timeout: float | None = None) -> Any:
         try:
-            return self._items.get(timeout=timeout)
+            return self._items.get(timeout=scaled(5) if timeout is None else timeout)
         except queue.Empty:
             raise AssertionError("no message arrived in time") from None
 
