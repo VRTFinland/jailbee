@@ -385,9 +385,11 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   Container labels use the server's `short_name`, qualified as `repo/short` on cross-repository surfaces when the label is not unique across visible repositories; routes and action
   identities keep `name`, available in the title tooltip and details metadata.
   Use the session summary's optional `container`, not a guessed route/name.
-  Labels have natural widths when space permits and share shrinking space evenly
-  with ellipsis, including the root and current title. No segment gets a special
-  larger width budget. The current title stays bold and body-sized; tooltip and
+  Repository, container and session crumbs use folder, deployed-code and chat icons.
+  Below the breadcrumb container's 22rem threshold, repository and session labels
+  are visually hidden but remain accessible; the container keeps its short name.
+  This applies to fallback links as well as popup triggers, while file-path crumbs
+  remain text. Elsewhere labels share shrinking space with ellipsis. The current title stays bold and body-sized; tooltip and
   accessible name retain the complete prompt (the tooltip also retains session
   metadata). Container-card phase StatusChips are icon-only, with state words
   in its tooltip and accessible name; status chips elsewhere keep their words.

@@ -39,10 +39,17 @@ watch(() => visited.value && `${visited.value.prefix}\n${visited.value.container
     if (key && visited.value) dashboard?.visit?.(visited.value.prefix, visited.value.container)
 }, {immediate: true})
 interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
+type Level = 'repository' | 'container' | 'session'
+function routeLevel(to: RouteLocationRaw): Level | null {
+    if (typeof to !== 'object' || !('name' in to)) return null
+    return ({repo: 'repository', container: 'container', session: 'session'} as Record<string, Level>)[String(to.name)] ?? null
+}
+const iconFor = (level: Level) => ({repository: 'folder', container: 'deployed-code', session: 'chat'} as const)[level]
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => {
     const popup = crumbData(crumb)
-    return {...crumb, label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
+    return {...crumb, level: routeLevel(crumb.to), label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
 }))
+const currentLevel = computed<Level | null>(() => currentPopup.value?.level ?? (props.context === 'container' || props.context === 'session' ? props.context : route?.name === 'repo' ? 'repository' : null))
 function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext | null {
     if (typeof crumb.to !== "object" || !("name" in crumb.to)) return null
     const params = crumb.to.params
@@ -123,15 +130,15 @@ onBeforeUnmount(() => {
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
-                    <span v-if="crumb.popup?.repo" class="crumb-dialog"><BreadcrumbPopup v-model:open="popupOpen[crumb.popup.level]" :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                        <button type="button" class="crumb-trigger ui-focus-ring" :title="`${crumb.label} (Ctrl+K, ${shortcut(crumb.popup.level)})`" :aria-label="crumb.label"><span>{{ crumb.label }}</span></button>
+                    <span v-if="crumb.popup?.repo" class="crumb-dialog" :data-level="crumb.level"><BreadcrumbPopup v-model:open="popupOpen[crumb.popup.level]" :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                        <button type="button" class="crumb-trigger ui-focus-ring" :title="`${crumb.label} (Ctrl+K, ${shortcut(crumb.popup.level)})`" :aria-label="crumb.label"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></button>
                     </BreadcrumbPopup></span>
-                    <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label"><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
+                    <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" :data-level="crumb.level"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
-                <h1 v-if="currentPopup" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                    <button type="button" class="crumb-trigger ui-focus-ring" :title="`${titleTooltip}\nCtrl+K, ${shortcut(currentPopup.level)}`" :aria-label="title"><span>{{ title }}</span></button>
+                <h1 v-if="currentPopup" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                    <button type="button" class="crumb-trigger ui-focus-ring" :title="`${titleTooltip}\nCtrl+K, ${shortcut(currentPopup.level)}`" :aria-label="title"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></button>
                 </BreadcrumbPopup></h1>
-                <h1 v-else :title="titleTooltip" :aria-label="title" aria-current="page">{{ title }}</h1>
+                <h1 v-else :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></h1>
             </template>
         </nav>
         <slot />
@@ -160,6 +167,10 @@ h1 .crumb-trigger { color: inherit; }
 .breadcrumbs a:not(.logo), .crumb-dialog, h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
 .crumb-trigger { display: flex; align-items: center; width: 100%; height: var(--title-row-height); min-width: 0; border: 0; padding: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; cursor: pointer; }
 .crumb-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-level] svg { flex: none; }
+[data-level] .crumb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-level] .crumb-trigger, a[data-level], h1[data-level] { gap: var(--md-space-4); }
+h1[data-level]:not(:has(.crumb-trigger)) { display: flex; align-items: center; }
 .breadcrumbs a:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-offset)); }
 .breadcrumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .separator { display: inline-flex; align-items: center; flex: none; padding: 0 var(--md-space-4); color: var(--md-on-surface-variant); }
@@ -167,6 +178,9 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
+    [data-level="repository"], [data-level="session"] { flex: 0 0 auto; }
+    [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
+    [data-level="container"] { flex: 0 1 auto; }
     .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
 }
 </style>

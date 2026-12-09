@@ -79,6 +79,23 @@ describe("TitleBar host row height", () => {
 })
 
 describe("TitleBar breadcrumbs", () => {
+    it('shows level icons even when breadcrumb menus lack snapshot data', async () => {
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+            {path: '/sessions/:sessionId', name: 'session', component: {template: '<div />'}},
+        ]})
+        await router.push('/sessions/current')
+        const wrapper = mount(TitleBar, {props: {title: 'Current', context: 'session', crumbs: [
+            {label: 'work', to: {name: 'repo', params: {prefix: 'work'}}},
+            {label: 'main', to: {name: 'container', params: {name: 'work-main'}}},
+        ]}, global: {plugins: [router], stubs: {QuickSettings: true}}})
+        mounted.push(wrapper)
+        for (const name of ['work', 'main']) {
+            expect(getByRole(wrapper.element, 'link', {name}).querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+        }
+        expect(getByRole(wrapper.element, 'heading', {name: 'Current'}).querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    })
     it('ignores a digit for a missing popup without closing Quick settings', async () => {
         reloadSettings()
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}]})
