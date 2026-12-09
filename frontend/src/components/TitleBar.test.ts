@@ -6,6 +6,7 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
+import {ICON_PATHS} from "./ui/material-symbols/paths"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import samples from "../test-data/protocol-samples.json"
 import type {FrontPageView, HostStatus} from "../protocol"
@@ -91,10 +92,10 @@ describe("TitleBar breadcrumbs", () => {
             {label: 'main', to: {name: 'container', params: {name: 'work-main'}}},
         ]}, global: {plugins: [router], stubs: {QuickSettings: true}}})
         mounted.push(wrapper)
-        for (const name of ['work', 'main']) {
-            expect(getByRole(wrapper.element, 'link', {name}).querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+        for (const [name, icon] of [['work', 'folder'], ['main', 'deployed-code']] as const) {
+            expect(getByRole(wrapper.element, 'link', {name}).querySelector('svg[aria-hidden="true"] path')?.getAttribute('d')).toBe(ICON_PATHS[icon])
         }
-        expect(getByRole(wrapper.element, 'heading', {name: 'Current'}).querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+        expect(getByRole(wrapper.element, 'heading', {name: 'Current'}).querySelector('svg[aria-hidden="true"] path')?.getAttribute('d')).toBe(ICON_PATHS.chat)
     })
     it('ignores a digit for a missing popup without closing Quick settings', async () => {
         reloadSettings()

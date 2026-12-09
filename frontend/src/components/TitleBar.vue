@@ -178,16 +178,19 @@ h1[data-level]:not(:has(.crumb-trigger)) { display: flex; align-items: center; }
 .breadcrumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .separator { display: inline-flex; align-items: center; flex: none; padding: 0 var(--md-space-4); color: var(--md-on-surface-variant); }
 h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); font-weight: var(--md-type-emphasis-weight); margin: 0; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* At enlarged reader type sizes, separators must not consume the label budgets. */
-@container (max-width: 22rem) {
+/* Use the space left by the title bar's actions, including on wider phones. */
+@container (max-width: 26rem) {
     .separator { padding-inline: 0; }
     .logo-wrap + .separator { display: none; }
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
     .breadcrumbs :is(a, .crumb-dialog, h1)[data-level="container"] { flex: 0 1 auto; }
     .breadcrumbs [data-level="container"] .crumb-label {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
         white-space: normal;
         overflow-wrap: anywhere;
-        line-height: var(--md-type-label-medium-line-height);
+        line-height: min(var(--md-type-label-medium-line-height), calc(var(--title-row-height) / 2));
     }
     .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
     .breadcrumbs :is(a, .crumb-dialog, h1):is([data-level="repository"], [data-level="session"]) {

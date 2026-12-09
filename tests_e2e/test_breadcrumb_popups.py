@@ -299,12 +299,20 @@ def test_short_container_name_preserves_identity_and_full_tooltip(
     assert "work-main" not in page.title()
 
 
+@pytest.mark.parametrize(
+    ("width", "short_name"),
+    [
+        (375, "feature-long-navigation-name"),
+        (390, "feature-long-navigation-name"),
+        (430, "feature-long-navigation-name"),
+        (375, "wide-" + "w" * 45),
+    ],
+)
 def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
-    server: E2EServer, logged_in: Page
+    server: E2EServer, logged_in: Page, width: int, short_name: str
 ) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 375, "height": 844})
-    short_name = "feature-long-navigation-name"
+    page.set_viewport_size({"width": width, "height": 844})
     summary = AgentSummary("claude", "busy", START, None, 1, session_ids=(SESSION_ID,))
     server.push(
         snapshot_of(

@@ -110,6 +110,8 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
 
 # An orthogonal subset of {width} x {font size} x {subagent}: every level and every
 # pair of levels still occurs. The only breakpoint is TitleBar's one container query.
+# At extreme widths, keep at least 16 CSS px for a text-only level so the fixed
+# icon targets do not force it off the bar; the accessible name stays complete.
 @pytest.mark.parametrize(
     "width,font_size,subagent",
     [(360, 16, False), (360, 28, True), (1280, 16, True), (1280, 28, False)],
