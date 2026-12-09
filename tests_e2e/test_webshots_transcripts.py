@@ -33,7 +33,15 @@ def test_question_answer_and_reply(tmp_path: Path, browser: Browser) -> None:
                     page.locator(".context-strip").get_by_role("img", name="idle", exact=True)
                 ).to_be_visible()
             if kind == "goto" and page.url.endswith("/#/"):
-                expect(page.get_by_role("img", name="claude: idle", exact=True)).to_be_visible()
+                session = page.get_by_role(
+                    "link",
+                    name="claude: idle · Model unknown · Context unknown · Cache unknown",
+                    exact=True,
+                )
+                expect(session).to_be_visible()
+                expect(session).to_have_attribute(
+                    "href", "#/repos/harbor/sessions/claude/33333333-3333-4333-8333-333333333333"
+                )
 
     result = run(
         load_world(FIXTURE),

@@ -45,8 +45,10 @@ def test_settings_drawer_elevation(logged_in: Page, theme: str, profile: str) ->
         assert drawer.evaluate("el => getComputedStyle(el).boxShadow") != "none"
 
 
-def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer) -> None:
-    page.set_viewport_size({"width": 390, "height": 844})
+def test_long_breadcrumb_labels_share_width_in_text_mode(
+    page: Page, chrome_server: E2EServer
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 844})
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.goto(f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     # The reader's heading changes again when the transcript arrives. Finish
@@ -66,25 +68,24 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
     labels = nav.locator(".crumb-dialog, h1")
     expect(labels).to_have_count(2)
     labels.evaluate_all(
-        "els => els.forEach(el => (el.querySelector('.crumb-trigger span') || el).textContent = "
-        "'A very long breadcrumb segment name')"
+        "els => els.forEach(el => el.querySelector('.crumb-label').textContent = "
+        "'A very long breadcrumb segment name '.repeat(8).trim())"
     )
     widths = labels.evaluate_all("els => els.map(el => el.getBoundingClientRect().width)")
     assert abs(max(widths) - min(widths)) < 3
     assert min(widths) > 50
-    # Both long labels truncate, the last crumb (h1) included, and stay inside the bar.
-    truncated = labels.evaluate_all(
-        "els => els.map(el => { const text = el.querySelector('.crumb-trigger span') || el; "
-        "return text.scrollWidth > text.clientWidth })"
-    )
-    assert truncated == [True, True]
+    # In text mode, both long labels remain visible but ellipsize inside the bar.
+    text = labels.locator(".crumb-label")
+    for label in text.all():
+        expect(label).to_be_visible()
+        expect(label).to_have_css("text-overflow", "ellipsis")
+        assert label.evaluate("el => el.scrollWidth > el.clientWidth")
     nav_right = nav.evaluate("el => el.getBoundingClientRect().right")
     assert labels.last.evaluate("el => el.getBoundingClientRect().right") <= nav_right + 0.5
-    assert labels.last.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
     assert abs(logo.evaluate("el => el.getBoundingClientRect().width") - logo_width) < 1
-    labels.first.locator(".crumb-trigger span").evaluate("el => el.textContent = 'Short'")
+    text.first.evaluate("el => el.textContent = 'Short'")
     mixed = labels.evaluate_all(
-        "els => els.map(el => { const text = el.querySelector('.crumb-trigger span') || el; "
+        "els => els.map(el => { const text = el.querySelector('.crumb-label'); "
         "return {width: el.getBoundingClientRect().width, "
         "scroll: text.scrollWidth, client: text.clientWidth} })"
     )
