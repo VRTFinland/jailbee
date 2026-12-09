@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Locator, Page, Position, expect
 
+from tests.load_env import scaled
 from tests_e2e.flows import open_settings
 from tests_e2e.server import E2EServer
 
@@ -638,6 +639,19 @@ _PRIMITIVES = """
 _LAYER_OPACITY = "(el) => getComputedStyle(el, '::before').opacity"
 
 
+def _expect_css_batch(page: Page, locator: Locator, **properties: str) -> None:
+    """Wait for all properties in one browser call, without serial CSS assertions."""
+    page.wait_for_function(
+        """([el, properties]) => {
+            if (!el.isConnected) return false;
+            const style = getComputedStyle(el);
+            return Object.entries(properties).every(([key, value]) => style[key] === value);
+        }""",
+        arg=[locator.element_handle(), properties],
+        timeout=scaled(10_000),
+    )
+
+
 def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
     """The static primitives (#167 ticket 05) in the gallery: token colours, a
     44px icon button, Material 3 state layers (8 % hover, 10 % pressed) and a
@@ -669,9 +683,9 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             assert row.evaluate("el => el.getBoundingClientRect().height") >= 48
 
         primary = light.get_by_role("button", name="primary", exact=True)
-        assert primary.evaluate(
-            "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopLeftRadius]"
-        ) == ["rgb(128, 80, 0)", "9999px"]
+        _expect_css_batch(
+            page, primary, backgroundColor="rgb(128, 80, 0)", borderTopLeftRadius="9999px"
+        )
         tonal = light.get_by_role("button", name="tonal", exact=True)
         expect(tonal).to_have_css("background-color", "rgb(255, 222, 166)")
         tonal.hover()
@@ -688,17 +702,15 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         primary.focus()
         page.keyboard.press("Tab")
         expect(tonal).to_be_focused()
-        assert tonal.evaluate("""el => {
-            const style = getComputedStyle(el);
-            return [style.outlineStyle, style.outlineWidth, style.outlineColor];
-        }""") == ["solid", "2px", "rgb(128, 80, 0)"]
+        _expect_css_batch(
+            page, tonal, outlineStyle="solid", outlineWidth="2px", outlineColor="rgb(128, 80, 0)"
+        )
         page.mouse.move(0, 0)
 
         selected = light.locator('li[aria-current="true"]')
-        assert selected.evaluate("""el => {
-            const style = getComputedStyle(el);
-            return [style.backgroundColor, style.outlineColor];
-        }""") == ["rgb(255, 222, 166)", "rgb(216, 207, 189)"]
+        _expect_css_batch(
+            page, selected, backgroundColor="rgb(255, 222, 166)", outlineColor="rgb(216, 207, 189)"
+        )
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
@@ -710,23 +722,27 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         assert eink_tonal.evaluate(_LAYER_OPACITY) == "0"
         expect(eink_tonal).to_have_css("border-top-color", "rgb(0, 0, 0)")
         disabled = eink.get_by_role("button", name="tonal disabled", exact=True)
-        assert disabled.evaluate("""el => {
-            const style = getComputedStyle(el);
-            return [style.color, style.borderTopStyle];
-        }""") == ["rgb(0, 0, 0)", "dashed"]
+        _expect_css_batch(page, disabled, color="rgb(0, 0, 0)", borderTopStyle="dashed")
         eink_selected = eink.locator('li[aria-current="true"]')
-        assert eink_selected.evaluate("""el => {
-            const style = getComputedStyle(el);
-            return [style.backgroundColor, style.outlineColor, style.outlineWidth];
-        }""") == ["rgb(255, 255, 255)", "rgb(0, 0, 0)", "2px"]
-        chip_styles = eink.locator(".status-chip").evaluate_all("""chips => chips.map(chip => {
-            const style = getComputedStyle(chip);
-            return [style.borderTopColor, style.color, style.backgroundColor];
-        })""")
-        for border_color, color, background in chip_styles:
-            assert border_color == "rgb(0, 0, 0)"
-            assert color == "rgb(0, 0, 0)"
-            assert background == "rgb(255, 255, 255)"
+        _expect_css_batch(
+            page,
+            eink_selected,
+            backgroundColor="rgb(255, 255, 255)",
+            outlineColor="rgb(0, 0, 0)",
+            outlineWidth="2px",
+        )
+        page.wait_for_function(
+            """panel => {
+                const chips = panel.querySelectorAll('.status-chip');
+                return chips.length > 0 && [...chips].every(chip => {
+                    const {borderTopColor, color, backgroundColor} = getComputedStyle(chip);
+                    return borderTopColor === 'rgb(0, 0, 0)' && color === 'rgb(0, 0, 0)' &&
+                        backgroundColor === 'rgb(255, 255, 255)';
+                });
+            }""",
+            arg=eink.element_handle(),
+            timeout=scaled(10_000),
+        )
         page.mouse.move(0, 0)
 
 
