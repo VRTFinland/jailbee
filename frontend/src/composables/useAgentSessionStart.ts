@@ -119,7 +119,9 @@ export function useAgentSessionStart(container: () => string) {
         })
         try {
             const reply = options.sessionId
-                ? await dashboard.restartAgentSession(name, options.sessionId, options.choose)
+                ? options.choose
+                    ? await dashboard.restartAgentSession(name, options.sessionId, true)
+                    : await dashboard.restartAgentSession(name, options.sessionId)
                 : await dashboard.runMenuItemTracked(options.menuId!)
             if (current !== generation) return
             if ("reason" in reply) { followingRestart = false; starting.value = false; if (!reply.cancelled) report(reply.reason); return }
