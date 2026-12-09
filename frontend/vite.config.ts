@@ -32,6 +32,8 @@ export default defineConfig({
         }},
     },
     test: {
+        testTimeout: 5000 * Number(process.env.JAILBEE_TEST_TIME_SCALE ?? 1),
+        hookTimeout: 10000 * Number(process.env.JAILBEE_TEST_TIME_SCALE ?? 1),
         environment: "jsdom",
         include: ["src/**/*.test.ts"],
         setupFiles: ["src/test-setup.ts"],

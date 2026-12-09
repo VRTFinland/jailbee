@@ -28,6 +28,7 @@ from jailbee.state_service.protocol import (
     encode,
 )
 from jailbee.state_service.server import StateServer, run_service
+from tests.load_env import scaled
 
 T0 = datetime(2026, 10, 4, tzinfo=UTC)
 
@@ -61,8 +62,8 @@ class FakeGatherer:
         return Snapshot(self.seq, T0, True, [RepoGroup(f"g{self.seq}", None, None, [])])
 
 
-def wait_until(predicate, what: str, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
+def wait_until(predicate, what: str, timeout: float | None = None) -> None:
+    deadline = time.monotonic() + (scaled(5.0) if timeout is None else timeout)
     while not predicate():
         assert time.monotonic() < deadline, f"timed out waiting for {what}"
         time.sleep(0.01)

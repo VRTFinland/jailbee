@@ -385,8 +385,10 @@ def snapshot(*names: str, seq: int = 1) -> Snapshot:
     return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=[group])
 
 
-def wait_until(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
+def wait_until(predicate: Callable[[], bool], timeout: float | None = None) -> None:
+    from tests.load_env import scaled
+
+    deadline = time.monotonic() + (scaled(5.0) if timeout is None else timeout)
     while not predicate():
         if time.monotonic() > deadline:
             raise AssertionError("condition not met in time")

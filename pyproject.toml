@@ -157,6 +157,8 @@ ignore_missing_imports = true
 # explicit path still overrides this, so `pytest website/demo/substrate` inside
 # a container works as expected.
 testpaths = ["tests"]
+timeout = 120
+timeout_method = "thread"
 
 [tool.hatch.build.hooks.custom]
 path = "hatch_build.py"

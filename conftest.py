@@ -1,6 +1,7 @@
 """Run-wide test load settings, shared with xdist workers."""
 
 import os
+from typing import Any
 
 import pytest
 
@@ -29,6 +30,15 @@ def pytest_configure_node(node: object) -> None:
         settings.workers,
         settings.worker_source,
     )  # type: ignore[attr-defined]  # xdist node
+
+
+@pytest.hookimpl(tryfirst=True, optionalhook=True)
+def pytest_timeout_set_timer(item: pytest.Item, settings: Any) -> bool:
+    # The plugin resolves CLI, ini and marker precedence before calling this hook.
+    import pytest_timeout
+
+    adjusted = settings._replace(timeout=settings.timeout * item.config.stash[_SETTINGS].scale)
+    return pytest_timeout.pytest_timeout_set_timer(item, adjusted)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
