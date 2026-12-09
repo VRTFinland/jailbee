@@ -43,7 +43,10 @@ else:
 @pytest.mark.parametrize(
     ("message", "status"),
     [
-        ("FAILED test_timeout_setting - AssertionError: unexpected timeout configuration", "failed"),
+        (
+            "FAILED test_timeout_setting - AssertionError: unexpected timeout configuration",
+            "failed",
+        ),
         ("++++++++++++++++ Timeout ++++++++++++++++\nThread 1:\n", "timed out"),
     ],
 )
