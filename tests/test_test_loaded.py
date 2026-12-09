@@ -61,6 +61,7 @@ def test_load_generator_is_reaped_on_suite_exit(tmp_path, monkeypatch, suite_sta
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     monkeypatch.setenv("LOADED_SUITE", f'test -s "{marker}" && exit {suite_status}')
     monkeypatch.setattr(test_loaded.os, "sched_setaffinity", lambda *_: None)
+
     def pressure() -> int:
         return int(marker.exists() and marker.stat().st_size > 0)
 
