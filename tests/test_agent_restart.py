@@ -243,6 +243,7 @@ def test_restart_choose_prompts_and_defaults_to_resume(mocker):
     result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--choose"])
     assert result.exit_code == 0, result.output
     assert picker.call_count == 3
+    assert picker.call_args.kwargs["default"] == "resume"
     assert restarted.call_args.kwargs["resume"] is True
 
 
@@ -424,6 +425,25 @@ def _restart_case(
     else:
         result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))
     return result, incus, opened
+
+
+def test_restart_proxy_refuses_an_unrecoverable_profile(mocker):
+    result, _, opened = _restart_case(mocker, ["claude"], None, overrides={"agent": "claude-jb"})
+    assert result.code == "unavailable_agent"
+    opened.assert_not_called()
+
+
+def test_restart_refuses_when_the_adapter_cannot_resume(mocker):
+    from jailbee.accounts.adapters.base import get_adapter
+
+    class WithoutResume(type(get_adapter("claude"))):
+        def resume_args(self, session_id):
+            return None
+
+    mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=WithoutResume())
+    result, _, opened = _restart_case(mocker, ["claude"], None, overrides={"resume": True})
+    assert result.code == "unsupported_agent"
+    opened.assert_not_called()
 
 
 def test_restart_overrides_runner_and_resumes(mocker):

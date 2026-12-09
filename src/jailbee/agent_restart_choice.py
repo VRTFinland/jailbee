@@ -6,6 +6,7 @@ import typer
 
 from jailbee import agent_default, prompting
 from jailbee.dashboard import agent_choice
+from jailbee.orchestration.runner_model import model_tier
 
 if TYPE_CHECKING:
     from jailbee.config import Config
@@ -35,12 +36,12 @@ def select_runner(
             always_ask=True,
         )
     if agent not in ("claude", "claude-jb"):
-        typer.echo(f"Unknown agent {agent!r}; choose from: claude, claude-jb")
+        typer.echo(f"Unknown agent {agent!r}; choose from: claude, claude-jb", err=True)
         raise typer.Exit(2)
     if agent == "claude-jb":
         profiles = {k: v for k, v in offered.items() if k != "claude"}
         if not profiles:
-            typer.echo("claude-jb is unavailable: no LiteLLM profiles")
+            typer.echo("claude-jb is unavailable: no LiteLLM profiles", err=True)
             raise typer.Exit(5)
         if profile is None:
             profile = prompting.choose_one(
@@ -50,13 +51,15 @@ def select_runner(
                 always_ask=True,
             )
     elif profile is not None:
-        typer.echo("Plain claude does not accept a profile")
+        typer.echo("Plain claude does not accept a profile", err=True)
         raise typer.Exit(2)
     selected = profile or "claude"
     if selected not in offered:
-        typer.echo(f"Unknown profile {selected!r}; choose from: {', '.join(offered)}")
+        typer.echo(f"Unknown profile {selected!r}; choose from: {', '.join(offered)}", err=True)
         raise typer.Exit(5)
-    if model is None:
+    if model in ("", "default"):
+        model = None
+    elif model is None:
         model = (
             prompting.choose_one(
                 "model tier",
@@ -67,8 +70,11 @@ def select_runner(
             )
             or None
         )
-    if model and model not in offered[selected]:
-        typer.echo(f"Unavailable model tier {model!r}; choose from: {', '.join(offered[selected])}")
+    if model and model_tier(model) not in offered[selected]:
+        typer.echo(
+            f"Unavailable model tier {model!r}; choose from: {', '.join(offered[selected])}",
+            err=True,
+        )
         raise typer.Exit(5)
     if resume is None:
         resume = (

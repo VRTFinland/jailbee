@@ -12395,7 +12395,13 @@ def agent_restart_cmd(
         return
     error(result.message)
     raise typer.Exit(
-        {"container_not_running": 3, "no_live_session": 4, "no_pane": 6}.get(result.code, 9)
+        {
+            "container_not_running": 3,
+            "no_live_session": 4,
+            "unsupported_agent": 5,
+            "unavailable_agent": 5,
+            "no_pane": 6,
+        }.get(result.code, 9)
     )
 
 
