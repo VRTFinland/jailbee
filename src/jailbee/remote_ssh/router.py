@@ -636,6 +636,8 @@ _REMOTE_DENIED_PARAMS: dict[str, frozenset[str]] = {
     # capability. A dashboard command inside a console must not forge it.
     "dashboard": frozenset({"remote_policy_json"}),
     "repo rm": frozenset({"force", "purge", "yes"}),
+    # Dashboard and SSH restarts must still confirm through their prompt channel.
+    "agent restart": frozenset({"yes"}),
     "new": frozenset({"mount"}),
     # Never bypass a live agent's credential-group swap guard remotely.
     "account group set": frozenset({"force"}),

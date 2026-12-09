@@ -405,11 +405,10 @@ def _restart_case(
         mocker.patch.object(cli, "_load_global", return_value=Mock())
         mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
         mocker.patch("jailbee.agent_default.problems", return_value=[])
-        mocker.patch.object(prompting, "is_interactive", return_value=True)
-        mocker.patch.object(prompting, "_confirm", return_value=True)
+        mocker.patch.object(prompting, "is_interactive", return_value=False)
         result = CliRunner().invoke(
             cli.app,
-            ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+            ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume", "--yes"],
         )
     else:
         result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))

@@ -12315,6 +12315,7 @@ def agent_restart_cmd(
     model: Annotated[str | None, typer.Option("--model")] = None,
     resume: Annotated[bool | None, typer.Option("--resume/--fresh")] = None,
     choose: Annotated[bool, typer.Option("--choose")] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Confirm a restart with runner options.")] = False,
 ) -> None:
     """Restart a live session, optionally choosing its runner and conversation."""
     import json
@@ -12342,13 +12343,16 @@ def agent_restart_cmd(
             alternative="the session argument",
         )
     as_mode = choose or any(value is not None for value in (agent, profile, model, resume))
+    if yes and not as_mode:
+        error("--yes requires runner or conversation options")
+        raise typer.Exit(2)
     if as_mode:
         from jailbee.agent_restart_choice import select_runner
 
         agent, profile, model, resume = select_runner(
             cfg, incus, _load_global(), agent, profile, model, resume
         )
-    if not prompting.ask_confirm(
+    if not yes and not prompting.ask_confirm(
         f"Restart session {session} in {full}? The agent ends; "
         + ("the conversation resumes." if resume else "a fresh conversation starts."),
         default=False,
