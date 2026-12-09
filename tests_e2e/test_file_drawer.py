@@ -71,7 +71,10 @@ def open_files(
         b'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">'
         b'<rect width="300" height="150"/></svg>'
     )
-    listings = {f"{ROOT}/docs": ("one.md", "two.md"), f"{ROOT}/images": ("one.svg", "two.svg")}
+    listings = {
+        f"{ROOT}/docs": ("one.md", "two.md", "zzz.md"),
+        f"{ROOT}/images": ("one.svg", "two.svg"),
+    }
 
     class FileIncus:
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
@@ -232,11 +235,16 @@ def test_arrow_steps_replace_history_but_leave_selected_text_alone(
     assert not event_consumed
     expect(first).to_be_visible()
     page.evaluate("getSelection().removeAllRanges()")
-    next_file.press("ArrowRight")
+    page.keyboard.press("Enter")
     second = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
-    expect(second.get_by_role("button", name="Previous file", exact=True)).to_be_enabled()
-    second.get_by_role("button", name="Previous file", exact=True).press("ArrowLeft")
-    expect(next_file).to_be_enabled()
+    expect(second.get_by_role("heading", name="File heading")).to_be_visible()
+    expect(second.get_by_role("button", name="Next file", exact=True)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    last = page.get_by_role("dialog", name=f"{ROOT}/docs/zzz.md", exact=True)
+    expect(last.get_by_role("heading", name="File heading")).to_be_visible()
+    expect(last.get_by_role("button", name="Next file", exact=True)).to_be_disabled()
+    page.keyboard.press("ArrowLeft")
+    expect(second.get_by_role("heading", name="File heading")).to_be_visible()
     page.go_back()
     expect(page).to_have_url(url)
     expect(first).not_to_be_visible()
@@ -257,6 +265,17 @@ def test_swipe_steps_between_images_in_the_phone_drawer(
     expect(first.get_by_role("button", name="Next file", exact=True)).to_be_enabled()
     image = first.get_by_role("img", name=f"{ROOT}/images/one.svg", exact=True)
     expect(image).to_have_js_property("complete", True)
+    expect(image).to_have_css("touch-action", "pan-y pinch-zoom")
+    # Lifting either finger of a pinch must not be interpreted as a swipe.
+    image.evaluate("""el => {
+        for (const [type, pointerId, clientX] of [
+            ['pointerdown', 1, 200], ['pointerdown', 2, 180],
+            ['pointerup', 2, 80], ['pointerup', 1, 100],
+        ]) el.dispatchEvent(new PointerEvent(type, {
+            pointerType: 'touch', pointerId, clientX, isPrimary: pointerId === 1,
+        }));
+    }""")
+    expect(first).to_be_visible()
     box = image.bounding_box()
     assert box is not None and box["width"] >= 180
     try:

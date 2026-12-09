@@ -15,15 +15,23 @@ const previewUrl = ref("")
 const pdfViewerEnabled = navigator.pdfViewerEnabled
 const hidden = ref(props.hidden ?? false)
 watch(() => props.hidden, value => { if (value !== undefined && value !== hidden.value) { hidden.value = value; void refresh() } })
+const activeTouches = new Set<number>()
 let swipeStart: {x: number; y: number; id: number} | null = null
 function pointerDown(event: PointerEvent) {
-    if (event.pointerType === "touch") swipeStart = {x: event.clientX, y: event.clientY, id: event.pointerId}
+    if (event.pointerType !== "touch") return
+    activeTouches.add(event.pointerId)
+    swipeStart = event.isPrimary && activeTouches.size === 1
+        ? {x: event.clientX, y: event.clientY, id: event.pointerId}
+        : null
 }
-function pointerUp(event: PointerEvent) {
-    if (!swipeStart || event.pointerId !== swipeStart.id) return
+function pointerEnd(event: PointerEvent) {
+    activeTouches.delete(event.pointerId)
+    if (swipeStart?.id !== event.pointerId) return
     const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y
     swipeStart = null
-    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) emit("swipe", dx < 0 ? 1 : -1)
+    if (event.type === "pointerup" && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) {
+        emit("swipe", dx < 0 ? 1 : -1)
+    }
 }
 const root = ref<HTMLElement | null>(null)
 let generation = 0
@@ -85,6 +93,8 @@ async function download() {
 }
 async function refresh() {
     const current = ++generation
+    activeTouches.clear()
+    swipeStart = null
     clearPreview()
     clearMarkdownImages()
     entry.value = null
@@ -154,7 +164,7 @@ defineExpose({refresh, download, source})
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
-        <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image" @pointerdown="pointerDown" @pointerup="pointerUp" @pointercancel="swipeStart = null">
+        <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image" @pointerdown="pointerDown" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd">
         <template v-else-if="entry.kind === 'pdf'">
             <iframe v-if="previewUrl && pdfViewerEnabled" :src="previewUrl" :title="entry.path" class="file-pdf" />
             <div v-else-if="previewUrl" class="file-info">
@@ -181,7 +191,7 @@ defineExpose({refresh, download, source})
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
 .line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
-.file-image { max-width: 100%; height: auto; touch-action: pan-y; }
+.file-image { max-width: 100%; height: auto; touch-action: pan-y pinch-zoom; }
 .file-pdf { width: 100%; height: var(--md-layout-image-full-height); border: 0; }
 .file-info { padding: var(--md-space-16); }
 </style>
