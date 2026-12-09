@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from jailbee.git_status import GitStatus
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
@@ -272,7 +273,7 @@ def test_eink_details_button_leaves_page_navigation_clear(
         """([button, next]) => button.getBoundingClientRect().right
             <= next.getBoundingClientRect().left""",
         arg=[button.element_handle(), next_page.element_handle()],
-        timeout=2000,
+        timeout=scaled(2000),
     )
     scroller = page.locator(".table-scroll")
     scrollbar_left = scroller.evaluate("el => el.getBoundingClientRect().left + el.clientWidth")

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import (
@@ -597,7 +597,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
         ),
     )
 
-    with page.expect_navigation(wait_until="load", timeout=10_000):
+    with page.expect_navigation(wait_until="load", timeout=scaled(10_000)):
         sockets[0].close(code=1012, reason="Service restart")
 
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
@@ -703,9 +703,7 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     page.get_by_role("button", name=re.compile(r"^Details ")).click()
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
-    deadline = time.monotonic() + 10
-    while len(responses) < 2 and time.monotonic() < deadline:
-        page.wait_for_timeout(50)
+    wait_for_browser_event(page, lambda: len(responses) >= 2, "details replies", seconds=10)
     assert set(responses) == {"parallel-first", "parallel-second"}
 
 

@@ -7,6 +7,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionViewReply
+from tests.load_env import scaled
 from tests.web_fakes import FakeSnapshotSource, snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -123,7 +124,7 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
         page.wait_for_timeout(6500)
         expect(loading).to_be_visible()
         release.set()
-        expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible(timeout=5000)
+        expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible(timeout=scaled(5000))
         expect(refresh).to_have_attribute("aria-busy", "false")
         release.clear()
         started.clear()

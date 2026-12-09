@@ -19,6 +19,7 @@ from jailbee.state_service.protocol import (
     DismissBatchReply,
     UserNotification,
 )
+from tests.load_env import scaled
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import (
     choose_row_action,
@@ -1054,7 +1055,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         *,
         job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
-        release.wait(timeout=10)
+        release.wait(timeout=scaled(10))
         return handle(entry_ids, notice_keys, job_targets, timeout, job_identities=job_identities)
 
     source.__dict__["dismiss_batch"] = held_dismiss
@@ -1150,7 +1151,7 @@ def test_dismiss_all_archives_every_row_and_clear_archive_removes_finished_work(
         *,
         job_identities: dict[str, str] | None = None,
     ) -> DismissBatchReply:
-        assert release.wait(timeout=10), "batch was not released"
+        assert release.wait(timeout=scaled(10)), "batch was not released"
         return handle(entry_ids, notice_keys, job_targets, timeout, job_identities=job_identities)
 
     source.__dict__["dismiss_batch"] = held_dismiss

@@ -16,6 +16,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -100,7 +101,7 @@ def test_restart_replaces_the_session_and_reader_follows(
         ).click()
     preparing = page.get_by_role("dialog", name="Command question", exact=True)
     expect(preparing).to_contain_text("Preparing")
-    wait_until(lambda: bool(server.snapshots.only.runs), timeout=12)
+    wait_until(lambda: bool(server.snapshots.only.runs), timeout=scaled(12))
     source = server.snapshots.only
     [run] = source.runs
     assert run.argv == [
