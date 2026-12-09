@@ -225,6 +225,7 @@ def test_restart_cli_passes_explicit_overrides(mocker):
 
 
 def test_restart_choose_prompts_and_defaults_to_resume(mocker):
+    mocker.patch("jailbee.agent_default.problems", return_value=[])
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
     mocker.patch.object(cli, "_load_global", return_value=Mock())
@@ -353,6 +354,7 @@ def _restart_case(
     profile=None,
     changed=None,
     overrides=None,
+    via_cli=False,
 ):
     from dataclasses import replace
 
@@ -397,7 +399,20 @@ def _restart_case(
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     opened = mocker.patch("jailbee.tmux.respawn_pane")
-    result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))
+    if via_cli:
+        mocker.patch.object(cli, "_load_or_exit", return_value=cfg)
+        mocker.patch.object(cli, "_resolve_existing", return_value=(incus, "box"))
+        mocker.patch.object(cli, "_load_global", return_value=Mock())
+        mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+        mocker.patch("jailbee.agent_default.problems", return_value=[])
+        mocker.patch.object(prompting, "is_interactive", return_value=True)
+        mocker.patch.object(prompting, "_confirm", return_value=True)
+        result = CliRunner().invoke(
+            cli.app,
+            ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+        )
+    else:
+        result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))
     return result, incus, opened
 
 
@@ -528,3 +543,50 @@ def test_restart_unknown_baseline_uses_latest(mocker):
     result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5")
     assert result.code == "restarted"
     assert "claude-opus-4-5[1m]" in opened.call_args.args[3]
+
+
+def test_restart_partial_model_override(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "sonnet"],
+        None,
+        overrides={"model": "opus"},
+    )
+    assert result.code == "restarted"
+    assert "--model opus" in opened.call_args.args[3]
+    assert "--model sonnet" not in opened.call_args.args[3]
+
+
+def test_restart_rejects_runner_problems_before_respawn(mocker):
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch("jailbee.agent_default.problems", return_value=["runner unavailable"])
+    restarted = mocker.patch.object(agent_input, "restart_session")
+    result = CliRunner().invoke(
+        cli.app,
+        ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+    )
+    assert result.exit_code == 5
+    assert "runner unavailable" in result.output
+    restarted.assert_not_called()
+
+
+def test_restart_partial_profile_override(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "sonnet"],
+        None,
+        profile="old",
+        overrides={"profile": "new"},
+    )
+    assert result.code == "restarted"
+    assert "claude-jb -P new" in opened.call_args.args[3]
+
+
+def test_restart_cli_respawns_selected_runner(mocker):
+    result, _, opened = _restart_case(mocker, ["claude", "--model", "sonnet"], None, via_cli=True)
+    assert result.exit_code == 0, result.output
+    assert "--model opus" in opened.call_args.args[3]
+    assert f"--resume {SID}" in opened.call_args.args[3]
