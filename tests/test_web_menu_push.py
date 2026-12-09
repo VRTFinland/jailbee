@@ -198,7 +198,13 @@ def test_changes_during_a_build_coalesce_into_one_follow_up_that_keeps_the_last(
         else:
             raise AssertionError("no front page for the last change")
         builds.release.set()
-        seen = collect(ws, "never", wait=0.5)
+        seen = []
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            seen.extend(collect(ws, "action_menus", wait=0.1))
+            pushed = menus_in(seen)
+            if pushed and set(pushed[-1]["containers"]) == {"alpha-one", "alpha-five"}:
+                break
         pushed = menus_in(seen)
         assert builds.count == before + 2
         assert set(pushed[-1]["containers"]) == {"alpha-one", "alpha-five"}
