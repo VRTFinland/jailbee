@@ -29,7 +29,8 @@ def pytest_command(target: str, *variables: str) -> list[str]:
     ).stdout.replace("\\\n", " ")
     runs = [line for line in recipe.splitlines() if "pytest tests_e2e" in line]
     assert len(runs) == 1, recipe
-    return shlex.split(runs[0])
+    invocation = runs[0].split("uv run --group e2e pytest ", 1)[1]
+    return ["pytest", *shlex.split(invocation)]
 
 
 def marker_option(argv: list[str]) -> str | None:

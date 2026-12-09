@@ -68,15 +68,30 @@ def main() -> int:
     )
     hogs: list[subprocess.Popen[bytes]] = []
     child = None
+    interrupted_by: int | None = None
+    starting = True
 
     def interrupted(signum: int, _frame: object) -> None:
-        raise KeyboardInterrupt(signum)
+        nonlocal interrupted_by
+        if interrupted_by is None:
+            interrupted_by = signum
+            if not starting:
+                raise KeyboardInterrupt(signum)
+
+    def check_interrupt() -> None:
+        if interrupted_by is not None:
+            raise KeyboardInterrupt(interrupted_by)
 
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     try:
+        # A child can start before Popen returns. Record it before honoring
+        # an interrupt so it cannot escape the cleanup list.
         for command in commands:
             hogs.append(subprocess.Popen(command, start_new_session=True))
+            check_interrupt()
+        starting = False
+        check_interrupt()
         deadline = time.monotonic() + 30
         while baseline is not None:
             if any(hog.poll() is not None for hog in hogs):
@@ -99,7 +114,11 @@ def main() -> int:
         # automatically computed pytest count to nested browser invocations.
         if not env.get("LOADED_SUITE", "").strip():
             suite = f"uv run pytest -rfE -n {settings.workers}"
+        starting = True
+        check_interrupt()
         child = subprocess.Popen(suite, shell=True, env=env, start_new_session=True)
+        starting = False
+        check_interrupt()
         return child.wait()
     except KeyboardInterrupt as exc:
         return 128 + int(exc.args[0])
