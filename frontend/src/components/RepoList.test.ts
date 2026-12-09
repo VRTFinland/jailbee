@@ -105,7 +105,7 @@ describe("RepoList", () => {
         dashboard.state.actionsDisabled = true
         dashboard.state.actionMenus['alpha-2'] = [{id: 'start', label: 'Start', icon: 'start', section: '', danger: false}]
         const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        const state = wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)')
+        const state = wrapper.get<HTMLElement>('tr[data-container="alpha-2"] td:nth-child(2)')
         expect(state.find('button').exists()).toBe(false)
         expect(state.text()).toBe('')
         expect(getByRole(state.element, 'img', {name: 'stopped'}).title).toBe('stopped')
@@ -115,7 +115,7 @@ describe("RepoList", () => {
         const row = {...view.repos[0].containers[0], state: label === 'stopped' ? 'Stopped' : 'Running', phase: label === 'booting' ? 'booting' : null}
         const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [row]}]}},
             global: {plugins: [createAppRouter(createMemoryHistory())]}})
-        const cell = wrapper.get('tr[data-container] td:nth-child(2)')
+        const cell = wrapper.get<HTMLElement>('tr[data-container] td:nth-child(2)')
         expect(cell.text()).toBe('')
         expect(getByRole(cell.element, 'img', {name: label}).title).toBe(label)
         expect(cell.find('svg').exists()).toBe(true)
@@ -142,7 +142,7 @@ describe("RepoList", () => {
         const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
             columns: [view.columns[0], {name: 'conflict', header: 'MERGE'}], repos: [{prefix: 'alpha', containers: [row]}],
         }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
-        const cell = wrapper.get('tr[data-container] td:nth-child(2)')
+        const cell = wrapper.get<HTMLElement>('tr[data-container] td:nth-child(2)')
         expect(cell.text()).toBe('')
         const link = getByRole(cell.element, 'link', {name: text})
         expect(link.title).toBe(text)
@@ -160,7 +160,7 @@ describe("RepoList", () => {
         const rows = view.repos[0].containers.map((row, i) => ({...row, orchestrator: i === 0, child_count: i === 0 ? 2 : 0, cells: [row.short_name, i === 0 ? '3' : '', i === 0 ? '2' : '']}))
         const snapshot = {...view, columns: [view.columns[0], {name: 'outbox', header: 'OUTBOX'}, {name: 'children', header: 'CHILDREN'}], repos: [{prefix: 'alpha', containers: rows}]}
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        await wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)').trigger('click')
+        await wrapper.get<HTMLElement>('tr[data-container="alpha-2"] td:nth-child(2)').trigger('click')
         expect(wrapper.emitted('cursor')?.[0]).toEqual(['alpha-2'])
         await wrapper.get('tr[data-container="alpha-1"] td:nth-child(2) button').trigger('click')
         await flushPromises()
