@@ -49,7 +49,7 @@ describe("FilePathHeader", () => {
         trigger.click()
         await nextTick()
         expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent?.trim())).toEqual(['/','/repo'])
-        getByRole(document.body, "menuitem", {name: "/repo", exact: true}).click()
+        getByRole(document.body, "menuitem", {name: /^\/repo$/}).click()
         await nextTick()
         expect(header.emitted("navigate")).toEqual([["/repo/docs"], ["/repo"]])
         header.unmount()
