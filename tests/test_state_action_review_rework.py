@@ -340,8 +340,10 @@ def test_batch_dismiss_does_not_wait_for_streaming_action(runtime_dir, tmp_path,
             self.release = threading.Event()
 
             def stream():
+                # This is the fake producer's cadence, not a test deadline.
+                chunk_interval = 0.03
                 try:
-                    while not self.release.wait(scaled(0.03)):
+                    while not self.release.wait(chunk_interval):
                         os.write(write_fd, b"working\n")
                 finally:
                     os.close(write_fd)
