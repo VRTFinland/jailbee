@@ -198,14 +198,15 @@ def test_a_hanging_probe_neither_blocks_annotate_nor_other_containers() -> None:
 
     release = threading.Event()
     seen: list[str] = []
+    clock = _Clock()
 
     def fetch(root: Path, name: str):
         seen.append(name)
         if name == "alpha-hang":
-            release.wait(5)
+            release.wait(scaled(5))
         return [{"name": "web", "state": "ready"}]
 
-    probe = ServiceProbe(fetch, timeout=0.05)
+    probe = ServiceProbe(fetch, timeout=0.05, clock=clock)
     try:
         for _ in range(3):
             started = time.monotonic()
@@ -214,6 +215,7 @@ def test_a_hanging_probe_neither_blocks_annotate_nor_other_containers() -> None:
             assert time.monotonic() - started < 0.5
             wait_until(lambda: seen.count("alpha-hang") == 1)
         assert seen.count("alpha-hang") == 1
+        clock.t = 0.1  # Only the held probe passes its logical deadline.
         deadline = time.monotonic() + scaled(2)
         while time.monotonic() < deadline:
             groups = _groups(_ci("alpha-hang"), _ci("alpha-ok"))
