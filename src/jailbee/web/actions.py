@@ -418,6 +418,7 @@ class BrowserActions:
                             "jump-end": "list",
                             "close-session": "cancel",
                             "restart-session": "restart",
+                            "restart-as": "restart",
                             "orchestration": "orchestration",
                         }.get(node.view, item.get("icon", "list"))
                 if node.short_title:
