@@ -522,7 +522,9 @@ current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
 compact card (its ⋮ menu holds the container actions; the popup has no action
-rows), a divider, the Other containers heading and sibling cards.
+rows), then Orchestrator or Child containers when applicable (including stopped
+children), followed by Other containers without repeats. On phones the repository
+and session triggers are icon-only; the container trigger keeps its short name.
 Menu category headings share the logo menu's heading style. Repository menus
 list all repositories in the menu order, without a recent cap or More row. The
 logo lists Dashboard and global actions, plus repositories only on the front
@@ -543,7 +545,8 @@ container or repository, recorded per host user so every
 device agrees. Settings → Menu order (per browser) offers Recently used
 (default), Agent activity and Name; unused items follow by agent activity, then
 name.
-Other containers are compact cards excluding the current one. Session popups
+Other containers excludes the current container and any cards already shown in
+a family section. Session popups
 put actions before siblings. Session surfaces share the
 server's order: Restart session, Close session…, Jump to…, Jump to end, More
 sessions. Close from the session breadcrumb asks for confirmation;
@@ -609,7 +612,12 @@ session working directory; absolute and `~/` paths work too. Markdown file links
 resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
 `:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
-maximized on phones, and browser Back traverses opened files. Markdown supports
+maximized on phones, and browser Back traverses opened files. Folders and files
+share one path header: use the visible ancestor link or the … menu for earlier
+folders. The current name is plain text. With a file open, use Previous file and
+Next file, Left and Right (outside editing and text selection), or swipe an
+image on a phone. The position counts visible files in listing order and stepping
+replaces the current file URL without wrapping. Markdown supports
 rendered and source views. Text and code follow the reading width, with hanging
 wraps and aligned line numbers; line-range links still highlight and reveal the
 source. In e-ink mode the drawer and full-page file reader share the transcript's
@@ -719,9 +727,8 @@ otherwise stay behind an active-when-filled icon. Open questions retain a visibl
 text field. Session-list titles stay on one line with ellipsis and a tooltip;
 the terminal dashboard's picker rows also remain single-line. Notification rows
 use an icon-only direct action with a tooltip and accessible name, or a menu
-for multiple actions; dismiss stays separate. File drawers show the last directory
-and bold file name in a full-width sticky header, with earlier folders in the
-Ancestor directories menu. The question title shows the question in the conversation; the footer offers
+for multiple actions; dismiss stays separate. The question title shows the
+question in the conversation; the footer offers
 preview, discard, notes, previous and next controls. Last Next becomes primary Send.
 The **Preview message** eye button is pressed while the outgoing preview above the
 footer is open; closed, the preview takes no extra row. There is no answer-page pagination.

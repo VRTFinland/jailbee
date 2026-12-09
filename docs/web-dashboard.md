@@ -355,13 +355,17 @@ rows in the e-ink theme.
 
 Open a path link in an attributed transcript to read the running container's
 file in a drawer, or choose **Files** on its page or in its card menu to browse
-from its checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
+from its checkout. The folder browser shows one level, with sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
-large listings are capped. The drawer's full-width sticky header shows the last
-directory and bold file name on one line; **Ancestor directories** (the … button)
-opens the earlier folders as navigation targets. Long names truncate with a tooltip,
-without widening the drawer or repeating the file name. A stopped container cannot
-be browsed and is not started automatically.
+large listings are capped. Folders and files share one path header: select the
+visible ancestor or open **Ancestor directories** (the … button) for earlier
+folders. The current folder or file name is plain text. Long names truncate
+with a tooltip. A stopped container cannot be browsed and is not started automatically.
+
+While a file is open, **Previous file** and **Next file** step through the
+folder's visible files in listing order, without wrapping. The counter shows
+the position within the returned listing. Left and Right do the same except
+while editing or selecting text; on a phone, swipe across an image to step.
 
 A Markdown path link can be relative to the session working directory, absolute,
 or start with `~/` for the container user's home. Links inside an opened Markdown
@@ -391,7 +395,8 @@ Refresh reloads the file.
 Minimize the drawer to keep the underlying view available, or maximize it for more
 space; the browser remembers the normal/maximized choice. On phones it opens as a
 maximized bottom sheet. Opening files and folders adds browser history entries;
-Back returns through them and the URL can be bookmarked.
+stepping replaces the current file in the URL, so the displayed file can still
+be bookmarked and Back can return to where the viewer was opened.
 
 The reader is read-only, uses the existing web login and repository scope, and reads
 as the container user, not root. Remote images in Markdown are links rather than
@@ -1745,12 +1750,16 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar keeps every breadcrumb level. Repository and container
+The compact title bar keeps every breadcrumb level. Repository, container and
+session triggers have icons; on phones the repository and session triggers show
+only their icons, while the container keeps its short name. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
 popup then shows the current container's compact card, whose three-dot menu holds
-the container's actions (the popup has no action rows of its own), and, under
-**Other containers**, the sibling cards of the same repository with their own
-menus and live links. Category headings across menus use the same style as the
+the container's actions (the popup has no action rows of its own). Family cards
+precede **Other containers**: a child's **Orchestrator**, when available, and
+an orchestrator's **Child containers**, including stopped children. The remaining
+containers in the repository have their own menus and live links, with no row
+repeated. Category headings across menus use the same style as the
 logo menu. The repository popup starts with **Open repository view** and an
 **Actions** submenu holding the repository actions under their section headings,
 then lists every repository in the menu order under **Repositories**, marking the
