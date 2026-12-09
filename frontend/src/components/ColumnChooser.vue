@@ -57,7 +57,7 @@ function drop(target: string) {
 
 <template>
     <Dialog title="Columns" placement="popover" preserve-scroll>
-        <template #trigger><IconButton icon="settings" label="Choose columns" :busy="pending" /></template>
+        <template #trigger><IconButton icon="settings" label="Choose columns" compact :busy="pending" /></template>
         <p class="hint">Drag to reorder</p>
         <p v-if="pending" role="status" class="hint">Saving columns...</p>
         <p v-if="error" role="alert" class="error">{{ error }}</p>

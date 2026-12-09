@@ -55,6 +55,23 @@ async function chooseFilter(wrapper: ReturnType<typeof mount>, name: string) {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it('keeps every enabled column at narrow widths', async () => {
+        const original = globalThis.ResizeObserver
+        globalThis.ResizeObserver = class {
+            constructor(private callback: ResizeObserverCallback) {}
+            observe(target: Element) { this.callback([{target, contentRect: {width: 200}} as ResizeObserverEntry], this) }
+            unobserve() {}
+            disconnect() {}
+        }
+        try {
+            const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+            await flushPromises()
+            expect(wrapper.findAll('thead th').map(th => th.text().trim())).toEqual(['NAME', 'ST', 'AI', 'PR', 'Actions'])
+        } finally {
+            globalThis.ResizeObserver = original
+        }
+    })
+
     it.each([[70_000, 100_000, '70%', 'warn', 'warn'], [90_000, 100_000, '90%', 'high', 'crit'], [305_000, null, '305k', 'high', null]] as const)(
         'shows context usage and the server level (%s tokens)', (tokens, window, text, level, track) => {
             const row = {...view.repos[0].containers[0], cells: ['1', text], card: {
