@@ -2046,6 +2046,11 @@ class DashboardSession:
         if verb == dact.AGENT_WINDOW:
             self.run_dashboard_command(container, "container", dact.agent_window_argv(container))
             return None
+        if verb == dact.AGENT_RESTART_AS:
+            self.run_dashboard_command(
+                container, "container", [*dact.agent_restart_argv(container), "--choose"]
+            )
+            return
         if verb == dact.AGENT_RESTART:
             self.run_dashboard_command(container, "container", dact.agent_restart_argv(container))
             return None

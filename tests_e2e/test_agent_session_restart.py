@@ -25,11 +25,13 @@ NEW_SESSION = "22222222-2222-4222-8222-222222222222"
 
 
 @pytest.mark.parametrize("surface", ["session", "container"])
+@pytest.mark.parametrize("choose", [False, True])
 def test_restart_replaces_the_session_and_reader_follows(
     make_server: Callable[..., E2EServer],
     page: Page,
     tmp_path: Path,
     surface: str,
+    choose: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from jailbee.web.actions import BrowserActions
@@ -90,13 +92,15 @@ def test_restart_replaces_the_session_and_reader_follows(
         )
         card.get_by_role("button", name="Actions for main", exact=True).click()
         page.get_by_role("menuitem", name="Agent", exact=True).click()
-        page.get_by_role("menuitem", name="Restart session", exact=True).click()
+        page.get_by_role(
+            "menuitem", name="Restart as…" if choose else "Restart session", exact=True
+        ).click()
     else:
         page.get_by_role("navigation", name="Breadcrumb").get_by_role(
             "button", name="Original session", exact=True
         ).click()
         page.get_by_role("dialog", name="Original session", exact=True).get_by_role(
-            "button", name="Restart session", exact=True
+            "button", name="Restart as…" if choose else "Restart session", exact=True
         ).click()
     preparing = page.get_by_role("dialog", name="Command question", exact=True)
     expect(preparing).to_contain_text("Preparing")
@@ -108,7 +112,7 @@ def test_restart_replaces_the_session_and_reader_follows(
         "restart",
         "work-main",
         SESSION_ID,
-    ]
+    ] + (["--choose"] if choose else [])
     entry = ActionEntry(
         run.entry_id,
         run.argv,
@@ -152,7 +156,13 @@ def test_restart_replaces_the_session_and_reader_follows(
         state="done",
         status=0,
         output=json.dumps(
-            {"jailbee_agent_restart": {"container": "work-main", "session_id": NEW_SESSION}}
+            {
+                "jailbee_agent_restart": {
+                    "container": "work-main",
+                    "session_id": NEW_SESSION,
+                    "agent": "claude",
+                }
+            }
         ),
     )
     publish(NEW_SESSION)

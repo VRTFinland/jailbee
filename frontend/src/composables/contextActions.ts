@@ -40,7 +40,7 @@ export function useContextActions() {
     function select(item: ActionMenuItem, container = '') {
         if (item.disabled) { if (dashboard) dashboard.reportActionNotice(item.reason || 'This action is unavailable.'); return }
         const target = item.target || container
-        if (item.view === 'restart-session') {
+        if (item.view === 'restart-session' || item.view === 'restart-as') {
             if (!target) { if (dashboard) dashboard.reportActionNotice('The container is unavailable; refresh and try again.'); return }
             const route = router.currentRoute.value
             const sessionId = route.params.sessionId
@@ -49,7 +49,7 @@ export function useContextActions() {
                 .find(row => row.name === target && row.card?.sessions.some(session =>
                     session.session_id === sessionId && session.agent === route.params.agent))
             restartTarget.value = target
-            void restart(currentContainer && typeof sessionId === 'string' ? {sessionId} : {menuId: item.id})
+            void restart(currentContainer && typeof sessionId === 'string' ? {sessionId, choose: item.view === 'restart-as'} : {menuId: item.id})
         }
         else if (isNewContainerAction(item)) newContainer.value = target.replace(/^repo:/, '')
         else if (item.view === 'egress') egress.value = target

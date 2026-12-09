@@ -63,7 +63,7 @@ function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext |
         const live = row?.card?.sessions.some(s => s.agent === session.agent && s.session_id === session.id)
         const items = dashboard?.state.ownSessionMenus?.[row?.name ?? `repo:${repo.prefix}`] ?? []
         // Session liveness is browser-local availability, not tree placement.
-        return {level: 'session', repo, row, session, items: live ? items : items.filter(item => 'items' in item || !['close-session', 'restart-session'].includes(item.view ?? ''))}
+        return {level: 'session', repo, row, session, items: live ? items : items.filter(item => 'items' in item || !['close-session', 'restart-session', 'restart-as'].includes(item.view ?? ''))}
     }
     return null
 }

@@ -522,6 +522,10 @@ def test_restart_has_x_only_for_live_sessions(frontend):
         transport="web" if frontend == "web" else "none",
     )
     agent = next(n for n in tree if n.label == "Agent →")
+    labels = [n.label for n in agent.children]
+    restart_index = next(i for i, label in enumerate(labels) if label.startswith("Restart session"))
+    assert labels[restart_index + 1] == "Restart as…"
+    assert agent.children[restart_index + 1].key is None
     assert [(n.label, n.key) for n in agent.children if "Restart session" in n.label] == [
         ("Restart session" if frontend == "web" else "Restart session…", "X")
     ]
@@ -539,6 +543,7 @@ def test_restart_has_x_only_for_live_sessions(frontend):
     if frontend == "web":
         assert [n.label for n in session] == [
             "Restart session",
+            "Restart as…",
             "Close session…",
             "Jump to…",
             "Jump to end",

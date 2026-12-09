@@ -873,3 +873,36 @@ def test_must_match_is_carried_over_the_channel_and_not_set_by_default(
     prompting.ask_text("a", validate=lambda t: None, completions=["main"], must_match=True)
     prompting.ask_text("b", validate=lambda t: None, completions=["main"])
     assert seen == [True, False]
+
+
+def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_dashboard):
+    from unittest.mock import Mock
+
+    from jailbee import agent_input, cli
+
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch.object(
+        agent_input,
+        "restart_session",
+        return_value=agent_input.RestartOutcome(
+            "restarted", "ok", "12345678-1234-4234-8234-123456789abc"
+        ),
+    )
+
+    def answer(question):
+        return True if question.kind == "confirm" else question.options[0]
+
+    terminal, dashboard, tr, dr = _both(
+        at_terminal,
+        at_dashboard,
+        answer,
+        lambda: CliRunner().invoke(
+            app, ["agent", "restart", "box", "12345678-1234-4234-8234-123456789abc", "--choose"]
+        ),
+    )
+    assert tr.exit_code == dr.exit_code == 0, (tr.output, dr.output)
+    assert dashboard == terminal
+    assert [q.kind for q in terminal] == ["choose_one", "choose_one", "choose_one", "confirm"]
