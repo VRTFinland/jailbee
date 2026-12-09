@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 43
+CURRENT_SCHEMA_VERSION = 44
 
 
 def state_dir() -> Path:
@@ -474,6 +474,13 @@ def _migrate_to_v43(conn: Connection) -> None:
     """v42 -> v43 adds recent_use (#239) through create_all."""
 
 
+def _migrate_to_v44(conn: Connection) -> None:
+    """v43 -> v44 adds web display mode preferences."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+    if "display_modes" not in cols:
+        conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN display_modes VARCHAR")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -518,6 +525,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     41: _migrate_to_v41,
     42: _migrate_to_v42,
     43: _migrate_to_v43,
+    44: _migrate_to_v44,
 }
 
 

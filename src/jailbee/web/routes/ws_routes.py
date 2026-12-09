@@ -767,7 +767,7 @@ async def _receive(
         from dataclasses import replace
 
         from jailbee.dashboard.columns import all_column_names, normalize_columns, seed_view_state
-        from jailbee.db.view_prefs import save_view_state
+        from jailbee.db.view_prefs import filter_display_modes, save_view_state
         from jailbee.lifecycle import ls_field_specs
         from jailbee.web.protocol import ViewField
 
@@ -790,11 +790,14 @@ async def _receive(
                         columns=normalize_columns(message.columns),
                         sort_field=message.sort_field,
                         sort_desc=message.sort_desc,
+                        display_modes=(filter_display_modes(message.display_modes)
+                                       if message.display_modes is not None else state.display_modes),
                     )
                     await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
                     ctx.view_state = state
                 valid_sort = state.sort_field in sortable
                 result = ViewSettings(
+                    display_modes=state.display_modes,
                     columns=list(state.columns or ()),
                     sort_field=state.sort_field if valid_sort else None,
                     sort_desc=state.sort_desc if valid_sort else False,

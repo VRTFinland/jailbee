@@ -1563,3 +1563,26 @@ def test_v40_database_gains_pid_start_and_keeps_its_jobs() -> None:
         session.commit()
         session.refresh(row)
         assert row.pid_start == 123
+
+
+def test_v43_adds_display_modes_without_losing_preferences() -> None:
+    from jailbee.db import _ensure_schema, _migrate_to_v44
+    from jailbee.db.models import SchemaMeta
+    from jailbee.db.view_prefs import load_view_state
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN display_modes")
+        conn.exec_driver_sql("INSERT INTO view_prefs (frontend, columns) VALUES ('web', '[\"name\"]')")
+    with Session(engine) as session:
+        session.add(SchemaMeta(id=1, version=43))
+        session.commit()
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        _migrate_to_v44(conn)
+    state = load_view_state(engine, "web")
+    assert state.columns == ("name",)
+    assert state.display_modes == {}
+    with Session(engine) as session:
+        assert session.get(SchemaMeta, 1).version == 44
