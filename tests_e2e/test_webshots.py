@@ -61,7 +61,10 @@ def test_relative_activity_uses_fixture_now(tmp_path: Path, browser: Browser) ->
                 expect(
                     page.get_by_role(
                         "img",
-                        name=f"claude: idle, {age}m · Model unknown · Context unknown · Cache unknown",
+                        name=(
+                            f"claude: idle, {age}m · Model unknown · Context unknown"
+                            " · Cache unknown"
+                        ),
                         exact=True,
                     )
                 ).to_be_visible()
