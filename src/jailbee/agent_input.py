@@ -237,6 +237,67 @@ def close_session(cfg: Config, incus: Incus, container: str, session_id: str) ->
     return Outcome("closed", f"Closed session {session_id}")
 
 
+def restart_defaults(
+    cfg: Config, incus: Incus, container: str, session_id: str
+) -> tuple[str | None, str | None, str | None]:
+    """Read live metadata and the recorded launcher for picker defaults only."""
+    import inspect
+    import time
+
+    from jailbee import agent_snapshot
+    from jailbee.accounts.adapters.base import get_adapter
+    from jailbee.agent_resume import parse_snapshot, replay_argv
+
+    sessions = [s for s in live_sessions(cfg, incus, container) if s.session_id == session_id]
+    if len(sessions) != 1 or sessions[0].agent != "claude":
+        return None, None, None
+    session = sessions[0]
+    script = inspect.getsource(agent_snapshot) + """
+home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+row = restart_entry(home, sys.argv[1], sys.argv[2], sys.argv[3])
+print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row else []}))
+"""
+    raw = incus.exec_capped(
+        container, ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
+        max_bytes=65536, uid=cfg.container_user.uid, timeout=15,
+    )
+    entries = parse_snapshot(raw)
+    argv = replay_argv(entries[0].launcher) if len(entries) == 1 and entries[0].session_id == session_id else []
+    profile = session.profile if session.profile != "claude" else None
+    launch_profile = None
+    launch_model = None
+    for i, arg in enumerate(argv[1:], 1):
+        if arg in ("-P", "--profile", "--model") and i + 1 < len(argv):
+            if arg == "--model":
+                launch_model = argv[i + 1]
+            else:
+                launch_profile = argv[i + 1]
+        elif arg.startswith("--profile="):
+            launch_profile = arg.partition("=")[2]
+        elif arg.startswith("-P") and len(arg) > 2:
+            launch_profile = arg[2:]
+        elif arg.startswith("--model="):
+            launch_model = arg.partition("=")[2]
+    profile = profile or launch_profile
+    runner = "claude-jb" if profile or (argv and argv[0].rsplit("/", 1)[-1] == "claude-jb") else "claude"
+    adapter = get_adapter(session.agent)
+    paths = adapter.locate_activity(adapter.config_home(cfg), session)
+    activity = adapter.read_activity(paths, now=time.time()) if paths else None
+    def tier_name(model: str | None) -> str | None:
+        if not model:
+            return None
+        base = model.removesuffix("[1m]")
+        if base in ("fable", "opus", "sonnet", "haiku"):
+            return base
+        return next(
+            (tier for tier in ("fable", "opus", "sonnet", "haiku")
+             if base.startswith(f"claude-{tier}-") or base.endswith(f".{tier}")),
+            None,
+        )
+
+    return runner, profile, tier_name(activity.model if activity else None) or tier_name(launch_model)
+
+
 @dataclass(frozen=True)
 class RestartOutcome(Outcome):
     session_id: str | None = None

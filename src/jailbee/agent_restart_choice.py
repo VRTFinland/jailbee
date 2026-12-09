@@ -21,8 +21,12 @@ def select_runner(
     profile: str | None,
     model: str | None,
     resume: bool | None,
+    *,
+    current: tuple[str | None, str | None, str | None] = (None, None, None),
 ) -> tuple[str, str | None, str | None, bool]:
+    from jailbee.orchestration.runner_model import model_tier
 
+    current_agent, current_profile, current_model = current
     offered = agent_default.catalog(cfg, incus, gcfg)
     if not cfg.litellm_view().config.enabled:
         offered = {k: v for k, v in offered.items() if k == "claude"}
@@ -31,7 +35,11 @@ def select_runner(
             "agent",
             [prompting.Option(a, a, a) for a in agent_choice.runner_agents(len(offered) > 1)],
             question="Agent for this session:",
-            default="claude",
+            default=(
+                current_agent
+                if current_agent in agent_choice.runner_agents(len(offered) > 1)
+                else "claude"
+            ),
             always_ask=True,
         )
     if agent not in ("claude", "claude-jb"):
@@ -43,10 +51,12 @@ def select_runner(
             typer.echo("claude-jb is unavailable: no LiteLLM profiles")
             raise typer.Exit(5)
         if profile is None:
+            default_profile = current_profile if current_profile in profiles else next(iter(profiles))
             profile = prompting.choose_one(
                 "agent profile",
-                agent_choice.profile_options(profiles, None),
+                agent_choice.profile_options(profiles, default_profile),
                 question="Agent profile for this session:",
+                default=default_profile,
                 always_ask=True,
             )
     elif profile is not None:
@@ -57,13 +67,15 @@ def select_runner(
         typer.echo(f"Unknown profile {selected!r}; choose from: {', '.join(offered)}")
         raise typer.Exit(5)
     if model is None:
+        tier = model_tier(current_model) if current_model else None
+        default_tier = tier if tier in offered[selected] else agent_choice.DEFAULT_TIER
         model = (
             prompting.choose_one(
                 "model tier",
-                agent_choice.tier_options(offered[selected], None),
+                agent_choice.tier_options(offered[selected], default_tier),
                 question=f"Model tier for {selected}:",
                 always_ask=True,
-                default=agent_choice.DEFAULT_TIER,
+                default=default_tier,
             )
             or None
         )

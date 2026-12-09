@@ -12360,8 +12360,14 @@ def agent_restart_cmd(
     if as_mode:
         from jailbee.agent_restart_choice import select_runner
 
+        current: tuple[str | None, str | None, str | None] = (None, None, None)
+        if agent is None or model is None or (agent == "claude-jb" and profile is None):
+            try:
+                current = agent_input.restart_defaults(cfg, incus, full, session)
+            except (agent_input.ContainerNotRunningError, IncusError):
+                pass
         agent, profile, model, resume = select_runner(
-            cfg, incus, _load_global(), agent, profile, model, resume
+            cfg, incus, _load_global(), agent, profile, model, resume, current=current
         )
     if not yes and not prompting.ask_confirm(
         f"Restart session {session} in {full}? The agent ends; "
