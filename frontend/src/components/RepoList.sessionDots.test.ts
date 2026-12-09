@@ -9,7 +9,7 @@ describe('RepoList session dots', () => {
         const sessions = [
             {agent: 'claude', session_id: 'one', state: 'busy', activity_age_seconds: 120, model: 'opus', context_tokens: 41000, context_window: 100000, cache_state: 'warm' as const},
             {agent: 'codex', session_id: 'two', state: 'waiting', activity_age_seconds: 5, cache_state: 'cold' as const},
-            {agent: 'claude', session_id: 'three', state: 'idle', activity_age_seconds: 60},
+            {agent: 'claude', session_id: 'three', state: 'idle', activity_age_seconds: 60, context_tokens: 12000},
         ]
         const row = {name: 'alpha-1', short_name: '1', agent: 'waiting', state: 'Running', phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ['1', ''], card: {sessions, cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}}
         const view = {seq: 1, gathered_at: '2026-11-21T12:00:00Z', columns: [{name: 'name', header: 'NAME'}, {name: 'agent_compact', header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}
@@ -22,6 +22,8 @@ describe('RepoList session dots', () => {
         expect(busy.attributes('title')).toContain('warm')
         expect(busy.find('[data-activity="busy"]').exists()).toBe(true)
         expect(links.find(link => link.attributes('href')?.includes('/codex/two'))!.find('[data-activity="waiting"][data-cold]').exists()).toBe(true)
-        expect(links.find(link => link.attributes('href')?.includes('/claude/three'))!.find('[data-activity="idle"]').exists()).toBe(true)
+        const idle = links.find(link => link.attributes('href')?.includes('/claude/three'))!
+        expect(idle.find('[data-activity="idle"]').exists()).toBe(true)
+        expect(idle.attributes('title')).toContain('Context 12k tokens')
     })
 })

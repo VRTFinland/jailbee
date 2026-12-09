@@ -2,7 +2,7 @@
 import {computed} from 'vue'
 import {RouterLink} from 'vue-router'
 import type {ContainerCardData, ContainerRow, DisplayMode} from '../../protocol'
-import {contextLabel, contextPercent} from './context'
+import {compactNumber, contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
 import Spinner from './Spinner.vue'
@@ -17,7 +17,7 @@ import {sessionLabel} from './pillFit'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
     const percent = session.context_tokens != null && session.context_window ? Math.round(session.context_tokens / session.context_window * 100) : null
-    return [sessionLabel(session), session.model ?? 'Model unknown', percent == null ? 'Context unknown' : `Context ${percent}%`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
+    return [sessionLabel(session), session.model ?? 'Model unknown', percent != null ? `Context ${percent}%` : session.context_tokens != null ? `Context ${compactNumber(session.context_tokens)} tokens` : 'Context unknown', `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
 }
 function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
@@ -85,7 +85,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     </MetricPopover>
     <span v-else-if="context" class="resource" :data-load="contextLoad" role="img" :aria-label="contextLabel(context)" :title="contextLabel(context)">
         <span v-if="contextFill !== null && displayMode !== 'number'" class="bar ui-load-track" data-resource-bar :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
-        <template v-if="contextFill === null || displayMode !== 'bar'">{{ text }}</template><template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
+        <template v-if="contextFill === null || displayMode !== 'bar'">{{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template></template>
     </span>
     <template v-else-if="column === 'agent' || column === 'agent_compact'">
         <span v-if="sessions.length" class="session-dots">
@@ -121,6 +121,9 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 <style scoped>
 .session-dots { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .session-dot-target { display: inline-flex; align-items: center; justify-content: center; padding: var(--md-space-4); border-radius: var(--md-shape-full); }
+@media (pointer: coarse) {
+    a.session-dot-target { min-inline-size: var(--md-target-min); min-block-size: var(--md-target-min); box-sizing: border-box; }
+}
 .session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: 2px solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
 .session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; border-color: currentColor; }
 .session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; border-color: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }

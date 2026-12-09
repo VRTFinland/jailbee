@@ -129,7 +129,7 @@ describe("RepoList", () => {
         expect(memory.text()).toBe('')
         expect(memory.get('[data-resource-bar] > span').attributes('style')).toContain('width: 25%')
         expect(memory.get('[aria-label]').attributes('aria-label')).toBe('25%')
-        expect(context.text()).not.toContain('75%')
+        expect(context.text()).toBe('')
         expect(context.get('[aria-label]').attributes('aria-label')).toContain('75 percent')
         expect(context.find('[data-resource-bar]').exists()).toBe(true)
         await wrapper.setProps({view: {...wrapper.props('view'), repos: [{prefix: 'alpha', containers: [{...row, cells: ['1', '120%', '25%', '75k'], card: {...row.card, context: {...row.card.context, context_window: null}}}]}]}})

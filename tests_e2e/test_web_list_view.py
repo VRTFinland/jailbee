@@ -313,15 +313,21 @@ def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logge
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
     expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
-    wide = scroller.evaluate("""el => [
-        el.querySelector('tr[data-container]').getBoundingClientRect().right,
-        el.getBoundingClientRect().left + el.clientWidth,
-    ]""")
+    wide = scroller.evaluate("""el => {
+        const row = el.querySelector('tr[data-container]');
+        const rect = node => node.getBoundingClientRect();
+        return [rect(row).right, rect(el).left + el.clientWidth,
+            rect(row.lastElementChild).width,
+            rect(el.querySelector('thead th:last-child')).width];
+    }""")
     assert wide[0] == pytest.approx(wide[1], abs=1)
+    assert wide[2] == pytest.approx(wide[3], abs=1)
+    assert wide[2] < 100  # Spare width belongs to the spacer, not the action control.
+    enabled = scroller.locator("thead th[aria-label]").evaluate_all("els => els.map(el => el.ariaLabel)")
     page.set_viewport_size({"width": 390, "height": 844})
     geometry = scroller.evaluate("""el => {
         const table = el.querySelector('table');
-        const heads = [...table.querySelectorAll('thead th')];
+        const heads = [...table.querySelector('thead tr').cells];
         const row = table.querySelector('tr[data-container]');
         const action = row.querySelector('.actions-cell button');
         const rect = node => node.getBoundingClientRect();
@@ -332,10 +338,13 @@ def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logge
         const opacity = action ? getComputedStyle(action.closest('.actions-cell')).opacity : null;
         el.scrollLeft = el.scrollWidth;
         return {before, after: rect(row).right, right: rect(el).left + width,
-            overflow, heights, opacity, columns: heads.length, cells: row.cells.length};
+            overflow, heights, opacity, columns: heads.length, cells: row.cells.length,
+            enabled: heads.map(head => head.ariaLabel).filter(Boolean)};
     }""")
     assert geometry["overflow"]
     assert geometry["columns"] == geometry["cells"]
+    assert geometry["enabled"] == enabled
+    assert geometry["heights"][0] == pytest.approx(32, abs=1)
     assert max(geometry["heights"]) == pytest.approx(min(geometry["heights"]), abs=1)
     assert geometry["before"] >= geometry["right"] - 1
     assert geometry["after"] == pytest.approx(geometry["right"], abs=1)
@@ -521,6 +530,27 @@ def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> Non
     chooser = page.get_by_role("button", name="Choose columns")
     box = chooser.bounding_box()
     assert box is not None and 0 <= box["x"] < 390
+
+
+def test_header_resource_display_survives_reload(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1440, "height": 844})
+    info = container("work-main", "work", cpu_percent=42.0, cpu_limit="2")
+    server.push(snapshot_of(repo_group("work", info)))
+    row = page.locator('tr[data-container="work-main"]')
+    cpu = row.locator('[data-metric-trigger]').filter(has_text="42%")
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(1)
+    menu = page.get_by_role("button", name="CPU column menu")
+    menu.scroll_into_view_if_needed()
+    menu.hover()
+    menu.click()
+    expect(page.get_by_role("menuitemradio", name="Both", checked=True)).to_be_visible()
+    page.get_by_role("menuitemradio", name="Number").click()
+    expect(cpu).to_be_visible()
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(0)
+    page.reload()
+    expect(cpu).to_be_visible()
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(0)
 
 
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
