@@ -355,7 +355,7 @@ describe("RepoList", () => {
             columns: columns.map(name => ({name, header: name})), repos: [{prefix: 'alpha', containers: [row]}],
         }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
-        const hrefs = cells.slice(1, -2).map(cell => cell.findAll('a').map(link => link.attributes('href')))
+        const hrefs = cells.slice(1, columns.indexOf('created')).map(cell => cell.findAll('a').map(link => link.attributes('href')))
         expect(hrefs).toEqual([
             ...Array.from({length: 7}, () => ['/containers/alpha-1?section=git']),
             ['/containers/alpha-1?section=exceptions', '/containers/alpha-1?section=exceptions'],
