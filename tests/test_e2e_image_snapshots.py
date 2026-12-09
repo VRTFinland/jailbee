@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageChops
 
+from tests_e2e import image_snapshots
 from tests_e2e.image_snapshots import assert_image_matches
 
 
@@ -43,6 +44,15 @@ def test_reference_update_only_writes_the_reference(tmp_path: Path) -> None:
     assert not output.exists()
     assert_image_matches(changed, reference=reference, output=output)
     assert not output.exists()
+
+
+def test_identical_pixels_skip_neighbourhood_comparison(tmp_path: Path, mocker) -> None:
+    reference = tmp_path / "sample.png"
+    actual = png("white")
+    reference.write_bytes(actual)
+    compare = mocker.spy(image_snapshots, "_outside_neighbourhood")
+    assert_image_matches(actual, reference=reference, output=tmp_path / "evidence")
+    compare.assert_not_called()
 
 
 def test_update_writes_a_lossless_compressed_deterministic_reference(tmp_path: Path) -> None:
