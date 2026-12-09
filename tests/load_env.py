@@ -1,0 +1,134 @@
+"""Resolve test timing and concurrency once at the boundary of a run."""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
+
+SCALE = "JAILBEE_TEST_TIME_SCALE"
+WORKERS = "JAILBEE_TEST_WORKERS"
+_BUDGETS = {"pytest": 1.5, "vitest": 1.5, "e2e": 2.0}
+
+
+@dataclass(frozen=True)
+class Settings:
+    scale: float
+    scale_source: str
+    workers: int
+    worker_source: str
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def resolve(*, kind: str = "pytest", cgroup: Path = Path("/sys/fs/cgroup"),
+            proc: Path = Path("/proc"), environ: Mapping[str, str] | None = None,
+            cpus: int | None = None) -> Settings:
+    """Resolve settings; paths, environment and CPU affinity are injectable."""
+    if kind not in _BUDGETS:
+        raise ValueError(f"unknown worker kind: {kind}")
+    env = os.environ if environ is None else environ
+    if cpus is None:
+        try:
+            cpus = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            cpus = os.cpu_count() or 1
+    cpus = max(1, cpus)
+    quota = _read(cgroup / "cpu.max").split()
+    if len(quota) == 2 and quota[0] != "max":
+        try:
+            cpus = min(cpus, max(1, int(quota[0]) // int(quota[1])))
+        except (ValueError, ZeroDivisionError):
+            pass
+
+    if SCALE in env:
+        try:
+            scale = float(env[SCALE])
+            if not math.isfinite(scale) or not 1 <= scale <= 8:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"{SCALE} must be a number from 1 to 8") from None
+        scale_source = "env"
+    else:
+        pressure = _read(cgroup / "cpu.pressure")
+        try:
+            line = next(line for line in pressure.splitlines() if line.startswith("some "))
+            avg = next(part[6:] for part in line.split() if part.startswith("avg60="))
+            value = float(avg)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError
+            scale = 1 + value / 25
+            scale_source = "psi"
+        except (StopIteration, ValueError):
+            try:
+                scale = float(_read(proc / "loadavg").split()[0]) / cpus
+                if not math.isfinite(scale):
+                    raise ValueError
+            except (IndexError, ValueError):
+                scale = 1
+            scale_source = "loadavg"
+        scale = max(1.0, min(4.0, scale))
+
+    if WORKERS in env:
+        try:
+            count = int(env[WORKERS])
+            if count < 1:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"{WORKERS} must be a positive integer") from None
+        return Settings(scale, scale_source, count, "env")
+
+    limits = {"cpu": cpus, "pressure": max(1, int(cpus / scale))}
+    try:
+        maximum = int(_read(cgroup / "memory.max"))
+        current = int(_read(cgroup / "memory.current"))
+        limits["memory"] = max(1, int((maximum - current) / (_BUDGETS[kind] * 1024**3)))
+    except ValueError:
+        pass
+    source = min(limits, key=limits.__getitem__)
+    return Settings(scale, scale_source, max(1, min(8, limits[source])), source)
+
+
+def time_scale() -> float:
+    if SCALE in os.environ:
+        try:
+            value = float(os.environ[SCALE])
+            if math.isfinite(value) and 1 <= value <= 8:
+                return value
+        except ValueError:
+            pass
+        raise ValueError(f"{SCALE} must be a number from 1 to 8")
+    return resolve().scale
+
+
+def scaled(seconds: float) -> float:
+    return seconds * time_scale()
+
+
+def workers(kind: str) -> int:
+    return resolve(kind=kind).workers
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--kind", choices=_BUDGETS, default="pytest")
+    args = parser.parse_args()
+    try:
+        settings = resolve(kind=args.kind)
+    except ValueError as exc:
+        parser.error(str(exc))
+    print(f"{SCALE}={settings.scale:g} {WORKERS}={settings.workers}")
+    print(f"scale: {settings.scale_source}; workers: {settings.worker_source}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
