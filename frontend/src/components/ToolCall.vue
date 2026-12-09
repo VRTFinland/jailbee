@@ -125,6 +125,11 @@ const diffPreview = computed(() => {
 .tool-input :deep(.tool-diff) {
     max-height: none;
 }
+.tool-input :deep(.tool-diff .ui-output-added),
+.tool-input :deep(.tool-diff .ui-output-removed),
+.tool-input :deep(.tool-diff .ui-output-hunk) {
+    background: var(--md-indicator-surface);
+}
 .tool-result.error :deep(pre) {
     color: var(--md-error);
 }
