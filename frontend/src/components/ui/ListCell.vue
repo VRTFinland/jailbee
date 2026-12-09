@@ -12,8 +12,17 @@ import PrBadge from './PrBadge.vue'
 import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
-import {containerStatus, sortSessions} from './status'
-import SessionPillStrip from './SessionPillStrip.vue'
+import {agentStatus, containerStatus, sortSessions} from './status'
+import type {ContainerCardData} from '../../protocol'
+import {sessionLabel} from './pillFit'
+
+function dotLabel(session: ContainerCardData['sessions'][number]) {
+    const percent = session.context_tokens != null && session.context_window ? Math.round(session.context_tokens / session.context_window * 100) : null
+    return [sessionLabel(session), session.model ?? 'Model unknown', percent == null ? 'Context unknown' : `Context ${percent}%`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
+}
+function dotRoute(session: ContainerCardData['sessions'][number]) {
+    return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
+}
 
 const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null}>()
 const emit = defineEmits<{section: [section: string, event: MouseEvent]; shortcut: [kind: 'outbox' | 'orchestration']}>()
@@ -79,7 +88,12 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
         {{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
     </span>
     <template v-else-if="column === 'agent' || column === 'agent_compact'">
-        <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.short_name" dense />
+        <span v-if="sessions.length" class="session-dots">
+            <component :is="dotRoute(session) ? RouterLink : 'span'" v-for="(session, index) in sessions" :key="session.session_id ?? index"
+                :to="dotRoute(session) ?? undefined" class="session-dot-target ui-focus-ring" :aria-label="dotLabel(session)" :title="dotLabel(session)" @click.stop>
+                <span class="session-dot" :data-activity="agentStatus(session.state)?.status" :data-cold="session.cache_state === 'cold' || undefined" aria-hidden="true" />
+            </component>
+        </span>
         <router-link v-else :to="{name: 'container', params: {name: row.name}}" @click.stop>{{ text || '—' }}</router-link>
     </template>
     <template v-else-if="column === 'state'">
@@ -105,6 +119,13 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 
 <style src="./load-track.css"></style>
 <style scoped>
+.session-dots { display: inline-flex; align-items: center; gap: var(--md-space-4); }
+.session-dot-target { display: inline-flex; align-items: center; justify-content: center; padding: var(--md-space-4); border-radius: var(--md-shape-full); }
+.session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: 2px solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
+.session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; border-color: currentColor; }
+.session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; border-color: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
+.session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-color: currentColor; border-radius: var(--md-shape-none); }
+.session-dot[data-cold]::after { content: ''; position: absolute; right: 0; top: 0; width: var(--md-space-4); height: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-cache-cold); outline: 1px solid var(--md-surface); }
 .resource, .badge, .sync { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .bar { width: var(--md-space-32); height: var(--md-space-4); }
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
