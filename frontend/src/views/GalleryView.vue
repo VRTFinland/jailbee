@@ -233,7 +233,8 @@ provide(SESSION_MENU_IO, {
 const BREADCRUMB_ORCHESTRATOR: ContainerRow = {...CARD_SAMPLES[1]!, name: 'sample-orchestrator', short_name: 'orchestrator', orchestrator: true, child: null, child_count: 2}
 const BREADCRUMB_CHILD: ContainerRow = {...CARD_SAMPLES[5]!, name: 'sample-child', short_name: 'child', orchestrator: false, child_count: 0, child: {orchestrator: BREADCRUMB_ORCHESTRATOR.name, orchestrator_short_name: BREADCRUMB_ORCHESTRATOR.short_name, state: 'working', runner: null}}
 const BREADCRUMB_STOPPED_CHILD: ContainerRow = {...BREADCRUMB_CHILD, name: 'sample-stopped', short_name: 'stopped', state: 'Stopped'}
-const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, BREADCRUMB_ORCHESTRATOR, BREADCRUMB_CHILD, BREADCRUMB_STOPPED_CHILD]}
+const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
+const BREADCRUMB_FAMILY_REPO = {prefix: BREADCRUMB_REPO.prefix, containers: [BREADCRUMB_CONTAINER, BREADCRUMB_ORCHESTRATOR, BREADCRUMB_CHILD, BREADCRUMB_STOPPED_CHILD]}
 const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
 const BREADCRUMB_MENUS = {
     global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
@@ -638,8 +639,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <BreadcrumbPopup label="Logo breadcrumb" level="global" list-repositories :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Orchestrator breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_ORCHESTRATOR"><Button variant="text">Orchestrator breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Child breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CHILD"><Button variant="text">Child breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Orchestrator breadcrumb" level="container" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_ORCHESTRATOR"><Button variant="text">Orchestrator breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Child breadcrumb" level="container" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_CHILD"><Button variant="text">Child breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
                     </div>
