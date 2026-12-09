@@ -295,8 +295,9 @@ screens or with the e-ink display profile. The list shows the dashboard columns 
 a compact table, with a creation phase for containers still being created. Use the
 chevron on a repository heading to fold or unfold its rows. The column headers
 and container names stay visible while scrolling, and repository headings stay
-at the left. Right-click a row to open its menu at the pointer; the row's
-three-dot button opens the same menu next to the button. Both start with a
+at the left. Every enabled column stays in the table; scroll sideways to see
+columns that do not fit. Right-click a row to open its menu at the pointer; the
+always-visible three-dot button opens the same menu next to the button. Both start with a
 compact container card. Ctrl/Shift and touch long-press still select rows.
 
 A plain row click moves the cursor. Clicking the name opens the docked details
@@ -313,9 +314,13 @@ the pane when it is open. The table remains usable while details are docked.
 Scrollbars throughout the web dashboard are thin and themed, with black on white
 in e-ink and system colours in forced-colours mode.
 
-Click the state for lifecycle actions, a session pill to open its transcript,
-or the outbox or child count to open its dialog. Extra sessions are in **+N**.
-Git, network, mounts and inbox cells jump to their matching section in the
+Hover over a state icon to read its label; a spinner shows the creation phase
+or running action. Click a state that offers lifecycle actions to open them.
+Each AI dot opens a session: filled means working, a halo means waiting, a ring
+means idle, and a blue corner marks a cold prompt cache. The tooltip shows the
+session details. Click the outbox or child count to open its dialog. A merge
+conflict icon leads to Git, with the full description in its tooltip. Other
+Git, network, mounts and inbox cells also jump to their matching section in the
 docked pane or full container page. A warning icon beside a name lists the
 container's warnings on hover.
 
@@ -324,9 +329,20 @@ move the cursor and update the pane, Enter opens the container, Space toggles
 its bulk selection, and `/` focuses the container filter. These shortcuts do not
 intercept browser modifier shortcuts or keys entered in fields.
 
-Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The optional **Context** column shows a usage bar and percentage, or token count when the window is unknown. The web column selection is shared across devices and independent of the terminal dashboard.
+Use **Choose columns** at the right of the list header to show or hide columns
+and drag them into order. Name is always first and cannot be hidden. Hover or
+focus a column header to reveal its three-dot menu; on touch it is always shown.
+Use **Hide column** to remove that column or **Columns…** to open the full chooser.
+For CPU, memory and context columns, **Display** picks **Number**, **Bar** or
+**Both** (default), independently for each column. A reading without a known
+total keeps its number even in bar mode. The web column selection and display
+modes are shared across devices and independent of the terminal dashboard.
 
-In list view, select a sortable column header to order containers within each repository; select it again to reverse the direction. The arrow shows the current direction. The same order applies to cards, keeps orchestrator families together, and persists across reloads. Web view preferences are separate from the terminal dashboard.
+Select a sortable column title to order containers in each repository, and
+select it again to reverse the direction. The arrow shows the current direction.
+The header menu also offers **Sort ascending** and **Sort descending**. The
+same order applies to cards, keeps orchestrator families together, and persists
+across reloads.
 
 In the list, the tree indents children under their orchestrator. On cards,
 an orchestrator and its children form a labelled family group with an equal-width

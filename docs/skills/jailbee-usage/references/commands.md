@@ -885,7 +885,7 @@ a list row to move the cursor and update open details; double-click the row to
 open the container. Drag the docked pane's left edge or
 focus its resize handle and press Left or Right to resize it. Home and End set
 the minimum and maximum width. Visibility and width are remembered on this
-device. The table hides lower-priority columns first, then scrolls with the
+device. The table keeps every enabled column and scrolls horizontally with the
 container name pinned. The list scrolls inside the viewport, not the page; its
 scrollbar reaches the window's edge when no pane is docked.
 
@@ -893,18 +893,28 @@ Click the name to open docked details when the list is at least 600 px wide
 at the current interface scale and both surfaces fit. Otherwise the name link
 opens the container page. **Expand details** opens a dismissible drawer when
 the pane cannot dock.
-State, session, outbox and children cells open their own actions or destinations.
-Git, network, mounts and inbox cells link to the matching section. Right-click
-opens the table menu at the pointer; its compact card has live links. Enable
-**Context** in Choose columns for usage, or a token count when the window is unknown.
+State icons open available lifecycle actions; busy spinners name the active work
+in a tooltip. AI dots link to individual sessions and show activity, model,
+context and cache details on hover. The conflict warning links to Git and shows
+the description on hover. Git, network, mounts and inbox cells link to their
+matching sections; outbox and child counts open dialogs. Right-click opens the
+table menu at the pointer; its compact card has live links.
 
 In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
 it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
 modifier shortcuts retain their normal keys.
 
-Use **Choose columns** at the right of the list header to show or hide columns and drag them into order. Name is always first and cannot be hidden. The web column selection is shared across devices and independent of the terminal dashboard.
+Use **Choose columns** at the right of the list header to show, hide and reorder
+columns. Name is always first and cannot be hidden. Each header's three-dot menu
+appears on hover or focus, or is always visible on touch. It offers **Hide column**
+(except Name), **Columns…**, explicit sort directions on sortable columns and
+**Display** (Number, Bar or Both) on CPU, memory and context columns. The web
+column selection and display modes sync across devices and remain separate from
+the terminal dashboard.
 
-In list view, click a sortable column header to sort within repositories; click again to reverse. The arrow shows direction. The order also applies to cards, keeps families together, and persists across reloads independently of terminal preferences.
+Click a sortable column title to sort within repositories; click again to
+reverse. The arrow shows direction. The order also applies to cards, keeps
+families together, and persists across reloads.
 In the card layout, orchestrators and children appear in equal-size cards under
 a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,
