@@ -51,7 +51,9 @@ def select_runner(
             typer.echo("claude-jb is unavailable: no LiteLLM profiles")
             raise typer.Exit(5)
         if profile is None:
-            default_profile = current_profile if current_profile in profiles else next(iter(profiles))
+            default_profile = (
+                current_profile if current_profile in profiles else next(iter(profiles))
+            )
             profile = prompting.choose_one(
                 "agent profile",
                 agent_choice.profile_options(profiles, default_profile),

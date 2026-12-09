@@ -252,17 +252,27 @@ def restart_defaults(
     if len(sessions) != 1 or sessions[0].agent != "claude":
         return None, None, None
     session = sessions[0]
-    script = inspect.getsource(agent_snapshot) + """
+    script = (
+        inspect.getsource(agent_snapshot)
+        + """
 home = Path(pwd.getpwuid(os.getuid()).pw_dir)
 row = restart_entry(home, sys.argv[1], sys.argv[2], sys.argv[3])
 print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row else []}))
 """
+    )
     raw = incus.exec_capped(
-        container, ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
-        max_bytes=65536, uid=cfg.container_user.uid, timeout=15,
+        container,
+        ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
+        max_bytes=65536,
+        uid=cfg.container_user.uid,
+        timeout=15,
     )
     entries = parse_snapshot(raw)
-    argv = replay_argv(entries[0].launcher) if len(entries) == 1 and entries[0].session_id == session_id else []
+    argv = (
+        replay_argv(entries[0].launcher)
+        if len(entries) == 1 and entries[0].session_id == session_id
+        else []
+    )
     profile = session.profile if session.profile != "claude" else None
     launch_profile = None
     launch_model = None
@@ -279,10 +289,13 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         elif arg.startswith("--model="):
             launch_model = arg.partition("=")[2]
     profile = profile or launch_profile
-    runner = "claude-jb" if profile or (argv and argv[0].rsplit("/", 1)[-1] == "claude-jb") else "claude"
+    runner = (
+        "claude-jb" if profile or (argv and argv[0].rsplit("/", 1)[-1] == "claude-jb") else "claude"
+    )
     adapter = get_adapter(session.agent)
     paths = adapter.locate_activity(adapter.config_home(cfg), session)
     activity = adapter.read_activity(paths, now=time.time()) if paths else None
+
     def tier_name(model: str | None) -> str | None:
         if not model:
             return None
@@ -290,12 +303,19 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         if base in ("fable", "opus", "sonnet", "haiku"):
             return base
         return next(
-            (tier for tier in ("fable", "opus", "sonnet", "haiku")
-             if base.startswith(f"claude-{tier}-") or base.endswith(f".{tier}")),
+            (
+                tier
+                for tier in ("fable", "opus", "sonnet", "haiku")
+                if base.startswith(f"claude-{tier}-") or base.endswith(f".{tier}")
+            ),
             None,
         )
 
-    return runner, profile, tier_name(activity.model if activity else None) or tier_name(launch_model)
+    return (
+        runner,
+        profile,
+        tier_name(activity.model if activity else None) or tier_name(launch_model),
+    )
 
 
 @dataclass(frozen=True)
