@@ -155,7 +155,8 @@ def test_restart_replaces_the_session_and_reader_follows(
             expect(question.get_by_role("radio", name=default, exact=True)).to_be_checked()
             question.get_by_role("radio", name=answer, exact=True).check()
             question.get_by_role("button", name="OK", exact=True).click()
-            wait_until(lambda step=step: len(source.answers) == step)
+            expected_answers = step
+            wait_until(lambda: len(source.answers) == expected_answers)  # noqa: B023 - waits inline
             assert source.answers[-1] == (run.entry_id, step, answer)
             step += 1
     source.questions[run.entry_id] = ActionQuestion(
