@@ -15,10 +15,10 @@ import pytest
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.notifications import NotificationProducer
 from jailbee.state_service.protocol import ActionEntry, RunAction, UserNotification
+from tests.load_env import scaled
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
 from tests.test_user_notifications import QUESTION, Gathered
-from tests.load_env import scaled
 
 NOW = datetime.now(UTC)
 

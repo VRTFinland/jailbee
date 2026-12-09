@@ -7,9 +7,9 @@ import threading
 import pytest
 
 from jailbee.orchestration import wire
+from tests.load_env import scaled
 from tests.test_orchestration_listener import _connect_long, recv_line
 from tests.test_orchestration_query import Env, env  # noqa: F401 - shared fixture
-from tests.load_env import scaled
 
 
 def test_slow_live_queries_leave_store_workers_available(env: Env) -> None:

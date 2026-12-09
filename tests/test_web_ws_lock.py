@@ -25,6 +25,7 @@ from jailbee.orchestration.view import GrantView
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import (
     FakeClock,
     FakeSourceFactory,
@@ -35,7 +36,6 @@ from tests.web_fakes import (
     snapshot,
     snapshot_of,
 )
-from tests.load_env import scaled
 
 LOCK_PIN = "2468"
 

@@ -8,10 +8,10 @@ import pytest
 
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
+from tests.load_env import scaled
 from tests.test_state_server import FakeGatherer, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.test_user_notifications import Gathered
-from tests.load_env import scaled
 
 notification_socket = _socket_fixture
 

@@ -6,10 +6,10 @@ from dataclasses import replace
 from datetime import timedelta
 
 from jailbee.state_service.protocol import UserNotification
+from tests.load_env import scaled
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.test_user_notifications import Gathered, connect
-from tests.load_env import scaled
 
 notification_socket = _socket_fixture
 

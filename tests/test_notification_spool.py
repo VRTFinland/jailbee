@@ -11,9 +11,9 @@ from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot
+from tests.load_env import scaled
 from tests.test_state_server import Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
-from tests.load_env import scaled
 
 notification_socket = _socket_fixture
 

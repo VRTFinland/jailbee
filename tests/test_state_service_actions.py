@@ -12,9 +12,9 @@ import pytest
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
+from tests.load_env import scaled
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
-from tests.load_env import scaled
 
 
 def test_resolve_missing_notification_receives_reply(runtime_dir):
@@ -90,7 +90,9 @@ def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, m
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
     client.wait_first_snapshot(scaled(3))
-    slow = threading.Thread(target=lambda: client.action_view("accounts", "slow", timeout=scaled(4)))
+    slow = threading.Thread(
+        target=lambda: client.action_view("accounts", "slow", timeout=scaled(4))
+    )
     slow.start()
     try:
         assert entered.wait(scaled(2))

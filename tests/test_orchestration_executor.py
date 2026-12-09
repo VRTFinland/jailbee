@@ -17,8 +17,8 @@ from jailbee.orchestration import broker_state, executor, outbox, socket_ops, wi
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.listener import DisconnectEvent, Listener, RequestEvent
 from jailbee.orchestration.store import BrokerStore
-from tests.test_orchestration_broker import Rig, _child, _orch
 from tests.load_env import scaled
+from tests.test_orchestration_broker import Rig, _child, _orch
 
 if TYPE_CHECKING:
     from pathlib import Path

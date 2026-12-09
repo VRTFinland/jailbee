@@ -14,8 +14,8 @@ from jailbee.state_service.client import StateClient
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
 from tests.load_env import scaled
+from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
 
 
 @pytest.mark.parametrize("ids", ["queue", "direct"])

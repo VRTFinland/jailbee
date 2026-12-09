@@ -7,10 +7,10 @@ from datetime import timedelta
 
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import Snapshot
+from tests.load_env import scaled
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.web_fakes import container, repo_group
-from tests.load_env import scaled
 
 recent_socket = _socket_fixture
 

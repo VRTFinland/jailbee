@@ -12,8 +12,8 @@ import pytest
 from typer.testing import CliRunner
 
 from jailbee.container_cli import container_app
-from tests.test_inbox_socket_cli import FakeBroker, broker, sockdir  # noqa: F401 - shared fixtures
 from tests.load_env import scaled
+from tests.test_inbox_socket_cli import FakeBroker, broker, sockdir  # noqa: F401 - shared fixtures
 
 STATUS = {
     "load1": 2.5,

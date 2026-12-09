@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from jailbee.web.file_watch import FileWatch, InotifyWatch, PollingWatch, watch_file
-from tests.web_fakes import wait_until
 from tests.load_env import scaled
+from tests.web_fakes import wait_until
 
 
 class Changes:

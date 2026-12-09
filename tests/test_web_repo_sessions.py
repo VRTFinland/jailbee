@@ -26,8 +26,8 @@ from jailbee.db import get_engine
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 from tests.load_env import scaled
+from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude"
 SESSION_A = "11111111-1111-4111-8111-111111111111"

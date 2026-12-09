@@ -9,9 +9,9 @@ from jailbee.db import get_engine
 from jailbee.state_service.protocol import ActionViewReply
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
+from tests.load_env import scaled
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSnapshotSource, FakeSourceFactory, snapshot
-from tests.load_env import scaled
 
 
 def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):

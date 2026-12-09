@@ -7,9 +7,9 @@ from jailbee.state_service import paths
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
+from tests.load_env import scaled
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
-from tests.load_env import scaled
 
 
 def test_reconnect_replaces_entries_dismissed_while_offline(runtime_dir, tmp_path, monkeypatch):

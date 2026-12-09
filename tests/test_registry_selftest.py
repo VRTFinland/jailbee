@@ -130,9 +130,9 @@ def test_host_header_forwarded_is_a_leak(fake_mirror):
 
     host, port = fake_mirror(handler)
 
-    assert _by_name(run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain))["host-header"] is (
-        ProbeOutcome.LEAKED
-    )
+    assert _by_name(run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain))[
+        "host-header"
+    ] is (ProbeOutcome.LEAKED)
 
 
 def test_method_probe_needs_the_marker_not_just_405(fake_mirror):

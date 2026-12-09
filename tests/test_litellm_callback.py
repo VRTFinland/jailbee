@@ -4,7 +4,6 @@ Only the external CustomLogger base is stubbed; transform uses the real code.
 """
 
 import asyncio
-from tests.load_env import scaled
 import copy
 import hashlib
 import importlib
@@ -15,6 +14,8 @@ import types
 from pathlib import Path
 
 import pytest
+
+from tests.load_env import scaled
 
 TABLE = {
     "aliases": {
@@ -357,7 +358,9 @@ def test_the_watcher_starts_in_a_running_loop_and_reloads(cb, tmp_path, monkeypa
         await cb.proxy_handler_instance.async_pre_call_hook(None, None, _req("x"), "completion")
         digest = _write_hot(tmp_path, TABLE, [dep("jb:a")])
         async with asyncio.timeout(scaled(1)):
-            while not ((tmp_path / "applied.json").exists() and _ack(tmp_path)["hot_digest"] == digest):
+            while not (
+                (tmp_path / "applied.json").exists() and _ack(tmp_path)["hot_digest"] == digest
+            ):
                 await asyncio.sleep(0.01)
         return digest
 

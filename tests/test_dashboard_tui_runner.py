@@ -18,8 +18,8 @@ from jailbee.dashboard.tui import session as tsession
 from jailbee.prompt_channel import Answer, Cancel, Prompt, WireOption
 from tests.dashboard_fixtures import ci
 from tests.dashboard_pilot import bare_session, keys, make_app
-from tests.test_dashboard_runner import Spawns
 from tests.load_env import scaled
+from tests.test_dashboard_runner import Spawns
 
 pytestmark = pytest.mark.usefixtures("no_real_branch_listing")
 

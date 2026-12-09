@@ -22,8 +22,8 @@ from jailbee.state_service import server as server_module
 from jailbee.state_service.client import DISCONNECTED, StateClient
 from jailbee.state_service.protocol import PROTOCOL, Hello, Snapshot, encode
 from jailbee.state_service.server import LOCK_WAIT_SECONDS, StateServer
-from tests.test_state_server import T0, FakeGatherer, reap_servers, track_server  # noqa: F401
 from tests.load_env import scaled
+from tests.test_state_server import T0, FakeGatherer, reap_servers, track_server  # noqa: F401
 
 # Stands in for run_service's lifetime lock: a replacement server must not bind
 # the socket until the previous one has unlinked it, or that unlink removes the

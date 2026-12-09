@@ -11,10 +11,10 @@ from jailbee.db import get_engine
 from jailbee.state_service.protocol import ActionEntry
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
+from tests.load_env import scaled
 from tests.test_dashboard_outbox_flow import _action, _listing, _plan, _proposal
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSourceFactory, snapshot
-from tests.load_env import scaled
 
 
 def test_abandoned_outbox_view_does_not_block_next_dialog():

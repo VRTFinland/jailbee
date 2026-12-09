@@ -131,7 +131,9 @@ def test_watch_error_disconnects_a_still_open_channel(mocker, tmp_path, stage, e
 
     def handler(prompt):
         try:
-            assert disconnected.wait(scaled(1)), "watch failure left a live command awaiting forever"
+            assert disconnected.wait(scaled(1)), (
+                "watch failure left a live command awaiting forever"
+            )
             assert child_open.is_set()
         finally:
             release_child.set()

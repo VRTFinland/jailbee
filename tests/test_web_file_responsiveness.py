@@ -3,8 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from tests.test_web_files import files_client as files_client
 from tests.load_env import scaled
+from tests.test_web_files import files_client as files_client
 
 
 def test_rendering_does_not_block_file_roots(files_client, monkeypatch):

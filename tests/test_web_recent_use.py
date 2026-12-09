@@ -13,8 +13,8 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
 from tests.load_env import scaled
+from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
 
 
 def send(ws, kind, **fields):

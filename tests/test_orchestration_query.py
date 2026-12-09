@@ -22,9 +22,9 @@ from jailbee.orchestration.listener import Listener, RequestEvent
 from jailbee.orchestration.outbox import deliver
 from jailbee.orchestration.query import ContainerSnapshot, Queries
 from jailbee.orchestration.store import BrokerStore, StoreError
+from tests.load_env import scaled
 from tests.test_orchestration_broker import GRANT, Rig, _c, _child, _orch
 from tests.test_orchestration_listener import _connect_long, recv_line
-from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from pathlib import Path
