@@ -703,7 +703,10 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
         eink_tonal.hover()
-        page.wait_for_timeout(200)
+        page.wait_for_function(
+            "el => getComputedStyle(el, '::before').opacity === '0'",
+            arg=eink_tonal.element_handle(),
+        )
         assert eink_tonal.evaluate(_LAYER_OPACITY) == "0"
         expect(eink_tonal).to_have_css("border-top-color", "rgb(0, 0, 0)")
         disabled = eink.get_by_role("button", name="tonal disabled", exact=True)
