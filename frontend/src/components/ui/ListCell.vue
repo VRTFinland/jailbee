@@ -5,6 +5,7 @@ import type {ContainerRow} from '../../protocol'
 import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
+import Spinner from './Spinner.vue'
 import Icon from './Icon.vue'
 import SyncBadge from './SyncBadge.vue'
 import PrBadge from './PrBadge.vue'
@@ -14,7 +15,7 @@ import ExceptionLinks from './ExceptionLinks.vue'
 import {containerStatus, sortSessions} from './status'
 import SessionPillStrip from './SessionPillStrip.vue'
 
-const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean}>()
+const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null}>()
 const emit = defineEmits<{section: [section: string, event: MouseEvent]; shortcut: [kind: 'outbox' | 'orchestration']}>()
 const sectionColumns: Record<string, string> = {
     sync: 'git', wt: 'git', conflict: 'git', ahead_count: 'git', behind_count: 'git', host_ahead: 'git', host_behind: 'git',
@@ -40,6 +41,7 @@ const contextFill = computed(() => context.value ? contextPercent(context.value)
 const contextLoad = computed(() => context.value?.context_level === 'high' ? 'hi' : context.value?.context_level === 'warn' ? 'mid' : 'ok')
 const sessions = computed(() => sortSessions(card.value?.sessions ?? []))
 const state = computed(() => containerStatus(props.row))
+const busy = computed(() => props.row.create_phase ? `Creating · ${props.row.create_phase}` : props.busyLabel)
 const metric = computed(() => props.column === 'cpu' ? 'cpu' : ['mem_pct', 'mem', 'mem_used'].includes(props.column) ? 'memory' : null)
 const load = computed(() => metric.value === 'cpu' ? card.value?.cpu.load_level : card.value?.memory.load_level)
 const level = computed(() => load.value === 'hi' ? 'crit' : load.value === 'mid' ? 'warn' : 'ok')
@@ -58,7 +60,8 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 
 <template>
     <RouterLink v-if="hasSection" v-slot="{href, navigate}" custom :to="sectionRoute">
-        <a class="section-cell ui-focus-ring" :href="href" @click="emit('section', section!, $event); navigate($event)">
+        <a class="section-cell ui-focus-ring" :href="href"
+            :aria-label="column === 'conflict' ? text : undefined" :title="column === 'conflict' ? text : undefined" @click="emit('section', section!, $event); navigate($event)">
             <ListCell :column="column" :text="text" :row="row" />
         </a>
     </RouterLink>
@@ -79,10 +82,13 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
         <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.short_name" dense />
         <router-link v-else :to="{name: 'container', params: {name: row.name}}" @click.stop>{{ text || '—' }}</router-link>
     </template>
-    <slot v-else-if="column === 'state'" name="state" :status="state"><StatusChip v-bind="state" :icon-only="state.status === 'running'" /></slot>
+    <template v-else-if="column === 'state'">
+        <Spinner v-if="busy" :label="busy" :title="busy" />
+        <slot v-else name="state" :status="state"><StatusChip v-bind="state" icon-only /></slot>
+    </template>
     <span v-else-if="column === 'doing'" class="process" :title="text">{{ text }}</span>
     <template v-else-if="column === 'conflict'">
-        <span v-if="mergeIssue" class="badge conflict" data-merge-warning><Icon name="warning" size="small" />{{ text }}</span>
+        <span v-if="mergeIssue" class="conflict" data-merge-warning role="img" :aria-label="text" :title="text"><Icon name="warning" size="small" /></span>
     </template>
     <PrBadge v-else-if="column === 'pr' && card?.pr" :pr="card.pr" />
     <template v-else-if="column === 'outbox' && outbox"><button v-if="shortcuts" type="button" class="badge shortcut ui-focus-ring" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`" @click.stop="emit('shortcut', 'outbox')"><Icon name="mail" size="small" />{{ outbox }}</button><span v-else class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span></template>
@@ -110,6 +116,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 a.section-cell { color: inherit; text-decoration: none; }
 a.section-cell:hover { text-decoration: underline; }
 .process { display: block; overflow: hidden; max-width: calc(var(--md-target-row) * 3); text-overflow: ellipsis; }
+.conflict { display: inline-flex; }
 .conflict, .removed { color: var(--md-indicator-negative); }
 .added { color: var(--md-indicator-positive); }
 .ahead { color: var(--md-indicator-git-ahead); }

@@ -408,7 +408,12 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="list-cells">
                         <h3 class="group-title">List cells</h3>
-                        <div class="samples"><ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" /></div>
+                        <div class="samples">
+                            <ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="state" text="Stopped" :row="{...LIST_CELL_SAMPLE, state: 'Stopped', phase: null}" />
+                            <ListCell column="state" text="Booting" :row="{...LIST_CELL_SAMPLE, phase: 'booting'}" />
+                            <ListCell column="state" text="" :row="{...LIST_CELL_SAMPLE, create_phase: 'cloning repository'}" />
+                        </div>
                     </div>
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>

@@ -65,7 +65,8 @@ describe('ListCell', () => {
         const wrapper = cell('conflict', 'ok')
         expect(wrapper.text()).toBe('')
         return wrapper.setProps({text: 'conflict'}).then(() => {
-            expect(wrapper.get('[data-merge-warning]').text()).toBe('conflict')
+            expect(wrapper.get('[role="img"][aria-label="conflict"]').attributes('title')).toBe('conflict')
+            expect(wrapper.text()).toBe('')
             wrapper.unmount()
         })
     })

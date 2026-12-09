@@ -4,7 +4,6 @@ import {busyContainer, useDashboard} from '../dashboard'
 import {useContainerRowGestures, type RowSelectionGesture} from '../composables/useContainerRowGestures'
 import type {ColumnHead, ContainerRow} from '../protocol'
 import ContainerActions from './ContainerActions.vue'
-import BusyPill from './ui/BusyPill.vue'
 import ListCell from './ui/ListCell.vue'
 import Icon from './ui/Icon.vue'
 import StatusMenu from './StatusMenu.vue'
@@ -45,11 +44,10 @@ function rowClick(event: MouseEvent) {
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
                 <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="dockedClick($event) || navigate($event)">{{ row.cells[cellIndices[index]] }}</a></router-link>
                 <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
-                <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
-            <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" :prefix="prefix" section-links :shortcuts="!!dashboard" @section="(section, event) => dockedClick(event, section)" @shortcut="emit('shortcut', $event)">
+            <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" :prefix="prefix" :busy-label="busy" section-links :shortcuts="!!dashboard" @section="(section, event) => dockedClick(event, section)" @shortcut="emit('shortcut', $event)">
                 <template v-if="dashboard && !dashboard.state.actionsDisabled" #state="{status}">
-                    <StatusMenu :name="row.name" :status="status" :icon-only="status.status === 'running'" />
+                    <StatusMenu :name="row.name" :status="status" icon-only />
                 </template>
             </ListCell>
         </td>

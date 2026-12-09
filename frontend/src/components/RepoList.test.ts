@@ -107,7 +107,47 @@ describe("RepoList", () => {
         const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
         const state = wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)')
         expect(state.find('button').exists()).toBe(false)
-        expect(state.text()).toContain('stopped')
+        expect(state.text()).toBe('')
+        expect(getByRole(state.element, 'img', {name: 'stopped'}).title).toBe('stopped')
+    })
+
+    it.each(['running', 'booting', 'stopped'])('represents %s by an icon and a tooltip', label => {
+        const row = {...view.repos[0].containers[0], state: label === 'stopped' ? 'Stopped' : 'Running', phase: label === 'booting' ? 'booting' : null}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [row]}]}},
+            global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cell = wrapper.get('tr[data-container] td:nth-child(2)')
+        expect(cell.text()).toBe('')
+        expect(getByRole(cell.element, 'img', {name: label}).title).toBe(label)
+        expect(cell.find('svg').exists()).toBe(true)
+    })
+
+    it('puts create and pending action details on the state spinner instead of the name', () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.pendingActions.push({requestId: 'restart', target: 'alpha-2', label: 'Restarting container', asks: false, cancelRequested: false})
+        const [first, second] = view.repos[0].containers
+        const creating = {...first, create_phase: 'cloning repository'}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [creating, second]}]}},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        for (const [name, text] of [[first.name, 'Creating · cloning repository'], [second.name, 'Restarting container']]) {
+            const [identity, state] = wrapper.get(`tr[data-container="${name}"]`).findAll('td')
+            expect(identity.text()).not.toContain(text)
+            expect(state.text()).toBe('')
+            expect(getByRole(state.element, 'img', {name: text}).title).toBe(text)
+        }
+    })
+
+    it('names an icon-only merge conflict link with the full conflict text', () => {
+        const text = 'Conflicts with dev: 2 files'
+        const row = {...view.repos[0].containers[0], cells: ['1', text]}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
+            columns: [view.columns[0], {name: 'conflict', header: 'MERGE'}], repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cell = wrapper.get('tr[data-container] td:nth-child(2)')
+        expect(cell.text()).toBe('')
+        const link = getByRole(cell.element, 'link', {name: text})
+        expect(link.title).toBe(text)
+        expect(link.getAttribute('href')).toBe('/containers/alpha-1?section=git')
+        expect(link.querySelector('svg')).not.toBeNull()
     })
 
     it('opens outbox and orchestration from populated cells and keeps empty outbox as cursor movement', async () => {
