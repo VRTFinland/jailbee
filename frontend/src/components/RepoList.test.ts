@@ -149,7 +149,7 @@ describe("RepoList", () => {
         try {
             const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
             await flushPromises()
-            expect(wrapper.findAll('thead th').map(th => th.text().trim())).toEqual(['NAME', 'ST', 'AI', 'PR', 'Actions'])
+            expect(wrapper.findAll('thead th').map(th => th.attributes('aria-label') ?? th.text().trim())).toEqual(['NAME', 'ST', 'AI', 'PR', 'Actions'])
         } finally {
             globalThis.ResizeObserver = original
         }

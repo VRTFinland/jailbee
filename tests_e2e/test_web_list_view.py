@@ -529,7 +529,7 @@ def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> Non
     menu.tap()
     page.get_by_role("menuitem", name="Columns…").tap()
     expect(page.get_by_role("dialog", name="Columns")).to_be_visible()
-    chooser = page.get_by_role("button", name="Choose columns")
+    chooser = page.locator('button[aria-label="Choose columns"]')
     box = chooser.bounding_box()
     assert box is not None and 0 <= box["x"] < 390
 

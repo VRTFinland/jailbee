@@ -243,8 +243,10 @@ def visible_fields(
     now: datetime,
     all_containers: list[ContainerInfo],
     enabled: Sequence[str] | None = None,
+    *,
+    apply_conditions: bool = True,
 ) -> list[FieldSpecCI]:
-    return _select_visible_fields(now, all_containers, enabled, apply_conditions=True)
+    return _select_visible_fields(now, all_containers, enabled, apply_conditions=apply_conditions)
 
 
 def _dashboard_cell_for(spec: FieldSpecCI, now: datetime) -> Callable[[ContainerInfo], str]:

@@ -181,7 +181,9 @@ def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory
         factory.only.push(snapshot("alpha-zulu", "alpha-able", seq=1))
         first = reader.next()
         assert first["type"] == "front_page"
-        assert names(first) == (["name", "state"], ["alpha-zulu", "alpha-able"])
+        initial_columns, initial_rows = names(first)
+        assert initial_columns[0] == "name" and "state" in initial_columns
+        assert initial_rows == ["alpha-zulu", "alpha-able"]
         ws.send_json(
             {
                 "type": "set_view_settings",

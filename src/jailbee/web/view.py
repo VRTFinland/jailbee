@@ -2,7 +2,7 @@
 
 Everything shown comes from the frontend-agnostic dashboard core, the same
 functions the terminal dashboard renders with: `default_columns` and
-`nonempty_columns` choose the columns, `dashboard_header` / `dashboard_cell`
+`visible_fields` choose the columns, `dashboard_header` / `dashboard_cell`
 format the values, `sort_groups` orders the rows and `visible_repo_groups`
 filters. This module only converts the core's Rich markup to plain text and
 applies `remote.web.excluded_repos`, on the server, before anything is
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 from rich.text import Text
 
 from jailbee.agent_status import context_level, fullest_context
-from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
+from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
 from jailbee.dashboard.notifications import job_row
@@ -97,18 +97,8 @@ def front_page_view(
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
     enabled = state.columns if state and state.columns else default_columns()
-    shown = nonempty_columns(groups, now=now, enabled=enabled)
-    # The web network cell includes egress overrides even when the terminal's
-    # loose-network text is empty. Keep the column in its configured position.
-    if (
-        "network" in enabled
-        and "network" not in shown
-        and any(c.egress_extra for group in groups for c in group.containers)
-    ):
-        visible = {*shown, "network"}
-        shown = tuple(name for name in enabled if name in visible)
     sort = SortSpec(state.sort_field, state.sort_desc) if state else DEFAULT_SORT
-    groups = sort_groups(groups, sort, shown, now=now)
+    groups = sort_groups(groups, sort, enabled, now=now)
     containers = [c for g in groups for c in g.containers]
     prefixes = sorted(
         {g.prefix for g in snapshot.groups} | set(scope.excluded), key=len, reverse=True
@@ -124,7 +114,7 @@ def front_page_view(
     for child in containers:
         if child.child is not None:
             child_states.setdefault(child.child.orchestrator, Counter())[child.child.state] += 1
-    specs = visible_fields(now, containers, shown)
+    specs = visible_fields(now, containers, enabled, apply_conditions=False)
     from jailbee.accounts.models import account_display_labels
     from jailbee.quota import scoped_rows
 

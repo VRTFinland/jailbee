@@ -26,6 +26,7 @@ import type {
     TranscriptView,
 } from "./protocol"
 import {PROTOCOL_VERSION} from "./protocol"
+import samples from "./test-data/protocol-samples.json"
 
 /** `tests.web_fakes.START`: the fake clock's time and every snapshot's `gathered_at`. */
 export const START = "2026-11-21T12:00:00Z"
@@ -43,7 +44,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
     return {
         agent: null,
         agent_recent_idle: null,
-        cells: [short, STATE_GLYPH[state] ?? state],
+        cells: [short, "cln", "—", STATE_GLYPH[state] ?? state, "", "", "", "—", "—", "—", "—", "—", "—", "—", "", "", "", "", "", ""],
         child: null,
         child_count: 0,
         active_child_count: 0,
@@ -102,8 +103,7 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
         }
     }
     const view: FrontPageView = {
-        // The server leaves out columns no row fills.
-        columns: columns ?? [{header: "NAME", name: "name"}, ...rows.length ? [{header: "ST", name: "state"}] : []],
+        columns: columns ?? samples.front_pages.none.columns,
         filters: {
             active: filter(new Set()),
             running: filter(new Set(rows.filter(row => row.state === "Running").map(row => row.name))),

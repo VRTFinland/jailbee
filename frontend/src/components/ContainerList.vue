@@ -92,7 +92,7 @@ onBeforeUnmount(() => observer?.disconnect())
                         <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" compact /></template></Menu></span>
                     </th>
                     <td class="table-spacer" aria-hidden="true" />
-                    <th scope="col"><span class="visually-hidden">Actions</span><span ref="chooserAnchor"><ColumnChooser v-if="dashboard?.state.viewSettings" v-model:open="chooserOpen" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></span></th>
+                    <th scope="col" aria-label="Actions" class="actions-heading"><span ref="chooserAnchor"><ColumnChooser v-if="dashboard?.state.viewSettings" v-model:open="chooserOpen" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></span></th>
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
@@ -112,7 +112,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .table-scroll { isolation: isolate; overflow: auto; overscroll-behavior: contain; scroll-padding-top: var(--table-heading-height, var(--md-space-32)); scroll-padding-inline-start: var(--pinned-width, 0); flex: 1 1 auto; min-height: 0; }
 table { min-width: var(--list-table-min, var(--md-layout-list-table-min)); width: 100%; border-collapse: separate; border-spacing: 0; }
 thead th:first-child, .repo-row th { padding-inline-start: var(--list-gutter, var(--md-space-16)); }
-thead th:last-child { padding-inline-end: var(--list-gutter, var(--md-space-16)); }
+.actions-heading { text-align: center; padding-inline-start: 0; padding-inline-end: var(--list-gutter, var(--md-space-16)); }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 .table-spacer { width: 100%; border-bottom: 1px solid var(--md-hairline); }
 thead .table-spacer { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
