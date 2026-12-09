@@ -97,7 +97,7 @@ function action(value: string) {
     <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header>
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="path" @navigate="navigate" />
+                <FilePathHeader :path="path" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />

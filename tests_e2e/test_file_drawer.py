@@ -107,8 +107,9 @@ def test_file_header_covers_drawer_and_ancestor_navigation(
         "return [h.left - d.left, d.right - h.right] }"
     )
     assert all(abs(edge) <= 2 for edge in edges)
-    drawer.get_by_role("button", name="Ancestor directories").click()
-    page.get_by_role("menuitem", name=f"{ROOT}/docs", exact=True).click()
+    drawer.get_by_role("navigation", name="File breadcrumb").get_by_role(
+        "link", name="docs", exact=True
+    ).click()
     expect(page.get_by_role("dialog", name=f"{ROOT}/docs", exact=True)).to_be_visible()
 
 
