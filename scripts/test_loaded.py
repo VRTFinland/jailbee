@@ -119,7 +119,12 @@ def main() -> int:
         child = subprocess.Popen(suite, shell=True, env=env, start_new_session=True)
         starting = False
         check_interrupt()
-        return child.wait()
+        status = child.wait()
+        if any(hog.poll() is not None for hog in hogs):
+            raise RuntimeError(
+                f"CPU load generator exited before the suite finished (exit {status})"
+            )
+        return status
     except KeyboardInterrupt as exc:
         return 128 + int(exc.args[0])
     except (OSError, RuntimeError, ValueError) as exc:

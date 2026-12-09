@@ -109,3 +109,26 @@ def test_interrupt_stops_load_generator(tmp_path):
         if runner.poll() is None:
             runner.kill()
             runner.wait()
+
+
+def test_load_generator_exit_invalidates_a_successful_suite(monkeypatch, mocker, capsys):
+    monkeypatch.setenv("CI", "")
+    monkeypatch.setenv("LOADED_CPUS", "1")
+    monkeypatch.setenv("LOADED_SUITE", "exit 0")
+    monkeypatch.setattr(test_loaded.os, "sched_setaffinity", lambda *_: None)
+    monkeypatch.setattr(test_loaded, "pressure_total", lambda: None)
+    hog = mocker.Mock()
+    suite = mocker.Mock()
+    suite.wait.return_value = 0
+    hog.poll.return_value = 0
+    mocker.patch.object(test_loaded.shutil, "which", return_value="stress-ng")
+    mocker.patch.object(test_loaded.subprocess, "Popen", side_effect=[hog, suite])
+    mocker.patch.object(test_loaded, "stop")
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    handlers = [signal.getsignal(sig) for sig in signals]
+    try:
+        assert test_loaded.main() == 1
+        assert "load generator exited" in capsys.readouterr().err
+    finally:
+        for sig, previous in zip(signals, handlers, strict=True):
+            signal.signal(sig, previous)
