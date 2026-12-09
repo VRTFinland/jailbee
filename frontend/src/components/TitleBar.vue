@@ -181,6 +181,11 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
     [data-level="repository"], [data-level="session"] { flex: 0 0 auto; }
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
     [data-level="container"] { flex: 0 1 auto; }
+    .breadcrumbs [data-level="container"] .crumb-label {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: var(--md-type-label-medium-line-height);
+    }
     .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
     .breadcrumbs :is(a, .crumb-dialog, h1):is([data-level="repository"], [data-level="session"]) {
         min-width: var(--md-target-min);

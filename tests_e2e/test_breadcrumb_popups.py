@@ -303,12 +303,19 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
     server: E2EServer, logged_in: Page
 ) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 390, "height": 844})
+    page.set_viewport_size({"width": 375, "height": 844})
+    short_name = "feature-long-navigation-name"
+    summary = AgentSummary("claude", "busy", START, None, 1, session_ids=(SESSION_ID,))
+    server.push(
+        snapshot_of(
+            repo_group("work", container(f"work-{short_name}", "work", agent_status=(summary,)))
+        )
+    )
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     repo = breadcrumb.get_by_role("button", name="work", exact=True)
     session = breadcrumb.get_by_role("button", name=SESSION_TITLE, exact=True)
-    container_trigger = breadcrumb.get_by_role("button", name="main", exact=True)
+    container_trigger = breadcrumb.get_by_role("button", name=short_name, exact=True)
     expect(session).to_be_visible()
     for trigger in (repo, session):
         expect(trigger.locator("svg")).to_be_visible()
@@ -325,7 +332,10 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
         expect(trigger).to_be_focused()
     label = container_trigger.locator(".crumb-label")
     expect(label).to_be_visible()
-    assert label.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert label.evaluate(
+        "el => el.scrollWidth <= el.clientWidth && "
+        "el.getBoundingClientRect().height <= el.closest('button').clientHeight"
+    )
     assert breadcrumb.evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
