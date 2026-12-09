@@ -325,9 +325,7 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
             "parseFloat(getComputedStyle(el).getPropertyValue('--md-target-min'))"
         )
         trigger.click()
-        expect(
-            page.get_by_role("dialog", name=label, exact=True)
-        ).to_be_visible()
+        expect(page.get_by_role("dialog", name=label, exact=True)).to_be_visible()
         page.keyboard.press("Escape")
         expect(trigger).to_be_focused()
     label = container_trigger.locator(".crumb-label")
