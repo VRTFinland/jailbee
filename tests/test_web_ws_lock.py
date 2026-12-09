@@ -212,6 +212,31 @@ def test_requests_on_a_locked_socket_get_no_answer(rig: Rig) -> None:
         assert reader.next_type() == "card_settings"
 
 
+def test_revoking_during_a_lock_check_closes_without_unlocking(rig: Rig, monkeypatch) -> None:
+    sessions = rig.client.app.state.web.sessions  # type: ignore[attr-defined]  # test controls the lookup boundary
+    looked_up = sessions.is_active
+    revoke_on_next_lookup = threading.Event()
+
+    def check(token):
+        active = looked_up(token)
+        if revoke_on_next_lookup.is_set():
+            revoke_on_next_lookup.clear()
+            sessions.revoke(token)
+        return active
+
+    monkeypatch.setattr(sessions, "is_active", check)
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+        rig.lock()
+        assert reader.next_type() == "locked"
+        revoke_on_next_lookup.set()
+        closed = reader.next()
+        assert isinstance(closed, WebSocketDisconnect)
+        assert closed.code == 4001
+
+
 @pytest.mark.parametrize("locked", [False, True])
 def test_revoking_still_closes_the_socket(rig: Rig, locked: bool) -> None:
     with rig.connect() as ws:

@@ -239,7 +239,12 @@ class _SessionGate:
     def _query(self) -> SessionState:
         if not self._ctx.sessions.is_active(self._token):
             return "gone"
-        return "locked" if self._ctx.session_lock.state(self._token) == "locked" else "active"
+        lock = self._ctx.session_lock.status(self._token)
+        # Revocation can remove the row after the liveness check. An absent
+        # row is not an unlocked session.
+        if lock is None:
+            return "gone"
+        return "locked" if lock.state == "locked" else "active"
 
     async def state(self) -> SessionState:
         """The one query behind every send. ``gone`` closes the socket; a change
