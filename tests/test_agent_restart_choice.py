@@ -1,4 +1,4 @@
-"""Runner validation as seen by a scripted restart caller."""
+"""Runner validation and defaults for session restarts."""
 
 import json
 from dataclasses import replace
