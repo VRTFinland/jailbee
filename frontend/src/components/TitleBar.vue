@@ -178,9 +178,9 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
-    [data-level="repository"], [data-level="session"] { flex: 0 0 auto; }
+    .logo-wrap + .separator { display: none; }
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
-    [data-level="container"] { flex: 0 1 auto; }
+    .breadcrumbs :is(a, .crumb-dialog, h1)[data-level="container"] { flex: 0 1 auto; }
     .breadcrumbs [data-level="container"] .crumb-label {
         white-space: normal;
         overflow-wrap: anywhere;

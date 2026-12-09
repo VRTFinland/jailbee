@@ -317,7 +317,7 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
     session = breadcrumb.get_by_role("button", name=SESSION_TITLE, exact=True)
     container_trigger = breadcrumb.get_by_role("button", name=short_name, exact=True)
     expect(session).to_be_visible()
-    for trigger in (repo, session):
+    for trigger, label in ((repo, "work"), (session, SESSION_TITLE)):
         expect(trigger.locator("svg")).to_be_visible()
         expect(trigger.locator(".crumb-label")).not_to_be_visible()
         assert trigger.evaluate(
@@ -326,7 +326,7 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
         )
         trigger.click()
         expect(
-            page.get_by_role("dialog", name=trigger.get_attribute("aria-label"), exact=True)
+            page.get_by_role("dialog", name=label, exact=True)
         ).to_be_visible()
         page.keyboard.press("Escape")
         expect(trigger).to_be_focused()

@@ -84,8 +84,8 @@ def open_files(
             if path in listings:
                 records = ["ok", str(len(listings[path]))]
                 for filename in listings[path]:
-                    records.extend(["file", filename, "1", "1700000000", ""])
-                return "\0".join([*records, str(len(listings[path])), ""]).encode()
+                    records.extend(["file", filename, "1", "1700000000", "", "1"])
+                return "\0".join([*records, ""]).encode()
             return body
 
     server = make_server(
@@ -225,8 +225,12 @@ def test_arrow_steps_replace_history_but_leave_selected_text_alone(
     first.get_by_role("heading", name="File heading").evaluate(
         "el => getSelection().selectAllChildren(el)"
     )
-    page.keyboard.press("ArrowRight")
-    expect(page).to_have_url(url + "?" + urlencode({"file": f"{ROOT}/docs/one.md"}))
+    event_consumed = next_file.evaluate(
+        "el => !el.dispatchEvent(new KeyboardEvent('keydown', "
+        "{key: 'ArrowRight', bubbles: true, cancelable: true}))"
+    )
+    assert not event_consumed
+    expect(first).to_be_visible()
     page.evaluate("getSelection().removeAllRanges()")
     next_file.press("ArrowRight")
     second = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
@@ -245,6 +249,8 @@ def test_swipe_steps_between_images_in_the_phone_drawer(
     monkeypatch: MonkeyPatch,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     open_files(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("link", name="First image", exact=True).click()
     first = page.get_by_role("dialog", name=f"{ROOT}/images/one.svg", exact=True)
@@ -253,9 +259,7 @@ def test_swipe_steps_between_images_in_the_phone_drawer(
     expect(image).to_have_js_property("complete", True)
     box = image.bounding_box()
     assert box is not None and box["width"] >= 180
-    cdp = page.context.new_cdp_session(page)
     try:
-        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
         x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
         for kind, points in (
             ("touchStart", [{"x": x, "y": y}]),
