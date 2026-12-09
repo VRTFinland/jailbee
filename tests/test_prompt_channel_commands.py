@@ -887,6 +887,7 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
         "jailbee.agent_default.catalog", return_value={"claude": ("opus",), "work": ("sonnet",)}
     )
     mocker.patch("jailbee.agent_default.problems", return_value=[])
+    mocker.patch.object(agent_input, "restart_defaults", return_value=("claude-jb", "work", "sonnet"))
     mocker.patch.object(
         agent_input,
         "restart_session",
@@ -898,9 +899,7 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
     def answer(question):
         if question.kind == "confirm":
             return True
-        if question.question == "Agent for this session:":
-            return "claude-jb"
-        return question.options[0]
+        return question.default
 
     terminal, dashboard, tr, dr = _both(
         at_terminal,
@@ -918,5 +917,10 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
         "Model tier for work:",
         "Resume the conversation or start fresh?",
     ]
-    assert terminal[3].default == "Resume"
+    assert [question.default for question in terminal[:4]] == [
+        "claude-jb",
+        "work (current)",
+        "sonnet (current)",
+        "Resume",
+    ]
     assert terminal[4].kind == "confirm"

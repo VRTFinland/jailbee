@@ -334,7 +334,7 @@ def restart_session(
     model: str | None = None,
     resume: bool | None = None,
 ) -> RestartOutcome:
-    """Close one identified live window, then replay its launch as a fresh session."""
+    """Replay a live launch in its pane, optionally changing runner or resuming."""
     import inspect
 
     from jailbee import agent_snapshot, tmux
