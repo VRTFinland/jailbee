@@ -87,7 +87,8 @@ def test_interrupt_stops_load_generator(tmp_path):
         "CI": "",
         "LOADED_CPUS": "1",
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
-        "LOADED_SUITE": "true",
+        # The suite must not finish between the hog's readiness and SIGINT.
+        "LOADED_SUITE": "exec sleep 300",
     }
     runner = subprocess.Popen(
         [sys.executable, "-m", "scripts.test_loaded"],
