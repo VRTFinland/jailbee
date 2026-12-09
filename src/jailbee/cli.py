@@ -12343,70 +12343,11 @@ def agent_restart_cmd(
         )
     as_mode = choose or any(value is not None for value in (agent, profile, model, resume))
     if as_mode:
-        from jailbee import agent_default
-        from jailbee.dashboard import agent_choice
+        from jailbee.agent_restart_choice import select_runner
 
-        offered = agent_default.catalog(cfg, incus, _load_global())
-        if not cfg.litellm_view().config.enabled:
-            offered = {k: v for k, v in offered.items() if k == "claude"}
-        if agent is None:
-            agent = prompting.choose_one(
-                "agent",
-                [prompting.Option(a, a, a) for a in agent_choice.runner_agents(len(offered) > 1)],
-                question="Agent for this session:",
-                default="claude",
-                always_ask=True,
-            )
-        if agent not in ("claude", "claude-jb"):
-            error(f"Unknown agent {agent!r}; choose from: claude, claude-jb")
-            raise typer.Exit(2)
-        if agent == "claude-jb":
-            profiles = {k: v for k, v in offered.items() if k != "claude"}
-            if not profiles:
-                error("claude-jb is unavailable: no LiteLLM profiles")
-                raise typer.Exit(5)
-            if profile is None:
-                profile = prompting.choose_one(
-                    "agent profile",
-                    agent_choice.profile_options(profiles, None),
-                    question="Agent profile for this session:",
-                    always_ask=True,
-                )
-        elif profile is not None:
-            error("Plain claude does not accept a profile")
-            raise typer.Exit(2)
-        selected = profile or "claude"
-        if selected not in offered:
-            error(f"Unknown profile {selected!r}; choose from: {', '.join(offered)}")
-            raise typer.Exit(5)
-        if model is None:
-            model = (
-                prompting.choose_one(
-                    "model tier",
-                    agent_choice.tier_options(offered[selected], None),
-                    question=f"Model tier for {selected}:",
-                    always_ask=True,
-                    default=agent_choice.DEFAULT_TIER,
-                )
-                or None
-            )
-        if model and model not in offered[selected]:
-            error(f"Unavailable model tier {model!r}; choose from: {', '.join(offered[selected])}")
-            raise typer.Exit(5)
-        if resume is None:
-            resume = (
-                prompting.choose_one(
-                    "conversation",
-                    [
-                        prompting.Option("resume", "Resume", "resume"),
-                        prompting.Option("fresh", "Fresh", "fresh"),
-                    ],
-                    question="Resume the conversation or start fresh?",
-                    default="resume",
-                    always_ask=True,
-                )
-                == "resume"
-            )
+        agent, profile, model, resume = select_runner(
+            cfg, incus, _load_global(), agent, profile, model, resume
+        )
     if not prompting.ask_confirm(
         f"Restart session {session} in {full}? The agent ends; "
         + ("the conversation resumes." if resume else "a fresh conversation starts."),
