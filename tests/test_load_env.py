@@ -32,6 +32,16 @@ def test_fallback_quota_and_memory(tmp_path: Path) -> None:
     assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16).workers == 8
 
 
+def test_ci_keeps_unscaled_budgets_unless_explicitly_overridden(tmp_path: Path) -> None:
+    (tmp_path / "cpu.pressure").write_text("some avg60=50.00\n")
+    settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={"CI": "true"}, cpus=4)
+    assert (settings.scale, settings.scale_source) == (1, "ci")
+    settings = load_env.resolve(
+        cgroup=tmp_path, proc=tmp_path, environ={"CI": "true", load_env.SCALE: "2"}, cpus=4
+    )
+    assert (settings.scale, settings.scale_source) == (2, "env")
+
+
 def test_overrides_and_clamps(tmp_path: Path) -> None:
     (tmp_path / "cpu.pressure").write_text("some avg60=1000\n")
     assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8).scale == 4

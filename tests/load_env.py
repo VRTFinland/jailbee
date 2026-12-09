@@ -63,6 +63,8 @@ def resolve(
         except ValueError:
             raise ValueError(f"{SCALE} must be a number from 1 to 8") from None
         scale_source = "env"
+    elif env.get("CI") == "true":
+        scale, scale_source = 1.0, "ci"
     else:
         pressure = _read(cgroup / "cpu.pressure")
         try:

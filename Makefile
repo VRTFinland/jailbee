@@ -1,5 +1,5 @@
 .PHONY: install install-web install-skill check build publish-testpypi \
-        changelog release site site-check docs-serve web web-test web-e2e web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots
+        changelog release site site-check docs-serve web web-test web-e2e web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots test-loaded
 
 # Use bash for recipe lines — the `release` target relies on bash features
 # (`set -euo pipefail`, `read -r -p`) that /bin/sh does not provide.
@@ -70,9 +70,20 @@ install-skill:
 web:
 	cd frontend && npm ci && npm run build
 
+# Resolve once in the recipe (after any load driver starts), not while parsing Make.
+# Only validated numeric assignments are printed to stdout; the reason goes to stderr.
+test-load = settings=$$(python3 -m tests.load_env --kind $(1)); export $$settings
+
 # Design-token enforcement (Stylelint) and browser unit tests (Vitest).
 web-test:
-	cd frontend && npm ci && npm run lint:styles && npm test
+	@set -e; \
+		args=(); \
+		if [[ $${CI:-} != true || -v JAILBEE_TEST_WORKERS ]]; then \
+			$(call test-load,vitest); args=(--maxWorkers "$$JAILBEE_TEST_WORKERS"); \
+		else \
+			export JAILBEE_TEST_TIME_SCALE="$${JAILBEE_TEST_TIME_SCALE-1}"; \
+		fi; \
+		cd frontend && npm ci && npm run lint:styles && npm test -- "$${args[@]}"
 
 # The web dashboard's end-to-end browser suite (tests_e2e/, #152): builds the
 # browser app as `make web` does, type-checks the suite, then drives the real
@@ -96,9 +107,15 @@ web-e2e:
 	@command -v npm >/dev/null 2>&1 || { echo "error: npm not found; the e2e suite needs the browser app built (Node.js 22.22+ or 24.15+ and npm)" >&2; exit 1; }
 	$(MAKE) web
 	MYPYPATH=src uv run --group e2e mypy tests_e2e
-	uv run --group e2e pytest $(E2E_FILES) -q --timeout 300 --dist worksteal \
-		--tracing retain-on-failure --screenshot only-on-failure \
-		--output $(E2E_OUTPUT) $(if $(E2E_MARK),-m "$(E2E_MARK)") $(E2E_ARGS)
+	@set -e; args=(); \
+		if [[ $${CI:-} != true || -v JAILBEE_TEST_WORKERS ]]; then \
+			$(call test-load,e2e); args=(-n "$$JAILBEE_TEST_WORKERS"); \
+		else \
+			export JAILBEE_TEST_TIME_SCALE="$${JAILBEE_TEST_TIME_SCALE-1}"; \
+		fi; \
+		uv run --group e2e pytest $(E2E_FILES) -rfE -q --timeout 300 --dist worksteal \
+			--tracing retain-on-failure --screenshot only-on-failure \
+			--output "$(E2E_OUTPUT)" $(if $(E2E_MARK),-m "$(E2E_MARK)") "$${args[@]}" $(E2E_ARGS)
 
 web-e2e-full:
 	$(MAKE) web-e2e E2E_MARK=
@@ -153,7 +170,13 @@ check:
 	uv run ruff check src/ tests/ tests_e2e/
 	uv run ruff format --check src/ tests/ tests_e2e/
 	uv run mypy src/
-	uv run pytest -n auto -q
+	@set -e; $(call test-load,pytest); uv run pytest -rfE -n "$$JAILBEE_TEST_WORKERS" -q
+
+# Run one suite under local CPU contention. The runner owns and reaps its workers.
+test-loaded: private override export LOADED_SUITE := $(value LOADED_SUITE)
+test-loaded: export LOADED_CPUS := $(LOADED_CPUS)
+test-loaded:
+	@exec python3 -m scripts.test_loaded
 
 # The documentation site generator, from the `docs` dependency group. Never a
 # bare `zensical`: the pinned version is the one the config was written for.

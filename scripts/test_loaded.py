@@ -47,14 +47,12 @@ def main() -> int:
     suite = env.get("LOADED_SUITE", "").strip()
     if suite and all(c.isalnum() or c in "_-" for c in suite) and "-" in suite:
         suite = "make " + suite
-    if not suite:
-        suite = f"uv run pytest -rfE -n {resolve().workers}"
     if env.get("CI", "").lower() not in ("", "0", "false"):
-        return subprocess.call(suite, shell=True, env=env)
+        return subprocess.call(suite or "uv run pytest -rfE", shell=True, env=env)
 
     allowed = sorted(os.sched_getaffinity(0))
     try:
-        count = int(env.get("LOADED_CPUS", str(len(allowed))))
+        count = int(env.get("LOADED_CPUS") or len(allowed))
         if count < 1 or count > len(allowed):
             raise ValueError
     except ValueError:
@@ -63,15 +61,12 @@ def main() -> int:
     os.sched_setaffinity(0, set(allowed[:count]))
     baseline = pressure()
     stress = shutil.which("stress-ng")
-    if stress:
-        command = [stress, "--cpu", str(count)]
-    else:
-        code = (
-            "import os\nfor _ in range(%d - 1):\n if os.fork() == 0: break\nwhile True: pass"
-            % count
-        )
-        command = [sys.executable, "-c", code]
-    hog = None
+    commands = (
+        [[stress, "--cpu", str(count)]]
+        if stress
+        else [[sys.executable, "-c", "while True: pass"]] * count
+    )
+    hogs: list[subprocess.Popen[bytes]] = []
     child = None
 
     def interrupted(signum: int, _frame: object) -> None:
@@ -80,10 +75,11 @@ def main() -> int:
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     try:
-        hog = subprocess.Popen(command, start_new_session=True)
+        for command in commands:
+            hogs.append(subprocess.Popen(command, start_new_session=True))
         deadline = time.monotonic() + 30
-        while True:
-            if hog.poll() is not None:
+        while baseline is not None:
+            if any(hog.poll() is not None for hog in hogs):
                 raise RuntimeError("CPU load generator exited during warmup")
             current = pressure()
             if baseline is not None and current is not None and current > baseline:
@@ -110,7 +106,7 @@ def main() -> int:
     finally:
         if child is not None:
             stop(child)
-        if hog is not None:
+        for hog in hogs:
             stop(hog)
 
 
