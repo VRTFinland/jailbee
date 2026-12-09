@@ -116,7 +116,8 @@ from jailbee.state_service.protocol import UserNotification
 #    archive a pending question or wait, acknowledge a failure), answered by
 #    ``resolve_result``.
 # 66 makes browser Destroy confirmation precede the forced command.
-PROTOCOL_VERSION = 66
+# 67 (#248) adds runner selection to the live session restart request.
+PROTOCOL_VERSION = 67
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

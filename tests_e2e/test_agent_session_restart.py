@@ -14,7 +14,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from jailbee.prompt_channel import Prompt
+from jailbee.prompt_channel import Prompt, WireOption
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import log_in_with_pin
@@ -25,16 +25,18 @@ NEW_SESSION = "22222222-2222-4222-8222-222222222222"
 
 
 @pytest.mark.parametrize("surface", ["session", "container"])
-@pytest.mark.parametrize("choose", [False, True])
+@pytest.mark.parametrize("mode", ["plain", "fresh", "resume"])
 def test_restart_replaces_the_session_and_reader_follows(
     make_server: Callable[..., E2EServer],
     page: Page,
     tmp_path: Path,
     surface: str,
-    choose: bool,
+    mode: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from jailbee.web.actions import BrowserActions
+
+    choose = mode != "plain"
 
     original = BrowserActions.start_command
 
@@ -126,17 +128,41 @@ def test_restart_replaces_the_session_and_reader_follows(
         state="awaiting",
     )
     source.entries[run.entry_id] = entry
+    question = page.get_by_role("dialog", name="Command question", exact=True)
+    step = 1
+    if choose:
+        for title, options, default, answer in (
+            ("Agent for this session:", ("claude", "claude-jb"), "claude", "claude-jb"),
+            ("Agent profile for this session:", ("work", "personal"), "personal", "work"),
+            ("Model tier for work:", ("opus", "sonnet"), "sonnet", "opus"),
+            ("Resume the conversation or start fresh?", ("Resume", "Fresh"), "Resume", mode.title()),
+        ):
+            prompt = Prompt(
+                step,
+                "choose_one",
+                title,
+                options=tuple(WireOption(value, value, value) for value in options),
+                default=default,
+            )
+            source.questions[run.entry_id] = ActionQuestion(run.entry_id, step, prompt, True)
+            publish(SESSION_ID)
+            expect(question).to_contain_text(title)
+            expect(question.get_by_role("radio", name=default, exact=True)).to_be_checked()
+            question.get_by_role("radio", name=answer, exact=True).check()
+            question.get_by_role("button", name="OK", exact=True).click()
+            wait_until(lambda: len(source.answers) == step)
+            assert source.answers[-1] == (run.entry_id, step, answer)
+            step += 1
     source.questions[run.entry_id] = ActionQuestion(
-        run.entry_id, 1, Prompt(1, "confirm", "Restart session?", default=False), True
+        run.entry_id, step, Prompt(step, "confirm", "Restart session?", default=False), True
     )
     publish(SESSION_ID)
-    question = page.get_by_role("dialog", name="Command question", exact=True)
     expect(question).to_contain_text("Restart session?")
     question.get_by_role("button", name="Yes", exact=True).click()
-    wait_until(lambda: bool(source.answers))
-    assert source.answers[-1] == (run.entry_id, 1, True)
-    # The runner reports the exact replacement identity. Another session or the
-    # old transcript must not be mistaken for this fresh, empty session.
+    wait_until(lambda: len(source.answers) == step)
+    assert source.answers[-1] == (run.entry_id, step, True)
+    # A resumed Claude session keeps its transcript identity even with the proxy runner.
+    restarted_id = SESSION_ID if mode == "resume" else NEW_SESSION
     (project / f"{NEW_SESSION}.jsonl").write_text(
         json.dumps(
             {
@@ -159,13 +185,18 @@ def test_restart_replaces_the_session_and_reader_follows(
             {
                 "jailbee_agent_restart": {
                     "container": "work-main",
-                    "session_id": NEW_SESSION,
-                    "agent": "claude",
+                    "session_id": restarted_id,
+                    "agent": "claude-jb" if choose else "claude",
                 }
             }
         ),
     )
-    publish(NEW_SESSION)
-    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{NEW_SESSION}")
-    expect(page.locator(".transcript .entry.user")).to_have_count(0)
-    expect(page.get_by_role("heading", name="Original session", exact=True)).to_have_count(0)
+    # The old live mark may already be visible when the resumed action finishes.
+    publish(restarted_id)
+    expect(question).to_have_count(0)
+    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{restarted_id}")
+    if mode == "resume":
+        expect(page.get_by_role("heading", name="Original session", exact=True)).to_be_visible()
+    else:
+        expect(page.locator(".transcript .entry.user")).to_have_count(0)
+        expect(page.get_by_role("heading", name="Original session", exact=True)).to_have_count(0)
