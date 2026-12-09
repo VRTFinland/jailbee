@@ -78,7 +78,6 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .actions-cell { width: var(--md-target-min); padding-inline: 0; }
 /* Reserve the full target before the server delivers the action menu. */
 .row-actions { display: grid; place-items: center; min-height: var(--md-target-min); }
-@media (hover: hover) {
-    .container-row:not(:hover, :focus-within) .actions-cell:not(:has([aria-expanded='true'])) { opacity: 0; }
-}
+td:first-child { padding-inline-start: var(--list-gutter, var(--md-space-16)); }
+.actions-cell { padding-inline-end: var(--list-gutter, var(--md-space-16)); }
 </style>

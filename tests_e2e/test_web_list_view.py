@@ -177,7 +177,6 @@ def test_list_details_dock_and_leave_rows_usable(
     assert details["width"] / (scale / 100) == pytest.approx(
         int(handle.get_attribute("aria-valuenow") or "0"), abs=1
     )
-    assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
     assert viewport is not None and details is not None
     assert viewport["x"] + viewport["width"] <= details["x"] + 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -191,7 +190,6 @@ def test_list_details_dock_and_leave_rows_usable(
         assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(
             widest * scale / 100, abs=1
         )
-        assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
         handle.press("ArrowRight")
         expect(handle).to_have_attribute("aria-valuenow", str(widest - 16))
         assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(

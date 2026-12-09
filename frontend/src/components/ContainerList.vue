@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 import type {ColumnHead, RepoRow} from '../protocol'
-import {fitListColumns} from './listColumns'
 import ContainerListRow from './ContainerListRow.vue'
 import ColumnChooser from './ColumnChooser.vue'
 import {useDashboard} from '../dashboard'
@@ -22,8 +21,7 @@ const viewport = ref<HTMLElement>()
 const heading = ref<HTMLTableSectionElement>()
 const headingHeight = ref<number>()
 defineExpose({viewport})
-const width = ref(Infinity)
-const shown = computed(() => fitListColumns(props.columns, width.value))
+const shown = computed(() => props.columns)
 const indices = computed(() => shown.value.map(column => props.columns.indexOf(column)))
 let observer: ResizeObserver | undefined
 onMounted(() => {
@@ -31,7 +29,6 @@ onMounted(() => {
     observer = new ResizeObserver(entries => {
         for (const entry of entries) {
             if (entry.target === heading.value) headingHeight.value = entry.borderBoxSize?.[0]?.blockSize ?? heading.value?.offsetHeight
-            else if (entry.contentRect.width > 0) width.value = entry.contentRect.width
         }
     })
     observer.observe(viewport.value)
@@ -68,7 +65,8 @@ onBeforeUnmount(() => observer?.disconnect())
 <style scoped>
 .table-scroll { isolation: isolate; overflow: auto; overscroll-behavior: contain; scroll-padding-top: var(--table-heading-height, var(--md-space-32)); flex: 1 1 auto; min-height: 0; }
 table { min-width: var(--list-table-min, var(--md-layout-list-table-min)); width: 100%; border-collapse: separate; border-spacing: 0; }
-.table-scroll { padding-inline: var(--list-gutter, var(--md-space-16)); }
+thead th:first-child, .repo-row th { padding-inline-start: var(--list-gutter, var(--md-space-16)); }
+thead th:last-child { padding-inline-end: var(--list-gutter, var(--md-space-16)); }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
 thead th { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
