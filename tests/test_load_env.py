@@ -32,6 +32,13 @@ def test_fallback_quota_and_memory(tmp_path: Path) -> None:
     assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16).workers == 8
 
 
+def test_e2e_pool_reserves_memory_for_the_browser_process_tree(tmp_path: Path) -> None:
+    (tmp_path / "memory.max").write_text(str(12 * 1024**3))
+    (tmp_path / "memory.current").write_text(str(4 * 1024**3))
+    settings = load_env.resolve(kind="e2e", cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8)
+    assert (settings.workers, settings.worker_source) == (2, "memory")
+
+
 def test_ci_keeps_unscaled_budgets_unless_explicitly_overridden(tmp_path: Path) -> None:
     (tmp_path / "cpu.pressure").write_text("some avg60=50.00\n")
     settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={"CI": "true"}, cpus=4)
