@@ -231,8 +231,8 @@ provide(SESSION_MENU_IO, {
     start() {},
 })
 const BREADCRUMB_ORCHESTRATOR: ContainerRow = {...CARD_SAMPLES[1]!, name: 'sample-orchestrator', short_name: 'orchestrator', orchestrator: true, child: null, child_count: 2}
-const BREADCRUMB_CHILD: ContainerRow = {...CARD_SAMPLES[5]!, name: 'sample-child', short_name: 'child', orchestrator: false, child_count: 0, child: {orchestrator: BREADCRUMB_ORCHESTRATOR.name, orchestrator_short_name: BREADCRUMB_ORCHESTRATOR.short_name, state: 'working', runner: null}}
-const BREADCRUMB_STOPPED_CHILD: ContainerRow = {...BREADCRUMB_CHILD, name: 'sample-stopped', short_name: 'stopped', state: 'Stopped'}
+const BREADCRUMB_CHILD: ContainerRow = {...CARD_SAMPLES[2]!, name: 'sample-child', short_name: 'child', child: {orchestrator: BREADCRUMB_ORCHESTRATOR.name, orchestrator_short_name: BREADCRUMB_ORCHESTRATOR.short_name, state: 'working', runner: null}}
+const BREADCRUMB_STOPPED_CHILD: ContainerRow = {...CARD_SAMPLES[5]!, name: 'sample-stopped', child: {...BREADCRUMB_CHILD.child!, state: 'done'}}
 const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
 const BREADCRUMB_FAMILY_REPO = {prefix: BREADCRUMB_REPO.prefix, containers: [BREADCRUMB_CONTAINER, BREADCRUMB_ORCHESTRATOR, BREADCRUMB_CHILD, BREADCRUMB_STOPPED_CHILD]}
 const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
