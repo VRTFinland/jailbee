@@ -55,6 +55,44 @@ async function chooseFilter(wrapper: ReturnType<typeof mount>, name: string) {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it('offers explicit sorting and hiding from column menus', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.viewSettings = {type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'state', label: 'ST', sortable: false, sort_desc_first: false},
+        ]}
+        const save = vi.spyOn(dashboard, 'saveViewColumns')
+        const sort = vi.spyOn(dashboard, 'sortViewDirection')
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('button[aria-label="NAME column menu"]').trigger('click')
+        await flushPromises()
+        expect(queryByRole(document.body, 'menuitem', {name: 'Hide column'})).toBeNull()
+        getByRole(document.body, 'menuitem', {name: 'Sort descending'}).click()
+        expect(sort).toHaveBeenCalledWith('name', true)
+        await flushPromises()
+        await wrapper.get('button[aria-label="ST column menu"]').trigger('click')
+        await flushPromises()
+        expect(queryByRole(document.body, 'menuitem', {name: 'Sort ascending'})).toBeNull()
+        getByRole(document.body, 'menuitem', {name: 'Hide column'}).click()
+        expect(save).toHaveBeenCalledWith(['name'])
+    })
+
+    it('opens the shared chooser from a header without invoking row shortcuts', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.viewSettings = {type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'state', label: 'ST', sortable: false, sort_desc_first: false},
+        ]}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view, cursor: 'alpha-1'}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const trigger = wrapper.get('button[aria-label="ST column menu"]')
+        await trigger.trigger('keydown', {key: 'Enter'})
+        expect(wrapper.emitted('open')).toBeUndefined()
+        await flushPromises()
+        getByRole(document.body, 'menuitem', {name: 'Columns…'}).click()
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: 'Columns'})).toBeTruthy()
+    })
+
     it('keeps every enabled column at narrow widths', async () => {
         const original = globalThis.ResizeObserver
         globalThis.ResizeObserver = class {

@@ -446,6 +446,41 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     assert header["y"] >= title["y"] + title["height"] - 1
 
 
+def test_header_menu_reveals_on_hover_and_focus(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    header = page.get_by_role("columnheader", name="NAME", exact=True)
+    menu = header.get_by_role("button", name="NAME column menu")
+    expect(menu).to_have_css("opacity", "1")  # The parent controls visibility.
+    holder = header.locator(".column-menu")
+    expect(holder).to_have_css("opacity", "0")
+    header.hover()
+    expect(holder).to_have_css("opacity", "1")
+    page.mouse.move(0, 0)
+    menu.focus()
+    expect(holder).to_have_css("opacity", "1")
+    menu.press("Enter")
+    expect(page.get_by_role("menuitem", name="Sort ascending")).to_be_focused()
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    page.reload()
+    menu = page.get_by_role("button", name="NAME column menu")
+    expect(menu.locator("xpath=../..")).to_have_css("opacity", "1")
+    menu.tap()
+    page.get_by_role("menuitem", name="Columns…").tap()
+    expect(page.get_by_role("dialog", name="Columns")).to_be_visible()
+    chooser = page.get_by_role("button", name="Choose columns")
+    box = chooser.bounding_box()
+    assert box is not None and 0 <= box["x"] < 390
+
+
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})

@@ -7,6 +7,9 @@ import {useDashboard} from '../dashboard'
 import OutboxDialog from './OutboxDialog.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
+import Menu from './ui/Menu.vue'
+import IconButton from './ui/IconButton.vue'
+import type {MenuEntry} from './ui/menuTree'
 
 const dashboard = useDashboard()
 const shortcut = ref<{name: string; kind: 'outbox' | 'orchestration'}>()
@@ -21,6 +24,23 @@ const viewport = ref<HTMLElement>()
 const heading = ref<HTMLTableSectionElement>()
 const headingHeight = ref<number>()
 defineExpose({viewport})
+const chooserOpen = ref(false)
+const chooserAnchor = ref<HTMLElement>()
+function columnItems(name: string): MenuEntry[] {
+    return [
+        ...(props.sortable.has(name) ? [{value: 'asc', label: 'Sort ascending'}, {value: 'desc', label: 'Sort descending'}] : []),
+        ...(name !== 'name' ? [{value: 'hide', label: 'Hide column'}] : []),
+        {value: 'columns', label: 'Columns…'},
+    ]
+}
+function columnAction(name: string, action: string) {
+    if (action === 'asc' || action === 'desc') dashboard?.sortViewDirection(name, action === 'desc')
+    else if (action === 'hide') dashboard?.saveViewColumns(dashboard.state.viewSettings!.columns.filter(column => column !== name))
+    else if (action === 'columns') {
+        chooserAnchor.value?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
+        chooserOpen.value = true
+    }
+}
 const shown = computed(() => props.columns)
 const indices = computed(() => shown.value.map(column => props.columns.indexOf(column)))
 let observer: ResizeObserver | undefined
@@ -42,11 +62,12 @@ onBeforeUnmount(() => observer?.disconnect())
         <table aria-label="Containers">
             <thead ref="heading">
                 <tr>
-                    <th v-for="column in shown" :key="column.name" scope="col" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
+                    <th v-for="column in shown" :key="column.name" scope="col" :aria-label="column.header" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
                         <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
+                        <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" compact /></template></Menu></span>
                     </th>
-                    <th scope="col"><span class="visually-hidden">Actions</span><ColumnChooser v-if="dashboard?.state.viewSettings" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></th>
+                    <th scope="col"><span class="visually-hidden">Actions</span><span ref="chooserAnchor"><ColumnChooser v-if="dashboard?.state.viewSettings" v-model:open="chooserOpen" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></span></th>
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
@@ -72,6 +93,10 @@ th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairli
 thead th { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 thead .identity-cell { z-index: var(--md-layer-panel); }
 .sort-mark { margin-inline-start: var(--md-space-4); }
+@media (hover: hover) and (pointer: fine) {
+    .column-menu { opacity: 0; }
+    th:hover .column-menu, th:focus-within .column-menu { opacity: 1; }
+}
 thead button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
 .repo-heading-sticky { position: sticky; inset-inline-start: var(--md-space-8); width: fit-content; max-width: 100%; }

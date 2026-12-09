@@ -6,6 +6,7 @@ import IconButton from './ui/IconButton.vue'
 
 const props = defineProps<{settings: ViewSettings; pending?: boolean; error?: string | null}>()
 const emit = defineEmits<{change: [columns: string[]]}>()
+const open = defineModel<boolean>('open', {default: false})
 const order = ref<string[]>([])
 const enabled = ref<string[]>([])
 const dragged = ref<string | null>(null)
@@ -56,7 +57,7 @@ function drop(target: string) {
 </script>
 
 <template>
-    <Dialog title="Columns" placement="popover" preserve-scroll>
+    <Dialog v-model:open="open" title="Columns" placement="popover" preserve-scroll>
         <template #trigger><IconButton icon="settings" label="Choose columns" compact :busy="pending" /></template>
         <p class="hint">Drag to reorder</p>
         <p v-if="pending" role="status" class="hint">Saving columns...</p>

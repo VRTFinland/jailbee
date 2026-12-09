@@ -1193,6 +1193,12 @@ export class Dashboard {
         this.saveViewSettings(settings.columns, name, settings.sort_field === name ? !settings.sort_desc : field.sort_desc_first)
     }
 
+    sortViewDirection(name: string, desc: boolean): void {
+        const settings = this.pendingViewSettings ?? this.state.viewSettings
+        if (!settings || !this.state.viewSettings?.fields.some(field => field.name === name && field.sortable)) return
+        this.saveViewSettings(settings.columns, name, desc)
+    }
+
     /** Saves shared list columns and sorting. Newer writes supersede older acknowledgements. */
     saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean): void {
         if (!this.socket || !this.state.connected) {
