@@ -313,6 +313,34 @@ describe('breadcrumb sibling switcher', () => {
         expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container')))
             .toEqual([row.name, ...repo.containers.slice(1).map(container => container.name)])
     })
+    it('groups the current orchestrator’s children and a child’s orchestrator without duplicates', async () => {
+        const {wrapper, dialog} = await popup('container')
+        const make = (name: string, parent: string | null, state = 'Running', orchestrator = false) => ({
+            ...structuredClone(row), name, short_name: name, state, orchestrator,
+            child: parent ? {orchestrator: parent, orchestrator_short_name: parent, state: 'working', runner: null} : null,
+        })
+        const parent = make('parent', null, 'Running', true)
+        const running = make('running', 'parent')
+        const stopped = make('stopped', 'parent', 'Stopped')
+        const other = make('other', null)
+        const nested = make('nested', 'running')
+        const family = {...repo, containers: [parent, running, stopped, other, nested]}
+        updateSettings({menuOrder: 'name'})
+        try {
+            await wrapper.setProps({repo: family, row: parent})
+            const sequence = () => Array.from(dialog.querySelectorAll('[data-container], [role="heading"]')).map(el => el.getAttribute('data-container') ?? el.textContent?.trim())
+            expect(sequence()).toEqual(['parent', 'Child containers', 'running', 'stopped', 'Other containers', 'nested', 'other'])
+            expect(dialog.querySelector('[data-container="stopped"]')?.getAttribute('data-state')).toBe('Stopped')
+            await wrapper.setProps({row: running})
+            expect(sequence()).toEqual(['running', 'Orchestrator', 'parent', 'Other containers', 'nested', 'other', 'stopped'])
+            await wrapper.setProps({row: other})
+            expect(sequence()).toEqual(['other', 'Other containers', 'nested', 'parent', 'running', 'stopped'])
+            await wrapper.setProps({repo: {...family, containers: [running, stopped]}, row: running})
+            expect(sequence()).toEqual(['running', 'Other containers', 'stopped'])
+        } finally {
+            updateSettings({menuOrder: 'recent'})
+        }
+    })
     it('omits the Other containers heading when the current container has no siblings', async () => {
         const {wrapper, dialog} = await popup('container')
         await wrapper.setProps({repo: {...repo, containers: [row]}})
