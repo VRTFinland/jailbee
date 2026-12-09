@@ -2,7 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
-import {apiFetch} from "../api"
+import {useFileStepping} from "../composables/useFileStepping"
 import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
 import FilePathHeader from "./ui/FilePathHeader.vue"
@@ -34,58 +34,12 @@ const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const metadata = ref<FileEntry | null>(null)
 const drawerHidden = ref<boolean | null>(null)
 const hidden = computed(() => drawerHidden.value ?? props.hidden ?? false)
-const siblings = ref<string[]>([])
-const parentPath = (file: string) => file.slice(0, file.lastIndexOf("/")) || "/"
 const resolvedPath = computed(() => metadata.value?.path ?? path.value)
-const folder = computed(() => {
-    if (!path.value || !metadata.value || metadata.value.kind === "directory") return null
-    // Keep an absolute symlink in the listing the user opened it from.
-    return parentPath(path.value.startsWith("/") ? path.value : resolvedPath.value)
-})
-const index = computed(() => siblings.value.indexOf(path.value.startsWith("/") ? path.value : resolvedPath.value))
-let cache: {key: string; files: Promise<string[]>} | undefined
 watch(path, value => { if (!value) drawerHidden.value = null })
-watch([folder, () => props.container, hidden], async ([directory, container, showHidden], _, onCleanup) => {
-    if (!directory || !container) {
-        if (!path.value || metadata.value?.kind === "directory") cache = undefined
-        siblings.value = []
-        return
-    }
-    const key = JSON.stringify([container, directory, showHidden])
-    if (cache?.key !== key) {
-        siblings.value = []
-        const query = new URLSearchParams({path: directory, show_hidden: String(showHidden)})
-        const files = apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(container)}/files/entry?${query}`)
-            .then(result => result.kind === "directory"
-                ? result.entries.filter(item => item.type === "file").map(item => `${directory === "/" ? "" : directory}/${item.name}`)
-                : [])
-        cache = {key, files}
-    }
-    const request = cache
-    let cancelled = false
-    onCleanup(() => { cancelled = true })
-    try {
-        const files = await request.files
-        if (!cancelled) siblings.value = files
-    } catch { if (cache === request) cache = undefined }
-}, {immediate: true})
-function step(delta: number) {
-    const next = index.value >= 0 ? siblings.value[index.value + delta] : undefined
-    if (!next || size.value === "minimized") return false
-    void router.replace(destination(next))
-    return true
-}
-function onKeydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const target = event.target
-    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"]')) return
-    if (window.getSelection()?.toString()) return
-    const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0
-    if (delta && step(delta)) {
-        event.preventDefault()
-        event.stopPropagation()
-    }
-}
+const {siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
+    path, computed(() => props.container), hidden, metadata,
+    next => { void router.replace(destination(next)) }, () => size.value !== "minimized",
+)
 function resize() {
     const wasPhone = phone.value
     phone.value = window.innerWidth < 768
@@ -142,7 +96,7 @@ const menuItems = computed(() => [
     {value: "maximize", label: size.value === "maximized" ? "Restore dialog size" : "Maximize dialog"},
 ])
 function action(value: string) {
-    if (value === "refresh") void reader.value?.refresh()
+    if (value === "refresh") { refreshSiblings(); void reader.value?.refresh() }
     else if (value === "download") void reader.value?.download()
     else if (value === "maximize") size.value = size.value === "maximized" ? "normal" : "maximized"
 }
@@ -162,10 +116,10 @@ function action(value: string) {
             </div>
             <div class="file-details">
                 <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
-                <div v-if="index >= 0" class="file-actions">
-                    <IconButton icon="back" label="Previous file" :disabled="index === 0" @click="step(-1)" />
-                    <span>{{ index + 1 }} / {{ siblings.length }}</span>
-                    <IconButton icon="forward" label="Next file" :disabled="index === siblings.length - 1" @click="step(1)" />
+                <div v-if="metadata && metadata.kind !== 'directory'" class="file-actions">
+                    <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
+                    <span v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></span><span v-else role="status">{{ status }}</span>
+                    <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                 </div>
                 <div class="file-actions">
                     <template v-if="metadata?.kind === 'markdown'">

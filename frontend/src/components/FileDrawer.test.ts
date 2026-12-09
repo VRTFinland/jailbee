@@ -47,6 +47,31 @@ describe("FileDrawer navigation", () => {
         expect(router.currentRoute.value.query).toEqual({file: "/repo/two.md"})
         expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
     })
+    it("refreshes the sibling listing and marks truncated results", async () => {
+        let count = 1
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", truncated: count > 1, entries: [{name: "one.md", type: "file"}, ...(count > 1 ? [{name: "two.md", type: "file"}] : [])]} : {path, kind: "text", lines: []})
+        }))
+        await render()
+        expect(document.body.textContent).toContain("1 / 1")
+        count = 2
+        getByRole(document.body, "button", {name: "Refresh file"}).click()
+        await settle()
+        expect(document.body.textContent).toContain("1 / 2 (partial)")
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it("explains when sibling navigation fails", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return path === "/repo" ? new Response("error", {status: 500}) : Response.json({path, kind: "text", lines: []})
+        }))
+        await render()
+        expect(document.body.textContent).toContain("File navigation unavailable")
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
+    })
+
     it("steps from a home-relative deep link through the resolved folder", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")

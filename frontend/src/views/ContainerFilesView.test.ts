@@ -21,6 +21,27 @@ describe("container file browser", () => {
         vi.unstubAllGlobals()
     })
 
+    it("steps a directly opened file by replacing its path and preserves unrelated query", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async input => {
+            const url = new URL(String(input), location.origin)
+            if (url.pathname.includes("mode")) return Response.json({mode: "dashboard"})
+            const path = url.searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", entries: [{name: "a.txt", type: "file"}, {name: "b.txt", type: "file"}], truncated: false} : {path, kind: "text", lines: []})
+        }))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/repo/a.txt?line=2&keep=yes")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}})
+        await flushPromises()
+        expect(wrapper.text()).toContain("1 / 2")
+        await wrapper.get('button[aria-label="Next file"]').trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/containers/c/files/repo/b.txt")
+        expect(router.currentRoute.value.query).toEqual({keep: "yes"})
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+
     it("opens ancestors of a resolved directory on the page", async () => {
         setToken("session")
         vi.stubGlobal("fetch", vi.fn(async input => String(input).includes("mode")
