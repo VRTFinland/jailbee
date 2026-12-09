@@ -296,8 +296,9 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             )
         entry = entries[0]
         argv = replay_argv(entry.launcher)
-        override_model = model
-        choosing = agent is not None or profile is not None or model is not None
+        # An explicitly selected runner with no tier uses that runner's default.
+        replace_model = agent is not None or model is not None
+        choosing = replace_model or profile is not None
         if choosing:
             if agent is None:
                 agent = (
@@ -328,19 +329,17 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 if skip:
                     skip = False
                     continue
-                if arg in ("-P", "--profile") or (
-                    arg == "--model" and (agent is not None and override_model is not None)
-                ):
+                if arg in ("-P", "--profile") or (arg == "--model" and replace_model):
                     skip = True
                     continue
                 if arg.startswith(("--profile=", "-P")) or (
-                    arg.startswith("--model=") and override_model is not None
+                    arg.startswith("--model=") and replace_model
                 ):
                     continue
                 cleaned.append(arg)
             argv = [agent] + (["-P", profile] if agent == "claude-jb" and profile else []) + cleaned
-            if override_model:
-                argv += ["--model", override_model]
+            if model:
+                argv += ["--model", model]
         # claude-jb may have resolved a default profile before execing Claude.
         # Pin that recorded profile, never today's container default.
         if not choosing and session.profile and session.profile != "claude":

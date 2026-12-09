@@ -440,6 +440,19 @@ def test_restart_overrides_runner_and_resumes(mocker):
     assert "--session-id" not in run
 
 
+def test_restart_as_uses_selected_runner_default_model(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "jb.old.opus"],
+        None,
+        overrides={"agent": "claude", "model": None, "resume": True},
+    )
+    assert result.code == "restarted"
+    run = opened.call_args.args[3]
+    assert f"claude --resume {SID}" in run
+    assert "--model" not in run
+
+
 def test_restart_overrides_fresh_session(mocker):
     result, _, opened = _restart_case(
         mocker,
