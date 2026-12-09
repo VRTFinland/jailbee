@@ -409,7 +409,7 @@ def test_gallery_snapshot(
     if selected is None or "breadcrumb-popups" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
-        for name, heading in (
+        for name, section_heading in (
             ("Orchestrator", "Child containers"),
             ("Child", "Orchestrator"),
         ):
@@ -418,7 +418,7 @@ def test_gallery_snapshot(
             trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
             trigger.click()
             overlay = page.get_by_role("dialog", name=label, exact=True)
-            expect(overlay.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            expect(overlay.get_by_role("heading", name=section_heading, exact=True)).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}"
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
