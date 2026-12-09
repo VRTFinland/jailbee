@@ -12,6 +12,7 @@ from typing import Literal
 import pytest
 from playwright.sync_api import Browser, CDPSession, Locator, Page, expect
 
+from tests.load_env import scaled
 from tests_e2e.image_snapshots import assert_image_matches
 
 # The full tier only (`make web-e2e-full`), the whole module: every test here
@@ -283,7 +284,7 @@ def test_gallery_snapshot(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     # Token labels use the platform monospace stack. Pin its Linux face so CI
@@ -700,7 +701,7 @@ def test_group_capture_is_stable_with_an_identity_transformed_panel(
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -736,7 +737,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -783,7 +784,7 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -888,7 +889,7 @@ def test_group_capture_clears_the_details_sheet(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     page.locator("html").evaluate(
