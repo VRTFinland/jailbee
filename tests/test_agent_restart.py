@@ -225,6 +225,7 @@ def test_restart_cli_passes_explicit_overrides(mocker):
 
 
 def test_restart_choose_prompts_and_defaults_to_resume(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
     mocker.patch("jailbee.agent_default.problems", return_value=[])
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
@@ -232,7 +233,7 @@ def test_restart_choose_prompts_and_defaults_to_resume(mocker):
     mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
     mocker.patch.object(prompting, "is_interactive", return_value=True)
     picker = mocker.patch.object(
-        prompting, "_select", side_effect=lambda noun, options, **kw: options[0].value
+        prompting, "_select", side_effect=lambda noun, options, **kw: kw["default"]
     )
     mocker.patch.object(prompting, "_confirm", return_value=True)
     restarted = mocker.patch.object(
@@ -248,6 +249,7 @@ def test_restart_choose_prompts_and_defaults_to_resume(mocker):
 
 
 def test_restart_unavailable_proxy_refused_before_restart(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
     mocker.patch.object(cli, "_load_global", return_value=Mock())
@@ -260,6 +262,7 @@ def test_restart_unavailable_proxy_refused_before_restart(mocker):
 
 
 def test_restart_choose_requires_agent_noninteractive(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
     mocker.patch.object(cli, "_load_global", return_value=Mock())
