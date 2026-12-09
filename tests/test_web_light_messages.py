@@ -13,6 +13,7 @@ from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import START, FakeSourceFactory, flat_items, snapshot, wait_until
 
 
@@ -340,7 +341,8 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
         assert ws.receive_json()["type"] == "hello"
         send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
         with pytest.raises(WebSocketDisconnect) as closed:
-            for _ in range(200):
+            deadline = time.monotonic() + scaled(2)
+            while time.monotonic() < deadline:
                 time.sleep(0.01)
                 send(ws, "get_card_settings")
                 while ws.receive_json()["type"] != "card_settings":
