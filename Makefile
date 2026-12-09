@@ -72,7 +72,7 @@ web:
 
 # Resolve once in the recipe (after any load driver starts), not while parsing Make.
 # Only validated numeric assignments are printed to stdout; the reason goes to stderr.
-test-load = settings=$$(python3 -m tests.load_env --kind $(1)); export $$settings
+test-load = settings=$$(python3 -m tests.load_env --kind $(1)); export $$settings; printf '%s\n' "$$settings"
 
 # Design-token enforcement (Stylelint) and browser unit tests (Vitest).
 web-test:

@@ -302,7 +302,9 @@ def test_gallery_snapshot(
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     if pytestconfig.getoption("--list-gallery-groups"):
         slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
-        print(f"GALLERY_GROUPS={','.join(slugs)}")
+        # The logo breadcrumb has additional portal captures, separate from
+        # the in-panel Breadcrumb popups group.
+        print(f"GALLERY_GROUPS={','.join([*slugs, 'repository-menus'])}")
         return
     raw_groups = pytestconfig.getoption("--gallery-groups")
     selected = (
