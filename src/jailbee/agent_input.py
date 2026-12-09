@@ -300,8 +300,11 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         choosing = agent is not None or profile is not None or model is not None
         if choosing:
             if agent is None:
-                agent = ("claude-jb" if profile or session.profile and session.profile != "claude"
-                         else argv[0].rsplit("/", 1)[-1])
+                agent = (
+                    "claude-jb"
+                    if profile or (session.profile and session.profile != "claude")
+                    else argv[0].rsplit("/", 1)[-1]
+                )
             if agent == "claude-jb" and profile is None:
                 profile = session.profile if session.profile != "claude" else None
                 if not profile:
@@ -325,10 +328,14 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 if skip:
                     skip = False
                     continue
-                if arg in ("-P", "--profile") or (arg == "--model" and (agent is not None and override_model is not None)):
+                if arg in ("-P", "--profile") or (
+                    arg == "--model" and (agent is not None and override_model is not None)
+                ):
                     skip = True
                     continue
-                if arg.startswith(("--profile=", "-P")) or (arg.startswith("--model=") and override_model is not None):
+                if arg.startswith(("--profile=", "-P")) or (
+                    arg.startswith("--model=") and override_model is not None
+                ):
                     continue
                 cleaned.append(arg)
             argv = [agent] + (["-P", profile] if agent == "claude-jb" and profile else []) + cleaned

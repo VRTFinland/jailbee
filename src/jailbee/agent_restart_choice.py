@@ -14,8 +14,13 @@ if TYPE_CHECKING:
 
 
 def select_runner(
-    cfg: "Config", incus: "Incus", gcfg: "GlobalConfig", agent: str | None,
-    profile: str | None, model: str | None, resume: bool | None,
+    cfg: "Config",
+    incus: "Incus",
+    gcfg: "GlobalConfig",
+    agent: str | None,
+    profile: str | None,
+    model: str | None,
+    resume: bool | None,
 ) -> tuple[str, str | None, str | None, bool]:
 
     offered = agent_default.catalog(cfg, incus, gcfg)

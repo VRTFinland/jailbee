@@ -407,7 +407,10 @@ def _restart_case(
         mocker.patch("jailbee.agent_default.problems", return_value=[])
         mocker.patch.object(prompting, "is_interactive", return_value=True)
         mocker.patch.object(prompting, "_confirm", return_value=True)
-        result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"])
+        result = CliRunner().invoke(
+            cli.app,
+            ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+        )
     else:
         result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))
     return result, incus, opened
@@ -544,7 +547,9 @@ def test_restart_unknown_baseline_uses_latest(mocker):
 
 def test_restart_partial_model_override(mocker):
     result, _, opened = _restart_case(
-        mocker, ["claude", "--model", "sonnet"], None,
+        mocker,
+        ["claude", "--model", "sonnet"],
+        None,
         overrides={"model": "opus"},
     )
     assert result.code == "restarted"
@@ -559,7 +564,10 @@ def test_restart_rejects_runner_problems_before_respawn(mocker):
     mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
     mocker.patch("jailbee.agent_default.problems", return_value=["runner unavailable"])
     restarted = mocker.patch.object(agent_input, "restart_session")
-    result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"])
+    result = CliRunner().invoke(
+        cli.app,
+        ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+    )
     assert result.exit_code == 5
     assert "runner unavailable" in result.output
     restarted.assert_not_called()
@@ -567,17 +575,18 @@ def test_restart_rejects_runner_problems_before_respawn(mocker):
 
 def test_restart_partial_profile_override(mocker):
     result, _, opened = _restart_case(
-        mocker, ["claude-jb", "-P", "old", "--model", "sonnet"], None,
-        profile="old", overrides={"profile": "new"},
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "sonnet"],
+        None,
+        profile="old",
+        overrides={"profile": "new"},
     )
     assert result.code == "restarted"
     assert "claude-jb -P new" in opened.call_args.args[3]
 
 
 def test_restart_cli_respawns_selected_runner(mocker):
-    result, _, opened = _restart_case(
-        mocker, ["claude", "--model", "sonnet"], None, via_cli=True
-    )
+    result, _, opened = _restart_case(mocker, ["claude", "--model", "sonnet"], None, via_cli=True)
     assert result.exit_code == 0, result.output
     assert "--model opus" in opened.call_args.args[3]
     assert f"--resume {SID}" in opened.call_args.args[3]
