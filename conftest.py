@@ -23,7 +23,12 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.hookimpl(optionalhook=True)
 def pytest_configure_node(node: object) -> None:
     settings = node.config.stash[_SETTINGS]  # type: ignore[attr-defined]  # xdist node
-    node.workerinput["load_settings"] = (settings.scale, settings.scale_source, settings.workers, settings.worker_source)  # type: ignore[attr-defined]  # xdist node
+    node.workerinput["load_settings"] = (
+        settings.scale,
+        settings.scale_source,
+        settings.workers,
+        settings.worker_source,
+    )  # type: ignore[attr-defined]  # xdist node
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -36,5 +41,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 def pytest_report_header(config: pytest.Config) -> str:
     settings = config.stash[_SETTINGS]
-    return (f"test load: scale={settings.scale:g} ({settings.scale_source}), "
-            f"workers={settings.workers} ({settings.worker_source})")
+    return (
+        f"test load: scale={settings.scale:g} ({settings.scale_source}), "
+        f"workers={settings.workers} ({settings.worker_source})"
+    )

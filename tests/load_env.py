@@ -6,9 +6,9 @@ import argparse
 import math
 import os
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 SCALE = "JAILBEE_TEST_TIME_SCALE"
 WORKERS = "JAILBEE_TEST_WORKERS"
@@ -30,9 +30,14 @@ def _read(path: Path) -> str:
         return ""
 
 
-def resolve(*, kind: str = "pytest", cgroup: Path = Path("/sys/fs/cgroup"),
-            proc: Path = Path("/proc"), environ: Mapping[str, str] | None = None,
-            cpus: int | None = None) -> Settings:
+def resolve(
+    *,
+    kind: str = "pytest",
+    cgroup: Path = Path("/sys/fs/cgroup"),
+    proc: Path = Path("/proc"),
+    environ: Mapping[str, str] | None = None,
+    cpus: int | None = None,
+) -> Settings:
     """Resolve settings; paths, environment and CPU affinity are injectable."""
     if kind not in _BUDGETS:
         raise ValueError(f"unknown worker kind: {kind}")

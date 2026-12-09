@@ -35,11 +35,30 @@ def test_fallback_quota_and_memory(tmp_path: Path) -> None:
 def test_overrides_and_clamps(tmp_path: Path) -> None:
     (tmp_path / "cpu.pressure").write_text("some avg60=1000\n")
     assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8).scale == 4
-    settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={load_env.SCALE: "8", load_env.WORKERS: "12"}, cpus=8)
-    assert (settings.scale, settings.workers, settings.scale_source, settings.worker_source) == (8, 12, "env", "env")
+    settings = load_env.resolve(
+        cgroup=tmp_path,
+        proc=tmp_path,
+        environ={load_env.SCALE: "8", load_env.WORKERS: "12"},
+        cpus=8,
+    )
+    assert (settings.scale, settings.workers, settings.scale_source, settings.worker_source) == (
+        8,
+        12,
+        "env",
+        "env",
+    )
 
 
-@pytest.mark.parametrize("name,value", [(load_env.SCALE, "nan"), (load_env.SCALE, "0"), (load_env.SCALE, "9"), (load_env.WORKERS, "0"), (load_env.WORKERS, "1.5")])
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        (load_env.SCALE, "nan"),
+        (load_env.SCALE, "0"),
+        (load_env.SCALE, "9"),
+        (load_env.WORKERS, "0"),
+        (load_env.WORKERS, "1.5"),
+    ],
+)
 def test_invalid_overrides_fail(tmp_path: Path, name: str, value: str) -> None:
     with pytest.raises(ValueError, match=name):
         load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={name: value}, cpus=8)
