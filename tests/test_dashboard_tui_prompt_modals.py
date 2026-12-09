@@ -12,7 +12,7 @@ from textual.widgets import Button, Input, OptionList, SelectionList
 
 from jailbee.dashboard.tui import prompt_modals as pm
 from jailbee.prompt_channel import Prompt, WireContext, WireOption
-from tests.dashboard_pilot import burst, screen_text
+from tests.dashboard_pilot import burst, screen_text, settle_resize
 from tests.load_env import scaled
 
 
@@ -720,11 +720,10 @@ def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
                 if kind == "readonly"
                 else pm.modal_for(prompt, entry=entry)
             )
-            host.push_screen(screen)
-            await pilot.pause()
+            await host.push_screen(screen)
             for size in ((80, 20), (120, 60), (80, 20)):
                 await pilot.resize_terminal(*size)
-                await pilot.pause()
+                await settle_resize(pilot, host)
                 scroll = screen.query_one(".question-scroll")
                 answer = screen.query_one("OptionList, SelectionList, Input, #close")
                 if size == (80, 20):
