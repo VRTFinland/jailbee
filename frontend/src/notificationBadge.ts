@@ -10,8 +10,6 @@ export function createNotificationBadge() {
     icon.rel = 'icon'
     if (!existing) document.head.append(icon)
     function update(count: number) {
-        if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
-        objectUrl = null
         document.title = count > 0 ? `(${count}) JailBee` : 'JailBee'
         if (count === 0) {
             icon.setAttribute('href', original)
@@ -27,7 +25,9 @@ export function createNotificationBadge() {
         // The count is not drawn here: it lives in the document title.
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64"><image href="${markIcon}" xlink:href="${markIcon}" width="64" height="64"/><circle cx="50" cy="14" r="13" fill="#f5b700" stroke="#3b2a00" stroke-width="3"/></svg>`
         icon.type = 'image/svg+xml'
-        objectUrl = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
+        // The artwork never changes. Keep one URL alive for the document so a
+        // queued favicon fetch can complete even after the badge is cleared.
+        objectUrl ??= URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
         icon.href = objectUrl
     }
     return {update, dispose() { update(0); if (!existing) icon.remove() }}
