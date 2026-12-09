@@ -414,9 +414,9 @@ def test_gallery_snapshot(
             ("Child", "Orchestrator"),
         ):
             label = f"{name} breadcrumb"
-            trigger = breadcrumb_group.get_by_role("button", name=label, exact=True)
-            trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-            trigger.click()
+            family_trigger = breadcrumb_group.get_by_role("button", name=label, exact=True)
+            family_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            family_trigger.click()
             overlay = page.get_by_role("dialog", name=label, exact=True)
             expect(overlay.get_by_role("heading", name=section_heading, exact=True)).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}"
