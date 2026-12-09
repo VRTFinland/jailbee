@@ -1134,7 +1134,9 @@ def _booting_exec(rig, states):
 
 
 def test_up_waits_for_boot_before_netplan(set_service, mocker):
-    sleep = mocker.patch("jailbee.egress_proxy.time.sleep")
+    clock = [0.0]
+    sleep = mocker.Mock(side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    mocker.patch.object(egress_proxy, "time", mocker.Mock(monotonic=lambda: clock[0], sleep=sleep))
     rig = Rig()
     _booting_exec(rig, ["starting", "starting", "running"])
     proxy_up(rig.incus)
