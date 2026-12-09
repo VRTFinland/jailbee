@@ -374,8 +374,11 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   New container…; Back returns to the list. The whole popup scrolls, with no inner
   repository-list scroll. Container popovers start with Open container view and
   the current compact card before that level's own menu without ancestors.
-  Other containers excludes the current container and renders compact cards with
-  live links and their own nested menus. Session popovers put actions before siblings.
+  Container popovers group the current orchestrator's children, including stopped
+  children, under Child containers; a child's available parent appears first under
+  Orchestrator. Other containers excludes these cards and the current container.
+  Each section retains the selected menu order and uses compact cards with live
+  links and their own nested menus. Session popovers put actions before siblings.
   Siblings and activity come from shared dashboard state, never frontend
   gathering. Inside the quick menu, digits 1–4 open available logo, repository,
   container and session popovers; tooltips and shortcut help document them.

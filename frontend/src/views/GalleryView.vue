@@ -230,15 +230,12 @@ provide(SESSION_MENU_IO, {
     async options() { return {effective: 'claude', agents: ['claude-jb'], resumable: []} },
     start() {},
 })
+const BREADCRUMB_ORCHESTRATOR: ContainerRow = {...CARD_SAMPLES[1]!, name: 'sample-orchestrator', short_name: 'orchestrator', orchestrator: true, child: null, child_count: 2}
+const BREADCRUMB_CHILD: ContainerRow = {...CARD_SAMPLES[5]!, name: 'sample-child', short_name: 'child', orchestrator: false, child_count: 0, child: {orchestrator: BREADCRUMB_ORCHESTRATOR.name, orchestrator_short_name: BREADCRUMB_ORCHESTRATOR.short_name, state: 'working', runner: null}}
+const BREADCRUMB_STOPPED_CHILD: ContainerRow = {...BREADCRUMB_CHILD, name: 'sample-stopped', short_name: 'stopped', state: 'Stopped'}
 const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CARD_SAMPLES[1]!, CARD_SAMPLES[5]!]}
+const BREADCRUMB_FAMILY_REPO = {prefix: BREADCRUMB_REPO.prefix, containers: [BREADCRUMB_CONTAINER, BREADCRUMB_ORCHESTRATOR, BREADCRUMB_CHILD, BREADCRUMB_STOPPED_CHILD]}
 const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
-const BREADCRUMB_ORCHESTRATOR = {...BREADCRUMB_CONTAINER, short_name: 'dev-plan-2', orchestrator: true, child_count: 2, active_child_count: 1}
-const BREADCRUMB_FAMILY_REPO = {...BREADCRUMB_REPO, containers: [
-    BREADCRUMB_ORCHESTRATOR,
-    {...CARD_SAMPLES[1]!, name: 'sample-child-running', short_name: 'child-running', orchestrator: false, child: {orchestrator: 'sample-reader', orchestrator_short_name: 'dev-plan-2', state: 'working', runner: null}},
-    {...CARD_SAMPLES[5]!, name: 'sample-child-stopped', short_name: 'child-stopped', child: {orchestrator: 'sample-reader', orchestrator_short_name: 'dev-plan-2', state: 'done', runner: null}},
-    CARD_SAMPLES[1]!, CARD_SAMPLES[5]!,
-]}
 const BREADCRUMB_MENUS = {
     global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
     repository: [{id: 'history', label: 'Session history', section: '', danger: false, context: 'repository' as const, view: 'session-history' as const, target: 'repo:sample'}],
@@ -641,7 +638,9 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <div class="breadcrumb-samples">
                             <BreadcrumbPopup label="Logo breadcrumb" level="global" list-repositories :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="[BREADCRUMB_FAMILY_REPO, BREADCRUMB_REPOS[1]!]" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_ORCHESTRATOR" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Orchestrator breadcrumb" level="container" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_ORCHESTRATOR"><Button variant="text">Orchestrator breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Child breadcrumb" level="container" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_CHILD"><Button variant="text">Child breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
                     </div>

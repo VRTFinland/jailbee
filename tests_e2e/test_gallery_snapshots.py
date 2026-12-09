@@ -406,6 +406,34 @@ def test_gallery_snapshot(
                 failures.append(str(error))
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
+    if selected is None or "breadcrumb-popups" in selected:
+        page.set_viewport_size({"width": width, "height": 844})
+        breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
+        for name, heading in (
+            ("Orchestrator", "Child containers"),
+            ("Child", "Orchestrator"),
+        ):
+            label = f"{name} breadcrumb"
+            trigger = breadcrumb_group.get_by_role("button", name=label, exact=True)
+            trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            trigger.click()
+            overlay = page.get_by_role("dialog", name=label, exact=True)
+            expect(overlay.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            slug = f"open-breadcrumb-{name.lower()}"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, overlay),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
+            expect(overlay).not_to_be_visible()
+
     if selected is None or "repository-menus" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
