@@ -7,6 +7,7 @@ import type {FileEntry} from "../fileTypes"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import FileDrawer from "../components/FileDrawer.vue"
+import FilePathHeader from "../components/ui/FilePathHeader.vue"
 
 const pager = usePager(() => document.querySelector(".title-bar")?.getBoundingClientRect().bottom ?? 0)
 const route = useRoute()
@@ -26,6 +27,7 @@ const crumbs = computed(() => {
         ...parts.slice(0, -1).map((label, index) => ({label, to: target("/" + parts.slice(0, index + 1).join("/"))})),
     ]
 })
+const ancestorHref = (path: string) => router.resolve(target(path)).href
 function navigate(next: string) {
     const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
         (entry.value?.kind === "directory" && (next === entry.value.path || entry.value.path.startsWith(next + "/") ||
@@ -42,6 +44,7 @@ function navigate(next: string) {
     <div>
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
+            <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
             <ContainerFileReader :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" @entry="entry = $event" @navigate="navigate" />
         </main>
         <PageNav :pager="pager" />
