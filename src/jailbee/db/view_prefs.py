@@ -93,9 +93,11 @@ def filter_display_modes(data: object) -> dict[str, str]:
     if not isinstance(data, dict):
         return {}
     return {
-        key: value for key, value in data.items()
+        key: value
+        for key, value in data.items()
         if key in {"cpu", "mem", "mem_used", "mem_pct", "context"}
-        and isinstance(value, str) and value in {"number", "bar", "both"}
+        and isinstance(value, str)
+        and value in {"number", "bar", "both"}
     }
 
 

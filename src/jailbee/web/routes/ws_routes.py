@@ -790,8 +790,11 @@ async def _receive(
                         columns=normalize_columns(message.columns),
                         sort_field=message.sort_field,
                         sort_desc=message.sort_desc,
-                        display_modes=(filter_display_modes(message.display_modes)
-                                       if message.display_modes is not None else state.display_modes),
+                        display_modes=(
+                            filter_display_modes(message.display_modes)
+                            if message.display_modes is not None
+                            else state.display_modes
+                        ),
                     )
                     await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
                     ctx.view_state = state

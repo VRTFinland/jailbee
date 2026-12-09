@@ -1574,7 +1574,9 @@ def test_v43_adds_display_modes_without_losing_preferences() -> None:
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN display_modes")
-        conn.exec_driver_sql("INSERT INTO view_prefs (frontend, columns) VALUES ('web', '[\"name\"]')")
+        conn.exec_driver_sql(
+            "INSERT INTO view_prefs (frontend, columns) VALUES ('web', '[\"name\"]')"
+        )
     with Session(engine) as session:
         session.add(SchemaMeta(id=1, version=43))
         session.commit()

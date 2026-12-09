@@ -626,39 +626,70 @@ def test_view_display_modes_filter_and_preserve(started):
         ws.receive_json()
         ws.send_json({"type": "get_view_settings", "v": PROTOCOL_VERSION})
         assert ws.receive_json()["display_modes"] == {}
-        ws.send_json({"type": "set_view_settings", "v": PROTOCOL_VERSION,
-                      "columns": ["name"], "display_modes": {
-                          "cpu": "bar", "mem": "number", "mem_used": "both",
-                          "mem_pct": ["bar"], "context": 42, "name": "bar"}})
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name"],
+                "display_modes": {
+                    "cpu": "bar",
+                    "mem": "number",
+                    "mem_used": "both",
+                    "mem_pct": ["bar"],
+                    "context": 42,
+                    "name": "bar",
+                },
+            }
+        )
         assert ws.receive_json()["display_modes"] == {
-            "cpu": "bar", "mem": "number", "mem_used": "both"}
+            "cpu": "bar",
+            "mem": "number",
+            "mem_used": "both",
+        }
         ws.send_json({"type": "set_view_settings", "v": PROTOCOL_VERSION, "columns": ["name"]})
         assert ws.receive_json()["display_modes"] == {
-            "cpu": "bar", "mem": "number", "mem_used": "both"}
+            "cpu": "bar",
+            "mem": "number",
+            "mem_used": "both",
+        }
 
 
 def test_view_display_modes_survive_fresh_web_deps(tmp_path):
-    from jailbee.db import _ensure_schema
     from sqlmodel import create_engine
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'preferences.sqlite'}",
-                           connect_args={"check_same_thread": False})
+    from jailbee.db import _ensure_schema
+
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'preferences.sqlite'}", connect_args={"check_same_thread": False}
+    )
     _ensure_schema(engine)
     for saved in (False, True):
         clock = FakeClock()
         pin = PinHolder(generate=pin_sequence())
-        deps = WebDeps(action_policy=commands_disabled_web_config(),
-                       snapshot_source=FakeSourceFactory(), engine=engine, clock=clock,
-                       monotonic=clock.monotonic, pin=pin)
+        deps = WebDeps(
+            action_policy=commands_disabled_web_config(),
+            snapshot_source=FakeSourceFactory(),
+            engine=engine,
+            clock=clock,
+            monotonic=clock.monotonic,
+            pin=pin,
+        )
         with TestClient(create_app(deps)) as client:
-            token = client.post("/api/auth", json={"method": "pin", "pin": pin.current,
-                                                  "device_name": "test"}).json()["token"]
+            token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "test"}
+            ).json()["token"]
             with client.websocket_connect("/api/ws") as ws:
                 ws.send_text(auth(token))
                 ws.receive_json()
                 if not saved:
-                    ws.send_json({"type": "set_view_settings", "v": PROTOCOL_VERSION,
-                                  "columns": ["name"], "display_modes": {"context": "bar"}})
+                    ws.send_json(
+                        {
+                            "type": "set_view_settings",
+                            "v": PROTOCOL_VERSION,
+                            "columns": ["name"],
+                            "display_modes": {"context": "bar"},
+                        }
+                    )
                 else:
                     ws.send_json({"type": "get_view_settings", "v": PROTOCOL_VERSION})
                 assert ws.receive_json()["display_modes"] == {"context": "bar"}
