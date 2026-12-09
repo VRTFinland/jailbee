@@ -35,6 +35,7 @@ from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer, stop_and_dispose
 
+
 @pytest.fixture(scope="session", autouse=True)
 def scaled_expect_timeout() -> None:
     expect.set_options(timeout=scaled(10) * 1000)
@@ -75,6 +76,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--gallery-groups",
         default=None,
         help="Comma-separated gallery group titles or slugs; overlays selects portal captures.",
+    )
+    parser.addoption(
+        "--list-gallery-groups",
+        action="store_true",
+        help="Print gallery group slugs without capturing snapshots.",
     )
     parser.addoption(
         "--update-gallery-snapshots",

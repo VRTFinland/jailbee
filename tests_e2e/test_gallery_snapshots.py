@@ -300,6 +300,10 @@ def test_gallery_snapshot(
     groups = panel.locator(".group")
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
+    if pytestconfig.getoption("--list-gallery-groups"):
+        slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
+        print(f"GALLERY_GROUPS={','.join(slugs)}")
+        return
     raw_groups = pytestconfig.getoption("--gallery-groups")
     selected = (
         None

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Run gallery snapshots as serial, individually bounded pytest batches."""
+
+import argparse
+import hashlib
+import os
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tests.load_env import time_scale  # noqa: E402
+
+TARGET = "tests_e2e/test_gallery_snapshots.py::test_gallery_snapshot"
+
+
+def images() -> dict[str, str]:
+    return {
+        str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in (ROOT / "tests_e2e" / "snapshots").glob("*.png")
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default=os.environ.get("E2E_OUTPUT", "_build/e2e-results"))
+    parser.add_argument("--groups", default=os.environ.get("GALLERY_GROUPS", ""))
+    parser.add_argument("--update", action="store_true", default=os.environ.get("UPDATE") == "1")
+    parser.add_argument("--pytest", default="uv run --group e2e pytest")
+    args = parser.parse_args()
+    scale = time_scale()
+    env = {**os.environ, "JAILBEE_TEST_TIME_SCALE": str(scale)}
+    output = Path(args.output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    log_path = output / f"gallery-{datetime.now():%Y%m%d-%H%M%S-%f}.log"
+    command = shlex.split(args.pytest)
+    print(f"Log: {log_path}", flush=True)
+    timeout = 660 * scale
+
+    with log_path.open("a", encoding="utf-8") as log:
+
+        def run(arguments: list[str]) -> tuple[int, str, bool]:
+            cmd = [*command, *arguments]
+            log.write(f"$ {shlex.join(cmd)}\n")
+            log.flush()
+            try:
+                result = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    timeout=timeout,
+                    env=env,
+                    cwd=ROOT,
+                    check=False,
+                )
+                text, code, timed_out = result.stdout, result.returncode, False
+            except subprocess.TimeoutExpired as error:
+                text = error.stdout or b""
+                if isinstance(text, bytes):
+                    text = text.decode(errors="replace")
+                code, timed_out = 1, True
+                text += "\nRunner timeout\n"
+            log.write(text + "\n")
+            log.flush()
+            return code, text, timed_out
+
+        code, text, _ = run([TARGET, "--collect-only", "-q"])
+        cases = [line.strip() for line in text.splitlines() if line.startswith(TARGET + "[")]
+        if code or not cases:
+            print("Gallery collection failed; see log", file=sys.stderr)
+            return 1
+        code, text, _ = run(
+            [cases[0], "-q", "-s", "--list-gallery-groups", "--output", str(output / "discovery")]
+        )
+        match = re.search(r"^GALLERY_GROUPS=(.+)$", text, re.MULTILINE)
+        if code or not match:
+            print("Gallery discovery failed; see log", file=sys.stderr)
+            return 1
+        discovered = match.group(1).split(",")
+        groups = (
+            [
+                re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+                for name in args.groups.split(",")
+                if name.strip()
+            ]
+            if args.groups
+            else discovered
+        )
+        unknown = set(groups) - set(discovered)
+        if unknown or not groups:
+            print(f"Unknown or empty gallery groups: {', '.join(sorted(unknown))}", file=sys.stderr)
+            return 1
+        before = images()
+        counts = {"passed": 0, "failed": 0, "timed out": 0}
+        for group in dict.fromkeys(groups):
+            for case_index, case in enumerate(cases):
+                artifact_dir = output / "gallery-artifacts" / group / str(case_index)
+                flags = [
+                    case,
+                    "-q",
+                    "-rfE",
+                    "--timeout",
+                    "600",
+                    "--gallery-groups",
+                    group,
+                    "--output",
+                    str(artifact_dir),
+                ]
+                if args.update:
+                    flags.append("--update-gallery-snapshots")
+                code, text, expired = run(flags)
+                timed_out = expired or (
+                    bool(re.search(r"(?i)(timeout|timed out)", text)) and code != 0
+                )
+                status = "timed out" if timed_out else "failed" if code else "passed"
+                counts[status] += 1
+                print(f"{group} {case}: {status}", flush=True)
+        after = images()
+        changed = sum(before.get(name) != after.get(name) for name in before.keys() | after.keys())
+        print("\nResult       Count")
+        for name, count in counts.items():
+            print(f"{name:12} {count}")
+        print(f"{'changed images':12} {changed}")
+        return int(bool(counts["failed"] or counts["timed out"]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
