@@ -32,44 +32,59 @@ const dialogSize = computed({
 })
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const metadata = ref<FileEntry | null>(null)
-const drawerHidden = ref(false)
+const drawerHidden = ref<boolean | null>(null)
+const hidden = computed(() => drawerHidden.value ?? props.hidden ?? false)
 const siblings = ref<string[]>([])
-const cache = new Map<string, string[]>()
-let siblingGeneration = 0
-const folder = computed(() => path.value.slice(0, path.value.lastIndexOf("/")) || "/")
-const index = computed(() => siblings.value.indexOf(path.value))
-watch([path, () => props.container, () => props.hidden, drawerHidden, metadata], async () => {
-    const generation = ++siblingGeneration
-    if (!path.value) { cache.clear(); siblings.value = []; drawerHidden.value = false; return }
-    if (!metadata.value || metadata.value.path !== path.value || metadata.value.kind === "directory") { siblings.value = []; return }
-    const hidden = props.hidden ?? drawerHidden.value
-    const key = JSON.stringify([props.container, folder.value, hidden])
-    const cached = cache.get(key)
-    if (cached) { siblings.value = cached; return }
-    siblings.value = []
+const parentPath = (file: string) => file.slice(0, file.lastIndexOf("/")) || "/"
+const resolvedPath = computed(() => metadata.value?.path ?? path.value)
+const folder = computed(() => {
+    if (!path.value || !metadata.value || metadata.value.kind === "directory") return null
+    // Keep an absolute symlink in the listing the user opened it from.
+    return parentPath(path.value.startsWith("/") ? path.value : resolvedPath.value)
+})
+const index = computed(() => siblings.value.indexOf(path.value.startsWith("/") ? path.value : resolvedPath.value))
+let cache: {key: string; files: Promise<string[]>} | undefined
+watch(path, value => { if (!value) drawerHidden.value = null })
+watch([folder, () => props.container, hidden], async ([directory, container, showHidden], _, onCleanup) => {
+    if (!directory || !container) {
+        if (!path.value || metadata.value?.kind === "directory") cache = undefined
+        siblings.value = []
+        return
+    }
+    const key = JSON.stringify([container, directory, showHidden])
+    if (cache?.key !== key) {
+        siblings.value = []
+        const query = new URLSearchParams({path: directory, show_hidden: String(showHidden)})
+        const files = apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(container)}/files/entry?${query}`)
+            .then(result => result.kind === "directory"
+                ? result.entries.filter(item => item.type === "file").map(item => `${directory === "/" ? "" : directory}/${item.name}`)
+                : [])
+        cache = {key, files}
+    }
+    const request = cache
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
     try {
-        const query = new URLSearchParams({path: folder.value, show_hidden: String(hidden)})
-        const result = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
-        if (generation !== siblingGeneration) return
-        const files = result.kind === "directory" ? result.entries.filter(item => item.type === "file").map(item => folder.value === "/" ? `/${item.name}` : `${folder.value}/${item.name}`) : []
-        cache.set(key, files)
-        siblings.value = files
-    } catch { if (generation === siblingGeneration) siblings.value = [] }
+        const files = await request.files
+        if (!cancelled) siblings.value = files
+    } catch { if (cache === request) cache = undefined }
 }, {immediate: true})
 function step(delta: number) {
-    const next = siblings.value[index.value + delta]
-    if (index.value < 0 || !next) return
-    const {line: _line, ...query} = route.query
-    void router.replace({query: {...query, file: next}, hash: route.hash})
+    const next = index.value >= 0 ? siblings.value[index.value + delta] : undefined
+    if (!next || size.value === "minimized") return false
+    void router.replace(destination(next))
+    return true
 }
 function onKeydown(event: KeyboardEvent) {
-    if (size.value === "minimized" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const target = event.target as HTMLElement | null
-    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || window.getSelection()?.toString()) return
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-    event.preventDefault()
-    event.stopPropagation()
-    step(event.key === "ArrowLeft" ? -1 : 1)
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const target = event.target
+    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"]')) return
+    if (window.getSelection()?.toString()) return
+    const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0
+    if (delta && step(delta)) {
+        event.preventDefault()
+        event.stopPropagation()
+    }
 }
 function resize() {
     const wasPhone = phone.value
@@ -134,11 +149,10 @@ function action(value: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header>
-        <div @keydown="onKeydown">
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="path" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
+                <FilePathHeader :path="resolvedPath" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />
@@ -166,9 +180,8 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" :hidden="props.hidden ?? drawerHidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
-        </div>
     </Dialog>
 </template>
 
