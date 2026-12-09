@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
-import type {ColumnHead, RepoRow} from '../protocol'
+import type {ColumnHead, DisplayMode, RepoRow} from '../protocol'
 import ContainerListRow from './ContainerListRow.vue'
 import ColumnChooser from './ColumnChooser.vue'
 import {useDashboard} from '../dashboard'
@@ -26,16 +26,25 @@ const headingHeight = ref<number>()
 defineExpose({viewport})
 const chooserOpen = ref(false)
 const chooserAnchor = ref<HTMLElement>()
+const modes = {number: 'Number', bar: 'Bar', both: 'Both'} satisfies Record<DisplayMode, string>
+const displayModes = computed(() => dashboard?.state.viewSettings?.display_modes)
 function columnItems(name: string): MenuEntry[] {
-    return [
-        ...(props.sortable.has(name) ? [{value: 'asc', label: 'Sort ascending'}, {value: 'desc', label: 'Sort descending'}] : []),
-        ...(name !== 'name' ? [{value: 'hide', label: 'Hide column'}] : []),
-        {value: 'columns', label: 'Columns…'},
-    ]
+    const items: MenuEntry[] = []
+    if (props.sortable.has(name)) items.push(
+        {value: 'asc', label: 'Sort ascending', icon: 'page-up'}, {value: 'desc', label: 'Sort descending', icon: 'page-down'},
+    )
+    if (['cpu', 'context', 'mem', 'mem_used', 'mem_pct'].includes(name)) items.push({
+        kind: 'group', heading: 'Display', selected: displayModes.value?.[name] ?? 'both',
+        items: Object.entries(modes).map(([value, label]) => ({value, label})),
+    })
+    if (name !== 'name') items.push({value: 'hide', label: 'Hide column', icon: 'visibility'})
+    items.push({value: 'columns', label: 'Columns…', icon: 'settings'})
+    return items
 }
 function columnAction(name: string, action: string) {
     if (action === 'asc' || action === 'desc') dashboard?.sortViewDirection(name, action === 'desc')
-    else if (action === 'hide') dashboard?.saveViewColumns(dashboard.state.viewSettings!.columns.filter(column => column !== name))
+    else if (action === 'hide' && name !== 'name') dashboard?.hideViewColumn(name)
+    else if (Object.hasOwn(modes, action)) dashboard?.saveColumnDisplay(name, action as DisplayMode)
     else if (action === 'columns') {
         chooserAnchor.value?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
         chooserOpen.value = true
@@ -73,7 +82,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
                 <tr class="repo-row"><th scope="rowgroup" :colspan="shown.length + 1"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
-                    :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
+                    :row="row" :prefix="repo.prefix" :columns="shown" :cell-indices="indices" :display-modes="displayModes" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
                     :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" />
             </tbody>

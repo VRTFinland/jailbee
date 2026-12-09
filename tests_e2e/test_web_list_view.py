@@ -303,6 +303,7 @@ def test_very_narrow_list_scroll_keeps_container_name_visible(
 def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1800, "height": 844})
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
     page.evaluate("localStorage.setItem('jailbee.detailsPaneOpen', '0')")
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))

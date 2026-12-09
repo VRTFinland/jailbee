@@ -40,9 +40,9 @@ describe('ListCell', () => {
         wrapper.unmount()
     })
 
-    it('shows session state and activity age in the dense pill tooltip', () => {
+    it('shows session state and activity age in the dot tooltip', () => {
         const wrapper = cell('agent_compact', '◆30s')
-        expect(wrapper.get('[data-state="waiting"]').attributes('title')).toBe('claude: waiting for you, 30s')
+        expect(wrapper.get('[role="img"]').attributes('title')).toContain('claude: waiting for you, 30s')
         wrapper.unmount()
     })
 

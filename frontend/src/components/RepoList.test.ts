@@ -93,6 +93,51 @@ describe("RepoList", () => {
         expect(getByRole(document.body, 'dialog', {name: 'Columns'})).toBeTruthy()
     })
 
+    it('saves one resource display mode from the header and renders acknowledged choices independently', async () => {
+        let handlers!: SocketHandlers
+        const send = vi.fn((_message: import('../protocol').ClientMessage) => true)
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        const columns = ['name', 'cpu', 'mem_pct', 'context']
+        const wire = {type: 'view_settings' as const, v: PROTOCOL_VERSION, columns, sort_desc: false, sort_field: null,
+            fields: columns.map(name => ({name, label: name.toUpperCase(), sortable: true, sort_desc_first: false}))}
+        handlers.onMessage(wire)
+        const row = {...view.repos[0].containers[0], cells: ['1', '120%', '25%', '75%'], card: {
+            sessions: [], cpu: {percent: 120, limit_cores: 2, load_level: 'ok' as const},
+            memory: {used_bytes: 256, limit_bytes: 1024, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+            context: {context_tokens: 75000, context_window: 100000, context_level: 'warn' as const},
+        }}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view,
+            columns: wire.fields.map(({name, label}) => ({name, header: label})), repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const [, cpu, memory, context] = wrapper.get('tr[data-container]').findAll('td')
+        expect(cpu.text()).toBe('120%')
+        expect(cpu.find('[data-resource-bar]').exists()).toBe(true)
+        await wrapper.get('button[aria-label="CPU column menu"]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menuitemradio', {name: 'Both', checked: true})).toBeTruthy()
+        getByRole(document.body, 'menuitemradio', {name: 'Number', checked: false}).click()
+        const request = send.mock.lastCall?.[0]
+        if (request?.type !== 'set_view_settings') throw new Error('Expected a view settings write')
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns, display_modes: {cpu: 'number'}}))
+        const acknowledged = {...wire, request_id: request.request_id, display_modes: {cpu: 'number', mem_pct: 'bar', context: 'bar'} as const}
+        handlers.onMessage(acknowledged)
+        await wrapper.vm.$nextTick()
+        expect(cpu.text()).toBe('120%')
+        expect(cpu.find('[data-resource-bar]').exists()).toBe(false)
+        expect(memory.text()).toBe('')
+        expect(memory.get('[data-resource-bar] > span').attributes('style')).toContain('width: 25%')
+        expect(memory.get('[aria-label]').attributes('aria-label')).toBe('25%')
+        expect(context.text()).not.toContain('75%')
+        expect(context.get('[aria-label]').attributes('aria-label')).toContain('75 percent')
+        expect(context.find('[data-resource-bar]').exists()).toBe(true)
+        await wrapper.setProps({view: {...wrapper.props('view'), repos: [{prefix: 'alpha', containers: [{...row, cells: ['1', '120%', '25%', '75k'], card: {...row.card, context: {...row.card.context, context_window: null}}}]}]}})
+        expect(context.text()).toContain('75k')
+        expect(context.find('[data-resource-bar]').exists()).toBe(false)
+        dashboard.stop()
+    })
+
     it('keeps every enabled column at narrow widths', async () => {
         const original = globalThis.ResizeObserver
         globalThis.ResizeObserver = class {

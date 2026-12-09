@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import {RouterLink} from 'vue-router'
-import type {ContainerRow} from '../../protocol'
+import type {ContainerCardData, ContainerRow, DisplayMode} from '../../protocol'
 import {contextLabel, contextPercent} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
@@ -13,7 +13,6 @@ import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, containerStatus, sortSessions} from './status'
-import type {ContainerCardData} from '../../protocol'
 import {sessionLabel} from './pillFit'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
@@ -24,7 +23,7 @@ function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
 }
 
-const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null}>()
+const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null; displayMode?: DisplayMode}>()
 const emit = defineEmits<{section: [section: string, event: MouseEvent]; shortcut: [kind: 'outbox' | 'orchestration']}>()
 const sectionColumns: Record<string, string> = {
     sync: 'git', wt: 'git', conflict: 'git', ahead_count: 'git', behind_count: 'git', host_ahead: 'git', host_behind: 'git',
@@ -79,18 +78,19 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
             :section="section" :fallback="text" @navigate="section && emit('section', section, $event)" />
     </span>
     <MetricPopover v-else-if="card && metric" :metric="metric" :history="card.history ?? []" :percent="card.cpu.percent" :limit-cores="card.cpu.limit_cores" :used-bytes="card.memory.used_bytes" :limit-bytes="card.memory.limit_bytes">
-        <span class="resource" :data-load="load">
-            <span v-if="fill !== null" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span>{{ text }}
+        <span class="resource" :data-load="load" :role="displayMode === 'bar' && fill !== null ? 'img' : undefined"
+            :aria-label="displayMode === 'bar' && fill !== null ? text : undefined">
+            <span v-if="fill !== null && displayMode !== 'number'" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span><template v-if="fill === null || displayMode !== 'bar'">{{ text }}</template>
         </span>
     </MetricPopover>
     <span v-else-if="context" class="resource" :data-load="contextLoad" role="img" :aria-label="contextLabel(context)" :title="contextLabel(context)">
-        <span v-if="contextFill !== null" class="bar ui-load-track" :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
-        {{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
+        <span v-if="contextFill !== null && displayMode !== 'number'" class="bar ui-load-track" data-resource-bar :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
+        <template v-if="contextFill === null || displayMode !== 'bar'">{{ text }}</template><template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template>
     </span>
     <template v-else-if="column === 'agent' || column === 'agent_compact'">
         <span v-if="sessions.length" class="session-dots">
             <component :is="dotRoute(session) ? RouterLink : 'span'" v-for="(session, index) in sessions" :key="session.session_id ?? index"
-                :to="dotRoute(session) ?? undefined" class="session-dot-target ui-focus-ring" :aria-label="dotLabel(session)" :title="dotLabel(session)" @click.stop>
+                :to="dotRoute(session) ?? undefined" :role="dotRoute(session) ? undefined : 'img'" class="session-dot-target ui-focus-ring" :aria-label="dotLabel(session)" :title="dotLabel(session)" @click.stop>
                 <span class="session-dot" :data-activity="agentStatus(session.state)?.status" :data-cold="session.cache_state === 'cold' || undefined" aria-hidden="true" />
             </component>
         </span>

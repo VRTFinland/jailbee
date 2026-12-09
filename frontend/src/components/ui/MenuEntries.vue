@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Groups recurse within one menu level.
 import {useId} from "vue"
-import {DropdownMenuItem, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator} from "reka-ui"
+import {DropdownMenuItem, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem} from "reka-ui"
 import {showUnavailable} from "../../menuFeedback"
 import Icon from "./Icon.vue"
 import MenuRow from "./MenuRow.vue"
@@ -23,6 +23,14 @@ function key(entry: MenuEntry, index: number) {
                 <div :aria-describedby="(item.kind === 'item' || !item.kind) && item.disabled && item.hint ? `${id}-quick-${index}-${item.value}` : undefined" :aria-disabled="(item.kind === 'item' || !item.kind) && item.disabled || undefined" :data-disabled="(item.kind === 'item' || !item.kind) && item.disabled ? '' : undefined"><template v-if="item.kind === 'item' || !item.kind"><Icon v-if="item.icon" :name="item.icon" size="small" /><span v-if="item.shortTitle" class="ui-menu-quick-title">{{ item.shortTitle }}</span><span v-if="item.label.match(/\((\d+) pending\)/)?.[1]" class="ui-menu-quick-badge" aria-hidden="true">{{ item.label.match(/\((\d+) pending\)/)?.[1] }}</span><span v-if="item.disabled && item.hint" :id="`${id}-quick-${index}-${item.value}`" hidden>{{ item.hint }}</span></template></div>
             </DropdownMenuItem>
         </DropdownMenuGroup>
+        <template v-else-if="entry.kind === 'group' && entry.selected !== undefined">
+            <MenuRow :id="`${id}-choice-${index}`" heading :heading-semantics="false">{{ entry.heading }}</MenuRow>
+            <DropdownMenuRadioGroup class="ui-menu-choice-group" :aria-labelledby="`${id}-choice-${index}`" :model-value="entry.selected">
+                <template v-for="item in entry.items" :key="key(item, index)">
+                    <DropdownMenuRadioItem v-if="!item.kind || item.kind === 'item'" class="ui-option ui-state-layer ui-focus-ring" :value="item.value" @select="emit('select', item.value)">{{ item.label }}</DropdownMenuRadioItem>
+                </template>
+            </DropdownMenuRadioGroup>
+        </template>
         <DropdownMenuGroup v-else-if="entry.kind === 'group'" :aria-labelledby="entry.heading ? `${id}-group-${index}` : undefined">
             <DropdownMenuLabel v-if="entry.heading" :id="`${id}-group-${index}`" as-child><MenuRow heading :heading-semantics="false">{{ entry.heading }}</MenuRow></DropdownMenuLabel>
             <MenuEntries :entries="entry.items" :scope="scope" :expanded="expanded" @select="emit('select', $event)" @enter="(entry, origin) => emit('enter', entry, origin)" />

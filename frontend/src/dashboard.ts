@@ -337,7 +337,7 @@ export class Dashboard {
     private unkeptWriter: string | undefined
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
-    private pendingViewSettings: Pick<ViewSettings, 'columns' | 'sort_field' | 'sort_desc'> | null = null
+    private pendingViewSettings: Pick<ViewSettings, 'columns' | 'sort_field' | 'sort_desc' | 'display_modes'> | null = null
     private readonly viewSettingsRequestPrefix = `view-settings-${Date.now()}-${Math.random()}-`
     private latestViewSettingsRequest: string | null = null
     private viewSettingsTimeout: ReturnType<typeof setTimeout> | null = null
@@ -1185,6 +1185,11 @@ export class Dashboard {
         if (settings) this.saveViewSettings(columns, settings.sort_field, settings.sort_desc)
     }
 
+    hideViewColumn(name: string): void {
+        const settings = this.pendingViewSettings ?? this.state.viewSettings
+        if (settings && name !== 'name') this.saveViewColumns(settings.columns.filter(column => column !== name))
+    }
+
     /** Sort by a header, reversing repeated clicks even before the server replies. */
     sortViewBy(name: string): void {
         const field = this.state.viewSettings?.fields.find(field => field.name === name)
@@ -1199,8 +1204,16 @@ export class Dashboard {
         this.saveViewSettings(settings.columns, name, desc)
     }
 
-    /** Saves shared list columns and sorting. Newer writes supersede older acknowledgements. */
-    saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean): void {
+    saveColumnDisplay(name: string, mode: import('./protocol').DisplayMode): void {
+        const settings = this.pendingViewSettings ?? this.state.viewSettings
+        if (!settings) return
+        const display = {...settings.display_modes, [name]: mode}
+        this.saveViewSettings(settings.columns, settings.sort_field, settings.sort_desc, display)
+    }
+
+    /** Saves shared list settings. Newer writes supersede older acknowledgements. */
+    saveViewSettings(columns: string[], sort_field: string | null, sort_desc: boolean,
+        display_modes = (this.pendingViewSettings ?? this.state.viewSettings)?.display_modes): void {
         if (!this.socket || !this.state.connected) {
             this.state.viewSettingsError = "View settings unavailable while disconnected."
             return
@@ -1209,13 +1222,13 @@ export class Dashboard {
         this.state.viewSettingsError = null
         const request_id = `${this.viewSettingsRequestPrefix}${++this.settingsSerial}`
         this.latestViewSettingsRequest = request_id
-        this.pendingViewSettings = {columns, sort_field, sort_desc}
+        this.pendingViewSettings = {columns, sort_field, sort_desc, display_modes}
         this.state.viewSettingsPending = true
         this.viewSettingsTimeout = setTimeout(() => {
             this.clearViewSettingsPending()
             this.state.viewSettingsError = "View settings request timed out. Reconnect to check the saved value."
         }, 6000)
-        if (!this.socket.send({type: "set_view_settings", v: PROTOCOL_VERSION, columns, sort_field, sort_desc, request_id})) {
+        if (!this.socket.send({type: "set_view_settings", v: PROTOCOL_VERSION, columns, sort_field, sort_desc, ...(display_modes && {display_modes}), request_id})) {
             this.clearViewSettingsPending()
             this.state.viewSettingsError = "View settings unavailable while disconnected."
         }

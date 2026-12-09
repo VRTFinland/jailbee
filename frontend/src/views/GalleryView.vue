@@ -414,6 +414,11 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <h3 class="group-title">List cells</h3>
                         <div class="samples">
                             <ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="cpu" text="42%" display-mode="number" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="mem_pct" text="50%" display-mode="bar" :row="LIST_CELL_SAMPLE" />
+                            <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
+                                <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
+                            </Menu>
                             <ListCell column="state" text="Stopped" :row="{...LIST_CELL_SAMPLE, state: 'Stopped', phase: null}" />
                             <ListCell column="state" text="Booting" :row="{...LIST_CELL_SAMPLE, phase: 'booting'}" />
                             <ListCell column="state" text="" :row="{...LIST_CELL_SAMPLE, create_phase: 'cloning repository'}" />
