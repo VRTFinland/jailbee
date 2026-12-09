@@ -38,6 +38,21 @@ def test_global_menu_outside_click_closes_it(mocker, tmp_path):
     assert run.last.selected == Row("container", "alpha-x")
 
 
+def test_i_on_container_row_opens_agent_submenu_without_dispatch(mocker, tmp_path):
+    from jailbee.dashboard.model import RepoGroup
+    from tests.dashboard_fixtures import ci
+
+    from jailbee.dashboard.tui import session as tsession
+
+    child = mocker.patch.object(tsession.subprocess, "run", return_value=mocker.Mock(returncode=0))
+    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
+    run = drive(mocker, ["j", "i"], [group])
+    assert run.natives[2] is not None
+    assert run.natives[2].level == "Agent →"
+    assert run.app.session.client.action_requests == []
+    child.assert_not_called()
+
+
 def test_g_on_container_row_opens_git_submenu(mocker, tmp_path):
     from jailbee.dashboard.model import RepoGroup, Row
     from tests.dashboard_fixtures import ci
