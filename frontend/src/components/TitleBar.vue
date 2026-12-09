@@ -49,7 +49,10 @@ const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !=
     const popup = crumbData(crumb)
     return {...crumb, level: routeLevel(crumb.to), label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
 }))
-const currentLevel = computed<Level | null>(() => currentPopup.value?.level ?? (props.context === 'container' || props.context === 'session' ? props.context : route?.name === 'repo' ? 'repository' : null))
+const currentLevel = computed<Level | null>(() => {
+    if (route?.name === 'subagent') return null
+    return currentPopup.value?.level ?? (props.context === 'container' || props.context === 'session' ? props.context : route?.name === 'repo' ? 'repository' : null)
+})
 function crumbData(crumb: {label: string; to: RouteLocationRaw}): PopupContext | null {
     if (typeof crumb.to !== "object" || !("name" in crumb.to)) return null
     const params = crumb.to.params
