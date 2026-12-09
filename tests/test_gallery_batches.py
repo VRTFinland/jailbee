@@ -1,6 +1,8 @@
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 RUNNER = Path(__file__).resolve().parents[1] / "scripts" / "gallery_batches.py"
@@ -34,3 +36,104 @@ else:
     logs = list((tmp_path / "out").glob("gallery-*.log"))
     assert len(logs) == 1
     assert logs[0].read_text().count("--gallery-groups") == 4
+
+
+def test_discovery_includes_failure_details_and_timeout_words_are_not_timeouts(
+    tmp_path: Path,
+) -> None:
+    fake = tmp_path / "pytest"
+    fake.write_text("""#!/usr/bin/env python3
+import sys
+if '--collect-only' in sys.argv:
+ print('tests_e2e/test_gallery_snapshots.py::test_gallery_snapshot[phone]')
+elif '--list-gallery-groups' in sys.argv:
+ assert '-rfE' in sys.argv
+ print('GALLERY_GROUPS=buttons')
+else:
+ print('FAILED test_timeout_setting - AssertionError: unexpected timeout configuration')
+ sys.exit(1)
+""")
+    fake.chmod(0o755)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(RUNNER),
+            "--output",
+            str(tmp_path / "out"),
+            "--pytest",
+            str(fake),
+            "--groups",
+            "buttons",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "phone]: failed" in result.stdout
+    assert "phone]: timed out" not in result.stdout
+
+
+def test_full_run_checks_aggregate_expected_references(tmp_path: Path) -> None:
+    fake = tmp_path / "pytest"
+    fake.write_text("""#!/usr/bin/env python3
+import json, os, sys
+if '--collect-only' in sys.argv:
+ print('tests_e2e/test_gallery_snapshots.py::test_gallery_snapshot[phone]')
+elif '--list-gallery-groups' in sys.argv:
+ print('GALLERY_GROUPS=buttons,overlays')
+else:
+ from pathlib import Path
+ refs = Path('tests_e2e/snapshots')
+ names = sorted(p.name for p in refs.glob('390-jailbee-dark-normal-*.png'))
+ assert len(names) > 2
+ group = sys.argv[sys.argv.index('--gallery-groups') + 1]
+ expected = names[1:len(names)//2] if group == 'buttons' else names[len(names)//2:]
+ Path(os.environ['JAILBEE_GALLERY_EXPECTED']).write_text(json.dumps({
+  'stem': '390-jailbee-dark-normal', 'width': 390, 'theme': 'dark',
+  'profile': 'normal', 'expected': expected}))
+ print('1 passed')
+""")
+    fake.chmod(0o755)
+    result = subprocess.run(
+        [sys.executable, str(RUNNER), "--output", str(tmp_path / "out"), "--pytest", str(fake)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout.count("No gallery group for reference") == 1
+
+
+def test_interrupt_kills_process_group(tmp_path: Path) -> None:
+    fake = tmp_path / "pytest"
+    ready = tmp_path / "ready"
+    marker = tmp_path / "survived"
+    fake.write_text(f"""#!/usr/bin/env python3
+import pathlib, subprocess, sys, time
+code = "import time,pathlib; time.sleep(2); pathlib.Path({str(marker)!r}).touch()"
+subprocess.Popen([sys.executable, '-c', code])
+pathlib.Path({str(ready)!r}).touch()
+time.sleep(30)
+""")
+    fake.chmod(0o755)
+    process = subprocess.Popen(
+        [sys.executable, str(RUNNER), "--output", str(tmp_path / "out"), "--pytest", str(fake)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 10
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ready.exists()
+        process.send_signal(signal.SIGINT)
+        process.communicate(timeout=5)
+        time.sleep(2.2)
+        assert not marker.exists()
+        assert process.returncode != 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()

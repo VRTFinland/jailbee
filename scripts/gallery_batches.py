@@ -3,9 +3,11 @@
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 from datetime import datetime
@@ -55,24 +57,27 @@ def main() -> int:
             cmd = [*command, *arguments]
             log.write(f"$ {shlex.join(cmd)}\n")
             log.flush()
+            process = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env=env,
+                cwd=ROOT,
+                start_new_session=True,
+            )
             try:
-                result = subprocess.run(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    timeout=timeout,
-                    env=env,
-                    cwd=ROOT,
-                    check=False,
-                )
-                text, code, timed_out = result.stdout, result.returncode, False
-            except subprocess.TimeoutExpired as error:
-                text = error.stdout or b""
-                if isinstance(text, bytes):
-                    text = text.decode(errors="replace")
+                text, _ = process.communicate(timeout=timeout)
+                code, timed_out = process.returncode, False
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                text, _ = process.communicate()
                 code, timed_out = 1, True
                 text += "\nRunner timeout\n"
+            except BaseException:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+                raise
             log.write(text + "\n")
             log.flush()
             return code, text, timed_out
@@ -83,7 +88,15 @@ def main() -> int:
             print("Gallery collection failed; see log", file=sys.stderr)
             return 1
         code, text, _ = run(
-            [cases[0], "-q", "-s", "--list-gallery-groups", "--output", str(output / "discovery")]
+            [
+                cases[0],
+                "-q",
+                "-s",
+                "-rfE",
+                "--list-gallery-groups",
+                "--output",
+                str(output / "discovery"),
+            ]
         )
         match = re.search(r"^GALLERY_GROUPS=(.+)$", text, re.MULTILINE)
         if code or not match:
@@ -105,6 +118,9 @@ def main() -> int:
             return 1
         before = images()
         counts = {"passed": 0, "failed": 0, "timed out": 0}
+        expected_by_case: dict[str, set[str]] = {}
+        metadata: dict[str, dict[str, object]] = {}
+        complete = True
         for batch_index, batch in enumerate(batches(groups), start=1):
             group = ",".join(batch)
             for case_index, case in enumerate(cases):
@@ -122,13 +138,49 @@ def main() -> int:
                 ]
                 if args.update:
                     flags.append("--update-gallery-snapshots")
+                export = artifact_dir / "expected-references.json"
+                artifact_dir.mkdir(parents=True, exist_ok=True)
+                env["JAILBEE_GALLERY_EXPECTED"] = str(export)
                 code, text, expired = run(flags)
+                if not args.groups:
+                    if export.exists():
+                        data = json.loads(export.read_text())
+                        expected_by_case.setdefault(case, set()).update(data["expected"])
+                        metadata[case] = data
+                    else:
+                        complete = False
                 timed_out = expired or (
-                    bool(re.search(r"(?i)(timeout|timed out)", text)) and code != 0
+                    code != 0
+                    and bool(
+                        re.search(
+                            r"(?im)^E\s+Failed: Timeout \(|"
+                            r"^E\s+.*(?:TimeoutError|Timeout .* exceeded)",
+                            text,
+                        )
+                    )
                 )
                 status = "timed out" if timed_out else "failed" if code else "passed"
                 counts[status] += 1
                 print(f"{group} {case}: {status}", flush=True)
+        if not args.groups and complete:
+            references = ROOT / "tests_e2e" / "snapshots"
+            for case, expected in expected_by_case.items():
+                data = metadata[case]
+                stem, width, theme, profile = (
+                    data[key] for key in ("stem", "width", "theme", "profile")
+                )
+                candidates = set(references.glob(f"{stem}-*.png"))
+                candidates |= set(references.glob(f"{width}-{theme}-{profile}-*.png"))
+                candidates |= set(references.glob(f"{width}-blue-{theme}-{profile}-*.png"))
+                for orphan in sorted(candidates - {references / name for name in expected}):
+                    if args.update:
+                        orphan.unlink()
+                    else:
+                        print(f"No gallery group for reference {orphan.name}; delete it.")
+                        counts["failed"] += 1
+        elif not args.groups:
+            print("Gallery reference export incomplete; orphan check skipped", file=sys.stderr)
+            counts["failed"] += 1
         after = images()
         changed = sum(before.get(name) != after.get(name) for name in before.keys() | after.keys())
         print("\nResult       Count")

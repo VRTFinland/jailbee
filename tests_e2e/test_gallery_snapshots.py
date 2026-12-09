@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import json
+import os
 import re
 from collections.abc import Callable, Iterator
 from io import BytesIO
@@ -620,6 +622,19 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
+    export = os.environ.get("JAILBEE_GALLERY_EXPECTED")
+    if export:
+        Path(export).write_text(
+            json.dumps(
+                {
+                    "stem": stem,
+                    "width": width,
+                    "theme": theme.lower(),
+                    "profile": profile,
+                    "expected": sorted(path.name for path in expected),
+                }
+            )
+        )
     # Palette-qualified references replace the old single-palette filenames.
     legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
     # The Blue palette is gone: its references are dead weight.
