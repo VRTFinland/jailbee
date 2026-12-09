@@ -628,8 +628,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <h3 class="group-title">File path headers</h3>
                         <FilePathHeader path="/" />
                         <FilePathHeader path="/notes.md" />
-                        <FilePathHeader path="/repo/docs/guides/setup.md" />
-                        <FilePathHeader path="/repo/a-very-long-directory-name-for-a-narrow-panel/a-very-long-file-name-that-needs-truncation.md" />
+                        <FilePathHeader path="/repo/docs/guides/setup.md" :href="path => `#/containers/sample-reader/files${path}`" @navigate="() => {}" />
+                        <FilePathHeader path="/repo/a-very-long-directory-name-for-a-narrow-panel/a-very-long-file-name-that-needs-truncation.md" :href="path => `#/containers/sample-reader/files${path}`" @navigate="() => {}" />
                     </div>
 
                     <div class="group">
