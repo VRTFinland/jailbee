@@ -30,6 +30,15 @@ describe("FilePathHeader", () => {
         header.unmount()
     })
 
+    it("lists the parent in the menu when no direct link is supplied", async () => {
+        const header = mount(FilePathHeader, {attachTo: document.body, props: {path: '/repo/docs/one.md'}})
+        getByRole(header.element, 'button', {name: 'Ancestor directories'}).click()
+        await nextTick()
+        getByRole(document.body, 'menuitem', {name: /^\/repo\/docs$/}).click()
+        expect(header.emitted('navigate')).toEqual([['/repo/docs']])
+        header.unmount()
+    })
+
     it("shows the current title and navigates to an ancestor", async () => {
         const header = mount(FilePathHeader, {attachTo: document.body, props: {path: "/repo/docs/one.md", href: (path: string) => `/#/files?file=${encodeURIComponent(path)}`}})
         expect(header.get('[title="one.md"]').text()).toBe("one.md")

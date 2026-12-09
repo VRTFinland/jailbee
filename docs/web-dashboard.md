@@ -359,8 +359,7 @@ from its checkout. The folder browser shows one level, with sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
 large listings are capped. Folders and files share one path header: select the
 visible ancestor or open **Ancestor directories** (the … button) for earlier
-folders. The current folder or file name is plain text. Long names truncate
-with a tooltip. A stopped container cannot be browsed and is not started automatically.
+folders. The current folder or file name is plain text. Long names truncate with a tooltip without widening the drawer or repeating the file name. A stopped container cannot be browsed and is not started automatically.
 
 While a file is open, **Previous file** and **Next file** step through the
 folder's visible files in listing order, without wrapping. The counter shows

@@ -10,7 +10,7 @@ const crumbs = computed(() => {
     return [{label: "/", path: "/"}, ...parts.map((label, index) => ({label, path: "/" + parts.slice(0, index + 1).join("/")}))]
 })
 const parent = computed(() => crumbs.value.length > 2 ? crumbs.value[crumbs.value.length - 2] : null)
-const ancestors = computed(() => crumbs.value.slice(0, parent.value ? -2 : -1).map(crumb => ({value: crumb.path, label: crumb.path})))
+const ancestors = computed(() => crumbs.value.slice(0, parent.value && props.href ? -2 : -1).map(crumb => ({value: crumb.path, label: crumb.path})))
 const current = computed(() => crumbs.value[crumbs.value.length - 1])
 function follow(event: MouseEvent, path: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
