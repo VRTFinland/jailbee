@@ -141,6 +141,8 @@ isolated per-branch development environments using Incus system containers. See
 All commands run from the repo root.
 
 ### Testing
+On a loaded host, suites self-scale (`python -m tests.load_env` shows the time scale and worker count); see [browser test load controls](tests_e2e/README.md#load).
+
 ```bash
 uv run pytest                # run all tests (fast, all mocked)
 uv run pytest -n auto        # same, across every core (~2x, messier output)

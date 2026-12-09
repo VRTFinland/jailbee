@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- `make test-loaded` runs tests under local CPU contention, and `make web-e2e-gallery` runs gallery comparisons in bounded batches ([#245](https://github.com/VRTFinland/jailbee/issues/245)).
+
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The session breadcrumb can start and
   open another session, desktop command questions can maximize, and two-space

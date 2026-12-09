@@ -6,6 +6,10 @@ integration end-to-end. They require a working Incus daemon, a populated
 own repo/container names for the `SampleApp` / `sampleapp` placeholders used
 below.
 
+For the automated suites, `python -m tests.load_env` reports the detected
+CPU-pressure scale and worker limit. Override them with
+`JAILBEE_TEST_TIME_SCALE` and `JAILBEE_TEST_WORKERS` when comparing runs.
+
 > **Note on the in-container path:** these recipes assume the default
 > `container_prefix` (unset → defaults to `repo_root.name`, e.g.
 > `SampleApp`). When `container_prefix` is overridden in
