@@ -74,5 +74,5 @@ thead .identity-cell { z-index: var(--md-layer-panel); }
 .sort-mark { margin-inline-start: var(--md-space-4); }
 thead button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
-.repo-heading-sticky { position: sticky; inset-inline-start: var(--md-space-8); width: fit-content; max-width: 100%; }
+.repo-heading-sticky { position: sticky; inset-inline-start: var(--list-gutter, var(--md-space-16)); width: fit-content; max-width: 100%; }
 </style>

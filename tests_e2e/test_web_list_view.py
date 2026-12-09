@@ -300,6 +300,47 @@ def test_very_narrow_list_scroll_keeps_container_name_visible(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1800, "height": 844})
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    page.evaluate("localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    scroller = page.locator(".table-scroll")
+    expect(scroller).to_be_visible()
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
+    wide = scroller.evaluate("""el => [
+        el.querySelector('tr[data-container]').getBoundingClientRect().right,
+        el.getBoundingClientRect().left + el.clientWidth,
+    ]""")
+    assert wide[0] == pytest.approx(wide[1], abs=1)
+    page.set_viewport_size({"width": 390, "height": 844})
+    geometry = scroller.evaluate("""el => {
+        const table = el.querySelector('table');
+        const heads = [...table.querySelectorAll('thead th')];
+        const row = table.querySelector('tr[data-container]');
+        const action = row.querySelector('.actions-cell button');
+        const rect = node => node.getBoundingClientRect();
+        const before = rect(row).right;
+        const width = el.clientWidth;
+        const overflow = el.scrollWidth > width;
+        const heights = heads.map(head => rect(head).height);
+        const opacity = action ? getComputedStyle(action.closest('.actions-cell')).opacity : null;
+        el.scrollLeft = el.scrollWidth;
+        return {before, after: rect(row).right, right: rect(el).left + width,
+            overflow, heights, opacity, columns: heads.length, cells: row.cells.length};
+    }""")
+    assert geometry["overflow"]
+    assert geometry["columns"] == geometry["cells"]
+    assert max(geometry["heights"]) == pytest.approx(min(geometry["heights"]), abs=1)
+    assert geometry["before"] >= geometry["right"] - 1
+    assert geometry["after"] == pytest.approx(geometry["right"], abs=1)
+    assert geometry["opacity"] == "1"
+
+
 def test_table_geometry_stays_visible_while_scrolling(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 600})
