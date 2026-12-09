@@ -120,6 +120,12 @@ web-e2e:
 web-e2e-full:
 	$(MAKE) web-e2e E2E_MARK=
 
+.PHONY: web-e2e-gallery
+web-e2e-gallery: export GALLERY_GROUPS := $(GALLERY_GROUPS)
+web-e2e-gallery: export UPDATE := $(UPDATE)
+web-e2e-gallery: web
+	uv run --group e2e python -m scripts.gallery_batches --output "$(E2E_OUTPUT)"
+
 # Accept intentional gallery changes. Only the gallery tests run, with no
 # Playwright artifacts or pytest cache writes. Only gallery groups that no
 # longer match are rewritten (losslessly compressed); review and commit the diff.

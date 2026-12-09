@@ -51,7 +51,16 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 def pytest_report_header(config: pytest.Config) -> str:
     settings = config.stash[_SETTINGS]
+    actual = config.getoption("numprocesses", default=0) or "serial"
     return (
         f"test load: scale={settings.scale:g} ({settings.scale_source}), "
-        f"workers={settings.workers} ({settings.worker_source})"
+        f"workers={actual}; suggested={settings.workers} ({settings.worker_source})"
     )
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    config = session.config
+    if config.get_verbosity() < 0 and not config.getoption("no_header", default=False):
+        reporter = config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.write_line(pytest_report_header(config))

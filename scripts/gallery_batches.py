@@ -16,6 +16,14 @@ sys.path.insert(0, str(ROOT))
 from tests.load_env import time_scale  # noqa: E402
 
 TARGET = "tests_e2e/test_gallery_snapshots.py::test_gallery_snapshot"
+# Overlays already contain several captures. Keep that batch on its own.
+BATCH_SIZE = 8
+
+
+def batches(groups: list[str]) -> list[list[str]]:
+    ordinary = [group for group in dict.fromkeys(groups) if group != "overlays"]
+    chunks = [ordinary[i : i + BATCH_SIZE] for i in range(0, len(ordinary), BATCH_SIZE)]
+    return [*chunks, ["overlays"]] if "overlays" in groups else chunks
 
 
 def images() -> dict[str, str]:
@@ -69,7 +77,7 @@ def main() -> int:
             log.flush()
             return code, text, timed_out
 
-        code, text, _ = run([TARGET, "--collect-only", "-q"])
+        code, text, _ = run([TARGET, "--collect-only", "-rfE", "-q"])
         cases = [line.strip() for line in text.splitlines() if line.startswith(TARGET + "[")]
         if code or not cases:
             print("Gallery collection failed; see log", file=sys.stderr)
@@ -97,9 +105,10 @@ def main() -> int:
             return 1
         before = images()
         counts = {"passed": 0, "failed": 0, "timed out": 0}
-        for group in dict.fromkeys(groups):
+        for batch_index, batch in enumerate(batches(groups), start=1):
+            group = ",".join(batch)
             for case_index, case in enumerate(cases):
-                artifact_dir = output / "gallery-artifacts" / group / str(case_index)
+                artifact_dir = output / log_path.stem / str(batch_index) / str(case_index)
                 flags = [
                     case,
                     "-q",
