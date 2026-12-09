@@ -242,7 +242,17 @@ class RestartOutcome(Outcome):
     session_id: str | None = None
 
 
-def restart_session(cfg: Config, incus: Incus, container: str, session_id: str) -> RestartOutcome:
+def restart_session(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    session_id: str,
+    *,
+    agent: str | None = None,
+    profile: str | None = None,
+    model: str | None = None,
+    resume: bool | None = None,
+) -> RestartOutcome:
     """Close one identified live window, then replay its launch as a fresh session."""
     import inspect
 
@@ -286,9 +296,31 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             )
         entry = entries[0]
         argv = replay_argv(entry.launcher)
+        override_model = model
+        choosing = agent is not None
+        if choosing:
+            if agent not in ("claude", "claude-jb") or (agent == "claude-jb" and not profile):
+                return RestartOutcome(
+                    "unavailable_agent", "Selected agent or profile is unavailable"
+                )
+            cleaned = []
+            skip = False
+            for arg in argv[1:]:
+                if skip:
+                    skip = False
+                    continue
+                if arg in ("-P", "--profile", "--model"):
+                    skip = True
+                    continue
+                if arg.startswith(("--profile=", "--model=", "-P")):
+                    continue
+                cleaned.append(arg)
+            argv = [agent] + (["-P", profile] if agent == "claude-jb" and profile else []) + cleaned
+            if override_model:
+                argv += ["--model", override_model]
         # claude-jb may have resolved a default profile before execing Claude.
         # Pin that recorded profile, never today's container default.
-        if session.profile and session.profile != "claude":
+        if not choosing and session.profile and session.profile != "claude":
             argv[0] = "claude-jb"
             if not any(
                 a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]
@@ -312,7 +344,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         # Proxy response model IDs may be provider IDs, not usable proxy routes.
         if proxy and model and not model.startswith(("jb.", "jb-")):
             model = None
-        if model:
+        if model and not choosing:
             for i, arg in enumerate(argv):
                 if arg == "--model" and i + 1 < len(argv):
                     value_index, prefix, launch_model = i + 1, "", argv[i + 1]
@@ -341,8 +373,14 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 break
             else:
                 argv += ["--model", model]
-        new_id = str(uuid.uuid4())
-        argv += ["--session-id", new_id]
+        new_id = session_id if resume else str(uuid.uuid4())
+        if resume:
+            resume_args = adapter.resume_args(session_id)
+            if not resume_args:
+                return RestartOutcome("unsupported_agent", "Session cannot be resumed")
+            argv += shlex.split(resume_args)
+        else:
+            argv += ["--session-id", new_id]
         run = shlex.join(argv)
         if cfg.claude.enabled:
             run = with_settings(run)
