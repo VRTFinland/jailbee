@@ -9,7 +9,7 @@ export function useFileStepping(path: Ref<string>, container: Ref<string>, hidde
     const revision = ref(0)
     const resolvedPath = computed(() => metadata.value?.path ?? path.value)
     const folder = computed(() => {
-        if (!path.value || !metadata.value || metadata.value.kind === "directory") return null
+        if (!path.value || metadata.value?.kind === "directory" || (!path.value.startsWith("/") && !metadata.value)) return null
         const file = path.value.startsWith("/") ? path.value : resolvedPath.value
         return file.slice(0, file.lastIndexOf("/")) || "/"
     })
@@ -55,7 +55,8 @@ export function useFileStepping(path: Ref<string>, container: Ref<string>, hidde
     function onKeydown(event: KeyboardEvent) {
         if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         const target = event.target
-        if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"]')) return
+        if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="navigation"], nav, [data-radix-popper-content-wrapper], [data-reka-popper-content-wrapper]')) return
+        if (target instanceof Element && target.closest('[role="dialog"]') && !(event.currentTarget instanceof Element)) return
         if (window.getSelection()?.toString()) return
         const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0
         if (delta && step(delta)) { event.preventDefault(); event.stopPropagation() }

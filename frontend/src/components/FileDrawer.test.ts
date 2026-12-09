@@ -47,6 +47,33 @@ describe("FileDrawer navigation", () => {
         expect(router.currentRoute.value.query).toEqual({file: "/repo/two.md"})
         expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
     })
+    it("keeps stepping controls and focus across a forbidden sibling", async () => {
+        let release!: (response: Response) => void
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            if (path === "/repo") return Response.json({path, kind: "directory", entries: ["one.md", "two.md", "three.md"].map(name => ({name, type: "file"}))})
+            if (path === "/repo/two.md") return new Promise<Response>(resolve => { release = resolve })
+            return Response.json({path, kind: "text", lines: []})
+        }))
+        const {router} = await render()
+        const next = getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement
+        next.focus()
+        next.click()
+        await settle()
+        expect(getByRole(document.body, "button", {name: "Next file"})).toBe(next)
+        expect(document.activeElement).toBe(next)
+        release(new Response("forbidden", {status: 403}))
+        await settle()
+        expect(next.disabled).toBe(false)
+        expect(document.body.querySelector('[aria-live="polite"]')?.textContent).toContain("2 / 3")
+        next.click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/repo/three.md")
+        expect(next.disabled).toBe(true)
+        expect(document.activeElement).not.toBe(next)
+        expect(getByRole(document.body, "dialog").contains(document.activeElement)).toBe(true)
+    })
+
     it("refreshes the sibling listing and marks truncated results", async () => {
         let count = 1
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -94,7 +121,11 @@ describe("FileDrawer navigation", () => {
                 {name: "one.md", type: "file"}, {name: "two.md", type: "file"},
             ], total: 3} : {path, kind: "text", lines: []})
         }))
-        const {wrapper, router} = await render("/session?file=/repo")
+        const {wrapper, router} = await render("/session?file=/repo/one.md")
+        expect(document.body.textContent).toContain("1 / 2")
+        expect((getByRole(document.body, "button", {name: "Previous file"}) as HTMLButtonElement).disabled).toBe(true)
+        await router.push({query: {file: "/repo"}})
+        await settle()
         await wrapper.setProps({hidden: false})
         getByRole(document.body, "switch", {name: "Show hidden files"}).click()
         await settle()

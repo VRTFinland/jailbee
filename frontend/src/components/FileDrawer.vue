@@ -65,6 +65,12 @@ watch([path, line], () => {
 })
 const header = ref<HTMLElement | null>(null)
 const scroller = () => header.value?.closest<HTMLElement>('[role="dialog"]') ?? null
+watch([index, siblings], ([position, files]) => {
+    const active = document.activeElement as HTMLElement | null
+    if (!scroller()?.contains(active)) return
+    if ((active?.getAttribute("aria-label") === "Next file" && position === files.length - 1 && position >= 0) ||
+        (active?.getAttribute("aria-label") === "Previous file" && position === 0)) scroller()?.focus()
+}, {flush: "sync"})
 const paging = computed(() => !!path.value && size.value !== "minimized" && !!scroller()
     && metadata.value?.kind !== "pdf" && metadata.value?.kind !== "image")
 const pager = usePager(
@@ -116,9 +122,9 @@ function action(value: string) {
             </div>
             <div class="file-details">
                 <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
-                <div v-if="metadata && metadata.kind !== 'directory'" class="file-actions">
+                <div v-if="metadata?.kind !== 'directory'" class="file-actions">
                     <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
-                    <span v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></span><span v-else role="status">{{ status }}</span>
+                    <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
                     <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                 </div>
                 <div class="file-actions">

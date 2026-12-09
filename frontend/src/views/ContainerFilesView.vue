@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
@@ -27,6 +27,13 @@ const {siblings, index, truncated, status, step, onKeydown, refresh: refreshSibl
     next => { const {line: _line, ...query} = route.query; void router.replace({...target(next), query, hash: route.hash}) },
     () => !route.query.file,
 )
+const steppingControls = ref<HTMLElement | null>(null)
+watch([index, siblings], ([position, files]) => {
+    const active = document.activeElement as HTMLElement | null
+    if (!steppingControls.value?.contains(active)) return
+    if ((active?.getAttribute("aria-label") === "Next file" && position === files.length - 1 && position >= 0) ||
+        (active?.getAttribute("aria-label") === "Previous file" && position === 0)) steppingControls.value.focus()
+}, {flush: "sync"})
 onMounted(() => window.addEventListener("keydown", onKeydown))
 onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown))
 const crumbs = computed(() => {
@@ -56,9 +63,9 @@ function navigate(next: string) {
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
             <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
-            <div v-if="entry && entry.kind !== 'directory'" class="file-stepping">
+            <div v-if="entry?.kind !== 'directory'" ref="steppingControls" class="file-stepping" tabindex="-1">
                 <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
-                <span v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></span><span v-else role="status">{{ status }}</span>
+                <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
                 <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                 <IconButton icon="refresh" label="Refresh file" @click="refreshSiblings(); reader?.refresh()" />
             </div>

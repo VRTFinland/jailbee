@@ -42,6 +42,64 @@ describe("container file browser", () => {
         vi.unstubAllGlobals()
     })
 
+    it("steps on page arrows and swipes but ignores interactive regions", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async input => {
+            const url = new URL(String(input), location.origin)
+            if (url.pathname.includes("mode")) return Response.json({mode: "dashboard"})
+            const path = url.searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", entries: ["a.txt", "b.txt", "c.txt"].map(name => ({name, type: "file"}))} : {path, kind: "text", lines: []})
+        }))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/repo/a.txt")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}, attachTo: document.body})
+        await flushPromises()
+        for (const selector of ['nav[aria-label="File breadcrumb"]', '[role="menu"]', '[role="dialog"]', 'input']) {
+            const element = document.createElement(selector === 'input' ? 'input' : 'div')
+            if (selector.startsWith('nav')) element.setAttribute('aria-label', 'File breadcrumb')
+            if (selector.startsWith('nav')) element.setAttribute('role', 'navigation')
+            if (selector.includes('menu')) element.setAttribute('role', 'menu')
+            if (selector.includes('dialog')) element.setAttribute('role', 'dialog')
+            document.body.appendChild(element)
+            element.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/containers/c/files/repo/a.txt')
+            element.remove()
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}))
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/c/files/repo/b.txt')
+        wrapper.findComponent({name: 'ContainerFileReader'}).vm.$emit('swipe', 1)
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/c/files/repo/c.txt')
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+
+    it("passes the page hidden-files preference to the drawer", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async input => {
+            const url = new URL(String(input), location.origin)
+            if (url.pathname.includes("mode")) return Response.json({mode: "dashboard"})
+            const path = url.searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", entries: [
+                ...(url.searchParams.get("show_hidden") === "true" ? [{name: ".first", type: "file"}] : []),
+                {name: "a.txt", type: "file"},
+            ]} : {path, kind: "text", lines: []})
+        }))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/repo")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}, attachTo: document.body})
+        await flushPromises()
+        await wrapper.get('button[role="switch"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open a.txt"]').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain('2 / 2')
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+
     it("opens ancestors of a resolved directory on the page", async () => {
         setToken("session")
         vi.stubGlobal("fetch", vi.fn(async input => String(input).includes("mode")
