@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// One tool call, folded to its summary line. Expanding fetches the arguments
-// (left out of the transcript list) and shows them with the (possibly
-// truncated) result. All HTML here is the server's sanitised rendering.
-import {ref, watch} from "vue"
+// Edit calls open by default; other calls fold to their summary. Opening
+// fetches the arguments and shows them with the (possibly truncated) result.
+// All HTML here is the server's sanitised rendering.
+import {computed, ref, watch} from "vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
+import Button from "./ui/Button.vue"
 import Disclosure from "./ui/Disclosure.vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
 import type {ImageRef, RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
@@ -22,8 +23,28 @@ const props = withDefaults(
     {subagents: () => [], sessionRef: undefined, details: undefined},
 )
 
-const open = ref(false)
-watch(open, value => { if (value) void props.details?.load(props.call.id) })
+const isEdit = ["Edit", "MultiEdit", "Write"].includes(props.call.name)
+const open = ref(isEdit)
+const showAll = ref(false)
+const input = computed(() => props.details?.content.value[props.call.id])
+watch([open, input], ([expanded, html]) => {
+    if (expanded && html === undefined) void props.details?.load(props.call.id)
+}, {immediate: true})
+
+const DIFF_LIMIT = 40
+const diffPreview = computed(() => {
+    if (!isEdit || !input.value) return null
+    // Each line in the server's diff is a span; the file heading is not a line.
+    const template = document.createElement("template")
+    template.innerHTML = input.value
+    const diff = template.content.querySelector("pre.tool-diff")
+    if (!diff) return null
+    const lines = [...diff.children].filter(line => !line.classList.contains("ui-output-heading"))
+    if (lines.length <= DIFF_LIMIT) return null
+    const last = lines[DIFF_LIMIT - 1]!
+    while (last.nextSibling) last.nextSibling.remove()
+    return {html: diff.outerHTML, total: lines.length}
+})
 </script>
 
 <template>
@@ -45,9 +66,12 @@ watch(open, value => { if (value) void props.details?.load(props.call.id) })
         <div v-if="open" class="tool-body">
             <template v-if="props.details">
                 <div class="label">Input</div>
-                <div v-if="props.call.id in props.details.content.value" class="tool-input" v-html="props.details.content.value[props.call.id]" />
+                <div v-if="input !== undefined" class="tool-input" v-html="!showAll && diffPreview ? diffPreview.html : input" />
                 <p v-else-if="props.details.failed.value[props.call.id]" class="muted">The input could not be loaded.</p>
                 <p v-else class="muted">Loading…</p>
+                <Button v-if="diffPreview" variant="text" :aria-expanded="showAll" @click="showAll = !showAll">
+                    {{ showAll ? "Show first 40 lines" : `Show all ${diffPreview.total} lines` }}
+                </Button>
             </template>
             <div class="label">Result</div>
             <div v-if="props.result" class="tool-result" :class="{error: props.result.is_error}">
@@ -97,6 +121,9 @@ watch(open, value => { if (value) void props.details?.load(props.call.id) })
     word-break: break-word;
     max-height: 24rem;
     overflow: auto;
+}
+.tool-input :deep(.tool-diff) {
+    max-height: none;
 }
 .tool-result.error :deep(pre) {
     color: var(--md-error);

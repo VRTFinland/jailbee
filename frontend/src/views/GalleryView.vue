@@ -39,6 +39,8 @@ import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import IncomingComposerSample from "../components/IncomingComposerSample.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
+import ToolCall from "../components/ToolCall.vue"
+import type {EntryDetails} from "../composables/useEntryDetails"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import CompactionDivider from "../components/ui/CompactionDivider.vue"
 import PastedText from "../components/ui/PastedText.vue"
@@ -106,6 +108,16 @@ import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
 import iconLicence from "../components/ui/material-symbols/LICENSE?url&no-inline"
 import iconNotice from "../components/ui/material-symbols/NOTICE.md?url&no-inline"
+const sampleEdit = {
+    kind: 'tool_call', id: 'sample-edit', call_id: 'sample-edit', name: 'Edit',
+    summary: '✎ src/reader.ts +1 −1', timestamp: null, model: null,
+} as const
+const sampleEditDetails: EntryDetails = {
+    content: ref({[sampleEdit.id]: '<pre class="tool-diff"><span class="ui-output-heading">src/reader.ts</span>\n<span class="ui-output-hunk">@@ -1 +1 @@</span>\n<span class="ui-output-removed">-const visible = false</span>\n<span class="ui-output-added">+const visible = true</span></pre>'}),
+    failed: ref({}),
+    async load() {},
+    reset() {},
+}
 const sampleAttachment = new File(['example'], 'notes.txt')
 const sampleImage = new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII='), c => c.charCodeAt(0))], 'photo.png', {type: 'image/png'})
 const progressQuestions = {questions: [
@@ -866,6 +878,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Disclosure label="Bash: make web-e2e" />
                         <Disclosure label="Bash: failed command" error />
                         <Disclosure label="Bash: expanded command" :open="true" />
+                        <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
                             <Button narrow variant="text">33 / 180</Button>

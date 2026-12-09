@@ -16,8 +16,30 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary
+from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
+
+
+def test_recorded_edit_opens_as_a_linked_diff(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    home = Path(__file__).resolve().parents[1] / "tests/fixtures/transcripts/claude-corpus"
+    session = "00000001-0000-4000-8000-000000000001"
+    server = make_server(agent_homes={"toy": [("claude", home)]}.get)
+    live = AgentSummary("claude", "busy", None, None, 1, session_ids=(session,))
+    server.push(snapshot_of(repo_group("toy", container("toy-main", "toy", agent_status=(live,)))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/toy/sessions/claude/{session}")
+    toggle = page.get_by_role("button", name="✎ /work/toy/calc.py +1 −1", exact=True)
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    edit = page.locator(".tool-call").filter(has=toggle)
+    expect(edit.get_by_role("link", name="/work/toy/calc.py", exact=True)).to_be_visible()
+    expect(edit.get_by_text("-    return a - b", exact=True)).to_be_visible()
+    expect(edit.get_by_text("+    return a + b", exact=True)).to_be_visible()
+    toggle.click()
+    expect(edit.get_by_text("+    return a + b", exact=True)).to_have_count(0)
 
 
 def test_reader_loads_pasted_and_expanded_tool_images(

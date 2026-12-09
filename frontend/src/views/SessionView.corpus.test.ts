@@ -33,15 +33,15 @@ async function openFromList(session: Session): Promise<MountedApp> {
     return app
 }
 
-/** Unfold each tool call, checking it starts folded and opens to its input and result. */
+/** Check the defaults, then open folded calls to inspect their input and result. */
 async function expandEveryToolCall(wrapper: VueWrapper) {
     const calls = wrapper.findAll(".tool-call")
     expect(calls.length).toBeGreaterThan(0)
     for (const call of calls) {
         const summary = call.get(".tool-summary")
-        expect(summary.attributes("aria-expanded")).toBe("false")
-        expect(call.find(".tool-body").exists()).toBe(false)
-        await summary.trigger("click")
+        const edit = summary.text().startsWith("✎ ")
+        expect(summary.attributes("aria-expanded")).toBe(String(edit))
+        if (!edit) await summary.trigger("click")
         await flushPromises()
         expect(summary.attributes("aria-expanded")).toBe("true")
         expect(call.get(".tool-body .tool-input").text()).not.toBe("")
@@ -67,9 +67,8 @@ describe("the recorded corpus in the reader", () => {
         expect(prompts.map(prompt => prompt.text().match(/CORPUS-[A-Z-]+/)?.[0])).toEqual(typed)
     })
 
-    it.each(named("tool_call"))("%s folds tool calls and expands them to their results", async (_name, session) => {
+    it.each(named("tool_call"))("%s opens tool calls to their results", async (_name, session) => {
         const {wrapper} = await openFromList(session)
-        expect(wrapper.find(".tool-body").exists()).toBe(false)
         await expandEveryToolCall(wrapper)
         for (const text of session.markers) expect(transcript(wrapper).text()).toContain(text)
         if (session.shapes.includes("tool_error")) {
