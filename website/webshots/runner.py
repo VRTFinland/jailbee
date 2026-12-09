@@ -13,7 +13,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Protocol
 
-from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import create_engine
 
 from jailbee.db import _ensure_schema
@@ -253,6 +252,8 @@ def environment(
             with ExitStack() as stack:
                 browser = options.browser
                 if browser is None:
+                    from playwright.sync_api import sync_playwright
+
                     playwright = stack.enter_context(sync_playwright())
                     browser = playwright.chromium.launch(channel="chrome", headless=True)
                     stack.callback(browser.close)
@@ -295,6 +296,14 @@ def environment(
             server.stop()
             patches.close()
             engine.dispose()
+
+
+def _expect_actionable(target: Locator, *, visible: bool = True) -> None:
+    from playwright.sync_api import expect
+
+    if visible:
+        expect(target).to_be_visible()
+    expect(target).to_be_enabled()
 
 
 def _locator(page: Page, target: dict[str, str]) -> Locator:
@@ -417,15 +426,13 @@ class _Steps:
             target = _locator(page, arg)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
-            expect(target).to_be_visible()
-            expect(target).to_be_enabled()
+            _expect_actionable(target)
             target.click(force=self.frame_clock is not None)
         elif kind == "type":
             target = _locator(page, arg["target"])
             if self.cursor:
                 self.cursor.before_target(target, "type", self.visible)
-            expect(target).to_be_visible()
-            expect(target).to_be_enabled()
+            _expect_actionable(target)
             target.click(force=self.frame_clock is not None)
             rng = random.Random(arg.get("seed", 0))
             for character in arg["text"]:
@@ -462,7 +469,7 @@ class _Steps:
             if target.is_visible():
                 if self.cursor:
                     self.cursor.before_target(target, "click", self.visible)
-                expect(target).to_be_enabled()
+                _expect_actionable(target, visible=False)
                 target.click(force=self.frame_clock is not None)
                 target = panel.get_by_role("button", name="Press Enter again to send", exact=True)
             else:
@@ -479,8 +486,7 @@ class _Steps:
                     response.request.method == "POST" and response.url.endswith("/messages")
                 )
             ) as pending:
-                expect(target).to_be_visible()
-                expect(target).to_be_enabled()
+                _expect_actionable(target)
                 target.click(force=self.frame_clock is not None)
             if not pending.value.ok:
                 raise RuntimeError(f"agent send failed: {pending.value.status}")
