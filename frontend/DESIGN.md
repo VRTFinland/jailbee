@@ -90,6 +90,8 @@ All live in `src/components/ui/`.
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
 
+`IconButton` accepts `inlineHeader` for a 24px inline table-header control on fine pointers; coarse pointers retain the full 44px target. Header menus reveal on hover or keyboard focus.
+
 `IconButton` also accepts `target="row"` for a floating touch control that needs
 at least a 48px target (56px on coarse pointers), without changing the ordinary
 44px minimum. `target="phone-row"` applies that larger target below 600px only;

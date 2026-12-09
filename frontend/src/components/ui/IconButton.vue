@@ -11,6 +11,8 @@ withDefaults(defineProps<{
     label: string
     /** Compact reader chrome; the hit area still extends to 44px above it. */
     compact?: boolean
+    /** Compact inline table header on fine pointers; full target on touch. */
+    inlineHeader?: boolean
     /** Larger target for reader actions; phone-row applies only below 600px. */
     target?: "min" | "row" | "phone-row"
     disabled?: boolean
@@ -23,7 +25,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
-        :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
+        :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :data-inline-header="inlineHeader || undefined" :disabled="disabled" @click="$emit('click', $event)">
         <Spinner v-if="busy" :inherit-color="inheritSpinnerColor" />
         <Icon v-else :name="icon" />
         <slot />
@@ -87,6 +89,12 @@ defineEmits<{click: [event: MouseEvent]}>()
     left: 0;
     width: 100%;
     height: var(--md-target-min);
+}
+@media (hover: hover) and (pointer: fine) {
+    .icon-button[data-inline-header] {
+        width: var(--md-space-24);
+        height: var(--md-space-24);
+    }
 }
 .icon-button:disabled {
     cursor: default;

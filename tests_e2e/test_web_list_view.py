@@ -503,6 +503,10 @@ def test_header_menu_reveals_on_hover_and_focus(server: E2EServer, logged_in: Pa
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    status_header = page.get_by_role("columnheader", name="ST", exact=True)
+    expect(status_header).to_be_visible()
+    box = status_header.bounding_box()
+    assert box is not None and box["width"] < 65
     header = page.get_by_role("columnheader", name="NAME", exact=True)
     menu = header.get_by_role("button", name="NAME column menu")
     expect(menu).to_have_css("opacity", "1")  # The parent controls visibility.
@@ -526,6 +530,8 @@ def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> Non
     page.reload()
     menu = page.get_by_role("button", name="NAME column menu")
     expect(menu.locator("xpath=../..")).to_have_css("opacity", "1")
+    target = menu.bounding_box()
+    assert target is not None and target["width"] >= 44 and target["height"] >= 44
     menu.tap()
     page.get_by_role("menuitem", name="Columns…").tap()
     expect(page.get_by_role("dialog", name="Columns")).to_be_visible()
