@@ -165,18 +165,6 @@ def test_menu_structure_and_keyboard_order(
     reader_server: E2EServer, page: Page, surface: str
 ) -> None:
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
-    wait_until(lambda: bool(reader_server.snapshots.made))
-    reader_server.snapshots.only.entries[77] = ActionEntry(
-        77,
-        ["restart", "work-main"],
-        "/repos/work",
-        "work-main",
-        "terminal-id",
-        "none",
-        "/repos/work",
-        "work",
-        state="running",
-    )
     path = {
         "reader": f"/repos/work/sessions/claude/{SESSION_ID}",
         "container": "/containers/work-main",
@@ -198,6 +186,22 @@ def test_menu_structure_and_keyboard_order(
     expect(menu.locator("[data-container]")).to_have_count(0)
     expect(menu.get_by_role("button", name="Actions for main", exact=False)).to_have_count(0)
     expect(notifications).to_be_visible()
+    expect(notifications.get_by_text("No notifications.", exact=True)).to_be_visible()
+    source = reader_server.snapshots.only
+    source.entries[77] = ActionEntry(
+        77,
+        ["restart", "work-main"],
+        "/repos/work",
+        "work-main",
+        "terminal-id",
+        "none",
+        "/repos/work",
+        "work",
+        state="running",
+    )
+    current = source.latest()
+    assert current is not None
+    reader_server.push(current)
     running = notifications.get_by_role("region", name="Running", exact=True)
     expect(running.locator(".notification-row")).to_contain_text("restart")
     groups = [display, notifications]
