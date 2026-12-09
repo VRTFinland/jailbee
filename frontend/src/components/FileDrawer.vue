@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
+import {apiFetch} from "../api"
 import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
 import FilePathHeader from "./ui/FilePathHeader.vue"
@@ -12,7 +13,7 @@ import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
 import type {FileEntry} from "../fileTypes"
 
-const props = defineProps<{container: string; line?: string}>()
+const props = defineProps<{container: string; line?: string; hidden?: boolean}>()
 const route = useRoute()
 const router = useRouter()
 const path = computed(() => typeof route.query.file === "string" ? route.query.file : "")
@@ -31,6 +32,45 @@ const dialogSize = computed({
 })
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const metadata = ref<FileEntry | null>(null)
+const drawerHidden = ref(false)
+const siblings = ref<string[]>([])
+const cache = new Map<string, string[]>()
+let siblingGeneration = 0
+const folder = computed(() => path.value.slice(0, path.value.lastIndexOf("/")) || "/")
+const index = computed(() => siblings.value.indexOf(path.value))
+watch([path, () => props.container, () => props.hidden, drawerHidden, metadata], async () => {
+    const generation = ++siblingGeneration
+    if (!path.value) { cache.clear(); siblings.value = []; drawerHidden.value = false; return }
+    if (!metadata.value || metadata.value.path !== path.value || metadata.value.kind === "directory") { siblings.value = []; return }
+    const hidden = props.hidden ?? drawerHidden.value
+    const key = JSON.stringify([props.container, folder.value, hidden])
+    const cached = cache.get(key)
+    if (cached) { siblings.value = cached; return }
+    siblings.value = []
+    try {
+        const query = new URLSearchParams({path: folder.value, show_hidden: String(hidden)})
+        const result = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
+        if (generation !== siblingGeneration) return
+        const files = result.kind === "directory" ? result.entries.filter(item => item.type === "file").map(item => folder.value === "/" ? `/${item.name}` : `${folder.value}/${item.name}`) : []
+        cache.set(key, files)
+        siblings.value = files
+    } catch { if (generation === siblingGeneration) siblings.value = [] }
+}, {immediate: true})
+function step(delta: number) {
+    const next = siblings.value[index.value + delta]
+    if (index.value < 0 || !next) return
+    const {line: _line, ...query} = route.query
+    void router.replace({query: {...query, file: next}, hash: route.hash})
+}
+function onKeydown(event: KeyboardEvent) {
+    if (size.value === "minimized" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || window.getSelection()?.toString()) return
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+    event.preventDefault()
+    event.stopPropagation()
+    step(event.key === "ArrowLeft" ? -1 : 1)
+}
 function resize() {
     const wasPhone = phone.value
     phone.value = window.innerWidth < 768
@@ -95,6 +135,7 @@ function action(value: string) {
 
 <template>
     <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header>
+        <div @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
                 <FilePathHeader :path="path" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
@@ -107,6 +148,11 @@ function action(value: string) {
             </div>
             <div class="file-details">
                 <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
+                <div v-if="index >= 0" class="file-actions">
+                    <IconButton icon="back" label="Previous file" :disabled="index === 0" @click="step(-1)" />
+                    <span>{{ index + 1 }} / {{ siblings.length }}</span>
+                    <IconButton icon="forward" label="Next file" :disabled="index === siblings.length - 1" @click="step(1)" />
+                </div>
                 <div class="file-actions">
                     <template v-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
@@ -120,8 +166,9 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" :hidden="props.hidden ?? drawerHidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
+        </div>
     </Dialog>
 </template>
 
