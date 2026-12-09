@@ -154,7 +154,8 @@ def main() -> int:
                     code != 0
                     and bool(
                         re.search(
-                            r"(?im)^E\s+Failed: Timeout \(|"
+                            r"(?im)\+{3,} Timeout \+{3,}$|"
+                            r"^E\s+Failed: Timeout \(|"
                             r"^E\s+.*(?:TimeoutError|Timeout .* exceeded)",
                             text,
                         )

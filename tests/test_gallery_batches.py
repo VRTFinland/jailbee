@@ -5,6 +5,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 RUNNER = Path(__file__).resolve().parents[1] / "scripts" / "gallery_batches.py"
 
 
@@ -38,11 +40,18 @@ else:
     assert logs[0].read_text().count("--gallery-groups") == 4
 
 
-def test_discovery_includes_failure_details_and_timeout_words_are_not_timeouts(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("message", "status"),
+    [
+        ("FAILED test_timeout_setting - AssertionError: unexpected timeout configuration", "failed"),
+        ("++++++++++++++++ Timeout ++++++++++++++++\nThread 1:\n", "timed out"),
+    ],
+)
+def test_runner_distinguishes_thread_timeouts_from_assertion_failures(
+    tmp_path: Path, message: str, status: str
 ) -> None:
     fake = tmp_path / "pytest"
-    fake.write_text("""#!/usr/bin/env python3
+    fake.write_text(f"""#!/usr/bin/env python3
 import sys
 if '--collect-only' in sys.argv:
  print('tests_e2e/test_gallery_snapshots.py::test_gallery_snapshot[phone]')
@@ -50,7 +59,7 @@ elif '--list-gallery-groups' in sys.argv:
  assert '-rfE' in sys.argv
  print('GALLERY_GROUPS=buttons')
 else:
- print('FAILED test_timeout_setting - AssertionError: unexpected timeout configuration')
+ print({message!r})
  sys.exit(1)
 """)
     fake.chmod(0o755)
@@ -70,8 +79,7 @@ else:
         check=False,
     )
     assert result.returncode == 1
-    assert "phone]: failed" in result.stdout
-    assert "phone]: timed out" not in result.stdout
+    assert f"phone]: {status}" in result.stdout
 
 
 def test_full_run_checks_aggregate_expected_references(tmp_path: Path) -> None:
