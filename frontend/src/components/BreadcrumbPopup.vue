@@ -78,6 +78,9 @@ function selectNewContainer(repo: RepoRow, id: string) {
 }
 provide('compact-context-actions', actions)
 const siblings = computed(() => props.repo ? menuSiblings(dashboard?.state.view, props.repo, props.row?.name, settings.menuOrder) : [])
+const parent = computed(() => siblings.value.find(row => row.name === props.row?.child?.orchestrator))
+const children = computed(() => props.row?.orchestrator ? siblings.value.filter(row => row.child?.orchestrator === props.row?.name) : [])
+const otherContainers = computed(() => siblings.value.filter(row => row !== parent.value && !children.value.includes(row)))
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
@@ -150,8 +153,12 @@ function select(id: string) {
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
-                        <MenuRow v-if="siblings.length" heading section-start>Other containers</MenuRow>
-                        <ContainerCard v-for="sibling in siblings" :key="sibling.name"
+                        <MenuRow v-if="parent" heading section-start>Orchestrator</MenuRow>
+                        <ContainerCard v-if="parent" :row="parent" :prefix="repo?.prefix" compact @navigate="close" />
+                        <MenuRow v-if="children.length" heading section-start>Child containers</MenuRow>
+                        <ContainerCard v-for="child in children" :key="child.name" :row="child" :prefix="repo?.prefix" compact @navigate="close" />
+                        <MenuRow v-if="otherContainers.length" heading section-start>Other containers</MenuRow>
+                        <ContainerCard v-for="sibling in otherContainers" :key="sibling.name"
                             :row="sibling" :prefix="repo?.prefix" compact @navigate="close" />
                     </template>
                     <template v-else-if="level === 'session'">

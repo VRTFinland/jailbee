@@ -1240,7 +1240,10 @@ order: Recently used by default, recorded per host user across devices; Agent
 activity; Name). The repository
 breadcrumb lists Open repository view, an **Actions** submenu with the repository
 actions, then all repositories (current marked). The container breadcrumb shows
-its compact card (actions in its ⋮ menu) and Other containers. Repository rows open an in-place submenu with Open repository view,
+its compact card (actions in its ⋮ menu), any Orchestrator or Child containers
+section, then Other containers without repeats. On phones the repo and session
+triggers are icon-only; the container keeps its short name. Repository rows open
+an in-place submenu with Open repository view,
 compact container cards and New container…; Back returns to the list. There is
 no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container

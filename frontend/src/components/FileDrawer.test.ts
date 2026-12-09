@@ -22,7 +22,7 @@ async function render(url = "/session?file=%2Frepo%2Fone.md&line=42-50") {
 beforeEach(() => {
     localStorage.removeItem("jailbee.fileDrawerSize")
     vi.stubGlobal("innerWidth", 1280)
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "text", size: 12, mtime: 0, text: "First file", lines: []}), {headers: {"Content-Type": "application/json"}})))
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({path: new URL(url, location.origin).searchParams.get("path"), kind: "text", size: 12, mtime: 0, text: "First file", lines: []})))
 })
 afterEach(() => {
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
@@ -33,6 +33,110 @@ afterEach(() => {
 })
 
 describe("FileDrawer navigation", () => {
+    it("steps through sibling files without folders or carrying the line", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            const data = path === "/repo" ? {path, kind: "directory", entries: [{name: "sub", type: "directory"}, {name: "one.md", type: "file"}, {name: "two.md", type: "file"}], total: 3} : {path, kind: "text", size: 12, lines: []}
+            return new Response(JSON.stringify(data), {headers: {"Content-Type": "application/json"}})
+        }))
+        const {router} = await render()
+        expect(document.body.textContent).toContain("1 / 2")
+        expect((getByRole(document.body, "button", {name: "Previous file"}) as HTMLButtonElement).disabled).toBe(true)
+        getByRole(document.body, "button", {name: "Next file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query).toEqual({file: "/repo/two.md"})
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
+    })
+    it("keeps stepping controls and focus across a forbidden sibling", async () => {
+        let release!: (response: Response) => void
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            if (path === "/repo") return Response.json({path, kind: "directory", entries: ["one.md", "two.md", "three.md"].map(name => ({name, type: "file"}))})
+            if (path === "/repo/two.md") return new Promise<Response>(resolve => { release = resolve })
+            return Response.json({path, kind: "text", lines: []})
+        }))
+        const {router} = await render()
+        const next = getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement
+        next.focus()
+        next.click()
+        await settle()
+        expect(getByRole(document.body, "button", {name: "Next file"})).toBe(next)
+        expect(document.activeElement).toBe(next)
+        release(new Response("forbidden", {status: 403}))
+        await settle()
+        expect(next.disabled).toBe(false)
+        expect(document.body.querySelector('[aria-live="polite"]')?.textContent).toContain("2 / 3")
+        next.click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/repo/three.md")
+        expect(next.disabled).toBe(true)
+        expect(document.activeElement).not.toBe(next)
+        expect(getByRole(document.body, "dialog").contains(document.activeElement)).toBe(true)
+    })
+
+    it("refreshes the sibling listing and marks truncated results", async () => {
+        let count = 1
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", truncated: count > 1, entries: [{name: "one.md", type: "file"}, ...(count > 1 ? [{name: "two.md", type: "file"}] : [])]} : {path, kind: "text", lines: []})
+        }))
+        await render()
+        expect(document.body.textContent).toContain("1 / 1")
+        count = 2
+        getByRole(document.body, "button", {name: "Refresh file"}).click()
+        await settle()
+        expect(document.body.textContent).toContain("1 / 2 (partial)")
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it("explains when sibling navigation fails", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return path === "/repo" ? new Response("error", {status: 500}) : Response.json({path, kind: "text", lines: []})
+        }))
+        await render()
+        expect(document.body.textContent).toContain("File navigation unavailable")
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it("steps from a home-relative deep link through the resolved folder", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return Response.json(path === "/home/dev/docs" ? {path, kind: "directory", entries: [
+                {name: "first.txt", type: "file"}, {name: "second.txt", type: "file"},
+            ]} : {path: "/home/dev/docs/first.txt", kind: "text", lines: []})
+        }))
+        const {router} = await render("/session?file=~/docs/first.txt")
+        getByRole(document.body, "button", {name: "Next file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/home/dev/docs/second.txt")
+    })
+
+    it("steps through hidden files only after enabling them in its folder listing", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const query = new URL(url, location.origin).searchParams
+            const path = query.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", entries: [
+                ...(query.get("show_hidden") === "true" ? [{name: ".first", type: "file"}] : []),
+                {name: "one.md", type: "file"}, {name: "two.md", type: "file"},
+            ], total: 3} : {path, kind: "text", lines: []})
+        }))
+        const {wrapper, router} = await render("/session?file=/repo/one.md")
+        expect(document.body.textContent).toContain("1 / 2")
+        expect((getByRole(document.body, "button", {name: "Previous file"}) as HTMLButtonElement).disabled).toBe(true)
+        await router.push({query: {file: "/repo"}})
+        await settle()
+        await wrapper.setProps({hidden: false})
+        getByRole(document.body, "switch", {name: "Show hidden files"}).click()
+        await settle()
+        getByRole(document.body, "button", {name: "Open one.md"}).click()
+        await settle()
+        expect(document.body.textContent).toContain("2 / 3")
+        getByRole(document.body, "button", {name: "Previous file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/repo/.first")
+    })
+
     it("follows a Markdown link to a sibling file inside the drawer", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("sibling.md")
             ? {path: "/repo/sibling.md", kind: "markdown", size: 7, mtime: 0, html: "<p>Sibling document</p>"}
@@ -179,9 +283,7 @@ describe("FileDrawer navigation", () => {
         const breadcrumb = getByRole(document.body, "navigation", {name: "File breadcrumb"})
         expect(breadcrumb.textContent).toContain("docs")
         expect(breadcrumb.textContent?.match(/one\.md/g)).toHaveLength(1)
-        getByRole(breadcrumb, "button", {name: "Ancestor directories"}).click()
-        await settle()
-        getByRole(document.body, "menuitem", {name: "/repo/docs"}).click()
+        getByRole(breadcrumb, "link", {name: "docs"}).click()
         await settle()
         expect(router.currentRoute.value.query).toEqual({keep: "yes", file: "/repo/docs"})
         router.back()
@@ -195,7 +297,7 @@ describe("FileDrawer navigation", () => {
 
     it("uses reader metadata and public controls to refresh and switch Markdown source", async () => {
         let revision = 0
-        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: `<h1>Revision ${++revision}</h1>`, lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}})))
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(new URL(url, location.origin).searchParams.get("path") === "/repo" ? {path: "/repo", kind: "directory", entries: []} : {path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: `<h1>Revision ${++revision}</h1>`, lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}})))
         await render("/session?file=%2Frepo%2Fone.md")
         expect(getByRole(document.body, "heading", {name: "Revision 1"})).toBeTruthy()
         getByRole(document.body, "button", {name: "Source"}).click()

@@ -19,8 +19,10 @@ it("reloads attribution for reused routes and ignores late summaries before read
     vi.stubGlobal("fetch", withDashboardMode(vi.fn(async input => {
         const url = String(input)
         if (url.includes("/files/entry")) {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            if (path === "/") return Response.json({path, kind: "directory", entries: [{name: "same.py", type: "file"}], truncated: false})
             reads.push(url)
-            return new Response(JSON.stringify({path: "/same.py", kind: "text", size: 1, mtime: 0, lines: ["x"]}))
+            return Response.json({path, kind: "text", size: 1, mtime: 0, lines: ["x"]})
         }
         if (url.endsWith("s-1/summary")) return new Response(JSON.stringify({title: "One", container: "one-c"}))
         if (url.endsWith("s-2/summary")) return new Promise<Response>(resolve => { resolveSecond = resolve })

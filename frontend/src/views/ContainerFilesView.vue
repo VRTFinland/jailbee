@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
@@ -7,6 +7,9 @@ import type {FileEntry} from "../fileTypes"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import FileDrawer from "../components/FileDrawer.vue"
+import FilePathHeader from "../components/ui/FilePathHeader.vue"
+import IconButton from "../components/ui/IconButton.vue"
+import {useFileStepping} from "../composables/useFileStepping"
 
 const pager = usePager(() => document.querySelector(".title-bar")?.getBoundingClientRect().bottom ?? 0)
 const route = useRoute()
@@ -14,9 +17,25 @@ const router = useRouter()
 const name = computed(() => String(route.params.name))
 const path = computed(() => "/" + (Array.isArray(route.params.path) ? route.params.path : []).join("/"))
 const entry = ref<FileEntry | null>(null)
+const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
+const hidden = ref(false)
 function target(path: string) {
     return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}}
 }
+const {siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
+    path, name, hidden, entry,
+    next => { const {line: _line, ...query} = route.query; void router.replace({...target(next), query, hash: route.hash}) },
+    () => !route.query.file,
+)
+const steppingControls = ref<HTMLElement | null>(null)
+watch([index, siblings], ([position, files]) => {
+    const active = document.activeElement as HTMLElement | null
+    if (!steppingControls.value?.contains(active)) return
+    if ((active?.getAttribute("aria-label") === "Next file" && position === files.length - 1 && position >= 0) ||
+        (active?.getAttribute("aria-label") === "Previous file" && position === 0)) steppingControls.value.focus()
+}, {flush: "sync"})
+onMounted(() => window.addEventListener("keydown", onKeydown))
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown))
 const crumbs = computed(() => {
     const parts = path.value.split("/").filter(Boolean)
     return [
@@ -26,6 +45,7 @@ const crumbs = computed(() => {
         ...parts.slice(0, -1).map((label, index) => ({label, to: target("/" + parts.slice(0, index + 1).join("/"))})),
     ]
 })
+const ancestorHref = (path: string) => router.resolve(target(path)).href
 function navigate(next: string) {
     const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
         (entry.value?.kind === "directory" && (next === entry.value.path || entry.value.path.startsWith(next + "/") ||
@@ -42,13 +62,21 @@ function navigate(next: string) {
     <div>
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
-            <ContainerFileReader :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" @entry="entry = $event" @navigate="navigate" />
+            <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
+            <div v-if="entry?.kind !== 'directory'" ref="steppingControls" class="file-stepping" tabindex="-1">
+                <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
+                <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
+                <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
+                <IconButton icon="refresh" label="Refresh file" @click="refreshSiblings(); reader?.refresh()" />
+            </div>
+            <ContainerFileReader ref="reader" :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" :hidden="hidden" @hidden-change="hidden = $event" @swipe="step" @entry="entry = $event" @navigate="navigate" />
         </main>
         <PageNav :pager="pager" />
-        <FileDrawer :container="name" />
+        <FileDrawer :container="name" :hidden="hidden" />
     </div>
 </template>
 
 <style scoped>
+.file-stepping { display: flex; align-items: center; gap: var(--md-space-4); }
 .page { margin: 0 auto; padding: var(--md-space-16); }
 </style>

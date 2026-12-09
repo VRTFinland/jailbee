@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
+import {useFileStepping} from "../composables/useFileStepping"
 import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
 import FilePathHeader from "./ui/FilePathHeader.vue"
@@ -12,7 +13,7 @@ import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
 import type {FileEntry} from "../fileTypes"
 
-const props = defineProps<{container: string; line?: string}>()
+const props = defineProps<{container: string; line?: string; hidden?: boolean}>()
 const route = useRoute()
 const router = useRouter()
 const path = computed(() => typeof route.query.file === "string" ? route.query.file : "")
@@ -31,6 +32,14 @@ const dialogSize = computed({
 })
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const metadata = ref<FileEntry | null>(null)
+const drawerHidden = ref<boolean | null>(null)
+const hidden = computed(() => drawerHidden.value ?? props.hidden ?? false)
+const resolvedPath = computed(() => metadata.value?.path ?? path.value)
+watch(path, value => { if (!value) drawerHidden.value = null })
+const {siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
+    path, computed(() => props.container), hidden, metadata,
+    next => { void router.replace(destination(next)) }, () => size.value !== "minimized",
+)
 function resize() {
     const wasPhone = phone.value
     phone.value = window.innerWidth < 768
@@ -56,6 +65,12 @@ watch([path, line], () => {
 })
 const header = ref<HTMLElement | null>(null)
 const scroller = () => header.value?.closest<HTMLElement>('[role="dialog"]') ?? null
+watch([index, siblings], ([position, files]) => {
+    const active = document.activeElement as HTMLElement | null
+    if (!scroller()?.contains(active)) return
+    if ((active?.getAttribute("aria-label") === "Next file" && position === files.length - 1 && position >= 0) ||
+        (active?.getAttribute("aria-label") === "Previous file" && position === 0)) scroller()?.focus()
+}, {flush: "sync"})
 const paging = computed(() => !!path.value && size.value !== "minimized" && !!scroller()
     && metadata.value?.kind !== "pdf" && metadata.value?.kind !== "image")
 const pager = usePager(
@@ -87,17 +102,17 @@ const menuItems = computed(() => [
     {value: "maximize", label: size.value === "maximized" ? "Restore dialog size" : "Maximize dialog"},
 ])
 function action(value: string) {
-    if (value === "refresh") void reader.value?.refresh()
+    if (value === "refresh") { refreshSiblings(); void reader.value?.refresh() }
     else if (value === "download") void reader.value?.download()
     else if (value === "maximize") size.value = size.value === "maximized" ? "normal" : "maximized"
 }
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header>
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="path" @navigate="navigate" />
+                <FilePathHeader :path="resolvedPath" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />
@@ -107,6 +122,11 @@ function action(value: string) {
             </div>
             <div class="file-details">
                 <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
+                <div v-if="metadata?.kind !== 'directory'" class="file-actions">
+                    <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
+                    <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
+                    <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
+                </div>
                 <div class="file-actions">
                     <template v-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
@@ -120,7 +140,7 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>
 </template>

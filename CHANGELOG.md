@@ -15,6 +15,11 @@ before editing `## Unreleased`.
   change the agent, profile or model tier in the existing pane, with a choice
   to continue the conversation or start fresh. Web transcripts show edit
   diffs by default, with a 40-line preview for long changes.
+- Web navigation ([#247](https://github.com/VRTFinland/jailbee/issues/247)):
+  folders and files share one linked path header; step between visible sibling
+  files with buttons, arrow keys or a swipe on an image. Container breadcrumb
+  menus group orchestrators and children, and breadcrumb icons leave more room
+  for the container name on phones.
 
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The session breadcrumb can start and

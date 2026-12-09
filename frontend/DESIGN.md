@@ -85,7 +85,7 @@ All live in `src/components/ui/`.
 | A shared action queue entry | `QueueEntry` | Command, target, explicit origin label, state, last three output lines, error/refusal and finished-only Dismiss. `v-model:expanded` shows retained full output and follows its bottom on initial expanded mount, appended output and layout resize; collapsing or unmounting stops that follow. The default slot composes an inline `CommandQuestion` for a local critical/output dialog; "Continue in background" preserves expansion and defers only this tab's pending question; a notification row's Show log reopens it. `question` exposes Answer through the existing command-question dialog; `newOutput` exposes an explicit update, with `refresh`, `answer` and `dismiss` events. The caller freezes both collapsed and expanded output under the e-ink display profile. The Queue entries gallery covers every state, empty output, expanded output, questions and new-output notice in every theme/profile. |
 | Retained command output | `CommandOutput` | `text` is always inert text, never HTML. ANSI SGR foreground/emphasis maps to semantic indicator tokens; other controls and incomplete escape sequences are stripped. `diff` marks additions, removals, headers and hunks (the `ui-output-added`/`-removed`/`-hunk`/`-heading` roles live in `styles/output.css`, shared with the transcript's Edit/Write diffs, which the server renders with the same classes); `collapsed` keeps the last three lines without losing earlier SGR state. The Command output gallery covers colours, diff and inline critical questions in every theme/profile. E-ink indicator tokens provide black ink on a white backing. |
 | A command's prompt-channel question | `CommandQuestion` | All five `CommandPrompt` kinds, original titles/defaults/detail/error, choice ids as answers, password input for secrets. `answer`, `cancel` (abort), `later` (tab-local defer); `canAnswer`/`reason` and `pending` disable submissions without hiding the reason. Place in `Dialog` for desktop-centred/full-screen mobile presentation; the standalone dialog can maximize on desktop and starts at normal size for each new question. The preceding Preparing phase uses the same phone layout without offering a maximize control. closing the dialog means Later, never Cancel. The Actions gallery covers every kind, denied authorization, pending submission and prompt validation errors in every theme/profile. A text prompt with `completions` renders a combobox: typing filters the inline suggestion list (substring match), arrows and Enter or a click pick a row, and with `must_match` only a suggestion can be answered (the Answer button stays disabled and the field shows an error). The Actions gallery shows a must-match sample. No answer persistence. |
-| A file drawer's path title | `FilePathHeader` | `path`; emits `navigate` with the selected ancestor path. One line showing the last directory and bold file name, both with full tooltips; the … button opens earlier directories without widening the drawer. The File path headers gallery covers root, shallow, deep and long paths. |
+| A file browser’s path title | `FilePathHeader` | `path` and optional `href`, a function resolving the parent path to a browser URL. Normal activation emits `navigate`; modified clicks follow the native link. The last directory and bold current name retain full tooltips. The … button lists earlier ancestors, including the parent if `href` is omitted, without widening the drawer. The File path headers gallery covers root, shallow, deep and long paths. |
 | A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
@@ -381,17 +381,22 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   New container…; Back returns to the list. The whole popup scrolls, with no inner
   repository-list scroll. Container popovers start with Open container view and
   the current compact card before that level's own menu without ancestors.
-  Other containers excludes the current container and renders compact cards with
-  live links and their own nested menus. Session popovers put actions before siblings.
+  Container popovers group the current orchestrator's children, including stopped
+  children, under Child containers; a child's available parent appears first under
+  Orchestrator. Other containers excludes these cards and the current container.
+  Each section retains the selected menu order and uses compact cards with live
+  links and their own nested menus. Session popovers put actions before siblings.
   Siblings and activity come from shared dashboard state, never frontend
   gathering. Inside the quick menu, digits 1–4 open available logo, repository,
   container and session popovers; tooltips and shortcut help document them.
   Container labels use the server's `short_name`, qualified as `repo/short` on cross-repository surfaces when the label is not unique across visible repositories; routes and action
   identities keep `name`, available in the title tooltip and details metadata.
   Use the session summary's optional `container`, not a guessed route/name.
-  Labels have natural widths when space permits and share shrinking space evenly
-  with ellipsis, including the root and current title. No segment gets a special
-  larger width budget. The current title stays bold and body-sized; tooltip and
+  Repository, container and session crumbs use folder, deployed-code and chat icons.
+  Below the breadcrumb container's 26rem threshold, repository and session labels
+  are visually hidden but remain accessible; the container keeps its short name.
+  This applies to fallback links as well as popup triggers, while file-path crumbs
+  remain text. Elsewhere labels share shrinking space with ellipsis. The current title stays bold and body-sized; tooltip and
   accessible name retain the complete prompt (the tooltip also retains session
   metadata). Container-card phase StatusChips are icon-only, with state words
   in its tooltip and accessible name; status chips elsewhere keep their words.

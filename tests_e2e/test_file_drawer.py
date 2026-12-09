@@ -53,7 +53,10 @@ def open_files(
                 "content": [
                     {
                         "type": "text",
-                        "text": "[First file](docs/one.md) [Second file](docs/two.md#L42)",
+                        "text": (
+                            "[First file](docs/one.md) [Second file](docs/two.md#L42) "
+                            "[First image](images/one.svg)"
+                        ),
                     }
                 ],
             },
@@ -64,14 +67,29 @@ def open_files(
     )
     content = ("# File heading\n\n" + "A readable paragraph.\n\n" * 200).encode()
 
+    image = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">'
+        b'<rect width="300" height="150"/></svg>'
+    )
+    listings = {
+        f"{ROOT}/docs": ("one.md", "two.md", "zzz.md"),
+        f"{ROOT}/images": ("one.svg", "two.svg"),
+    }
+
     class FileIncus:
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
             assert kwargs["uid"] != 0
+            path = cmd[4]
+            body = image if path.endswith(".svg") else content
             if cmd[3].endswith("# metadata"):
-                return "\0".join(
-                    ["ok", cmd[4], "file", str(len(content)), "1700000000", ""]
-                ).encode()
-            return content
+                kind = "directory" if path in listings else "file"
+                return "\0".join(["ok", path, kind, str(len(body)), "1700000000", ""]).encode()
+            if path in listings:
+                records = ["ok", str(len(listings[path]))]
+                for filename in listings[path]:
+                    records.extend(["file", filename, "1", "1700000000", "", "1"])
+                return "\0".join([*records, ""]).encode()
+            return body
 
     server = make_server(
         agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False
@@ -107,8 +125,9 @@ def test_file_header_covers_drawer_and_ancestor_navigation(
         "return [h.left - d.left, d.right - h.right] }"
     )
     assert all(abs(edge) <= 2 for edge in edges)
-    drawer.get_by_role("button", name="Ancestor directories").click()
-    page.get_by_role("menuitem", name=f"{ROOT}/docs", exact=True).click()
+    drawer.get_by_role("navigation", name="File breadcrumb").get_by_role(
+        "link", name="docs", exact=True
+    ).click()
     expect(page.get_by_role("dialog", name=f"{ROOT}/docs", exact=True)).to_be_visible()
 
 
@@ -192,3 +211,82 @@ def test_eink_file_pages_preserve_transcript_and_restore_scroll(
     assert abs(drawer.evaluate("el => el.scrollTop") - first_page_y) < 2
     drawer.get_by_role("button", name="Close dialog").click()
     assert abs(page.evaluate("window.scrollY") - transcript_y) < 2
+
+
+def test_arrow_steps_replace_history_but_leave_selected_text_alone(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    url = open_files(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("link", name="First file", exact=True).click()
+    first = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
+    next_file = first.get_by_role("button", name="Next file", exact=True)
+    expect(next_file).to_be_enabled()
+    next_file.focus()
+    first.get_by_role("heading", name="File heading").evaluate(
+        "el => getSelection().selectAllChildren(el)"
+    )
+    event_consumed = next_file.evaluate(
+        "el => !el.dispatchEvent(new KeyboardEvent('keydown', "
+        "{key: 'ArrowRight', bubbles: true, cancelable: true}))"
+    )
+    assert not event_consumed
+    expect(first).to_be_visible()
+    page.evaluate("getSelection().removeAllRanges()")
+    page.keyboard.press("Enter")
+    second = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
+    expect(second.get_by_role("heading", name="File heading")).to_be_visible()
+    expect(second.get_by_role("button", name="Next file", exact=True)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    last = page.get_by_role("dialog", name=f"{ROOT}/docs/zzz.md", exact=True)
+    expect(last.get_by_role("heading", name="File heading")).to_be_visible()
+    expect(last.get_by_role("button", name="Next file", exact=True)).to_be_disabled()
+    page.keyboard.press("ArrowLeft")
+    expect(second.get_by_role("heading", name="File heading")).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url(url)
+    expect(first).not_to_be_visible()
+
+
+def test_swipe_steps_between_images_in_the_phone_drawer(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    open_files(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("link", name="First image", exact=True).click()
+    first = page.get_by_role("dialog", name=f"{ROOT}/images/one.svg", exact=True)
+    expect(first.get_by_role("button", name="Next file", exact=True)).to_be_enabled()
+    image = first.get_by_role("img", name=f"{ROOT}/images/one.svg", exact=True)
+    expect(image).to_have_js_property("complete", True)
+    expect(image).to_have_css("touch-action", "pan-y pinch-zoom")
+    # Lifting either finger of a pinch must not be interpreted as a swipe.
+    image.evaluate("""el => {
+        for (const [type, pointerId, clientX] of [
+            ['pointerdown', 1, 200], ['pointerdown', 2, 180],
+            ['pointerup', 2, 80], ['pointerup', 1, 100],
+        ]) el.dispatchEvent(new PointerEvent(type, {
+            pointerType: 'touch', pointerId, clientX, isPrimary: pointerId === 1,
+        }));
+    }""")
+    expect(first).to_be_visible()
+    box = image.bounding_box()
+    assert box is not None and box["width"] >= 180
+    try:
+        x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
+        for kind, points in (
+            ("touchStart", [{"x": x, "y": y}]),
+            ("touchMove", [{"x": x - 65, "y": y}]),
+            ("touchMove", [{"x": x - 125, "y": y}]),
+            ("touchEnd", []),
+        ):
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+        expect(page.get_by_role("img", name=f"{ROOT}/images/two.svg", exact=True)).to_be_visible()
+    finally:
+        cdp.detach()

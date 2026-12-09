@@ -52,7 +52,7 @@ def test_narrow_parent_keeps_every_level_and_navigates_without_a_viewport_breakp
     box = parent.bounding_box()
     assert box is not None and box["height"] == 44
     assert page.get_by_role("heading", name=SUBAGENT_TITLE).evaluate(
-        "title => title.clientWidth >= 24"
+        "title => title.clientWidth >= 16"
     )
     parent.click()
     expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
@@ -71,7 +71,7 @@ def test_short_parent_keeps_its_name_when_the_current_title_is_long(breadcrumb_p
     )
     expect(breadcrumb.get_by_role("link", name="work", exact=True)).to_have_text("work")
     assert page.get_by_role("heading", name=SESSION_TITLE, exact=True).evaluate(
-        "title => title.clientWidth >= 24"
+        "title => title.clientWidth >= 16"
     )
 
 
@@ -86,10 +86,13 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     expect(breadcrumb.get_by_role("button", name="JailBee", exact=True)).to_be_visible()
     parent = breadcrumb.get_by_role("link", name=SESSION_TITLE, exact=True)
     expect(parent).to_have_text(SESSION_TITLE)
-    assert parent.evaluate("link => link.firstElementChild.scrollWidth > link.clientWidth")
+    assert (
+        parent.locator(".crumb-label").evaluate("label => getComputedStyle(label).display")
+        == "none"
+    )
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert page.get_by_role("heading", name=SUBAGENT_TITLE).evaluate(
-        "title => title.clientWidth >= 24"
+        "title => title.clientWidth >= 16"
     )
     page.set_viewport_size({"width": 280, "height": 844})
     expect(breadcrumb.get_by_role("link")).to_have_text(["work", SESSION_TITLE])
@@ -107,6 +110,8 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
 
 # An orthogonal subset of {width} x {font size} x {subagent}: every level and every
 # pair of levels still occurs. The only breakpoint is TitleBar's one container query.
+# At extreme widths, keep at least 16 CSS px for a text-only level so the fixed
+# icon targets do not force it off the bar; the accessible name stays complete.
 @pytest.mark.parametrize(
     "width,font_size,subagent",
     [(360, 16, False), (360, 28, True), (1280, 16, True), (1280, 28, False)],
