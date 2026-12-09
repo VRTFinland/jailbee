@@ -201,7 +201,7 @@ function escapeSelection(event: KeyboardEvent) {
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
 function listKey(event: KeyboardEvent) {
-    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('thead, [role="menu"], [role="dialog"]'))) return
+    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('thead [aria-haspopup="menu"], [role="menu"], [role="dialog"]'))) return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key => {
         if (key === '/') {
             document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()

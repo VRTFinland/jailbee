@@ -422,11 +422,13 @@ describe("FrontPage", () => {
         expect(cells[1].find('[data-resource-bar]').exists()).toBe(true)
         expect(cells[2].find('[data-resource-bar]').exists()).toBe(true)
         expect(cells[3].get('[role="img"]').attributes('aria-label')).toContain('working')
-        expect(cells[3].text()).toContain('claude')
+        expect(cells[3].get('[role="img"]').attributes('title')).toContain('claude')
+        expect(cells[3].text()).toBe('')
         expect(cells[4].find('[data-additions]').text()).toBe('+12')
         expect(cells[4].find('[data-deletions]').text()).toBe('-3')
         expect(cells[5].text()).toContain('2')
-        expect(cells[6].text()).toContain('conflict')
+        expect(cells[6].get('a').attributes('title')).toBe('conflict')
+        expect(cells[6].text()).toBe('')
         expect(cells[7].get('a').attributes('href')).toBe('https://github.com/example/repo/pull/42')
         expect(cells[8].text()).toContain('3')
         expect(cells[9].text()).toContain('1/2')
@@ -491,6 +493,8 @@ describe("FrontPage", () => {
         rows[1].agent = 'busy'
         rows[1].cells.push('Running tests')
         rows[2].create_phase = 'Provisioning'
+        view.columns.push({name: 'state', header: 'ST'})
+        for (const row of rows) row.cells[2] = ''
         push(view)
         await nextTick()
 
@@ -506,7 +510,7 @@ describe("FrontPage", () => {
         const child = group.get('[data-container="alpha-task-a"]')
         expect(child.text()).toContain('└')
         expect(child.text()).toContain('Running tests')
-        expect(group.get('[data-container="alpha-task-b"]').text()).toContain('Creating · Provisioning')
+        expect(group.get('[data-container="alpha-task-b"] [role="img"]').attributes('title')).toBe('Creating · Provisioning')
         const link = child.get('a')
         expect(link.text()).toBe('task-a')
         await link.trigger('click')
@@ -548,6 +552,8 @@ describe("FrontPage", () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, push, send, message, router} = setup()
         const view = orchestrationView()
+        view.columns.push({name: 'state', header: 'ST'})
+        for (const item of view.repos[0].containers) item.cells.push('')
         push(view)
         message(contextMenus({commands: true, names: view.repos[0].containers.map(row => row.name)}))
         await nextTick()
@@ -578,7 +584,7 @@ describe("FrontPage", () => {
             entry_id: 123, argv: ['restart', 'alpha-orch'], target: 'alpha-orch', origin: 'Phone', state: 'running', finished: false,
         }]})
         await nextTick()
-        expect(row('alpha-orch').get('[role="status"]').text()).toContain('restart')
+        expect(row('alpha-orch').get('[role="img"][title="restart alpha-orch"]').attributes('aria-label')).toBe('restart alpha-orch')
         const current = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions').at(-1)
         expect(current.targets).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
         message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: current.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
