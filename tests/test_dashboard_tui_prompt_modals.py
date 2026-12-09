@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from textual.app import App
@@ -23,6 +24,25 @@ class Host(App[None]):
 
     def ask(self, prompt: Prompt) -> None:
         self.push_screen(pm.modal_for(prompt), self.answers.append)
+
+
+def test_queued_layout_is_safe_after_a_question_closes():
+    host = Host()
+
+    async def scenario():
+        async with host.run_test() as pilot:
+            underlying = host.screen
+            modal = pm.modal_for(Prompt(1, "text", "Waiting?"))
+            await host.push_screen(modal)
+            await pilot.pause()
+            with patch.object(modal, "call_after_refresh") as deferred:
+                modal.on_resize()
+                callback, *args = deferred.call_args.args
+            await host.pop_screen()
+            assert host.screen is underlying
+            callback(*args)
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret"])
