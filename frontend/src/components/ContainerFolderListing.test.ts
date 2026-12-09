@@ -3,7 +3,7 @@ import {describe, expect, it} from "vitest"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 describe("container folder listing", () => {
-    it("navigates rows and parent breadcrumbs and toggles hidden files", async () => {
+    it("navigates rows and toggles hidden files without a duplicate path row", async () => {
         const wrapper = mount(ContainerFolderListing, {props: {
             path: "/home/dev", total: 2, truncated: true,
             entries: [{name: "docs", type: "directory", size: 0, mtime: 0, symlink_target: null}],
@@ -13,8 +13,8 @@ describe("container folder listing", () => {
         expect(wrapper.emitted("hidden-change")?.[0]).toEqual([true])
         await wrapper.get('button[aria-label="Open docs"]').trigger("click")
         expect(wrapper.emitted("navigate")?.[0]).toEqual(["/home/dev/docs"])
-        await wrapper.get('button[aria-label="Open /home"]').trigger("click")
-        expect(wrapper.emitted("navigate")?.[1]).toEqual(["/home"])
+        expect(wrapper.find('nav[aria-label="Folder path"]').exists()).toBe(false)
+        expect(wrapper.find('button[aria-label="Open /home"]').exists()).toBe(false)
     })
 
     it("keeps escaped hostile names inert beside ordinary entries", async () => {
