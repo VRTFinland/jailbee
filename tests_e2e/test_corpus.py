@@ -32,7 +32,7 @@ def test_recorded_edit_opens_as_a_linked_diff(
     server.push(snapshot_of(repo_group("toy", container("toy-main", "toy", agent_status=(live,)))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/toy/sessions/claude/{session}")
-    toggle = page.get_by_role("button", name="✎ /work/toy/calc.py +1 −1", exact=True)
+    toggle = page.get_by_role("button", name="✎ /work/toy/calc.py +1 \N{MINUS SIGN}1", exact=True)
     expect(toggle).to_have_attribute("aria-expanded", "true")
     edit = page.locator(".tool-call").filter(has=toggle)
     expect(edit.get_by_role("link", name="/work/toy/calc.py", exact=True)).to_be_visible()

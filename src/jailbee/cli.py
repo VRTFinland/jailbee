@@ -12315,7 +12315,9 @@ def agent_restart_cmd(
     model: Annotated[str | None, typer.Option("--model")] = None,
     resume: Annotated[bool | None, typer.Option("--resume/--fresh")] = None,
     choose: Annotated[bool, typer.Option("--choose")] = False,
-    yes: Annotated[bool, typer.Option("--yes", help="Confirm a restart with runner options.")] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Confirm a restart with runner options.")
+    ] = False,
 ) -> None:
     """Restart a live session, optionally choosing its runner and conversation."""
     import json

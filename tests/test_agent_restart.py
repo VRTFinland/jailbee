@@ -408,7 +408,18 @@ def _restart_case(
         mocker.patch.object(prompting, "is_interactive", return_value=False)
         result = CliRunner().invoke(
             cli.app,
-            ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume", "--yes"],
+            [
+                "agent",
+                "restart",
+                "box",
+                SID,
+                "--agent",
+                "claude",
+                "--model",
+                "opus",
+                "--resume",
+                "--yes",
+            ],
         )
     else:
         result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))

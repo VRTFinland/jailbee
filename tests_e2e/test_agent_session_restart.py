@@ -135,7 +135,12 @@ def test_restart_replaces_the_session_and_reader_follows(
             ("Agent for this session:", ("claude", "claude-jb"), "claude", "claude-jb"),
             ("Agent profile for this session:", ("work", "personal"), "personal", "work"),
             ("Model tier for work:", ("opus", "sonnet"), "sonnet", "opus"),
-            ("Resume the conversation or start fresh?", ("Resume", "Fresh"), "Resume", mode.title()),
+            (
+                "Resume the conversation or start fresh?",
+                ("Resume", "Fresh"),
+                "Resume",
+                mode.title(),
+            ),
         ):
             prompt = Prompt(
                 step,
@@ -150,7 +155,7 @@ def test_restart_replaces_the_session_and_reader_follows(
             expect(question.get_by_role("radio", name=default, exact=True)).to_be_checked()
             question.get_by_role("radio", name=answer, exact=True).check()
             question.get_by_role("button", name="OK", exact=True).click()
-            wait_until(lambda: len(source.answers) == step)
+            wait_until(lambda step=step: len(source.answers) == step)
             assert source.answers[-1] == (run.entry_id, step, answer)
             step += 1
     source.questions[run.entry_id] = ActionQuestion(

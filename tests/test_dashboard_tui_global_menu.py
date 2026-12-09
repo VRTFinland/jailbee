@@ -40,9 +40,8 @@ def test_global_menu_outside_click_closes_it(mocker, tmp_path):
 
 def test_i_on_container_row_opens_agent_submenu_without_dispatch(mocker, tmp_path):
     from jailbee.dashboard.model import RepoGroup
-    from tests.dashboard_fixtures import ci
-
     from jailbee.dashboard.tui import session as tsession
+    from tests.dashboard_fixtures import ci
 
     child = mocker.patch.object(tsession.subprocess, "run", return_value=mocker.Mock(returncode=0))
     group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
@@ -63,7 +62,9 @@ def test_restart_as_from_agent_submenu_runs_the_choose_command(mocker, tmp_path)
     live = AgentSummary("claude", "idle", None, None, 1, session_ids=("live",))
     row = replace(ci("alpha-x", "alpha"), agent_status=(live,))
     group = RepoGroup("alpha", str(tmp_path), None, [row])
-    child = mocker.patch("jailbee.dashboard.tui.session.subprocess.run", return_value=mocker.Mock(returncode=0))
+    child = mocker.patch(
+        "jailbee.dashboard.tui.session.subprocess.run", return_value=mocker.Mock(returncode=0)
+    )
     run = drive(mocker, ["j", "i", "down", "down", "enter"], [group])
     [request] = run.app.session.client.action_requests
     assert request.argv == ["agent", "restart", "alpha-x", "--choose"]
