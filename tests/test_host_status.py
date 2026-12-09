@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from jailbee.container_cli import container_app
 from tests.test_inbox_socket_cli import FakeBroker, broker, sockdir  # noqa: F401 - shared fixtures
+from tests.load_env import scaled
 
 STATUS = {
     "load1": 2.5,
@@ -57,7 +58,7 @@ def test_host_status_retries_missing_socket_until_broker_starts(sockdir, monkeyp
         assert result.exit_code == 0, result.output
         assert json.loads(result.output) == STATUS
     finally:
-        worker.join(timeout=3)
+        worker.join(timeout=scaled(3))
         for server in started:
             server.close()
 

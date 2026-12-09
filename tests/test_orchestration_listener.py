@@ -26,6 +26,7 @@ from jailbee.orchestration.listener import (
 )
 from jailbee.orchestration.query import Queries
 from jailbee.orchestration.store import BrokerStore
+from tests.load_env import scaled
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ def env(short_dir: Path) -> Iterator[tuple[Listener, queue.Queue[Event], Path]]:
 
 def connect(path: Path) -> socket.socket:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(2)
+    s.settimeout(scaled(2))
     s.connect(str(path / "broker.sock"))
     return s
 
@@ -82,7 +83,7 @@ def test_request_tagged_with_uuid(env: tuple[Listener, queue.Queue[Event], Path]
     assert lis.has_container("u1")
     c = connect(root / "u1")
     c.sendall(req("ping", a=1))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent)
     assert ev.uuid == "u1"
     assert ev.request == wire.Request("ping", {"a": 1})
@@ -98,7 +99,7 @@ def test_two_containers_do_not_cross(env: tuple[Listener, queue.Queue[Event], Pa
     ca.sendall(req("y"))
     seen: dict[str, str] = {}
     for _ in range(2):
-        ev = q.get(timeout=2)
+        ev = q.get(timeout=scaled(2))
         assert isinstance(ev, RequestEvent)
         seen[ev.request.op] = ev.uuid
     assert seen == {"x": "b", "y": "a"}
@@ -109,13 +110,13 @@ def test_several_requests_on_one_connection(env: tuple[Listener, queue.Queue[Eve
     lis.open_container("u", root / "u")
     c = connect(root / "u")
     c.sendall(req("one") + req("two"))
-    first = q.get(timeout=2)
+    first = q.get(timeout=scaled(2))
     assert isinstance(first, RequestEvent) and first.request.op == "one"
     # One request in flight per connection: "two" waits for the reply to "one".
     with pytest.raises(queue.Empty):
-        q.get(timeout=0.3)
+        q.get(timeout=scaled(0.3))
     lis.respond(first.conn_id, wire.ok())
-    second = q.get(timeout=2)
+    second = q.get(timeout=scaled(2))
     assert isinstance(second, RequestEvent) and second.request.op == "two"
     assert first.conn_id == second.conn_id
     assert recv_line(c) == wire.encode_response(wire.ok())
@@ -134,7 +135,7 @@ def test_flooding_connection_cannot_starve_another_container(
     calm.sendall(req("mine"))
     ahead = 0
     while True:
-        ev = q.get(timeout=2)
+        ev = q.get(timeout=scaled(2))
         assert isinstance(ev, RequestEvent)
         if ev.uuid == "calm":
             break
@@ -164,7 +165,7 @@ def test_unread_replies_stop_request_intake(
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
         try:
-            ev = q.get(timeout=0.3)
+            ev = q.get(timeout=scaled(0.3))
         except queue.Empty:
             break
         assert isinstance(ev, RequestEvent)
@@ -185,17 +186,17 @@ def test_keepalive_does_not_finish_inflight_request_or_consume_budget(
     lis.open_container("u", root / "u")
     client = connect(root / "u")
     client.sendall(req("next"))
-    event = q.get(timeout=2)
+    event = q.get(timeout=scaled(2))
     lis.keepalive(event.conn_id)
     assert wire.decode_response(recv_line(client)).result == {"kind": "keepalive"}
     assert lis._inflight == {"u": 1}
     assert lis._conns[event.conn_id].in_flight
     client.sendall(req("later"))
     with pytest.raises(queue.Empty):
-        q.get(timeout=0.2)
+        q.get(timeout=scaled(0.2))
     lis.respond(event.conn_id, wire.ok({"kind": "done"}))
     assert wire.decode_response(recv_line(client)).result == {"kind": "done"}
-    later = q.get(timeout=2)
+    later = q.get(timeout=scaled(2))
     assert isinstance(later, RequestEvent) and later.request.op == "later"
     client.close()
 
@@ -207,10 +208,10 @@ def test_keepalive_drops_connection_at_output_cap(env, monkeypatch):
     lis.open_container("u", root / "u")
     client = connect(root / "u")
     client.sendall(req("next"))
-    event = q.get(timeout=2)
+    event = q.get(timeout=scaled(2))
     monkeypatch.setattr(listener, "OUTBUF_CAP", 0)
     lis.keepalive(event.conn_id)
-    dropped = q.get(timeout=2)
+    dropped = q.get(timeout=scaled(2))
     assert isinstance(dropped, DisconnectEvent)
     assert dropped.conn_id == event.conn_id
     assert not lis.is_connected(event.conn_id)
@@ -223,7 +224,7 @@ def test_respond_delivers(env: tuple[Listener, queue.Queue[Event], Path]) -> Non
     lis.open_container("u", root / "u")
     c = connect(root / "u")
     c.sendall(req())
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     lis.respond(ev.conn_id, wire.ok({"k": 1}))
     assert recv_line(c) == wire.encode_response(wire.ok({"k": 1}))
     lis.respond(9999, wire.ok())  # unknown: no-op
@@ -237,7 +238,7 @@ def test_malformed_json_gets_bad_request(env: tuple[Listener, queue.Queue[Event]
     resp = wire.decode_response(recv_line(c))
     assert resp.error_code == wire.BAD_REQUEST
     c.sendall(req("after"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent) and ev.request.op == "after"
 
 
@@ -248,7 +249,7 @@ def test_version_mismatch(env: tuple[Listener, queue.Queue[Event], Path]) -> Non
     c.sendall(b'{"v":99,"op":"x","args":{}}\n')
     assert wire.decode_response(recv_line(c)).error_code == wire.VERSION_ERROR
     with pytest.raises(queue.Empty):
-        q.get(timeout=0.2)
+        q.get(timeout=scaled(0.2))
 
 
 def test_oversize_line_closes(env: tuple[Listener, queue.Queue[Event], Path]) -> None:
@@ -259,7 +260,7 @@ def test_oversize_line_closes(env: tuple[Listener, queue.Queue[Event], Path]) ->
     assert wire.decode_response(recv_line(c)).error_code == wire.BAD_REQUEST
     assert c.recv(1) == b""
     with pytest.raises(queue.Empty):  # no request was in flight: nothing to tell
-        q.get(timeout=0.3)
+        q.get(timeout=scaled(0.3))
 
 
 def test_client_disconnect(env: tuple[Listener, queue.Queue[Event], Path]) -> None:
@@ -267,9 +268,9 @@ def test_client_disconnect(env: tuple[Listener, queue.Queue[Event], Path]) -> No
     lis.open_container("u", root / "u")
     c = connect(root / "u")
     c.sendall(req())
-    first = q.get(timeout=2)
+    first = q.get(timeout=scaled(2))
     c.close()
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert ev == DisconnectEvent("u", first.conn_id)
 
 
@@ -279,15 +280,15 @@ def test_close_container(env: tuple[Listener, queue.Queue[Event], Path]) -> None
     lis.open_container("u", d)
     c = connect(d)
     c.sendall(req())
-    first = q.get(timeout=2)
+    first = q.get(timeout=scaled(2))
     lis.close_container("u")
-    assert q.get(timeout=2) == DisconnectEvent("u", first.conn_id)
+    assert q.get(timeout=scaled(2)) == DisconnectEvent("u", first.conn_id)
     assert not d.exists()
     assert not lis.has_container("u")
     assert lis.open_container("u", d) is True
     c2 = connect(d)
     c2.sendall(req("again"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent) and ev.request.op == "again"
 
 
@@ -297,9 +298,9 @@ def test_reopen_closes_old(env: tuple[Listener, queue.Queue[Event], Path]) -> No
     lis.open_container("u", d)
     c = connect(d)
     c.sendall(req())
-    first = q.get(timeout=2)
+    first = q.get(timeout=scaled(2))
     lis.open_container("u", d)
-    assert q.get(timeout=2) == DisconnectEvent("u", first.conn_id)
+    assert q.get(timeout=scaled(2)) == DisconnectEvent("u", first.conn_id)
     connect(d)
 
 
@@ -321,7 +322,7 @@ def test_stale_socket_replaced(env: tuple[Listener, queue.Queue[Event], Path]) -
     (d / "broker.sock").write_text("stale")
     lis.open_container("u", d)
     connect(d).sendall(req())
-    assert isinstance(q.get(timeout=2), RequestEvent)
+    assert isinstance(q.get(timeout=scaled(2)), RequestEvent)
 
 
 def test_stop_joins(short_dir: Path) -> None:
@@ -355,18 +356,18 @@ def test_connection_cap_answers_busy(env: tuple[Listener, queue.Queue[Event], Pa
     for _ in range(MAX_CONNECTIONS_PER_CONTAINER):
         c = connect(d)
         c.sendall(req())
-        q.get(timeout=2)  # accepted and read
+        q.get(timeout=scaled(2))  # accepted and read
         held.append(c)
     extra = connect(d)
     assert wire.decode_response(recv_line(extra)).error_code == wire.BUSY
     assert extra.recv(10) == b""
     held[0].close()
-    gone = q.get(timeout=2)
+    gone = q.get(timeout=scaled(2))
     assert isinstance(gone, DisconnectEvent)
     lis.release(gone.conn_id)  # the executor frees the dropped request's slot
     again = connect(d)
     again.sendall(req("ok"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent) and ev.request.op == "ok"
 
 
@@ -418,7 +419,7 @@ def test_no_request_queued_after_disconnect(env: tuple[Listener, queue.Queue[Eve
     deadline = time.monotonic() + 0.7
     while time.monotonic() < deadline:
         try:
-            events.append(q.get(timeout=0.1))
+            events.append(q.get(timeout=scaled(0.1)))
         except queue.Empty:
             pass
     kinds = [type(e) for e in events]
@@ -439,7 +440,7 @@ def test_call_does_not_hang_when_thread_exited(short_dir: Path) -> None:
     thread.join()  # loop gone, but stop() has not finished yet
     t = threading.Thread(target=lambda: lis.close_container("u"))
     t.start()
-    t.join(timeout=3)
+    t.join(timeout=scaled(3))
     assert not t.is_alive()
     assert not lis.has_container("u")
     lis.stop()
@@ -474,7 +475,7 @@ def test_large_response_survives_partial_writes(
     c = connect(d)
     c.settimeout(10)
     c.sendall(req())
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     blob = "x" * 600_000
     lis.respond(ev.conn_id, wire.ok({"blob": blob}))
     time.sleep(0.3)  # the kernel buffer fills; the rest waits for EVENT_WRITE
@@ -491,9 +492,9 @@ def test_rotate_container_moves_the_socket_to_a_fresh_directory(
     lis.open_container("u", root / "u")
     old = connect(root / "u")
     old.sendall(req("next"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     lis.rotate_container("u", root / "u.g1")
-    gone = q.get(timeout=2)
+    gone = q.get(timeout=scaled(2))
     assert isinstance(gone, DisconnectEvent) and gone.conn_id == ev.conn_id
     assert old.recv(1) == b""
     assert not (root / "u").exists()  # the old directory is gone, not merely emptied
@@ -504,7 +505,7 @@ def test_rotate_container_moves_the_socket_to_a_fresh_directory(
     assert stat.S_IMODE((root / "u.g1").stat().st_mode) == 0o700
     new = connect(root / "u.g1")
     new.sendall(req("again"))
-    again = q.get(timeout=2)
+    again = q.get(timeout=scaled(2))
     assert isinstance(again, RequestEvent) and again.uuid == "u"
     assert lis.socket_dir("unknown") is None
 
@@ -541,7 +542,7 @@ def test_a_run_of_invalid_lines_is_answered_without_recursion(
             assert line, "connection dropped"
             assert wire.decode_response(line).error_code == wire.BAD_REQUEST
     c.sendall(req("after"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent) and ev.request.op == "after"
 
 
@@ -585,17 +586,17 @@ def test_the_budget_frees_when_the_request_is_answered_or_released(
         c.sendall(req("list"))
         c.close()
     while len(events) < MAX_INFLIGHT_PER_CONTAINER:
-        ev = q.get(timeout=2)
+        ev = q.get(timeout=scaled(2))
         if isinstance(ev, RequestEvent):
             events.append(ev)
     held = connect(root / "u")
     held.sendall(req("list"))
     with pytest.raises(queue.Empty):
         while True:
-            ev = q.get(timeout=0.3)
+            ev = q.get(timeout=scaled(0.3))
             assert not isinstance(ev, RequestEvent), "budget exceeded"
     lis.release(events[0].conn_id)  # a dropped connection's request, skipped
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent) and lis.is_connected(ev.conn_id)
     lis.release(events[0].conn_id)  # idempotent: frees nothing twice
     lis.respond(ev.conn_id, wire.ok([]))
@@ -618,7 +619,7 @@ def test_a_disconnect_without_a_request_in_flight_queues_nothing(
         _wait_until(lambda: not lis._servers["u"].conns)
     c = connect(root / "u")
     c.sendall(req("list"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     assert isinstance(ev, RequestEvent)
 
 
@@ -630,7 +631,7 @@ def test_a_held_connection_stops_reading_once_a_line_s_worth_is_buffered(
     lis.open_container("u", root / "u")
     c = connect(root / "u")
     c.sendall(req("next"))
-    ev = q.get(timeout=2)
+    ev = q.get(timeout=scaled(2))
     c.setblocking(False)
     blob = b"y" * (4 * wire.MAX_LINE_BYTES)
     sent = 0
@@ -669,7 +670,7 @@ def test_a_socket_path_beyond_the_af_unix_limit_still_binds(
     assert (long_dir / "broker.sock").exists()
     c = _connect_long(long_dir)
     c.sendall(req("list"))
-    assert isinstance(q.get(timeout=2), RequestEvent)
+    assert isinstance(q.get(timeout=scaled(2)), RequestEvent)
     lis.rotate_container("u", long_dir.with_name(f"{'u' * 36}.{'e' * 16}"))
     assert not long_dir.exists()
 
@@ -714,7 +715,7 @@ def test_store_queries_hold_budget_until_worker_finishes(
     c = connect(short_dir / "u")
     try:
         c.sendall(req("list", after=0) + req("ack", id="one"))
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         lis._call(lambda: None)
         assert seen == ["list"]
         c.close()
@@ -962,7 +963,7 @@ def test_query_worker_queue_is_bounded_without_blocking_listener(
     clients = [connect(short_dir / uuid) for uuid in ("u", "v", "w")]
     try:
         clients[0].sendall(req("list", after=0))
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         clients[1].sendall(req("list", after=0))
         deadline = time.monotonic() + 2
         while lis._query_queue.qsize() != 1:
@@ -996,7 +997,7 @@ def test_stop_does_not_wait_for_a_blocked_query_worker(
     lis.open_container("u", short_dir / "u")
     with connect(short_dir / "u") as c:
         c.sendall(req("list", after=0))
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         try:
             start = time.monotonic()
             lis.stop()
@@ -1005,7 +1006,7 @@ def test_stop_does_not_wait_for_a_blocked_query_worker(
         finally:
             unblock.set()
             for worker in lis._query_threads:
-                worker.join(timeout=2)
+                worker.join(timeout=scaled(2))
         assert all(not worker.is_alive() for worker in lis._query_threads)
         assert lis._commands.empty()  # no late response into a dead listener
 
@@ -1065,7 +1066,7 @@ def test_a_non_outbox_line_over_the_ordinary_cap_is_still_refused(
     assert wire.decode_response(recv_line(c)).error_code == wire.BAD_REQUEST
     assert c.recv(1) == b""
     with pytest.raises(queue.Empty):
-        q.get(timeout=0.3)
+        q.get(timeout=scaled(0.3))
 
 
 def test_followers_leave_capacity_for_wait_and_requests(env):
@@ -1077,17 +1078,17 @@ def test_followers_leave_capacity_for_wait_and_requests(env):
             c = connect(root / "u")
             clients.append(c)
             c.sendall(req("follow"))
-            event = q.get(timeout=2)
+            event = q.get(timeout=scaled(2))
             assert isinstance(event, RequestEvent) and event.request.op == "follow"
         waiter = connect(root / "u")
         clients.append(waiter)
         waiter.sendall(req("next"))
-        assert q.get(timeout=2).request.op == "next"
+        assert q.get(timeout=scaled(2)).request.op == "next"
         for op in ("read", "send"):
             c = connect(root / "u")
             clients.append(c)
             c.sendall(req(op))
-            event = q.get(timeout=2)
+            event = q.get(timeout=scaled(2))
             assert isinstance(event, RequestEvent) and event.request.op == op
             lis.respond(event.conn_id, wire.ok())
             assert wire.decode_response(recv_line(c)).ok

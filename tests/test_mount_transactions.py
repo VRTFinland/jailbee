@@ -10,6 +10,7 @@ import yaml
 from jailbee.mount_revert import check_and_revert_mounts
 from jailbee.mounts import attach, remove_optional_mount, until_key
 from tests.conftest import make_cfg
+from tests.load_env import scaled
 
 NOW = datetime(2026, 10, 10, 12, tzinfo=UTC)
 
@@ -122,8 +123,8 @@ def test_remove_and_label_cleanup_serialize_concurrent_attach(live, timer):
 
     def interleave():
         thread.start()
-        assert started.wait(2)
-        assert not finished.wait(0.1), "writer bypassed mount transaction lock"
+        assert started.wait(scaled(2))
+        assert not finished.wait(scaled(0.1)), "writer bypassed mount transaction lock"
 
     incus.during_remove = interleave
     try:
@@ -133,7 +134,7 @@ def test_remove_and_label_cleanup_serialize_concurrent_attach(live, timer):
         else:
             remove_optional_mount(cfg, incus, "app-x", "aws")
     finally:
-        thread.join(3)
+        thread.join(scaled(3))
     assert finished.is_set()
     assert not errors
     assert "optional-aws" in incus.row["devices"]

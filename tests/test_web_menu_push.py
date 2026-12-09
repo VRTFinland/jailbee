@@ -12,6 +12,7 @@ from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import FakeSourceFactory, snapshot, wait_until
 
 
@@ -338,11 +339,12 @@ def test_old_menus_never_overtake_a_listener_that_moved_context(mocker):
 
         publisher.watch(first, None, send_first)
         publisher.watch(second, None, send_second)
-        for _ in range(200):
-            await asyncio.sleep(0.01)
-            if any(who == "second" for who, _ in got):
-                break
-        await publisher.aclose()
+        try:
+            async with asyncio.timeout(scaled(2)):
+                while not any(who == "second" for who, _ in got):
+                    await asyncio.sleep(0.01)
+        finally:
+            await publisher.aclose()
 
     asyncio.run(scenario())
     assert ("first", [{"c": "None"}]) in got

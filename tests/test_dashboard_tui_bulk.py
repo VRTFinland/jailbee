@@ -14,6 +14,7 @@ from jailbee.remote_ssh.router import RouteError
 from jailbee.tui import DIAGNOSTICS_ENV
 from tests.dashboard_fixtures import ci
 from tests.dashboard_pilot import SyncJobs, bare_session, box_text, drive, patch_pause
+from tests.load_env import scaled
 
 
 def test_batch_fake_exposes_all_entries_before_first_finishes(tmp_path):
@@ -74,7 +75,7 @@ def test_batch_fake_stops_after_refusal_or_error(tmp_path, result):
         if client.action_entries()[2].finished:
             done.set()
             break
-        done.wait(0.01)
+        done.wait(scaled(0.01))
     assert done.is_set()
     assert ran == ["1"]
     assert client.action_entries()[2].state == "interrupted"

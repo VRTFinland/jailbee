@@ -19,6 +19,7 @@ from jailbee.prompt_channel import Answer, Cancel, Prompt, WireOption
 from tests.dashboard_fixtures import ci
 from tests.dashboard_pilot import bare_session, keys, make_app
 from tests.test_dashboard_runner import Spawns
+from tests.load_env import scaled
 
 pytestmark = pytest.mark.usefixtures("no_real_branch_listing")
 
@@ -849,7 +850,7 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
         session._queue_chosen(
             session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x")
         )
-        assert started.wait(1)
+        assert started.wait(scaled(1))
         assert len(session.queue) == 0
         assert [j.target for j in session.queue.jobs] == ["live-box"]
     finally:

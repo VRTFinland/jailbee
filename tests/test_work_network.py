@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from jailbee.work_network import reserve_work_ipv4, work_network_lock, work_nic
+from tests.load_env import scaled
 
 
 def _hold_lock(state_home: str, acquired: Any, release: Any) -> None:
@@ -132,7 +133,7 @@ def test_lock_is_exclusive_across_processes(tmp_path):
     first.start()
     assert acquired.wait(60)
     second.start()
-    assert not second_acquired.wait(0.1)
+    assert not second_acquired.wait(scaled(0.1))
     release.set()
     assert second_acquired.wait(60)
     first.join(60)

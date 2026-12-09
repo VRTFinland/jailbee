@@ -8,6 +8,7 @@ import pytest
 from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.global_config import TerminalNotificationConfig
 from jailbee.state_service.protocol import UserNotification
+from tests.load_env import scaled
 
 
 def test_forced_osc9_sanitizes_untrusted_terminal_controls():
@@ -195,7 +196,7 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
     deadline = time.monotonic() + 2
     while not any(argv[:1] == ["wmctrl"] for argv in calls) and time.monotonic() < deadline:
         adapter.poll()
-        threading.Event().wait(0.001)
+        threading.Event().wait(scaled(0.001))
     adapter.resolve("k")
     adapter.close()
     os.close(write_fd)
@@ -415,7 +416,7 @@ def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocke
     deadline = time.monotonic() + 1
     while not any(argv[0] == "notify-send" for argv in calls) and time.monotonic() < deadline:
         adapter.poll()
-        threading.Event().wait(0.001)
+        threading.Event().wait(scaled(0.001))
     adapter.close()
     os.close(write_fd)
     assert ["notify-send", "--app-name=JailBee", "--print-id", "--", "Title", "Body"] in calls

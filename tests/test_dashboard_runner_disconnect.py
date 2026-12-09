@@ -9,6 +9,7 @@ import pytest
 
 from jailbee.dashboard.runner import run_action
 from jailbee.prompt_channel import CommandEnd, Prompt
+from tests.load_env import scaled
 
 
 def test_channel_watch_disconnects_on_high_fd(mocker, tmp_path):
@@ -52,7 +53,7 @@ def test_channel_watch_disconnects_on_high_fd(mocker, tmp_path):
 
     def handler(prompt):
         handler_ready.set()
-        disconnected.wait(1)
+        disconnected.wait(scaled(1))
         return None
 
     result = run_action(
@@ -130,7 +131,7 @@ def test_watch_error_disconnects_a_still_open_channel(mocker, tmp_path, stage, e
 
     def handler(prompt):
         try:
-            assert disconnected.wait(1), "watch failure left a live command awaiting forever"
+            assert disconnected.wait(scaled(1)), "watch failure left a live command awaiting forever"
             assert child_open.is_set()
         finally:
             release_child.set()
@@ -204,7 +205,7 @@ def test_answer_does_not_wait_forever_for_disconnect_callback(tmp_path):
     worker = threading.Thread(target=run)
     worker.start()
     try:
-        assert completed.wait(1), "answer waited on a dead UI's disconnect callback"
+        assert completed.wait(scaled(1)), "answer waited on a dead UI's disconnect callback"
         assert not results[0].cancelled
     finally:
         release_callback.set()

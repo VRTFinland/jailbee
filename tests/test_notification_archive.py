@@ -18,6 +18,7 @@ from jailbee.state_service.protocol import ActionEntry, RunAction, UserNotificat
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
 from tests.test_user_notifications import QUESTION, Gathered
+from tests.load_env import scaled
 
 NOW = datetime.now(UTC)
 
@@ -31,7 +32,7 @@ def _client(name, **kw):
         None, dashboard_id=name, version="v1", spawn=lambda: None, backoff=(0.05,), **kw
     )
     client.start()
-    client.wait_first_snapshot(3)
+    client.wait_first_snapshot(scaled(3))
     return client
 
 
@@ -331,7 +332,7 @@ def test_an_archived_command_question_stays_answerable_and_the_next_is_active(se
             self.thread.start()
 
         def wait(self):
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=scaled(3))
             return 0
 
         def kill(self):

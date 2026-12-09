@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 from tests.test_web_files import files_client as files_client
+from tests.load_env import scaled
 
 
 def test_rendering_does_not_block_file_roots(files_client, monkeypatch):
@@ -23,9 +24,9 @@ def test_rendering_does_not_block_file_roots(files_client, monkeypatch):
             client.get, "/api/containers/alpha-c/files/entry", params={"path": "/spec.md"}
         )
         try:
-            assert started.wait(2), "file rendering did not start"
+            assert started.wait(scaled(2)), "file rendering did not start"
             roots = executor.submit(client.get, "/api/files/roots")
-            assert roots.result(timeout=1).status_code == 200
+            assert roots.result(timeout=scaled(1)).status_code == 200
         finally:
             release.set()
-        assert entry.result(timeout=2).status_code == 200
+        assert entry.result(timeout=scaled(2)).status_code == 200

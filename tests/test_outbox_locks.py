@@ -12,6 +12,7 @@ import pytest
 from jailbee.outbox.io import PrManagement
 from jailbee.outbox.models import OutboxExecutionError
 from jailbee.outbox_io import ContainerIdentity
+from tests.load_env import scaled
 
 
 def _hold_lock(kind, root, identity, pipe, release_after):
@@ -66,7 +67,7 @@ def test_finite_lock_wait_times_out_closes_fd_and_can_be_reused(kind, tmp_path, 
     with held_by_process(kind, root, identity):
         started = time.monotonic()
         with pytest.raises(error, match=r"(?i)timed out.*refresh.*retry"):
-            with manager.lock(key, timeout=0.1):
+            with manager.lock(key, timeout=scaled(0.1)):
                 pytest.fail("busy lock entered")
         assert 0.08 <= time.monotonic() - started < 0.8
         descriptor = opened.spy_return
@@ -79,7 +80,7 @@ def test_finite_lock_wait_times_out_closes_fd_and_can_be_reused(kind, tmp_path, 
         with pytest.raises(error):
             with manager.lock(key, timeout=0):
                 pytest.fail("timed-out lock recorded as held")
-    with manager.lock(key, timeout=0.1):
+    with manager.lock(key, timeout=scaled(0.1)):
         pass
 
 
@@ -97,7 +98,7 @@ def test_finite_lock_acquires_when_holder_releases_before_deadline(kind, tmp_pat
     manager, key, _, root, identity = lock_case(kind, tmp_path)
     with held_by_process(kind, root, identity, release_after=0.2):
         started = time.monotonic()
-        with manager.lock(key, timeout=1):
+        with manager.lock(key, timeout=scaled(1)):
             assert 0.1 <= time.monotonic() - started < 0.8
 
 
@@ -124,7 +125,7 @@ def test_lock_oserror_closes_fd_and_keeps_state_reusable(kind, tmp_path, mocker)
     real_flock = fcntl.flock
     flock = mocker.patch.object(fcntl, "flock", side_effect=OSError(errno.EIO, "I/O failure"))
     with pytest.raises(error, match="could not lock"):
-        with manager.lock(key, timeout=0.1):
+        with manager.lock(key, timeout=scaled(0.1)):
             pytest.fail("failed acquisition entered")
     with pytest.raises(OSError) as closed:
         os.fstat(opened.spy_return)

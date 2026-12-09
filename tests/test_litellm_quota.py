@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from jailbee import litellm_quota
+from tests.load_env import scaled
 
 CODEX_HEADERS = {
     "content-type": "application/json",
@@ -468,14 +469,14 @@ def test_concurrent_cache_misses_probe_once(config, tmp_path, monkeypatch):
     def fetch(base_url, key, model):
         calls.append(model)
         started.set()
-        assert release.wait(3)
+        assert release.wait(scaled(3))
         return CODEX_HEADERS
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
-        assert started.wait(3)
+        assert started.wait(scaled(3))
         second = pool.submit(litellm_quota.quota, fetch=fetch, now=1000)
         release.set()
-        assert first.result(timeout=3) == 0
-        assert second.result(timeout=3) == 0
+        assert first.result(timeout=scaled(3)) == 0
+        assert second.result(timeout=scaled(3)) == 0
     assert len(calls) == 1

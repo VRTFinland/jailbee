@@ -9,6 +9,7 @@ from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
+from tests.load_env import scaled
 
 
 def test_reconnect_replaces_entries_dismissed_while_offline(runtime_dir, tmp_path, monkeypatch):
@@ -58,8 +59,8 @@ def test_reconnect_replaces_entries_dismissed_while_offline(runtime_dir, tmp_pat
     )
     second.start()
     try:
-        first.wait_first_snapshot(3)
-        second.wait_first_snapshot(3)
+        first.wait_first_snapshot(scaled(3))
+        second.wait_first_snapshot(scaled(3))
         first.run_action(
             RunAction(55, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "r")
         )

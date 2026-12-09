@@ -24,6 +24,7 @@ from jailbee.orchestration.query import ContainerSnapshot, Queries
 from jailbee.orchestration.store import BrokerStore, StoreError
 from tests.test_orchestration_broker import GRANT, Rig, _c, _child, _orch
 from tests.test_orchestration_listener import _connect_long, recv_line
+from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -158,12 +159,12 @@ def test_all_queries_answer_last_round_while_executor_handler_is_blocked(env: En
             )
         )
     )
-    event = env.memory.requests.get(timeout=2)
+    event = env.memory.requests.get(timeout=scaled(2))
     assert isinstance(event, RequestEvent)
     worker = threading.Thread(target=executor.handle_event, args=(env.memory, event))
     worker.start()
     try:
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         env.rig.incus.reset_mock()
         env.memory.children["proj-orch"].children[0]["running"] = False
         env.memory.contexts["proj-orch"].sender.config.clear()
@@ -180,7 +181,7 @@ def test_all_queries_answer_last_round_while_executor_handler_is_blocked(env: En
         assert env.memory.requests.empty()
     finally:
         unblock.set()
-        worker.join(timeout=3)
+        worker.join(timeout=scaled(3))
         sender.close()
     assert not worker.is_alive()
 
@@ -312,11 +313,11 @@ def test_snapshot_changes_only_at_completed_round(
     worker = threading.Thread(target=env.rig.tick, args=(env.memory,))
     worker.start()
     try:
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         assert env.call("children").result == before
     finally:
         unblock.set()
-        worker.join(timeout=3)
+        worker.join(timeout=scaled(3))
     assert not worker.is_alive()
     assert env.call("children").result["children"][0]["name"] == "new-kid"
 
@@ -418,7 +419,7 @@ def test_blocked_sqlite_worker_does_not_block_snapshot_queries(
     with _connect_long(env.rig.root / "proj-orch") as client:
         client.sendall(wire.encode_request(wire.Request("list", {"after": 0})))
         try:
-            assert entered.wait(2)
+            assert entered.wait(scaled(2))
             assert env.call("children").ok
             assert env.call("status").ok
             assert env.call("grant").ok
@@ -452,7 +453,7 @@ def test_concurrent_snapshot_swaps_keep_each_response_in_one_generation(
             assert result["children"][0]["name"] == str(result["observed_at"])
     finally:
         done.set()
-        worker.join(timeout=2)
+        worker.join(timeout=scaled(2))
     assert not worker.is_alive()
 
 

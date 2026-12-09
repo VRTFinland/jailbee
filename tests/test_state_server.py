@@ -232,7 +232,7 @@ def test_mismatched_client_can_query_activity_and_drain_idle_server(sock_path):
     assert conn.recv() == ServiceActivity(0, 0)
     conn.send(Drain())
     assert conn.recv() == ServiceActivity(0, 0, draining=True)
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 
@@ -421,7 +421,7 @@ def test_a_client_of_another_version_gets_no_snapshots_but_can_shut_it_down(sock
         conn.reader.readline()
     conn.sock.settimeout(5)
     conn.send(Shutdown())
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 
@@ -442,7 +442,7 @@ def test_the_server_exits_when_idle(sock_path):
     running = Running(FakeGatherer(), sock_path, idle_timeout=0.3)
     conn = Conn(sock_path)
     conn.close()
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 

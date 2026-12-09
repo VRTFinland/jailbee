@@ -11,6 +11,7 @@ from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, Running, reap_servers, track_server  # noqa: F401
+from tests.load_env import scaled
 
 
 def test_busy_repo_does_not_evict_another_repos_finished_history(runtime_dir, tmp_path):
@@ -48,7 +49,7 @@ def test_busy_repo_does_not_evict_another_repos_finished_history(runtime_dir, tm
     client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         entries = client.action_entries()
         assert 1 in entries
         assert len(entries) == 101
@@ -74,7 +75,7 @@ def test_batch_remnant_is_interrupted_before_and_after_reconnect(runtime_dir, tm
     client.start()
     later = StateClient(None, dashboard_id="later", version="v1", spawn=lambda: None)
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action_batch(
             RunActionBatch(
                 [
@@ -90,7 +91,7 @@ def test_batch_remnant_is_interrupted_before_and_after_reconnect(runtime_dir, tm
         )
         assert client.action_entries()[2].state == "interrupted"
         later.start()
-        later.wait_first_snapshot(3)
+        later.wait_first_snapshot(scaled(3))
         assert later.action_entries()[2].state == "interrupted"
     finally:
         client.close()
@@ -133,8 +134,8 @@ def test_remote_dismiss_is_view_only(runtime_dir, tmp_path, monkeypatch, allowed
     local.start()
     remote.start()
     try:
-        local.wait_first_snapshot(3)
-        remote.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
+        remote.wait_first_snapshot(scaled(3))
         local.run_action(
             RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
@@ -205,8 +206,8 @@ def test_remote_output_burst_reuses_scope_until_invalidation(
     local.start()
     remote.start()
     try:
-        local.wait_first_snapshot(3)
-        remote.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
+        remote.wait_first_snapshot(scaled(3))
         local.run_action(
             RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
@@ -275,8 +276,8 @@ def test_batch_dismiss_returns_rejections_and_ignores_command_policy(
     local.start()
     remote.start()
     try:
-        local.wait_first_snapshot(3)
-        remote.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
+        remote.wait_first_snapshot(scaled(3))
         local.run_action(
             RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
@@ -337,7 +338,7 @@ def test_batch_dismiss_does_not_wait_for_streaming_action(runtime_dir, tmp_path,
 
             def stream():
                 try:
-                    while not self.release.wait(0.03):
+                    while not self.release.wait(scaled(0.03)):
                         os.write(write_fd, b"working\n")
                 finally:
                     os.close(write_fd)
@@ -349,7 +350,7 @@ def test_batch_dismiss_does_not_wait_for_streaming_action(runtime_dir, tmp_path,
         def wait(self):
             self.release.wait(10)
             self.release.set()
-            self.thread.join(2)
+            self.thread.join(scaled(2))
             return 0
 
         def kill(self):
@@ -365,12 +366,12 @@ def test_batch_dismiss_does_not_wait_for_streaming_action(runtime_dir, tmp_path,
     client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(2, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
         _until(lambda: 2 in client.action_entries() and bool(client.action_entries()[2].output))
-        reply = client.dismiss_batch([1], [], timeout=1)
+        reply = client.dismiss_batch([1], [], timeout=scaled(1))
         assert not reply.entry_rejections
         assert not children[0].release.is_set(), "dismissal must finish before the stream"
         assert 1 not in client.action_entries()
@@ -446,20 +447,20 @@ def test_concurrent_batch_dismissals_reply_and_keep_connection_responsive(
     second.start()
     pool = ThreadPoolExecutor(2)
     try:
-        first.wait_first_snapshot(3)
-        second.wait_first_snapshot(3)
+        first.wait_first_snapshot(scaled(3))
+        second.wait_first_snapshot(scaled(3))
         second_checked.clear()
         one = pool.submit(first.dismiss_batch, [1], [])
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         # A held dismissal cannot block another message on the shared web client.
-        assert first.action_view("accounts", timeout=0.5).error is None
+        assert first.action_view("accounts", timeout=scaled(0.5)).error is None
         two = pool.submit(second.dismiss_batch, [1], [])
-        assert second_checked.wait(2)
+        assert second_checked.wait(scaled(2))
         release.set()
-        assert not one.result(3).entry_rejections
-        assert not two.result(3).entry_rejections
-        assert first.action_view("accounts", timeout=0.5).error is None
-        assert second.action_view("accounts", timeout=0.5).error is None
+        assert not one.result(scaled(3)).entry_rejections
+        assert not two.result(scaled(3)).entry_rejections
+        assert first.action_view("accounts", timeout=scaled(0.5)).error is None
+        assert second.action_view("accounts", timeout=scaled(0.5)).error is None
         _until(lambda: 1 not in first.action_entries() and 1 not in second.action_entries())
     finally:
         release.set()
@@ -505,13 +506,13 @@ def test_batch_scope_checks_do_not_block_other_requests(runtime_dir, tmp_path, m
         lambda self, recipient, query: ActionViewReply(query.request_id, []),
     )
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         monkeypatch.setattr(StateServer, "_resolve_action_scope", held_scope)
         dismissal = pool.submit(client.dismiss_batch, [1], [])
-        assert entered.wait(2)
-        assert client.action_view("accounts", timeout=0.5).error is None
+        assert entered.wait(scaled(2))
+        assert client.action_view("accounts", timeout=scaled(0.5)).error is None
         release.set()
-        assert not dismissal.result(3).entry_rejections
+        assert not dismissal.result(scaled(3)).entry_rejections
     finally:
         release.set()
         pool.shutdown()
@@ -545,15 +546,15 @@ def test_batch_notice_scope_uses_snapshot_during_concurrent_publication(
         return original(self, entry, recipient, **kwargs)
 
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         monkeypatch.setattr(StateServer, "_action_notice_visible", held)
-        result = pool.submit(client.dismiss_batch, [], ["one"], timeout=1)
-        assert entered.wait(2)
+        result = pool.submit(client.dismiss_batch, [], ["one"], timeout=scaled(1))
+        assert entered.wait(scaled(2))
         from dataclasses import replace
 
         running.server.notifications.publish(replace(notice, key="two"))
         release.set()
-        assert not result.result(2).notice_rejections
+        assert not result.result(scaled(2)).notice_rejections
         assert running.server.notifications.entries["one"].resolved
         assert not running.server.notifications.entries["two"].resolved
     finally:
@@ -585,7 +586,7 @@ def test_failed_batch_dismiss_keeps_pending_finished_snapshot(runtime_dir, tmp_p
     client = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action_batch(
             RunActionBatch(
                 [
@@ -636,7 +637,7 @@ def test_batch_dismiss_enforces_scope(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         reply = client.dismiss_batch([1, 2], [action_key(1), action_key(2)])
         assert 1 not in reply.entry_rejections
         assert 2 in reply.entry_rejections

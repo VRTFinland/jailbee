@@ -14,6 +14,7 @@ from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
+from tests.load_env import scaled
 
 
 def test_resolve_missing_notification_receives_reply(runtime_dir):
@@ -39,7 +40,7 @@ def test_resolve_missing_notification_receives_reply(runtime_dir):
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert client.resolve_notification("present") is False
         assert client.resolve_notification("missing") is False
     finally:
@@ -62,7 +63,7 @@ def test_resolve_notification_checks_current_episode(runtime_dir):
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert not client.resolve_notification("present", created_at=current - timedelta(seconds=1))
         assert client.resolve_notification("present", created_at=current)
     finally:
@@ -88,12 +89,12 @@ def test_slow_view_does_not_block_another_view_on_same_connection(runtime_dir, m
     Running(FakeGatherer(), paths.socket_path())
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
-    client.wait_first_snapshot(3)
-    slow = threading.Thread(target=lambda: client.action_view("accounts", "slow", timeout=4))
+    client.wait_first_snapshot(scaled(3))
+    slow = threading.Thread(target=lambda: client.action_view("accounts", "slow", timeout=scaled(4)))
     slow.start()
     try:
-        assert entered.wait(2)
-        reply = client.action_view("accounts", "fast", timeout=1)
+        assert entered.wait(scaled(2))
+        reply = client.action_view("accounts", "fast", timeout=scaled(1))
         assert reply.rows == [{"name": "fast"}]
     finally:
         release.set()
@@ -134,7 +135,7 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         reply = client.dismiss_batch([], [], ["alpha-one", "missing"])
         assert reply.job_rejections == {"missing": "Job unavailable, running or missing identity"}
         _until(lambda: fingerprint(info) in client.latest().dismissed_jobs)
@@ -155,7 +156,7 @@ def test_job_dismissal_survives_restart_and_not_new_job(runtime_dir, tmp_path):
     restarted = StateClient(None, version="v1", spawn=lambda: None)
     restarted.start()
     try:
-        restarted.wait_first_snapshot(3)
+        restarted.wait_first_snapshot(scaled(3))
         replay = restarted.latest()
         assert fingerprint(info) in replay.dismissed_jobs
         assert fingerprint(replay.groups[0].containers[0]) not in replay.dismissed_jobs
@@ -198,7 +199,7 @@ def test_job_dismissal_rejects_stale_identity(runtime_dir, tmp_path):
     client = StateClient(None, version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         stale = client.dismiss_batch(
             [], [], ["alpha-one"], job_identities={"alpha-one": old_identity}
         )
@@ -247,7 +248,7 @@ def test_remote_job_dismissal_rechecks_policy_and_registry(runtime_dir, tmp_path
     client = StateClient(None, transport="ssh", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         config.remote.ssh.excluded_repos = [group.prefix]
         assert "alpha-one" in client.dismiss_batch([], [], ["alpha-one"]).job_rejections
         config.remote.ssh.excluded_repos = []
@@ -339,7 +340,7 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     Running(Gatherer(), sock_path, view_incus=object())
     client = StateClient(None, version="v1", transport="web", spawn=lambda: None, backoff=(0.05,))
     client.start()
-    client.wait_first_snapshot(3)
+    client.wait_first_snapshot(scaled(3))
 
     def query():
         return client.action_view("accounts")
@@ -441,7 +442,7 @@ def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_rea
     client = StateClient(None, version="v1", transport="web", spawn=lambda: None, backoff=(0.05,))
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         reply = client.action_view("egress", "alpha-one")
         assert reply.error is None
         assert [row["source"] for row in reply.rows] == ["repo", "container"]
@@ -481,7 +482,7 @@ def test_running_action_keeps_server_alive_until_idle_after_completion(runtime_d
             started.set()
 
         def wait(self):
-            finish.wait(3)
+            finish.wait(scaled(3))
             return 0
 
         def kill(self):
@@ -504,19 +505,19 @@ def test_running_action_keeps_server_alive_until_idle_after_completion(runtime_d
         None, dashboard_id="one", version="v1", spawn=lambda: None, backoff=(0.05,)
     )
     client.start()
-    client.wait_first_snapshot(3)
+    client.wait_first_snapshot(scaled(3))
     try:
         client.run_action(
             RunAction(42, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
-        assert started.wait(2)
+        assert started.wait(scaled(2))
         client.close()
         time.sleep(0.6)
         assert thread.is_alive()
         finish.set()
         time.sleep(0.1)
         assert thread.is_alive()
-        thread.join(2)
+        thread.join(scaled(2))
         assert not thread.is_alive()
     finally:
         finish.set()
@@ -542,7 +543,7 @@ def test_question_survives_last_disconnect(runtime_dir, tmp_path):
             self.thread.start()
 
         def wait(self):
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=scaled(3))
             return 0
 
         def kill(self):
@@ -563,7 +564,7 @@ def test_question_survives_last_disconnect(runtime_dir, tmp_path):
     _until(paths.socket_path().exists)
     first = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None, backoff=(0.05,))
     first.start()
-    first.wait_first_snapshot(3)
+    first.wait_first_snapshot(scaled(3))
     first.run_action(
         RunAction(43, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
@@ -576,7 +577,7 @@ def test_question_survives_last_disconnect(runtime_dir, tmp_path):
     )
     second.start()
     try:
-        second.wait_first_snapshot(3)
+        second.wait_first_snapshot(scaled(3))
         _until(lambda: 43 in second.action_questions())
         second.answer_action_question(43, second.action_questions()[43].question_id, True)
         _until(lambda: bool(answers))
@@ -621,7 +622,7 @@ def test_shutdown_kills_verbose_child_and_persists_interrupted(runtime_dir, tmp_
             children.append(self)
 
         def wait(self):
-            self.thread.join(3)
+            self.thread.join(scaled(3))
             return -9
 
         def kill(self):
@@ -646,7 +647,7 @@ def test_shutdown_kills_verbose_child_and_persists_interrupted(runtime_dir, tmp_
         None, dashboard_id="one", version="v1", spawn=lambda: None, backoff=(0.05,)
     )
     client.start()
-    client.wait_first_snapshot(3)
+    client.wait_first_snapshot(scaled(3))
     try:
         client.run_action(
             RunAction(44, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
@@ -654,7 +655,7 @@ def test_shutdown_kills_verbose_child_and_persists_interrupted(runtime_dir, tmp_
         _until(lambda: 44 in client.action_questions())
         conn = Conn(paths.socket_path(), version="v0")
         conn.send(Shutdown())
-        thread.join(4)
+        thread.join(scaled(4))
         assert not thread.is_alive()
         assert children[0].stopped.is_set()
         assert load(engine)[0].state == "interrupted"
@@ -705,7 +706,7 @@ def test_service_action_uses_request_environment_not_server_environment(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 777,
@@ -778,7 +779,7 @@ def test_web_policy_refuses_actions_before_spawn(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 111, argv, str(tmp_path), "x", "web", "web", str(tmp_path), "repo", owner_id="web"
@@ -826,7 +827,7 @@ def test_web_outbox_approval_reaches_the_runner_only_on_the_internal_path(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         argv = ["outbox", "apply", "repo-x", "issue/a.json", "--revision", "r1", "-y"]
         root = str(tmp_path)
         client.run_action(
@@ -906,8 +907,8 @@ def test_remote_refusal_precedes_spawn_and_local_is_unaffected(runtime_dir, tmp_
     remote.start()
     local.start()
     try:
-        remote.wait_first_snapshot(3)
-        local.wait_first_snapshot(3)
+        remote.wait_first_snapshot(scaled(3))
+        local.wait_first_snapshot(scaled(3))
         remote.run_action(
             RunAction(
                 111,
@@ -1001,8 +1002,8 @@ def test_remote_cannot_answer_or_abort_local_question(runtime_dir, tmp_path, mon
     local.start()
     remote.start()
     try:
-        local.wait_first_snapshot(3)
-        remote.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
+        remote.wait_first_snapshot(scaled(3))
         local.run_action(
             RunAction(
                 113,
@@ -1078,7 +1079,7 @@ def test_allowed_ssh_action_ignores_service_environment(runtime_dir, tmp_path, m
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 114,
@@ -1152,8 +1153,8 @@ def test_global_restricted_remote_sees_orphan_question_read_only(
     local.start()
     remote.start()
     try:
-        local.wait_first_snapshot(3)
-        remote.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
+        remote.wait_first_snapshot(scaled(3))
         local.run_action(
             RunAction(
                 118,
@@ -1221,7 +1222,7 @@ def test_unrestricted_remote_orphan_runs_from_home(runtime_dir, tmp_path, monkey
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 117,
@@ -1276,7 +1277,7 @@ def test_remote_orphan_policy_is_checked_before_repo_scope(runtime_dir, tmp_path
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 116,
@@ -1334,7 +1335,7 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 115,
@@ -1420,7 +1421,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         requests = [
             RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i, name in [(101, "first"), (102, "second")]
@@ -1503,7 +1504,7 @@ def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path, mo
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         requests = [
             RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i, name in [(101, "first"), (102, "second")]
@@ -1512,7 +1513,7 @@ def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path, mo
         assert started.wait(10)
         _until(lambda: set(client.action_entries()) >= {101, 102})
         if mode == "parallel":
-            assert second.wait(3), "second child must start while first is blocked"
+            assert second.wait(scaled(3)), "second child must start while first is blocked"
         else:
             assert not second.is_set()
         client.close()
@@ -1561,7 +1562,7 @@ def test_batch_shutdown_never_starts_pending_action(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         requests = [
             RunAction(i, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i in (101, 102)
@@ -1612,7 +1613,7 @@ def test_batch_continues_after_nonzero_exit(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         requests = [
             RunAction(i, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i in (101, 102)
@@ -1647,7 +1648,7 @@ def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tm
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         request = RunAction(101, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
         client.run_action_batch(RunActionBatch([request, request], mode=mode))
         _until(lambda: client.action_rejection(101) is not None)
@@ -1689,7 +1690,7 @@ def test_action_streams_output_and_result(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 123,
@@ -1747,7 +1748,7 @@ def test_action_events_are_broadcast_to_same_scope_clients(runtime_dir, tmp_path
             tmp_path, dashboard_id=identity, version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     first, second = connect("one"), connect("two")
@@ -1805,7 +1806,7 @@ def test_late_client_gets_finished_action_and_can_dismiss_for_all(runtime_dir, t
             tmp_path, dashboard_id=identity, version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     first = connect("one")
@@ -1870,7 +1871,7 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
             self.thread.start()
 
         def wait(self):
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=scaled(3))
             return 0
 
         def kill(self):
@@ -1904,9 +1905,9 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
     )
     outsider.start()
     try:
-        client.wait_first_snapshot(3)
-        second.wait_first_snapshot(3)
-        outsider.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
+        second.wait_first_snapshot(scaled(3))
+        outsider.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 17,
@@ -1940,7 +1941,7 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
         )
         late.start()
         try:
-            late.wait_first_snapshot(3)
+            late.wait_first_snapshot(scaled(3))
             _until(lambda: 17 in late.action_questions())
             assert late.action_questions()[17] == question
         finally:
@@ -1981,7 +1982,7 @@ def test_stopping_waiting_action_cancels_question_and_interrupts(runtime_dir, tm
             self.thread.start()
 
         def wait(self):
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=scaled(3))
             return 0
 
         def kill(self):
@@ -2015,9 +2016,9 @@ def test_stopping_waiting_action_cancels_question_and_interrupts(runtime_dir, tm
     )
     outsider.start()
     try:
-        client.wait_first_snapshot(3)
-        second.wait_first_snapshot(3)
-        outsider.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
+        second.wait_first_snapshot(scaled(3))
+        outsider.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 17,
@@ -2073,7 +2074,7 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
             threading.Thread(target=close_channel, daemon=True).start()
 
         def wait(self):
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=scaled(3))
             return 0
 
         def kill(self):
@@ -2094,7 +2095,7 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(19, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
         )
@@ -2141,7 +2142,7 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
             cwd_root, dashboard_id=identity, version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     first = connect("one")
@@ -2211,7 +2212,7 @@ def test_large_escaped_output_is_bounded_and_replayed(runtime_dir, tmp_path):
             None, dashboard_id="large", version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     client = connect()
@@ -2287,7 +2288,7 @@ def test_slow_action_reader_is_dropped_without_blocking_other_client(
     healthy.start()
     try:
         # A completed handshake proves the service listens; the socket path alone does not.
-        healthy.wait_first_snapshot(3)
+        healthy.wait_first_snapshot(scaled(3))
         slow.connect(str(paths.socket_path()))
         slow.sendall(encode(Hello(PROTOCOL, "v1", None, "slow")))
         with slow.makefile("rb") as reader:
@@ -2357,7 +2358,7 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         for entry_id in range(1, 103):
             client.run_action(
                 RunAction(
@@ -2399,7 +2400,7 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
     )
     recovered.start()
     try:
-        recovered.wait_first_snapshot(3)
+        recovered.wait_first_snapshot(scaled(3))
         _until(lambda: recovered.action_connection() is not None)
         assert len(recovered.action_entries()) == 100
         assert 1 not in recovered.action_entries()
@@ -2456,7 +2457,7 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
     try:
-        assert client.wait_first_snapshot(3)
+        assert client.wait_first_snapshot(scaled(3))
         wait_until(lambda: client.action_connection() is not None, "failure replay")
         assert set(client.action_entries()) == set(range(100))
         client.dismiss_action(0)
@@ -2471,7 +2472,7 @@ def test_failed_actions_survive_history_limits_and_restart(runtime_dir, tmp_path
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
     client.start()
     try:
-        assert client.wait_first_snapshot(3)
+        assert client.wait_first_snapshot(scaled(3))
         wait_until(lambda: client.action_connection() is not None, "failure replay after restart")
         assert set(client.action_entries()) == set(range(1, 100))
     finally:
@@ -2520,7 +2521,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
             None, dashboard_id="dashboard", version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     server, thread = start_server()
@@ -2613,7 +2614,7 @@ def test_action_does_not_starve_gatherer(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 123,
@@ -2626,9 +2627,9 @@ def test_action_does_not_starve_gatherer(runtime_dir, tmp_path):
                 "repo",
             )
         )
-        assert started.wait(3)
+        assert started.wait(scaled(3))
         client.refresh()
-        assert gathered_after_start.wait(2)
+        assert gathered_after_start.wait(scaled(2))
     finally:
         release.set()
         client.close()
@@ -2684,7 +2685,7 @@ def test_slow_persistence_does_not_block_action_finish(runtime_dir, tmp_path, mo
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 123,
@@ -2697,7 +2698,7 @@ def test_slow_persistence_does_not_block_action_finish(runtime_dir, tmp_path, mo
                 "repo",
             )
         )
-        assert saving.wait(3)
+        assert saving.wait(scaled(3))
         finish_child.set()
         _until(lambda: 123 in client.action_entries() and client.action_entries()[123].finished)
     finally:
@@ -2749,7 +2750,7 @@ def test_save_failure_does_not_prevent_action_completion(runtime_dir, tmp_path, 
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 123,
@@ -2839,7 +2840,7 @@ def test_running_action_is_interrupted_after_restart(runtime_dir, tmp_path):
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 345,
@@ -2868,7 +2869,7 @@ def test_running_action_is_interrupted_after_restart(runtime_dir, tmp_path):
             None, dashboard_id="dashboard", version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         _until(lambda: 345 in client.action_entries())
         entry = client.action_entries()[345]
         assert entry.state == "interrupted"
@@ -2933,7 +2934,7 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(runti
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         _until(lambda: 123 in client.action_entries())
         current[0] = now + timedelta(hours=1, seconds=1)
         _until(lambda: 123 not in client.action_entries())
@@ -2983,7 +2984,7 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         _until(lambda: 124 in client.action_entries())
         assert 123 not in client.action_entries()
     finally:
@@ -3042,10 +3043,10 @@ def test_global_action_replay_and_answers_require_receivers_full_scope(
     )
     local.start()
     try:
-        local.wait_first_snapshot(3)
+        local.wait_first_snapshot(scaled(3))
         if live:
             remote.start()
-            remote.wait_first_snapshot(3)
+            remote.wait_first_snapshot(scaled(3))
             _until(lambda: remote.action_connection() is not None)
         home = str(Path.home().resolve())
         local.run_action(
@@ -3064,7 +3065,7 @@ def test_global_action_replay_and_answers_require_receivers_full_scope(
         _until(lambda: 191 in local.action_questions())
         if not live:
             remote.start()
-            remote.wait_first_snapshot(3)
+            remote.wait_first_snapshot(scaled(3))
             _until(lambda: remote.action_connection() is not None)
         remote.action_view("accounts")  # Drain live broadcasts before checking visibility.
         question = local.action_questions()[191]
@@ -3139,7 +3140,7 @@ def test_web_global_action_is_repo_free_and_retains_excluded_scope(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 116,
@@ -3223,7 +3224,7 @@ def test_web_origin_names_device_but_owner_must_match_connection(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 114,
@@ -3332,7 +3333,7 @@ def test_notification_and_action_writes_never_overlap_and_both_survive_restart(
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         for entry_id in (1, 2, 3):
             client.run_action(
                 RunAction(
@@ -3386,7 +3387,7 @@ def _finished_action_notice_server(tmp_path):
         tmp_path, dashboard_id="one", version="v1", spawn=lambda: None, backoff=(0.05,)
     )
     client.start()
-    client.wait_first_snapshot(3)
+    client.wait_first_snapshot(scaled(3))
     for entry_id in (401, 402, 403):
         client.run_action(
             RunAction(
@@ -3472,7 +3473,7 @@ def _stuck_server(tmp_path):
             tmp_path, dashboard_id=identity, version="v1", spawn=lambda: None, backoff=(0.05,)
         )
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     return connect, children
@@ -3541,7 +3542,7 @@ def test_web_cancellation_rechecks_only_the_recorded_outbox_approval(
         else ["ls"]
     )
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 81,
@@ -3619,7 +3620,7 @@ def test_a_remote_dashboard_stops_an_action_only_in_scope_and_under_policy(
     web.start()
     cwd = str(Path.home()) if in_scope else str(tmp_path)
     try:
-        web.wait_first_snapshot(3)
+        web.wait_first_snapshot(scaled(3))
         local.run_action(RunAction(79, ["account", "ls"], cwd, "", "one", "none", cwd, ""))
         _until(lambda: len(children) == 1)
 
@@ -3680,7 +3681,7 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
     )
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(99, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
         )
@@ -3694,10 +3695,10 @@ def test_answer_policy_does_not_block_other_clients(runtime_dir, tmp_path, monke
 
         monkeypatch.setattr(server, "_check_policy", slow_policy)
         client.answer_action_question(99, client.action_questions()[99].question_id, True)
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         tick = threading.Event()
         loops[0].call_soon_threadsafe(tick.set)
-        assert tick.wait(2), "event loop blocked by answer policy"
+        assert tick.wait(scaled(2)), "event loop blocked by answer policy"
     finally:
         release.set()
         client.close()
@@ -3761,7 +3762,7 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
     client = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         for entry_id in (501, 502):
             client.run_action(
                 RunAction(
@@ -3881,7 +3882,7 @@ def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
     ]
     for client in clients:
         client.start()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
     try:
         clients[0].run_action(
             RunAction(
@@ -3910,7 +3911,7 @@ def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
         )
         late.start()
         try:
-            late.wait_first_snapshot(3)
+            late.wait_first_snapshot(scaled(3))
             _until(lambda: 991 in late.action_entries())
             assert late.action_entries()[991].merge_targets == ["dest"]
         finally:

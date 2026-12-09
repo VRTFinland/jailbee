@@ -14,6 +14,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
+from tests.load_env import scaled
 
 
 def send(ws, kind, **fields):
@@ -84,7 +85,7 @@ def test_a_slow_visit_does_not_hold_up_the_socket(ws, factory):
     done = threading.Event()
 
     def slow_visit(prefix, container=None):
-        seen_while_blocked.append(answered.wait(3))
+        seen_while_blocked.append(answered.wait(scaled(3)))
         done.set()
 
     source.visit = slow_visit

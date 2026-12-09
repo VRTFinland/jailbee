@@ -11,6 +11,7 @@ from jailbee.state_service.protocol import RunAction
 from tests.test_state_server import FakeGatherer, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.test_user_notifications import Gathered
+from tests.load_env import scaled
 
 notification_socket = _socket_fixture
 
@@ -125,7 +126,7 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
         # The first gather adopts the broker's position: earlier reports are
         # history. Reports that arrive after it are news.
         push()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         wait_until(lambda: client.latest().seq == 1, "cursor adoption")
         assert client.notifications() == {}
         insert_reports()
@@ -161,7 +162,7 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
     client.start()
     try:
         push()
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert len(client.notifications()) == (0 if prune else 2)
         assert all(n.resolved for n in client.notifications().values())
         assert len(store.unacked(parent.uuid)) == 2

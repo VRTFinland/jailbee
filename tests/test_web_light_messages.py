@@ -137,7 +137,7 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         assert resolution["request_id"] == "resolve"
         assert resolution["removed"] == ["n-1"]
         assert resolution["refused"] == {}
-        wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
+        wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=scaled(3.0))
         send(ws, "resolve_notification", request_id="again", key="n-1")
         again = promptly(ws, "resolve_result")
         assert again["removed"] == ["n-1"]
@@ -307,7 +307,7 @@ def test_concurrent_details_keep_both_request_ids(mocker):
         until(ws, "front_page")
         held = Hold(mocker, FakeSnapshotSource, "container_details")
         send(ws, "container_details", request_id="first", name="alpha-one")
-        assert held.entered.wait(3)
+        assert held.entered.wait(scaled(3))
         send(ws, "container_details", request_id="second", name="alpha-two")
         held.released.set()
         replies = [until(ws, "container_details"), until(ws, "container_details")]

@@ -28,6 +28,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import CLOSE_UNAUTHORIZED, PROTOCOL_VERSION
 from jailbee.web.ws_follow import MAX_SUBSCRIPTIONS, TOO_MANY_SUBSCRIPTIONS
+from tests.load_env import scaled
 from tests.web_fakes import (
     FakeClock,
     FakeSourceFactory,
@@ -578,11 +579,12 @@ def test_a_failing_read_is_logged_not_lost(
         key = FollowKey(prefix="alpha", agent="claude", session_id=SESSION)
         broken: Any = Broken()  # a source that only fails
         follower = follows.follow(key, broken, tmp_path / "t.jsonl", 0, deliver)
-        for _ in range(50):
-            await asyncio.sleep(0.01)
-            if caplog.records:
-                break
-        follows.unfollow(follower)
+        try:
+            async with asyncio.timeout(scaled(0.5)):
+                while not caplog.records:
+                    await asyncio.sleep(0.01)
+        finally:
+            follows.unfollow(follower)
 
     with caplog.at_level("ERROR", logger="jailbee.web.transcript_follow"):
         asyncio.run(run())

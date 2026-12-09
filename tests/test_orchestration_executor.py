@@ -18,6 +18,7 @@ from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.listener import DisconnectEvent, Listener, RequestEvent
 from jailbee.orchestration.store import BrokerStore
 from tests.test_orchestration_broker import Rig, _child, _orch
+from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -415,7 +416,7 @@ def test_real_socket_replace_replies_to_both_connections(env: Env, short_tmp_pat
             client.settimeout(2)
             client.connect(str(short_tmp_path / "wait-sock" / "broker.sock"))
             client.sendall(wire.encode_request(wire.Request("next", {"replace": replace})))
-            event = env.memory.requests.get(timeout=2)
+            event = env.memory.requests.get(timeout=scaled(2))
             assert isinstance(event, RequestEvent)
             executor.handle_event(env.memory, event)
         with clients[0].makefile("rb") as reader:
@@ -451,7 +452,7 @@ def test_follow_real_socket_coexists_with_replaced_waiter(env: Env, short_tmp_pa
             client.settimeout(3)
             client.connect(str(short_tmp_path / "follow-sock" / "broker.sock"))
             client.sendall(wire.encode_request(wire.Request(op, args)))
-            executor.handle_event(env.memory, env.memory.requests.get(timeout=3))
+            executor.handle_event(env.memory, env.memory.requests.get(timeout=scaled(3)))
             readers.append(client.makefile("rb"))
         for reader in readers[:2]:
             assert wire.decode_response(wire.read_line(reader)).result == {"kind": "keepalive"}
@@ -668,12 +669,12 @@ def test_real_send_disconnect_during_delivery_stays_unread(
             )
         )
     )
-    event = env.memory.requests.get(timeout=2)
+    event = env.memory.requests.get(timeout=scaled(2))
     assert isinstance(event, RequestEvent)
 
     def disconnect() -> None:
         client.close()
-        dropped = env.memory.requests.get(timeout=2)
+        dropped = env.memory.requests.get(timeout=scaled(2))
         assert isinstance(dropped, DisconnectEvent)
         assert not listener.is_connected(event.conn_id)
 
@@ -713,7 +714,7 @@ def test_real_send_disconnect_during_delivery_stays_unread(
 
             def close_while_locked() -> None:
                 try:
-                    assert waiting.wait(2)
+                    assert waiting.wait(scaled(2))
                     disconnect()
                 except BaseException as exc:
                     errors.append(exc)
@@ -739,14 +740,14 @@ def test_real_send_disconnect_during_delivery_stays_unread(
                     target=lambda: result.append(real_ack(self, *args, **kwargs))
                 )
                 ack_worker.start()
-                assert release.wait(2)
+                assert release.wait(scaled(2))
                 con.execute("COMMIT")
-                ack_worker.join(3)
+                ack_worker.join(scaled(3))
                 assert not ack_worker.is_alive()
                 assert not errors
                 return result[0]
             finally:
-                worker.join(3)
+                worker.join(scaled(3))
                 con.close()
 
         monkeypatch.setattr(BrokerStore, "ack_if_connected", blocked_ack)

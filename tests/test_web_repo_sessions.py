@@ -27,6 +27,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
+from tests.load_env import scaled
 
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude"
 SESSION_A = "11111111-1111-4111-8111-111111111111"
@@ -520,7 +521,7 @@ def test_image_requests_bound_concurrent_record_reads(
         try:
             assert two_started.wait(10)
             # Synchronized callers get time to expose an unbounded third read.
-            assert not third_started.wait(1)
+            assert not third_started.wait(scaled(1))
         finally:
             release.set()
         assert all(request.result() == 200 for request in requests)

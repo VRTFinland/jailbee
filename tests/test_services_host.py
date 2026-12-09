@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from jailbee.incus import ExecResult
 from jailbee.services import host
+from tests.load_env import scaled
 
 
 def test_run_op_builds_container_argv(make_cfg, tmp_path, monkeypatch):
@@ -525,7 +526,7 @@ def test_host_claim_waits_for_actual_stop_handler(make_cfg, tmp_path, monkeypatc
     assert entered.wait(5)
     refresh.start()
     try:
-        assert not claimed.wait(0.5)
+        assert not claimed.wait(scaled(0.5))
     finally:
         release.set()
         stop.join(5)

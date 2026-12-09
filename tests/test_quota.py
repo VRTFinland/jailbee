@@ -15,6 +15,7 @@ from jailbee.accounts.adapters.claude import CREDENTIAL_FILE
 from jailbee.container_cli import container_app
 from jailbee.global_config import GlobalConfig
 from tests.conftest import make_cfg
+from tests.load_env import scaled
 
 
 @pytest.fixture(autouse=True)
@@ -709,16 +710,16 @@ def test_concurrent_codex_collects_share_probe(tmp_path, mocker, monkeypatch):
 
     def blocking_fetch(*args):
         started.set()
-        assert release.wait(3)
+        assert release.wait(scaled(3))
         return original
 
     fetch.side_effect = blocking_fetch
     instant = datetime(2026, 12, 3, tzinfo=UTC)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
-        assert started.wait(3)
+        assert started.wait(scaled(3))
         second = pool.submit(quota.collect, cfg, GlobalConfig(), incus, now=instant)
         release.set()
-        assert first.result(timeout=3)
-        assert second.result(timeout=3)
+        assert first.result(timeout=scaled(3))
+        assert second.result(timeout=scaled(3))
     assert fetch.call_count == 1

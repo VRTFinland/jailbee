@@ -15,6 +15,7 @@ from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import Snapshot, UserNotification
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
+from tests.load_env import scaled
 
 notification_socket = _socket_fixture
 
@@ -88,7 +89,7 @@ def test_waiting_is_merged_and_resolved_for_every_client(notification_socket):
     one, two = connect(notification_socket), connect(notification_socket)
     try:
         gathered.push("busy")
-        one.wait_first_snapshot(3)
+        one.wait_first_snapshot(scaled(3))
         assert one.notifications() == {}
         gathered.push("waiting", latest_task="Review deployment")
         wait_until(lambda: bool(one.notifications()) and bool(two.notifications()), "waiting")
@@ -124,7 +125,7 @@ def test_notifications_survive_service_restart(notification_socket):
     client = connect(notification_socket)
     try:
         gathered.push("waiting")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         notice = next(iter(client.notifications().values()))
     finally:
         client.close()
@@ -149,7 +150,7 @@ def test_question_arrival_answer_and_discard_resolve_across_clients(notification
         gathered.push(
             "idle", question_source="message-1", question_title="Deploy?", questions_known=True
         )
-        one.wait_first_snapshot(3)
+        one.wait_first_snapshot(scaled(3))
         notice = next(entry for entry in one.notifications().values() if entry.type == "questions")
         assert notice.source == "message-1"
         assert "Deploy?" in notice.body
@@ -193,7 +194,7 @@ def test_question_notice_of_a_destroyed_container_is_dropped(notification_socket
         gathered.push(
             "idle", question_source="message-1", question_title="Deploy?", questions_known=True
         )
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         wait_until(
             lambda: any(n.type == "questions" for n in client.notifications().values()), "questions"
         )
@@ -439,7 +440,7 @@ def test_resolved_question_survives_restart_and_stays_discarded(notification_soc
         gathered.push(
             "idle", question_source="message-1", question_title="Deploy?", questions_known=True
         )
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         notice = next(iter(client.notifications().values()))
         client.resolve_notification(notice.key)
         wait_until(lambda: client.notifications()[notice.key].resolved, "persisted discard")
@@ -458,7 +459,7 @@ def test_resolved_question_survives_restart_and_stays_discarded(notification_soc
         resumed.push(
             "idle", question_source="message-1", question_title="Deploy?", questions_known=True
         )
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert client.notifications()[notice.key].resolved
     finally:
         client.close()
@@ -470,7 +471,7 @@ def test_a_client_gets_an_authoritative_replay_even_without_notifications(notifi
     client = connect(notification_socket)
     try:
         gathered.push("busy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         wait_until(lambda: client.notification_connection() is not None, "empty replay")
         assert client.notifications() == {}
     finally:
@@ -794,7 +795,7 @@ def test_expired_action_and_notice_stay_dismissed_after_restart(notification_soc
     try:
         now = datetime.now(UTC)
         gathered.push("idle", at=now)
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(
                 123, ["true"], str(tmp_path), "alpha-one", "web", "none", str(tmp_path), "alpha"

@@ -11,6 +11,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSnapshotSource, FakeSourceFactory, snapshot
+from tests.load_env import scaled
 
 
 def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
@@ -49,7 +50,7 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
                 receive(one, "hello")
                 for index in range(2):
                     send(one, "get_action_view", request_id=str(index), view="accounts")
-                    assert started[index].wait(2)
+                    assert started[index].wait(scaled(2))
                 send(one, "get_action_view", request_id="overflow", view="accounts")
                 reply = receive(one, "action_view")
                 assert (
@@ -60,7 +61,7 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
                     receive(two, "hello")
                     for index in range(2, 4):
                         send(two, "get_action_view", request_id=str(index), view="accounts")
-                        assert started[index].wait(2)
+                        assert started[index].wait(scaled(2))
                 with client.websocket_connect("/api/ws") as three:
                     send(three, "auth", token="")
                     receive(three, "hello")

@@ -13,6 +13,7 @@ import pytest
 from jailbee.services.local_proc import LocalProc, ProbeResult
 from jailbee.services.runtime import ServiceRuntime, compose_detail
 from tests.conftest import make_config
+from tests.load_env import scaled
 
 
 class FakeProc(LocalProc):
@@ -218,17 +219,17 @@ def test_probe_lock_wait_is_bounded_without_overwriting_writer(tmp_path, fresh):
     proc.run_probe = blocked
     with ThreadPoolExecutor(max_workers=2) as pool:
         writer = pool.submit(rt.status, fresh=True)
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         try:
             start = time.monotonic()
-            result = pool.submit(rt.status, fresh=fresh).result(timeout=3)[0]
+            result = pool.submit(rt.status, fresh=fresh).result(timeout=scaled(3))[0]
             assert time.monotonic() - start < 2.5
             assert result.state == "unhealthy"
             assert "lock timed out" in result.detail
             assert result.since is not None
         finally:
             release.set()
-        assert writer.result(timeout=3)[0].state == "ready"
+        assert writer.result(timeout=scaled(3))[0].state == "ready"
     assert rt.status()[0].state == "ready"
     assert len(calls) == 1
 
@@ -278,7 +279,7 @@ def test_concurrent_success_does_not_erase_failed_status_since(tmp_path):
         result = original(*args, **kwargs)
         if threading.current_thread().name == "failure":
             failed.set()
-            assert resume.wait(3)
+            assert resume.wait(scaled(3))
         return result
 
     rt._probe_launch = pause_after_failure
@@ -289,12 +290,12 @@ def test_concurrent_success_does_not_erase_failed_status_since(tmp_path):
         target=lambda: statuses.append(rt._health(item, fresh=True)), name="failure"
     )
     thread.start()
-    assert failed.wait(3)
+    assert failed.wait(scaled(3))
     try:
         assert rt._health(item, fresh=True).state == "ready"
     finally:
         resume.set()
-        thread.join(3)
+        thread.join(scaled(3))
     assert not thread.is_alive()
     assert statuses[0].state == "unhealthy"
     assert statuses[0].since != launch
@@ -482,8 +483,8 @@ def test_lock_serializes_threads(tmp_path):
     with rt.locked():
         thread = threading.Thread(target=worker)
         thread.start()
-        assert not entered.wait(0.2)
-    thread.join(timeout=2)
+        assert not entered.wait(scaled(0.2))
+    thread.join(timeout=scaled(2))
     assert entered.is_set()
 
 
@@ -1181,7 +1182,7 @@ def test_status_does_not_change_state(tmp_path):
 def test_status_and_health_run_concurrently(tmp_path):
     rt, proc = runtime(tmp_path, {"web": {"run": "x", "status": "status", "health": "health"}})
     proc.windows["svc-web"] = (0, "", 1)
-    barrier = threading.Barrier(2, timeout=2)
+    barrier = threading.Barrier(2, timeout=scaled(2))
 
     def probe(cmd, **kwargs):
         barrier.wait()

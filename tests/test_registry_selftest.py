@@ -11,6 +11,7 @@ from collections.abc import Callable
 import pytest
 
 from jailbee.registry_selftest import ProbeOutcome, run_selftest, verdict
+from tests.load_env import scaled
 
 
 def _plain(sock: socket.socket, _host: str) -> socket.socket:
@@ -47,7 +48,7 @@ def _serve(handler: Callable[[bytes], bytes | None]):
                         head += chunk
                     reply = handler(head)
                     if reply is None:
-                        stop.wait(3)
+                        stop.wait(scaled(3))
                         return
                     conn.sendall(reply)
                     if not head.startswith(b"CONNECT "):
@@ -99,7 +100,7 @@ def _by_name(results):
 def test_locked_mirror_refuses_all_three(fake_mirror):
     host, port = fake_mirror(_locked)
 
-    results = run_selftest(host, port, timeout=2, tls_wrap=_plain)
+    results = run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain)
 
     assert _by_name(results) == {
         "connect": ProbeOutcome.REFUSED,
@@ -113,7 +114,7 @@ def test_open_tunnel_is_a_leak(fake_mirror):
     """rpardini stock: CONNECT example.com gets 200."""
     host, port = fake_mirror(lambda h: OK_TUNNEL if h.startswith(b"CONNECT ") else _locked(h))
 
-    results = run_selftest(host, port, timeout=2, tls_wrap=_plain)
+    results = run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain)
 
     assert _by_name(results)["connect"] is ProbeOutcome.LEAKED
     assert verdict(results) is False
@@ -129,7 +130,7 @@ def test_host_header_forwarded_is_a_leak(fake_mirror):
 
     host, port = fake_mirror(handler)
 
-    assert _by_name(run_selftest(host, port, timeout=2, tls_wrap=_plain))["host-header"] is (
+    assert _by_name(run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain))["host-header"] is (
         ProbeOutcome.LEAKED
     )
 
@@ -145,7 +146,7 @@ def test_method_probe_needs_the_marker_not_just_405(fake_mirror):
 
     host, port = fake_mirror(handler)
 
-    assert _by_name(run_selftest(host, port, timeout=2, tls_wrap=_plain))["method"] is (
+    assert _by_name(run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain))["method"] is (
         ProbeOutcome.LEAKED
     )
 
@@ -160,7 +161,7 @@ def test_refused_connect_without_marker_still_counts(fake_mirror):
 
     host, port = fake_mirror(handler)
 
-    assert _by_name(run_selftest(host, port, timeout=2, tls_wrap=_plain))["connect"] is (
+    assert _by_name(run_selftest(host, port, timeout=scaled(2), tls_wrap=_plain))["connect"] is (
         ProbeOutcome.REFUSED
     )
 
@@ -171,7 +172,7 @@ def test_nothing_listening_is_unreachable():
     port = s.getsockname()[1]
     s.close()
 
-    results = run_selftest("127.0.0.1", port, timeout=1, tls_wrap=_plain)
+    results = run_selftest("127.0.0.1", port, timeout=scaled(1), tls_wrap=_plain)
 
     assert {r.outcome for r in results} == {ProbeOutcome.UNREACHABLE}
     assert verdict(results) is None
@@ -181,7 +182,7 @@ def test_probe_times_out_as_unreachable(fake_mirror):
     """Accepts TCP, never answers: doctor must not hang."""
     host, port = fake_mirror(lambda _h: None)
 
-    results = run_selftest(host, port, timeout=0.5, tls_wrap=_plain)
+    results = run_selftest(host, port, timeout=scaled(0.5), tls_wrap=_plain)
 
     assert {r.outcome for r in results} == {ProbeOutcome.UNREACHABLE}
 

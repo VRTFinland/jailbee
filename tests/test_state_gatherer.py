@@ -16,6 +16,7 @@ from jailbee.outbox.sent import SentCounts
 from jailbee.state_service.gatherer import UPDATE_INTERVAL, Cadence, Gatherer, refresh_due
 from jailbee.state_service.protocol import GatherError, Snapshot
 from jailbee.update_check import UpdateNotice
+from tests.load_env import scaled
 
 CAD = Cadence(interval=3.0, git_interval=10.0, git=True)
 
@@ -961,17 +962,17 @@ def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     )
     first = g.tick(active=True, refresh=True, roots=[])
     assert first.quota == []
-    assert entered.wait(1)
+    assert entered.wait(scaled(1))
     second = g.tick(active=True, refresh=True, roots=[])
     assert second.quota == [] and len(calls) == 1
     release.set()
-    assert finished.wait(1)
+    assert finished.wait(scaled(1))
     # The next tick observes the worker's published cache.
     for _ in range(1000):
         result = g.tick(active=True, refresh=True, roots=[])
         if result.quota:
             break
-        threading.Event().wait(0.001)
+        threading.Event().wait(scaled(0.001))
     assert result.quota == [row]
     wall[0] += timedelta(seconds=11)
     assert g.tick(active=True, refresh=True, roots=[]).quota[0].windows == ()
@@ -979,5 +980,5 @@ def test_quota_reader_is_nonblocking_cached_and_expires_windows(mocker):
     finished.clear()
     g.quota_requested()
     g.tick(active=True, refresh=True, roots=[])
-    assert finished.wait(1)
+    assert finished.wait(scaled(1))
     assert len(calls) == 2

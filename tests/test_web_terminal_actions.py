@@ -15,6 +15,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
+from tests.load_env import scaled
 
 
 @pytest.mark.parametrize("ids", ["queue", "direct"])
@@ -85,7 +86,7 @@ def test_terminal_pr_push_reaches_the_browser_queue_paired_with_its_notice(
     )
     terminal = StateClient(repo, dashboard_id="terminal", version="v1", spawn=lambda: None)
     terminal.start()
-    terminal.wait_first_snapshot(3)
+    terminal.wait_first_snapshot(scaled(3))
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
         for _ in range(10):

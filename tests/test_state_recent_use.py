@@ -10,6 +10,7 @@ from jailbee.state_service.protocol import Snapshot
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.web_fakes import container, repo_group
+from tests.load_env import scaled
 
 recent_socket = _socket_fixture
 
@@ -61,7 +62,7 @@ def test_a_container_visit_lifts_the_container_and_its_repository(recent_socket)
     Running(Gathered(*two_repos()), recent_socket)
     client = connect()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.visit("beta")
         wait_until(lambda: latest(client).recent_repositories == ["beta"], "the repository visit")
         client.visit("alpha", "alpha-two")
@@ -90,7 +91,7 @@ def test_a_visit_that_keeps_the_order_sends_no_snapshot(recent_socket):
 
     client = connect(on_update=collect)
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.visit("alpha", "alpha-one")
         wait_until(lambda: latest(client).recent_repositories == ["alpha"], "the first visit")
         before = len(seen)
@@ -111,7 +112,7 @@ def test_the_order_survives_a_service_restart(recent_socket):
     running = Running(Gathered(*two_repos()), recent_socket, engine=get_engine())
     client = connect()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.visit("beta", "beta-one")
         client.visit("alpha")
         wait_until(lambda: latest(client).recent_repositories == ["alpha", "beta"], "the visits")
@@ -124,7 +125,7 @@ def test_the_order_survives_a_service_restart(recent_socket):
     Running(Gathered(*two_repos()), recent_socket, engine=get_engine())
     client = connect()
     try:
-        snapshot = client.wait_first_snapshot(3)
+        snapshot = client.wait_first_snapshot(scaled(3))
         assert snapshot.recent_repositories == ["alpha", "beta"]
         assert snapshot.recent_containers == {"beta": ["beta-one"]}
     finally:
@@ -137,7 +138,7 @@ def test_a_removed_container_and_repository_are_pruned(recent_socket):
     Running(gathered, recent_socket)
     client = connect()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.visit("alpha", "alpha-two")
         client.visit("beta", "beta-one")
         wait_until(lambda: latest(client).recent_repositories == ["beta", "alpha"], "the visits")
@@ -167,8 +168,8 @@ def test_a_visit_outside_the_client_s_scope_or_to_an_unknown_target_is_ignored(r
     scoped = connect(excluded_prefixes=["beta"])
     full = connect()
     try:
-        scoped.wait_first_snapshot(3)
-        full.wait_first_snapshot(3)
+        scoped.wait_first_snapshot(scaled(3))
+        full.wait_first_snapshot(scaled(3))
         scoped.visit("beta", "beta-one")
         scoped.visit("alpha", "alpha-two")  # marks the refused visit as handled
         full.visit("alpha", "beta-one")  # not alpha's container
@@ -202,7 +203,7 @@ def test_a_visit_before_the_first_gather_is_ignored(recent_socket):
         client.visit("gamma", "made-up")  # unknown: no gather has named any repository
         client.visit("beta")
         gathered.push(*two_repos())
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.visit("alpha")
         wait_until(lambda: latest(client).recent_repositories[:1] == ["alpha"], "the visit")
         assert latest(client).recent_repositories == ["alpha"]
@@ -216,8 +217,8 @@ def test_a_scoped_client_sees_no_excluded_repository_in_the_order(recent_socket)
     scoped = connect(excluded_prefixes=["beta"])
     full = connect()
     try:
-        full.wait_first_snapshot(3)
-        scoped.wait_first_snapshot(3)
+        full.wait_first_snapshot(scaled(3))
+        scoped.wait_first_snapshot(scaled(3))
         full.visit("beta", "beta-one")
         full.visit("alpha", "alpha-one")
         wait_until(lambda: latest(full).recent_repositories == ["alpha", "beta"], "the visits")
@@ -251,7 +252,7 @@ def test_a_dashboard_action_on_a_container_or_repository_is_use(recent_socket, t
     )
     client = connect(dashboard_id="tui")
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         root = str(tmp_path)
         client.run_action(RunAction(1, ["ls"], root, "beta-one", "tui", "none", root, "beta"))
         wait_until(lambda: latest(client).recent_repositories == ["beta"], "the container action")

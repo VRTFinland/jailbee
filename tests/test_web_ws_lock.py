@@ -35,6 +35,7 @@ from tests.web_fakes import (
     snapshot,
     snapshot_of,
 )
+from tests.load_env import scaled
 
 LOCK_PIN = "2468"
 
@@ -467,7 +468,7 @@ def test_closing_or_editing_from_a_locked_or_revoked_socket_runs_nothing(
             time.sleep(0.3)
             while True:
                 try:
-                    item = reader.next(timeout=0.1)
+                    item = reader.next(timeout=scaled(0.1))
                 except AssertionError:
                     break
                 assert item["type"] not in {"action_started", "action_rejected"}, item
