@@ -6,14 +6,25 @@ import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 import type {FileEntry} from "../fileTypes"
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
-const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]}>()
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
+const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
 const previewUrl = ref("")
 const pdfViewerEnabled = navigator.pdfViewerEnabled
-const hidden = ref(false)
+const hidden = ref(props.hidden ?? false)
+watch(() => props.hidden, value => { if (value !== undefined && value !== hidden.value) { hidden.value = value; void refresh() } })
+let swipeStart: {x: number; y: number; id: number} | null = null
+function pointerDown(event: PointerEvent) {
+    if (event.pointerType === "touch") swipeStart = {x: event.clientX, y: event.clientY, id: event.pointerId}
+}
+function pointerUp(event: PointerEvent) {
+    if (!swipeStart || event.pointerId !== swipeStart.id) return
+    const dx = event.clientX - swipeStart.x, dy = event.clientY - swipeStart.y
+    swipeStart = null
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) emit("swipe", dx < 0 ? 1 : -1)
+}
 const root = ref<HTMLElement | null>(null)
 let generation = 0
 const markdownImages: string[] = []
@@ -122,7 +133,7 @@ function navigate(event: MouseEvent) {
     event.preventDefault()
     emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }
-watch(() => [props.container, props.path], () => { source.value = !!props.line; hidden.value = false; void refresh() }, {immediate: true})
+watch(() => [props.container, props.path], () => { source.value = !!props.line; void refresh() }, {immediate: true})
 watch(() => props.line, () => { if (props.line) source.value = true; void nextTick(scrollToLine) })
 watch(source, () => { clearMarkdownImages(); void nextTick(() => { scrollToLine(); if (!source.value) void hydrateImages(generation) }) })
 onBeforeUnmount(() => { generation++; clearPreview(); clearMarkdownImages() })
@@ -141,9 +152,9 @@ defineExpose({refresh, download, source})
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
-        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
+        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
-        <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image">
+        <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image" @pointerdown="pointerDown" @pointerup="pointerUp" @pointercancel="swipeStart = null">
         <template v-else-if="entry.kind === 'pdf'">
             <iframe v-if="previewUrl && pdfViewerEnabled" :src="previewUrl" :title="entry.path" class="file-pdf" />
             <div v-else-if="previewUrl" class="file-info">
@@ -170,7 +181,7 @@ defineExpose({refresh, download, source})
 .file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
 .line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
-.file-image { max-width: 100%; height: auto; }
+.file-image { max-width: 100%; height: auto; touch-action: pan-y; }
 .file-pdf { width: 100%; height: var(--md-layout-image-full-height); border: 0; }
 .file-info { padding: var(--md-space-16); }
 </style>

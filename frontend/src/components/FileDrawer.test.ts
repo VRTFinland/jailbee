@@ -33,6 +33,20 @@ afterEach(() => {
 })
 
 describe("FileDrawer navigation", () => {
+    it("steps through sibling files without folders or carrying the line", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            const data = path === "/repo" ? {path, kind: "directory", entries: [{name: "sub", type: "directory"}, {name: "one.md", type: "file"}, {name: "two.md", type: "file"}], total: 3} : {path, kind: "text", size: 12, lines: []}
+            return new Response(JSON.stringify(data), {headers: {"Content-Type": "application/json"}})
+        }))
+        const {router} = await render()
+        expect(document.body.textContent).toContain("1 / 2")
+        expect((getByRole(document.body, "button", {name: "Previous file"}) as HTMLButtonElement).disabled).toBe(true)
+        getByRole(document.body, "button", {name: "Next file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query).toEqual({file: "/repo/two.md"})
+        expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
+    })
     it("follows a Markdown link to a sibling file inside the drawer", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("sibling.md")
             ? {path: "/repo/sibling.md", kind: "markdown", size: 7, mtime: 0, html: "<p>Sibling document</p>"}
@@ -193,7 +207,7 @@ describe("FileDrawer navigation", () => {
 
     it("uses reader metadata and public controls to refresh and switch Markdown source", async () => {
         let revision = 0
-        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: `<h1>Revision ${++revision}</h1>`, lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}})))
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(new URL(url, location.origin).searchParams.get("path") === "/repo" ? {path: "/repo", kind: "directory", entries: []} : {path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: `<h1>Revision ${++revision}</h1>`, lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}})))
         await render("/session?file=%2Frepo%2Fone.md")
         expect(getByRole(document.body, "heading", {name: "Revision 1"})).toBeTruthy()
         getByRole(document.body, "button", {name: "Source"}).click()

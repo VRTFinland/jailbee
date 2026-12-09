@@ -15,6 +15,7 @@ const router = useRouter()
 const name = computed(() => String(route.params.name))
 const path = computed(() => "/" + (Array.isArray(route.params.path) ? route.params.path : []).join("/"))
 const entry = ref<FileEntry | null>(null)
+const hidden = ref(false)
 function target(path: string) {
     return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}}
 }
@@ -45,10 +46,10 @@ function navigate(next: string) {
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
             <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
-            <ContainerFileReader :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" @entry="entry = $event" @navigate="navigate" />
+            <ContainerFileReader :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :controls="false" :hidden="hidden" @hidden-change="hidden = $event" @entry="entry = $event" @navigate="navigate" />
         </main>
         <PageNav :pager="pager" />
-        <FileDrawer :container="name" />
+        <FileDrawer :container="name" :hidden="hidden" />
     </div>
 </template>
 
