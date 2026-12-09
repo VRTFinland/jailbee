@@ -86,7 +86,10 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     expect(breadcrumb.get_by_role("button", name="JailBee", exact=True)).to_be_visible()
     parent = breadcrumb.get_by_role("link", name=SESSION_TITLE, exact=True)
     expect(parent).to_have_text(SESSION_TITLE)
-    assert parent.locator('.crumb-label').evaluate("label => getComputedStyle(label).display") == "none"
+    assert (
+        parent.locator(".crumb-label").evaluate("label => getComputedStyle(label).display")
+        == "none"
+    )
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert page.get_by_role("heading", name=SUBAGENT_TITLE).evaluate(
         "title => title.clientWidth >= 16"
