@@ -328,9 +328,9 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
         expect(page.get_by_role("dialog", name=label, exact=True)).to_be_visible()
         page.keyboard.press("Escape")
         expect(trigger).to_be_focused()
-    label = container_trigger.locator(".crumb-label")
-    expect(label).to_be_visible()
-    assert label.evaluate(
+    container_label = container_trigger.locator(".crumb-label")
+    expect(container_label).to_be_visible()
+    assert container_label.evaluate(
         "el => el.scrollWidth <= el.clientWidth && "
         "el.getBoundingClientRect().height <= el.closest('button').clientHeight"
     )
