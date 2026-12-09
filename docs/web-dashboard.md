@@ -315,7 +315,8 @@ Scrollbars throughout the web dashboard are thin and themed, with black on white
 in e-ink and system colours in forced-colours mode.
 
 Hover over a state icon to read its label; a spinner shows the creation phase
-or running action. Click a state that offers lifecycle actions to open them.
+or running action. Click a state that offers lifecycle actions to open them;
+while the state cell shows a spinner, use the row menu for available actions.
 Each AI dot opens a session: filled means working, a halo means waiting, a ring
 means idle, and a blue corner marks a cold prompt cache. The tooltip shows the
 session details. Click the outbox or child count to open its dialog. A merge

@@ -116,6 +116,8 @@ from jailbee.state_service.protocol import UserNotification
 #    archive a pending question or wait, acknowledge a failure), answered by
 #    ``resolve_result``.
 # 66 makes browser Destroy confirmation precede the forced command.
+# 67 (#246) adds per-column display modes and resource field metadata; the web
+# front page keeps every enabled column, even when its values are empty.
 PROTOCOL_VERSION = 67
 
 CLOSE_UNAUTHORIZED = 4001
@@ -480,8 +482,8 @@ class GetViewSettings(_Message):
 
 
 class SetViewSettings(_Message):
-    display_modes: dict[str, object] | None = None
     type: Literal["set_view_settings"] = "set_view_settings"
+    display_modes: dict[str, object] | None = None
     columns: list[str]
     sort_field: str | None = None
     sort_desc: bool = False
@@ -493,11 +495,12 @@ class ViewField(BaseModel):
     label: str
     sortable: bool
     sort_desc_first: bool
+    resource_display: bool = False
 
 
 class ViewSettings(_Message):
-    display_modes: dict[str, str] = Field(default_factory=dict)
     type: Literal["view_settings"] = "view_settings"
+    display_modes: dict[str, str] = Field(default_factory=dict)
     columns: list[str]
     sort_field: str | None
     sort_desc: bool

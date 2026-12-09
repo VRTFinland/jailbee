@@ -124,7 +124,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 @media (pointer: coarse) {
     a.session-dot-target { min-inline-size: var(--md-target-min); min-block-size: var(--md-target-min); box-sizing: border-box; }
 }
-.session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: 2px solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
+.session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: var(--md-focus-ring-width) solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
 .session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; border-color: currentColor; }
 .session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; border-color: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
 .session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-color: currentColor; border-radius: var(--md-shape-none); }

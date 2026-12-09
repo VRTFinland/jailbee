@@ -54,7 +54,7 @@ class ViewState:
     sort_field: str | None = None
     sort_desc: bool = False
     show_system: bool = True
-    display_modes: dict[str, str] = field(default_factory=dict)
+    display_modes: tuple[tuple[str, str], ...] = ()
 
 
 def decode_names(raw: str | None) -> tuple[str, ...] | None:
@@ -88,24 +88,22 @@ def _decode_folded(raw: str | None) -> frozenset[str]:
     return frozenset(names) if names is not None else frozenset()
 
 
-def filter_display_modes(data: object) -> dict[str, str]:
-    """Drop unknown fields and modes from untrusted preferences."""
+def decode_display_modes(data: object) -> tuple[tuple[str, str], ...]:
+    """Decode known display modes without depending on a dashboard column registry."""
     if not isinstance(data, dict):
-        return {}
-    return {
-        key: value
+        return ()
+    return tuple(
+        (key, value)
         for key, value in data.items()
-        if key in {"cpu", "mem", "mem_used", "mem_pct", "context"}
-        and isinstance(value, str)
-        and value in {"number", "bar", "both"}
-    }
+        if isinstance(key, str) and isinstance(value, str) and value in {"number", "bar", "both"}
+    )
 
 
-def _decode_display_modes(raw: str | None) -> dict[str, str]:
+def _decode_display_modes(raw: str | None) -> tuple[tuple[str, str], ...]:
     try:
-        return filter_display_modes(json.loads(raw)) if raw else {}
+        return decode_display_modes(json.loads(raw)) if raw else ()
     except (ValueError, TypeError, RecursionError):
-        return {}
+        return ()
 
 
 def load_view_state(engine: Engine, frontend: str) -> ViewState:
@@ -146,7 +144,7 @@ def save_view_state(engine: Engine, frontend: str, state: ViewState) -> None:
         "sort_field": state.sort_field,
         "sort_desc": state.sort_desc,
         "show_system": state.show_system,
-        "display_modes": json.dumps(state.display_modes),
+        "display_modes": json.dumps(dict(state.display_modes)),
         "columns_version": state.columns_version,
     }
     statement = insert(ViewPrefs).values(frontend=frontend, **values)

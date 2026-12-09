@@ -56,25 +56,28 @@ describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
     it('offers explicit sorting and hiding from column menus', async () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.viewSettings = {type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, fields: [
+        let handlers!: SocketHandlers
+        const send = vi.fn((_message: import('../protocol').ClientMessage) => true)
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        handlers.onMessage({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, display_modes: {cpu: 'bar'}, fields: [
             {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
             {name: 'state', label: 'ST', sortable: false, sort_desc_first: false},
-        ]}
-        const save = vi.spyOn(dashboard, 'saveViewColumns')
-        const sort = vi.spyOn(dashboard, 'sortViewDirection')
+        ]})
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
         await wrapper.get('button[aria-label="NAME column menu"]').trigger('click')
         await flushPromises()
         expect(queryByRole(document.body, 'menuitem', {name: 'Hide column'})).toBeNull()
         getByRole(document.body, 'menuitem', {name: 'Sort descending'}).click()
-        expect(sort).toHaveBeenCalledWith('name', true)
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'state'], sort_field: 'name', sort_desc: true, display_modes: {cpu: 'bar'}}))
         await flushPromises()
         await wrapper.get('button[aria-label="ST column menu"]').trigger('click')
         await flushPromises()
         expect(queryByRole(document.body, 'menuitem', {name: 'Sort ascending'})).toBeNull()
         getByRole(document.body, 'menuitem', {name: 'Hide column'}).click()
-        expect(save).toHaveBeenCalledWith(['name'])
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name'], sort_field: 'name', sort_desc: true, display_modes: {cpu: 'bar'}}))
+        dashboard.stop()
     })
 
     it('opens the shared chooser from a header without invoking row shortcuts', async () => {
@@ -93,7 +96,7 @@ describe("RepoList", () => {
         expect(getByRole(document.body, 'dialog', {name: 'Columns'})).toBeTruthy()
     })
 
-    it('saves one resource display mode from the header and renders acknowledged choices independently', async () => {
+    it('combines pending resource choices, checks them on reopening, and renders acknowledged values', async () => {
         let handlers!: SocketHandlers
         const send = vi.fn((_message: import('../protocol').ClientMessage) => true)
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
@@ -101,7 +104,7 @@ describe("RepoList", () => {
         handlers.onConnectionChange?.(true)
         const columns = ['name', 'cpu', 'mem_pct', 'context']
         const wire = {type: 'view_settings' as const, v: PROTOCOL_VERSION, columns, sort_desc: false, sort_field: null,
-            fields: columns.map(name => ({name, label: name.toUpperCase(), sortable: true, sort_desc_first: false}))}
+            fields: columns.map(name => ({name, label: name.toUpperCase(), sortable: true, sort_desc_first: false, resource_display: name !== 'name'}))}
         handlers.onMessage(wire)
         const row = {...view.repos[0].containers[0], cells: ['1', '120%', '25%', '75%'], card: {
             sessions: [], cpu: {percent: 120, limit_cores: 2, load_level: 'ok' as const},
@@ -118,9 +121,19 @@ describe("RepoList", () => {
         await flushPromises()
         expect(getByRole(document.body, 'menuitemradio', {name: 'Both', checked: true})).toBeTruthy()
         getByRole(document.body, 'menuitemradio', {name: 'Number', checked: false}).click()
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns, display_modes: {cpu: 'number'}}))
+        await flushPromises()
+        await wrapper.get('button[aria-label="CPU column menu"]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menuitemradio', {name: 'Number', checked: true})).toBeTruthy()
+        await userEvent.setup().keyboard('{Escape}')
+        await flushPromises()
+        await wrapper.get('button[aria-label="MEM_PCT column menu"]').trigger('click')
+        await flushPromises()
+        getByRole(document.body, 'menuitemradio', {name: 'Bar', checked: false}).click()
         const request = send.mock.lastCall?.[0]
         if (request?.type !== 'set_view_settings') throw new Error('Expected a view settings write')
-        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns, display_modes: {cpu: 'number'}}))
+        expect(request).toMatchObject({columns, display_modes: {cpu: 'number', mem_pct: 'bar'}})
         const acknowledged = {...wire, request_id: request.request_id, display_modes: {cpu: 'number', mem_pct: 'bar', context: 'bar'} as const}
         handlers.onMessage(acknowledged)
         await wrapper.vm.$nextTick()

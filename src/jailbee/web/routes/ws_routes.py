@@ -766,8 +766,13 @@ async def _receive(
     async def view_settings_reply(message: GetViewSettings | SetViewSettings) -> None:
         from dataclasses import replace
 
-        from jailbee.dashboard.columns import all_column_names, normalize_columns, seed_view_state
-        from jailbee.db.view_prefs import filter_display_modes, save_view_state
+        from jailbee.dashboard.columns import (
+            RESOURCE_DISPLAY_COLUMNS,
+            all_column_names,
+            normalize_columns,
+            seed_view_state,
+        )
+        from jailbee.db.view_prefs import decode_display_modes, save_view_state
         from jailbee.lifecycle import ls_field_specs
         from jailbee.web.protocol import ViewField
 
@@ -780,6 +785,13 @@ async def _receive(
                 state = ctx.view_state
                 specs = ls_field_specs(now=ctx.deps.clock(), all_repos=False)
                 sortable = {spec.name for spec in specs if spec.sort is not None}
+                resources = RESOURCE_DISPLAY_COLUMNS.intersection(spec.name for spec in specs)
+                modes = (
+                    decode_display_modes(message.display_modes)
+                    if isinstance(message, SetViewSettings) and message.display_modes is not None
+                    else state.display_modes
+                )
+                available_modes = tuple((name, mode) for name, mode in modes if name in resources)
                 if isinstance(message, SetViewSettings):
                     if any(name not in all_column_names() for name in message.columns):
                         raise ValueError("Unknown column name")
@@ -790,17 +802,13 @@ async def _receive(
                         columns=normalize_columns(message.columns),
                         sort_field=message.sort_field,
                         sort_desc=message.sort_desc,
-                        display_modes=(
-                            filter_display_modes(message.display_modes)
-                            if message.display_modes is not None
-                            else state.display_modes
-                        ),
+                        display_modes=available_modes,
                     )
                     await run_in_threadpool(save_view_state, ctx.deps.engine, "web", state)
                     ctx.view_state = state
                 valid_sort = state.sort_field in sortable
                 result = ViewSettings(
-                    display_modes=state.display_modes,
+                    display_modes=dict(available_modes),
                     columns=list(state.columns or ()),
                     sort_field=state.sort_field if valid_sort else None,
                     sort_desc=state.sort_desc if valid_sort else False,
@@ -811,6 +819,7 @@ async def _receive(
                             label=spec.header,
                             sortable=spec.sort is not None,
                             sort_desc_first=spec.sort_desc_first,
+                            resource_display=spec.name in resources,
                         )
                         for spec in specs
                     ],

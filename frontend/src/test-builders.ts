@@ -34,6 +34,7 @@ export const START = "2026-11-21T12:00:00Z"
 type CardOverrides = Partial<Omit<ContainerCardData, "git">> & {git?: Partial<CardGit>}
 export type ContainerOverrides = Partial<Omit<ContainerRow, "card">> & {card?: CardOverrides}
 
+const EMPTY_DASH_COLUMNS = new Set(["base", "mem_used", "mem_pct", "cpu", "agent_compact", "wt", "sync", "conflict"])
 const STATE_GLYPH: Record<string, string> = {Running: "▶", Stopped: "■"}
 
 /** A front-page row as `front_page_view` renders `web_fakes.container(name, repo)`. */
@@ -44,7 +45,12 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
     return {
         agent: null,
         agent_recent_idle: null,
-        cells: [short, "cln", "—", STATE_GLYPH[state] ?? state, "", "", "", "—", "—", "—", "—", "—", "—", "—", "", "", "", "", "", ""],
+        cells: samples.front_pages.none.columns.map(({name}) => {
+            if (name === "name") return short
+            if (name === "mode") return "cln"
+            if (name === "state") return STATE_GLYPH[state] ?? state
+            return EMPTY_DASH_COLUMNS.has(name) ? "—" : ""
+        }),
         child: null,
         child_count: 0,
         active_child_count: 0,

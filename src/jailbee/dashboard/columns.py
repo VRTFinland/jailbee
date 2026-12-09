@@ -51,6 +51,9 @@ _COLUMN_SET_MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (4, "behind_count", ()),
 )
 COLUMNS_VERSION = 4
+
+# Intersect with the current field specs when advertising these capabilities.
+RESOURCE_DISPLAY_COLUMNS = frozenset({"cpu", "mem", "mem_used", "mem_pct", "context"})
 """The newest version in `_COLUMN_SET_MIGRATIONS`; a seeded view starts here."""
 
 

@@ -77,7 +77,7 @@ export interface ContainerDetailsView {
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
-export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean}
+export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean; resource_display?: boolean}
 export type DisplayMode = "number" | "bar" | "both"
 export interface ViewSettings {type: "view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; display_modes?: Record<string, DisplayMode>; fields: ViewField[]; request_id?: string | null}
 export interface ViewSettingsError {type: "view_settings_error"; v: number; message: string; request_id?: string | null}

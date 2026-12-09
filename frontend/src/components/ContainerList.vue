@@ -48,8 +48,8 @@ function columnItems(name: string): MenuEntry[] {
     if (props.sortable.has(name)) items.push(
         {value: 'asc', label: 'Sort ascending', icon: 'page-up'}, {value: 'desc', label: 'Sort descending', icon: 'page-down'},
     )
-    if (['cpu', 'context', 'mem', 'mem_used', 'mem_pct'].includes(name)) items.push({
-        kind: 'group', heading: 'Display', selected: displayModes.value?.[name] ?? 'both',
+    if (dashboard?.state.viewSettings?.fields.some(field => field.name === name && field.resource_display)) items.push({
+        kind: 'group', heading: 'Display', selected: dashboard.effectiveDisplayModes?.[name] ?? 'both',
         items: Object.entries(modes).map(([value, label]) => ({value, label})),
     })
     if (name !== 'name') items.push({value: 'hide', label: 'Hide column', icon: 'visibility'})
