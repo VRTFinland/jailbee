@@ -94,6 +94,72 @@ describe("ToolCall", () => {
         wrapper.unmount()
     })
 
+    it("loads default-open edits only near the viewport and disconnects on unmount", async () => {
+        let notify!: IntersectionObserverCallback
+        const observe = vi.fn()
+        const disconnect = vi.fn()
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { notify = callback }
+            observe = observe
+            disconnect = disconnect
+        })
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        await flushPromises()
+        expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("true")
+        expect(details.asked).toEqual([])
+        expect(observe).toHaveBeenCalledOnce()
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
+        wrapper.unmount()
+        expect(disconnect).toHaveBeenCalled()
+    })
+
+    it("defers hundreds of edits, loads visible calls, and opens an offscreen call immediately", async () => {
+        const callbacks: IntersectionObserverCallback[] = []
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { callbacks.push(callback) }
+            observe() {}
+            disconnect() {}
+        })
+        const details = fakeDetails()
+        const wrappers = Array.from({length: 200}, (_, i) => mount(ToolCall, {props: {call: {...call, id: `edit-${i}`, name: "Edit"}, result, details}}))
+        await flushPromises()
+        expect(details.asked).toEqual([])
+        callbacks[0]!([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual(["edit-0"])
+        const toggle = wrappers[199]!.get("button.tool-summary")
+        await toggle.trigger("click")
+        await toggle.trigger("click")
+        await flushPromises()
+        expect(details.asked).toEqual(["edit-0", "edit-199"])
+        wrappers.forEach(wrapper => wrapper.unmount())
+    })
+
+    it("defers cache reset offscreen and handles a reused component's new call", async () => {
+        let notify!: IntersectionObserverCallback
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { notify = callback }
+            observe() {}
+            disconnect() {}
+        })
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        notify([{isIntersecting: false} as IntersectionObserverEntry], {} as IntersectionObserver)
+        details.content.value = {}
+        await wrapper.setProps({call: {...call, id: "other", name: "Write"}})
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual([call.id, "other"])
+        wrapper.unmount()
+    })
+
     it("reloads an open edit after the transcript clears its detail cache", async () => {
         const details = fakeDetails(false, '<pre class="tool-diff"><span class="ui-output-added">+new line</span></pre>')
         const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})

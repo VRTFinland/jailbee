@@ -2,7 +2,7 @@
 // Edit calls open by default; other calls fold to their summary. Opening
 // fetches the arguments and shows them with the (possibly truncated) result.
 // All HTML here is the server's sanitised rendering.
-import {computed, ref, watch} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
 import Button from "./ui/Button.vue"
 import Disclosure from "./ui/Disclosure.vue"
@@ -23,17 +23,41 @@ const props = withDefaults(
     {subagents: () => [], sessionRef: undefined, details: undefined},
 )
 
-const isEdit = ["Edit", "MultiEdit", "Write"].includes(props.call.name)
-const open = ref(isEdit)
+const isEdit = computed(() => ["Edit", "MultiEdit", "Write"].includes(props.call.name))
+const open = ref(isEdit.value)
 const showAll = ref(false)
+const element = ref<HTMLElement>()
+const nearViewport = ref(false)
+const explicitlyOpened = ref(false)
+let observer: IntersectionObserver | undefined
 const input = computed(() => props.details?.content.value[props.call.id])
-watch([open, input], ([expanded, html]) => {
-    if (expanded && html === undefined) void props.details?.load(props.call.id)
+watch(() => props.call.id, () => {
+    open.value = isEdit.value
+    showAll.value = false
+    explicitlyOpened.value = false
+})
+watch([open, input, nearViewport, explicitlyOpened, () => props.call.id, () => props.details], ([expanded, html, near, explicit]) => {
+    if (expanded && html === undefined && (near || explicit)) void props.details?.load(props.call.id)
 }, {immediate: true})
+function setOpen(value: boolean) {
+    explicitlyOpened.value = value
+    open.value = value
+}
+onMounted(() => {
+    if (typeof IntersectionObserver === "undefined") {
+        nearViewport.value = true
+        return
+    }
+    observer = new IntersectionObserver(entries => {
+        nearViewport.value = entries.some(entry => entry.isIntersecting)
+    }, {rootMargin: "400px"})
+    if (element.value) observer.observe(element.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
 
 const DIFF_LIMIT = 40
 const diffPreview = computed(() => {
-    if (!isEdit || !input.value) return null
+    if (!isEdit.value || !input.value) return null
     // Each line in the server's diff is a span; the file heading is not a line.
     const template = document.createElement("template")
     template.innerHTML = input.value
@@ -48,8 +72,8 @@ const diffPreview = computed(() => {
 </script>
 
 <template>
-    <div class="tool-call">
-        <Disclosure v-model:open="open" class="tool-summary" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
+    <div ref="element" class="tool-call">
+        <Disclosure :open="open" @update:open="setOpen" class="tool-summary" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
         <ul v-if="props.subagents.length" class="subagents">
             <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
                 <router-link
