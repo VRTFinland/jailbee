@@ -323,7 +323,9 @@ def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logge
     assert wide[0] == pytest.approx(wide[1], abs=1)
     assert wide[2] == pytest.approx(wide[3], abs=1)
     assert wide[2] < 100  # Spare width belongs to the spacer, not the action control.
-    enabled = scroller.locator("thead th[aria-label]").evaluate_all("els => els.map(el => el.ariaLabel)")
+    enabled = scroller.locator("thead th[aria-label]").evaluate_all(
+        "els => els.map(el => el.ariaLabel)"
+    )
     page.set_viewport_size({"width": 390, "height": 844})
     geometry = scroller.evaluate("""el => {
         const table = el.querySelector('table');
@@ -538,7 +540,7 @@ def test_header_resource_display_survives_reload(server: E2EServer, logged_in: P
     info = container("work-main", "work", cpu_percent=42.0, cpu_limit="2")
     server.push(snapshot_of(repo_group("work", info)))
     row = page.locator('tr[data-container="work-main"]')
-    cpu = row.locator('[data-metric-trigger]').filter(has_text="42%")
+    cpu = row.locator("[data-metric-trigger]").filter(has_text="42%")
     expect(cpu.locator("[data-resource-bar]")).to_have_count(1)
     menu = page.get_by_role("button", name="CPU column menu")
     menu.scroll_into_view_if_needed()
