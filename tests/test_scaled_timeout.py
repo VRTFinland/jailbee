@@ -5,15 +5,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_marker_timeout_is_scaled(tmp_path: Path) -> None:
+@pytest.mark.parametrize("setting", ["marker", "cli", "ini"])
+def test_effective_timeout_is_scaled(tmp_path: Path, setting: str) -> None:
     test = tmp_path / "test_sample.py"
+    marker = "@pytest.mark.timeout(0.3)\n" if setting == "marker" else ""
     test.write_text(
-        "import time\nimport pytest\n@pytest.mark.timeout(0.3)\n"
+        f"import time\nimport pytest\n{marker}"
         "def test_wait():\n    time.sleep(0.45)\n"
     )
+    option = ["--timeout=0.3"] if setting == "cli" else ["-o", "timeout=0.3"]
     env = {**os.environ, "JAILBEE_TEST_TIME_SCALE": "2"}
     result = subprocess.run(
         [
@@ -28,6 +33,7 @@ def test_marker_timeout_is_scaled(tmp_path: Path) -> None:
             str(test),
             "-p",
             "conftest",
+            *option,
         ],
         cwd=ROOT,
         env=env,
