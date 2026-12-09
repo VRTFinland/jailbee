@@ -3063,7 +3063,6 @@ def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
     )
 
 
-
 def test_seed_view_state_keeps_web_columns_that_are_no_longer_defaults():
     from sqlmodel import SQLModel, create_engine
 
@@ -3072,7 +3071,9 @@ def test_seed_view_state_keeps_web_columns_that_are_no_longer_defaults():
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
     selected = ("name", "group", "mode", "job", "issues")
-    save_view_state(engine, "web", ViewState(columns=selected, columns_version=dcolumns.COLUMNS_VERSION))
+    save_view_state(
+        engine, "web", ViewState(columns=selected, columns_version=dcolumns.COLUMNS_VERSION)
+    )
 
     assert dcolumns.seed_view_state(engine, "web").columns == selected
 
