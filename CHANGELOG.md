@@ -10,6 +10,13 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
+  **Restart as…** in both dashboards and runner options on `jailbee agent restart`
+  change the agent, profile or model tier in the existing pane, with a choice
+  to continue the conversation or start fresh. The terminal table's letters
+  follow the container menu (`i` opens **Agent**). Web transcripts show edit
+  diffs by default, with a 40-line preview for long changes.
+
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The session breadcrumb can start and
   open another session, desktop command questions can maximize, and two-space
