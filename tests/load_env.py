@@ -12,8 +12,9 @@ from pathlib import Path
 
 SCALE = "JAILBEE_TEST_TIME_SCALE"
 WORKERS = "JAILBEE_TEST_WORKERS"
-# The e2e worker includes Playwright and Chrome; sampled tree PSS reached 2.71 GiB.
-_BUDGETS = {"pytest": 1.5, "vitest": 1.5, "e2e": 3.0}
+# Round up measured peaks: 1.21 GiB pytest RSS, 1.60 GiB Vitest RSS,
+# and 2.71 GiB e2e process-tree PSS (including Playwright and Chrome).
+_BUDGETS = {"pytest": 1.5, "vitest": 2.0, "e2e": 3.0}
 
 
 @dataclass(frozen=True)

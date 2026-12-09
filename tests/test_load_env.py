@@ -39,6 +39,13 @@ def test_e2e_pool_reserves_memory_for_the_browser_process_tree(tmp_path: Path) -
     assert (settings.workers, settings.worker_source) == (2, "memory")
 
 
+def test_vitest_pool_accounts_for_peak_worker_memory(tmp_path: Path) -> None:
+    (tmp_path / "memory.max").write_text(str(8 * 1024**3))
+    (tmp_path / "memory.current").write_text(str(2 * 1024**3))
+    settings = load_env.resolve(kind="vitest", cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8)
+    assert (settings.workers, settings.worker_source) == (3, "memory")
+
+
 def test_ci_keeps_unscaled_budgets_unless_explicitly_overridden(tmp_path: Path) -> None:
     (tmp_path / "cpu.pressure").write_text("some avg60=50.00\n")
     settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={"CI": "true"}, cpus=4)
